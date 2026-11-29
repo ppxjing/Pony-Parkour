@@ -770,7 +770,7 @@ public sealed class GamePauseMenu : MonoBehaviour
 
     private static void CreateForGameplayScene(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name == "MainMenuScene" || scene.name == "StartScene" || scene.name == "ToyDash_Playtest") return;
+        if (scene.name == "MainMenuScene" || scene.name == "StartScene") return;
         if (FindFirstObjectByType<GamePauseMenu>() != null) return;
         new GameObject("Game Pause Menu").AddComponent<GamePauseMenu>().Build();
     }

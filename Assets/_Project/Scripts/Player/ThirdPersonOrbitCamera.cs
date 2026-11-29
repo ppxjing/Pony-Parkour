@@ -36,9 +36,6 @@ namespace Adventure.Player
         private float livingPitch;
         private RaceStartCountdown startCountdown;
         private bool wasCountingDown;
-        public bool DirectLook { get; set; }
-        public float DistanceOverride { get; set; }
-        private float FollowDistance => DistanceOverride > 0f ? DistanceOverride : distance;
 
         private void Awake()
         {
@@ -112,9 +109,7 @@ namespace Adventure.Player
                 pitch = Mathf.Clamp(pitch - delta.y, minPitch, maxPitch);
             }
             pivot = Vector3.Lerp(pivot, target.position, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
-            Quaternion aim = Quaternion.Euler(pitch, yaw, 0);
-            smoothedRotation = DirectLook ? aim :
-                Quaternion.Slerp(smoothedRotation, aim, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
+            smoothedRotation = Quaternion.Slerp(smoothedRotation, Quaternion.Euler(pitch, yaw, 0), 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
             PlaceCamera(false);
         }
         public void SnapToTarget()
@@ -122,7 +117,7 @@ namespace Adventure.Player
             if (target == null) return;
             pivot = target.position;
             smoothedRotation = Quaternion.Euler(pitch, yaw, 0);
-            currentDistance = FollowDistance;
+            currentDistance = distance;
             PlaceCamera(true);
         }
         public void Configure(Transform newTarget, Transform newPlayerRoot, PlayerInputReader newInput)
@@ -155,13 +150,13 @@ namespace Adventure.Player
         private void PlaceCamera(bool snap)
         {
             Vector3 backward = smoothedRotation * Vector3.back;
-            float safeDistance = FollowDistance;
+            float safeDistance = distance;
             int count;
             // Ignored mechanisms still occupy query results. Grow the reusable buffer
             // if full so a wall behind a dense mechanism is not accidentally missed.
             while (true)
             {
-                count = Physics.SphereCastNonAlloc(pivot, collisionRadius, backward, hits, FollowDistance, obstructionMask, QueryTriggerInteraction.Ignore);
+                count = Physics.SphereCastNonAlloc(pivot, collisionRadius, backward, hits, distance, obstructionMask, QueryTriggerInteraction.Ignore);
                 if (count < hits.Length) break;
                 System.Array.Resize(ref hits, hits.Length * 2);
             }
