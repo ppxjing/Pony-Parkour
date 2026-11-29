@@ -66,7 +66,7 @@ namespace Adventure.Player
 
         public void RequestDeath(Vector3 sourcePosition)
         {
-            if (!enabled || IsDead || deathRequested || Time.time < protectedUntil) return;
+            if (!enabled || motor.ArenaControls || IsDead || deathRequested || Time.time < protectedUntil) return;
             deathRequested = true;
             hazardPosition = sourcePosition;
             inheritedVelocity = controller.velocity;

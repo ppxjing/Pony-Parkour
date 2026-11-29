@@ -26,6 +26,7 @@ namespace Adventure.Player
         [SerializeField] private Vector3 sprintEffectOffset = new Vector3(0f, 0.5f, -0.5f);
         private ParticleSystem sprintEffect;
         private float sprintRemaining, sprintCooldownRemaining;
+        public float MoveSpeed => moveSpeed;
         public bool IsSprinting => sprintRemaining > 0f;
         public float SprintRemaining => sprintRemaining;
         public float SprintCooldownRemaining => sprintCooldownRemaining;
@@ -66,6 +67,7 @@ namespace Adventure.Player
 private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpRequested = float.NegativeInfinity;
         public bool IsGrounded => controller != null && controller.isGrounded;
         public Vector3 FootPosition => controller.bounds.center - Vector3.up * controller.bounds.extents.y;
+        public bool ArenaControls { get; set; }
 
         private void Awake()
         {
@@ -89,7 +91,8 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             float speedMultiplier = IsSprinting ? sprintSpeedMultiplier : 1f;
             Vector3 desired = (forward * stick.y + right * stick.x) * (moveSpeed * speedMultiplier);
-            horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, desired, acceleration * speedMultiplier * dt);
+            horizontalVelocity = ArenaControls ? desired :
+                Vector3.MoveTowards(horizontalVelocity, desired, acceleration * speedMultiplier * dt);
             if (desired.sqrMagnitude > 0.001f)
                 visuals.rotation = Quaternion.RotateTowards(visuals.rotation, Quaternion.LookRotation(desired), turnSpeed * dt);
 
@@ -394,7 +397,7 @@ private void OnDisable()
 
         public void RespawnFromObstacle(Vector3 sourcePosition)
         {
-            if (!isActiveAndEnabled || Time.time < obstacleRespawnCooldownUntil) return;
+            if (ArenaControls || !isActiveAndEnabled || Time.time < obstacleRespawnCooldownUntil) return;
             obstacleRespawnCooldownUntil = Time.time + 0.35f;
             // Lethal contact must enter the death state before delayed respawn.
             var death = GetComponent<PlayerDeath>();

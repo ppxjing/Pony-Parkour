@@ -1,0 +1,21 @@
+fileFormatVersion: 2
+guid: c1f086a4c12d41c9b5cca959b4afca6b
+ModelImporter:
+  serializedVersion: 24300
+  internalIDToNameTable: []
+  externalObjects: {}
+  materials:
+    materialImportMode: 0
+  meshes:
+    globalScale: 1
+    useFileUnits: 1
+    useFileScale: 1
+    weldVertices: 1
+    fileIdsGeneration: 2
+  tangentSpace:
+    normalImportMode: 0
+  importAnimation: 0
+  animationType: 0
+  userData: SheepWhite by vertexcat; CC0 1.0; https://vertexcat.itch.io/farm-animals-set
+  assetBundleName:
+  assetBundleVariant:
