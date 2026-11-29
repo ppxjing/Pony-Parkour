@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace ToyDash
 {
-    public sealed class SheepHud : MonoBehaviour
+    public sealed partial class SheepHud : MonoBehaviour
     {
         [SerializeField] private SheepArena arena;
         [SerializeField] private GameObject setup, gameplay, pause, endConfirmation, results, giftPanel;
@@ -23,13 +23,14 @@ namespace ToyDash
         
         private Polarity startSide = Polarity.Catch;
         private bool ending, configuring = true;
-        private int eventNumber, displayedGiftVersion = -1;
+        private int displayedGiftVersion = -1;
         private Color scoreColor;
         private Vector3 scoreScale;
         private Slider startPosition;
 
         private void Awake()
         {
+            BuildGiftPanel();
             var hudRect = (RectTransform)gameplay.transform;
             var scaler = hudRect.GetComponentInParent<CanvasScaler>(true);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
@@ -242,20 +243,9 @@ namespace ToyDash
                         Resume();
                 }
 
-                if (round.Status == RoundStatus.Playing)
-                {
-                    if (keyboard.tKey.wasPressedThisFrame)
-                        giftPanel.SetActive(!giftPanel.activeSelf);
-                    if (giftPanel.activeSelf)
-                    {
-                        int amount = keyboard.ctrlKey.isPressed ? 10 : 1;
-                        if (keyboard.digit1Key.wasPressedThisFrame)
-                            Simulate(Polarity.Catch, amount);
-                        if (keyboard.digit2Key.wasPressedThisFrame)
-                            Simulate(Polarity.Chase, amount);
-                    }
-                }
+                UpdateGiftInput(keyboard, round.Status);
             }
+            if (giftQueue.Dispatch(128, null) > 0 && giftPanel.activeSelf) RefreshGiftLabels();
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.Status == RoundStatus.Cleared || round.Status == RoundStatus.Ended;
@@ -264,8 +254,8 @@ namespace ToyDash
             pause.SetActive(paused && !ending);
             endConfirmation.SetActive(paused && ending);
             results.SetActive(complete && !configuring);
-            if (configuring || complete)
-                giftPanel.SetActive(false);
+            if (round.Status != RoundStatus.Playing && giftPanel.activeSelf)
+                ShowGiftPanel(false);
 
             if (displayedGiftVersion != arena.Gifts.Version)
             {
@@ -304,17 +294,6 @@ namespace ToyDash
             }
         }
 
-        private void Simulate(Polarity side, int amount)
-        {
-            int id = ++eventNumber;
-            int viewer = id % 4 + 1;
-            if (!arena.Gifts.Apply(arena.Round, $"local:{id}", $"viewer:{viewer}", $"Viewer {viewer}", side, amount))
-                return;
-
-            catchRanks.text = FormatRanks(Polarity.Catch);
-            chaseRanks.text = FormatRanks(Polarity.Chase);
-        }
-
         private string FormatRanks(Polarity side)
         {
             GiftRank[] ranks = arena.Gifts.TopThree(side);
@@ -325,3 +304,4 @@ namespace ToyDash
         }
     }
 }
+

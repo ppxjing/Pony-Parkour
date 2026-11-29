@@ -87,7 +87,7 @@ namespace Adventure.Player
         private void LateUpdate()
         {
             if (target == null || input == null) return;
-            if (GamePauseMenu.IsAnyPaused) return;
+            if (GamePauseMenu.IsAnyPaused || ToyDash.SheepHud.GiftPanelOpen) return;
             bool countingDown = startCountdown != null && startCountdown.IsCountingDown;
             if (countingDown || wasCountingDown)
             {
@@ -186,3 +186,4 @@ namespace Adventure.Player
         { maxPitch = Mathf.Max(minPitch, maxPitch); pitch = Mathf.Clamp(pitch, minPitch, maxPitch); }
     }
 }
+
