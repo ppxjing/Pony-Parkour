@@ -15,6 +15,16 @@ namespace ToyDash
         [SerializeField] private Transform arenaFloor;
         [SerializeField] private float fleeNoticeDistance = 13f;
         [SerializeField] private float contactPadding = 0.20f;
+        [Header("Animated sheep (Assets/ToyDashSheep)")]
+        [SerializeField] private GameObject animatedSheepModel;
+        [SerializeField] private RuntimeAnimatorController sheepAnimator;
+        [SerializeField] private Material normalSheepMaterial;
+        [SerializeField] private Material evilSheepMaterial;
+
+        private static readonly int WalkState = Animator.StringToHash("Walk");
+        private static readonly int RunState = Animator.StringToHash("Run");
+        private static readonly int ShakeState = Animator.StringToHash("Shake");
+        private const float ShakeDuration = .27f;
 
         private sealed class Sheep
         {
@@ -31,6 +41,10 @@ namespace ToyDash
             public float CatchTime = float.NegativeInfinity;
             public Vector3 JumpStart, JumpEnd, JumpLift;
             public float JumpElapsed, JumpDuration, NextJumpCheck;
+            public Animator Animator;
+            public int AnimState;
+            public float ShakeUntil;
+            public float LostSince = -1f;
         }
 
         private readonly List<Sheep> flock = new List<Sheep>();
@@ -43,6 +57,11 @@ namespace ToyDash
         private static readonly float[] CornerEscapeAngles = { 70f, -70f, 105f, -105f, 145f, -145f, 0f, 35f, -35f };
         private int escapeChecksRemaining;
         private float SheepSpeed => Mathf.Max(0f, player.MoveSpeed - .01f);
+        [Tooltip("Fleeing (near the player) run speed as a fraction of the player's Shift sprint speed.")]
+        [SerializeField, Range(.5f, 1f)] private float runSpeedOfPlayerSprint = .9f;
+        // Far from the player: same speed as the player's normal move. Near: a bit slower than the sprint.
+        private float SheepWalkSpeed => player.MoveSpeed;
+        private float SheepRunSpeed => Mathf.Max(SheepWalkSpeed, player.SprintSpeed * runSpeedOfPlayerSprint);
         private static readonly float[] PounceDistances = { 1.2f, 2f, 3f };
         private static readonly float[] JumpAngles = { 0f, 25f, -25f };
         private int jumpChecksRemaining;
@@ -89,6 +108,7 @@ namespace ToyDash
             sheepSpawnCenter = spawnPoint.position;
             playerFacing = player.transform.rotation;
             player.ArenaControls = true;
+            player.UnlimitedSprint = true; // hold Shift to sprint, no duration or cooldown
             playerCapsule = player.GetComponent<CharacterController>();
             orbit = player.transform.root.GetComponentInChildren<ThirdPersonOrbitCamera>(true);
             if (orbit != null)
@@ -116,9 +136,21 @@ namespace ToyDash
             redEye.SetColor("_EmissionColor", new Color(1.5f, .02f, .02f));
             teamEye = new Material(standard) { color = new Color(.04f, .36f, .26f) };
             teamWool = new Material(standard) { color = new Color(.72f, .94f, .77f) };
-            sheepModel = Resources.Load<GameObject>("ToyDash/SheepWhite");
+            if (animatedSheepModel != null && normalSheepMaterial != null && evilSheepMaterial != null)
+            {
+                // Animated kind/evil sheep share one skeleton: swap materials instead of models.
+                sheepModel = animatedSheepModel;
+                wildModelMaterial = new Material(normalSheepMaterial);
+                // Light mint tint on the textured wool so caught sheep stay readable without looking sick.
+                teamModelMaterial = new Material(normalSheepMaterial) { color = new Color(.86f, 1f, .88f) };
+                chaseModelMaterial = new Material(evilSheepMaterial);
+            }
+            else
+            {
+                sheepModel = Resources.Load<GameObject>("ToyDash/SheepWhite");
+            }
             Shader sheepShader = Resources.Load<Shader>("ToyDash/SheepVertexColor");
-            if (sheepModel != null && sheepShader != null)
+            if (wildModelMaterial == null && sheepModel != null && sheepShader != null)
             {
                 wildModelMaterial = new Material(sheepShader);
                 teamModelMaterial = new Material(sheepShader) { color = teamWool.color };
@@ -224,6 +256,15 @@ namespace ToyDash
                 nextPursuitReposition = Time.time + 1.25f;
                 if (chasing)
                     ReleaseFlipShockwave(feet);
+                foreach (Sheep sheep in flock)
+                {
+                    if (sheep.Animator == null)
+                        continue;
+                    sheep.Animator.speed = 1f;
+                    sheep.Animator.Play(ShakeState, 0, 0f);
+                    sheep.AnimState = ShakeState;
+                    sheep.ShakeUntil = Time.time + ShakeDuration;
+                }
             }
             if (chasing && needed <= 0 && Time.time >= nextPursuitReposition)
             {
@@ -288,7 +329,9 @@ namespace ToyDash
                     UpdateSheepPath(sheep, sheepPosition, feet, followTarget, chasing);
                 }
 
-                AnimateSheep(sheep, !chasing && !follows && offset.sqrMagnitude < 225f);
+                AnimateSheep(sheep, !chasing && !follows && offset.sqrMagnitude < 225f, chasing,
+                    !chasing && !follows && offset.sqrMagnitude <= fleeNoticeDistance * fleeNoticeDistance,
+                    SheepWalkSpeed, feet);
                 sheep.PreviousPosition = sheepPosition;
                 if (follows)
                     followTarget = sheepPosition;
@@ -311,7 +354,8 @@ namespace ToyDash
 
         private void SeparateGroundedSheep()
         {
-            const float minimum = .65f;
+            // The chibi sheep's ears make it ~.7 m wide, so keep bodies a bit further apart than that.
+            float minimum = animatedSheepModel != null ? .85f : .65f;
             int count = flock.Count;
             if (count > spacingPositions.Length)
             {
@@ -350,6 +394,27 @@ namespace ToyDash
                     Vector3 correction = direction * ((minimum - distance) * .5f);
                     spacingOffsets[i] += correction;
                     spacingOffsets[j] -= correction;
+                }
+            }
+
+            // Caught sheep in the line must not sink into the pony: keep them outside its capsule.
+            if (animatedSheepModel != null && Round.Side != Polarity.Chase)
+            {
+                Vector3 feet = player.FootPosition;
+                float keepOut = (playerCapsule != null ? playerCapsule.bounds.extents.x : .4f) + .5f;
+                for (int i = 0; i < count; i++)
+                {
+                    if (!spacingActive[i] || !flock[i].Follows)
+                        continue;
+                    Vector3 away = spacingPositions[i] - feet;
+                    if (Mathf.Abs(away.y) >= .6f)
+                        continue;
+                    away.y = 0f;
+                    float distance = away.magnitude;
+                    if (distance >= keepOut)
+                        continue;
+                    Vector3 direction = distance > .001f ? away / distance : -player.transform.forward;
+                    spacingOffsets[i] += direction * (keepOut - distance);
                 }
             }
 
@@ -560,15 +625,28 @@ namespace ToyDash
             visual.SetParent(agent.transform, false);
             while (agent.transform.childCount > 1)
                 agent.transform.GetChild(0).SetParent(visual, false);
-            MeshRenderer model = null;
+            Renderer model = null;
+            Animator animator = null;
             if (wildModelMaterial != null)
             {
                 GameObject imported = Instantiate(sheepModel, visual, false);
-                model = imported.GetComponentInChildren<MeshRenderer>();
+                model = imported.GetComponentInChildren<Renderer>();
+                if (model != null && sheepAnimator != null)
+                {
+                    animator = imported.GetComponentInChildren<Animator>();
+                    if (animator == null)
+                        animator = imported.AddComponent<Animator>();
+                    animator.runtimeAnimatorController = sheepAnimator;
+                    animator.applyRootMotion = false;
+                    // Only 5 bones per sheep: always animate so off-bounds culling can't freeze legs mid-walk.
+                    animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    animator.Play(WalkState, 0, Random.value);
+                }
                 if (model != null)
                 {
                     Bounds bounds = model.bounds;
-                    float scale = .76f / bounds.size.z;
+                    // The chibi sheep has a big head, so size it a little shorter than the old block sheep.
+                    float scale = (sheepModel == animatedSheepModel ? .64f : .76f) / bounds.size.z;
                     imported.transform.localScale *= scale;
                     Vector3 pivot = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
                     imported.transform.localPosition = (visual.position - pivot) * scale;
@@ -590,6 +668,7 @@ namespace ToyDash
             flock.Add(new Sheep
             {
                 Agent = agent, Eyes = eyes, Model = model, Visual = visual, PreviousPosition = spawnPosition,
+                Animator = animator, AnimState = WalkState,
                 NextPathUpdate = Time.time + Random.Range(0f, 0.25f)
             });
             return true;
@@ -631,7 +710,11 @@ namespace ToyDash
 
             bool following = sheep.Follows && !chasing;
             Vector3 target = following ? leader : feet;
-            agent.speed = SheepSpeed;
+            bool near = Vector3.ProjectOnPlane(position - feet, Vector3.up).sqrMagnitude <=
+                fleeNoticeDistance * fleeNoticeDistance;
+            // Wild sheep walk at the player's pace when far and run (a bit under the sprint) when the
+            // player gets close; followers run so the line keeps up; the chase pack keeps its old pace.
+            agent.speed = chasing ? SheepSpeed : following || near ? SheepRunSpeed : SheepWalkSpeed;
             agent.autoBraking = !chasing;
             agent.stoppingDistance = following ? .78f : .05f;
 
@@ -660,6 +743,124 @@ namespace ToyDash
             if (NavMesh.SamplePosition(target, out NavMeshHit hit, following || chasing ? 4f : .6f, filter) &&
                 (!agent.hasPath || (agent.destination - hit.position).sqrMagnitude > .04f))
                 agent.SetDestination(hit.position);
+
+            if (following)
+                UpdateFollowerCatchUp(sheep, position, feet, leader, filter);
+        }
+
+        // The bedroom NavMesh is split into many islands the pony can jump between but the agents can't
+        // walk between, so caught sheep used to be shaken off the line. When a follower has no walkable
+        // route (or is left far behind / on another level) it hops after the pony instead.
+        private void UpdateFollowerCatchUp(Sheep sheep, Vector3 position, Vector3 feet, Vector3 leader,
+            NavMeshQueryFilter filter)
+        {
+            NavMeshAgent agent = sheep.Agent;
+            Vector3 toLeader = leader - position;
+            float flat = new Vector2(toLeader.x, toLeader.z).magnitude;
+            bool noRoute = !agent.pathPending && agent.hasPath && agent.pathStatus != NavMeshPathStatus.PathComplete;
+            bool otherLevel = Mathf.Abs(toLeader.y) > .6f && flat < 8f;
+            bool lost = otherLevel || (flat > 1.6f && (noRoute || flat > 6f));
+            if (!lost)
+            {
+                sheep.LostSince = -1f;
+                return;
+            }
+            if (sheep.LostSince < 0f)
+                sheep.LostSince = Time.time;
+            float lostFor = Time.time - sheep.LostSince;
+            if (lostFor < .35f)
+                return;
+
+            Vector3 back = -Vector3.ProjectOnPlane(player.transform.forward, Vector3.up).normalized;
+            if (back == Vector3.zero) back = Vector3.back;
+            Vector3 side = Vector3.Cross(Vector3.up, back);
+            Vector3[] offsets = { back * 1.0f, back * .9f + side * .8f, back * .9f - side * .8f, side * 1.0f, -side * 1.0f, back * 1.8f };
+            foreach (Vector3 offset in offsets)
+            {
+                if (!NavMesh.SamplePosition(feet + offset, out NavMeshHit landing, .9f, filter) ||
+                    Mathf.Abs(landing.position.y - feet.y) > .6f)
+                    continue;
+                Vector3 travel = landing.position - position;
+                float distance = new Vector2(travel.x, travel.z).magnitude;
+                if (distance > 10f || travel.y > 5f || !HasLandingSpace(sheep, landing.position))
+                    continue;
+
+                Vector3 lift = Vector3.up * Mathf.Max(1.1f, travel.y + 1f);
+                Vector3 direction = Vector3.ProjectOnPlane(travel, Vector3.up);
+                if (direction.sqrMagnitude < .001f) direction = -back;
+                // Prefer a clean arc; if none is found soon, hop anyway on a higher arc (a brief brush
+                // past a ledge mid-air reads better than the sheep being left behind).
+                bool clear = JumpArcIsClear(position, landing.position, lift);
+                if (!clear && lostFor >= .8f)
+                {
+                    lift = Vector3.up * Mathf.Max(1.6f, travel.y + 1.6f);
+                    clear = true;
+                }
+                if (clear)
+                {
+                    BeginSheepJump(sheep, position, landing.position, direction.normalized,
+                        Mathf.Clamp(distance / 7f, .45f, .9f), lift);
+                    sheep.LostSince = -1f;
+                    return;
+                }
+                // No clear arc for a while: move it up quietly while nobody can see it.
+                if (lostFor > 2.5f && IsHiddenSpawn(position) && IsHiddenSpawn(landing.position) &&
+                    agent.Warp(landing.position))
+                {
+                    agent.ResetPath();
+                    sheep.PreviousPosition = landing.position;
+                    sheep.LostSince = -1f;
+                    return;
+                }
+            }
+
+            // The pony's level is full (small box tops fit only a few sheep): gather close by instead,
+            // e.g. at the foot of the ledge, rather than waiting far away.
+            float currentFlat = Vector2.Distance(new Vector2(position.x, position.z), new Vector2(feet.x, feet.z));
+            if (lostFor < .8f || currentFlat < 3.5f)
+                return;
+            for (int ring = 0; ring < 8; ring++)
+            {
+                Vector3 offset = Quaternion.AngleAxis(ring * 45f, Vector3.up) * back * 2.2f;
+                if (!NavMesh.SamplePosition(feet + offset + Vector3.down * 2f, out NavMeshHit near, 2.5f, filter))
+                    continue;
+                Vector3 travel = near.position - position;
+                float distance = new Vector2(travel.x, travel.z).magnitude;
+                float nearFlat = Vector2.Distance(new Vector2(near.position.x, near.position.z), new Vector2(feet.x, feet.z));
+                if (nearFlat > 3f || distance > 10f || travel.y > 5f || !HasLandingSpace(sheep, near.position))
+                    continue;
+                Vector3 direction = Vector3.ProjectOnPlane(travel, Vector3.up);
+                if (direction.sqrMagnitude < .001f) direction = -back;
+                BeginSheepJump(sheep, position, near.position, direction.normalized,
+                    Mathf.Clamp(distance / 7f, .45f, .9f), Vector3.up * Mathf.Max(1.3f, travel.y + 1.2f));
+                sheep.LostSince = Time.time; // stays "lost" until the pony comes back to its level
+                return;
+            }
+
+            // Still stranded (walled-in corner, isolated NavMesh island, or far behind): hop toward the
+            // pony in steps of up to 8 m until it reaches walkable ground connected to the pony.
+            if (lostFor < 1.2f)
+                return;
+            Vector3 toward = Vector3.ProjectOnPlane(feet - position, Vector3.up);
+            float step = Mathf.Min(8f, toward.magnitude - 2f);
+            if (step < 1.5f)
+                return;
+            toward.Normalize();
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                Vector3 aim = position + Quaternion.AngleAxis((attempt == 1 ? 25f : attempt == 2 ? -25f : 0f), Vector3.up) * toward * step;
+                if (!NavMesh.SamplePosition(aim, out NavMeshHit hop, 2f, filter))
+                    continue;
+                Vector3 travel = hop.position - position;
+                if (travel.y > 5f || Vector3.Dot(Vector3.ProjectOnPlane(travel, Vector3.up), toward) < 1f ||
+                    !HasLandingSpace(sheep, hop.position))
+                    continue;
+                float distance = new Vector2(travel.x, travel.z).magnitude;
+                BeginSheepJump(sheep, position, hop.position, Vector3.ProjectOnPlane(travel, Vector3.up).normalized,
+                    Mathf.Clamp(distance / 8f, .45f, 1f), Vector3.up * Mathf.Max(1.6f, travel.y + 1.4f));
+                sheep.LostSince = Time.time - .9f; // re-check soon after landing
+                return;
+            }
         }
 
         private void UpdateEscapeRoute(Sheep sheep, Vector3 position, Vector3 feet, NavMeshQueryFilter filter)
@@ -1067,9 +1268,46 @@ namespace ToyDash
             sheep.NextPathUpdate = 0f;
         }
 
-        private static void AnimateSheep(Sheep sheep, bool canTaunt)
+        private static void AnimateSheep(Sheep sheep, bool canTaunt, bool chasing, bool nearPlayer, float walkSpeed,
+            Vector3 playerFeet)
         {
             float speed = sheep.Agent.velocity.magnitude;
+            if (sheep.Animator != null)
+            {
+                Vector3 moved = Vector3.ProjectOnPlane(sheep.Agent.transform.position - sheep.PreviousPosition, Vector3.up);
+                float dt = Mathf.Max(Time.deltaTime, .0001f);
+                float movedSpeed = moved.magnitude / dt;
+                // Yaw only, always upright. Caught sheep in the line keep their face on the pony;
+                // everyone else faces the way they actually move (the agent's own rotation lags).
+                Vector3 look = sheep.Follows && !chasing
+                    ? Vector3.ProjectOnPlane(playerFeet - sheep.Agent.transform.position, Vector3.up)
+                    : movedSpeed > .25f ? moved : Vector3.ProjectOnPlane(sheep.Visual.forward, Vector3.up);
+                Quaternion current = Quaternion.LookRotation(
+                    Vector3.ProjectOnPlane(sheep.Visual.forward, Vector3.up).sqrMagnitude > .0001f
+                        ? Vector3.ProjectOnPlane(sheep.Visual.forward, Vector3.up) : Vector3.forward, Vector3.up);
+                sheep.Visual.rotation = look.sqrMagnitude > .0001f
+                    ? Quaternion.RotateTowards(current, Quaternion.LookRotation(look, Vector3.up), 720f * dt)
+                    : current;
+                speed = Mathf.Min(speed, movedSpeed);
+
+                if (Time.time >= sheep.ShakeUntil)
+                {
+                    // Near the player (or on the chase side): Run. Far away: Walk. Standing still: hold the pose.
+                    bool moving = movedSpeed > .25f;
+                    bool run = sheep.JumpDuration > 0f || (moving && (chasing || nearPlayer));
+                    int state = run ? RunState : WalkState;
+                    if (sheep.AnimState != state)
+                    {
+                        sheep.Animator.CrossFadeInFixedTime(state, .12f);
+                        sheep.AnimState = state;
+                    }
+                    sheep.Animator.speed = !moving && sheep.JumpDuration <= 0f ? 0f :
+                        run ? Mathf.Clamp(movedSpeed / Mathf.Max(.1f, walkSpeed), .9f, 1.6f)
+                            : Mathf.Clamp(movedSpeed / Mathf.Max(.1f, walkSpeed) * 1.3f, .5f, 1.4f);
+                }
+                else
+                    sheep.Animator.speed = 1f;
+            }
             float gait = Mathf.Clamp01(speed / 2.6f);
             float hop = Mathf.Abs(Mathf.Sin(Time.time * (10f + speed * .7f) + sheep.Agent.GetInstanceID()));
             float elapsed = Time.time - sheep.CatchTime;
@@ -1081,6 +1319,8 @@ namespace ToyDash
                 if (beat < .9f)
                     idleHop = .26f * Mathf.Abs(Mathf.Sin(beat * Mathf.PI / .45f));
             }
+            if (sheep.Animator != null)
+                hop = 0f; // the Run/Walk clips already bounce
             sheep.Visual.localPosition = Vector3.up * (hop * .11f * gait + pop * .38f + idleHop);
             sheep.Visual.localScale = new Vector3(1f + pop * .12f, 1f + pop * .32f, 1f + pop * .12f);
         }

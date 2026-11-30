@@ -27,6 +27,7 @@ namespace Adventure.Player
         private ParticleSystem sprintEffect;
         private float sprintRemaining, sprintCooldownRemaining;
         public float MoveSpeed => moveSpeed;
+        public float SprintSpeed => moveSpeed * sprintSpeedMultiplier;
         public bool IsSprinting => sprintRemaining > 0f;
         public float SprintRemaining => sprintRemaining;
         public float SprintCooldownRemaining => sprintCooldownRemaining;
@@ -68,6 +69,8 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         public bool IsGrounded => controller != null && controller.isGrounded;
         public Vector3 FootPosition => controller.bounds.center - Vector3.up * controller.bounds.extents.y;
         public bool ArenaControls { get; set; }
+        /// <summary>Hold Shift to sprint for as long as it is held: no duration or cooldown (Toy Dash sheep game).</summary>
+        public bool UnlimitedSprint { get; set; }
 
         private void Awake()
         {
@@ -84,8 +87,21 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             if (dt <= 0f) return;
             FollowSupport(dt);
             if (!isActiveAndEnabled) return;
-            UpdateSprint(dt);
-            if (input.SprintPressed) TryStartSprint();
+            if (UnlimitedSprint)
+            {
+                sprintCooldownRemaining = 0f;
+                bool wantSprint = input.SprintHeld && input.Move.sqrMagnitude > .01f;
+                if (wantSprint && !IsSprinting) TryStartSprint();
+                if (IsSprinting && !wantSprint) EndSprint();
+                if (IsSprinting) sprintRemaining = float.PositiveInfinity;
+                sprintCooldownRemaining = 0f;
+                if (IsSprinting && (!input.isActiveAndEnabled || Time.time < racerControlLockUntil)) EndSprint();
+            }
+            else
+            {
+                UpdateSprint(dt);
+                if (input.SprintPressed) TryStartSprint();
+            }
             Vector2 stick = (IsSlipping || Time.time < racerControlLockUntil) ? Vector2.zero : Vector2.ClampMagnitude(input.Move, 1f);
             Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
