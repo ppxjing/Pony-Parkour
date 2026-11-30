@@ -171,6 +171,9 @@ public sealed class SelectedPlayerCharacter : MonoBehaviour
             case "horse":
                 // Only the "horse" model: smaller, and lowered independently.
                 return (1.1f, 0f);
+            case "shepherd":
+                // Toy Dash sheep game: the shepherdess (Arsart, CC BY 4.0).
+                return (1.52f, 0f);
             default:
                 // flowerhorse and flowerhorse_b keep the current look.
                 return (1.5f, -0.5f);
@@ -191,6 +194,8 @@ public sealed class SelectedPlayerCharacter : MonoBehaviour
         if (motor == null) return;
 
         string id = PlayerPrefs.GetString(CharacterSelectionPage.SelectionKey, "horse");
+        // The Toy Dash sheep game always plays as the shepherdess, whatever was picked in the menu.
+        if (scene.name == "ToyDash_Playtest") id = "shepherd";
         GameObject source = Resources.Load<GameObject>("PlayerCharacterPrefabs/" + id);
         if (source == null) source = Resources.Load<GameObject>("PlayerCharacters/" + id + "/" + id);
         if (source == null)

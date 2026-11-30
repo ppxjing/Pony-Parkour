@@ -120,14 +120,8 @@ namespace ToyDash
                 view.gameObject.AddComponent<ToyDashColorGrade>();
             }
             SealFloorGaps();
-            ponyRenderers = player.transform.root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            originalMaterials = new Material[ponyRenderers.Length][];
-            immunityMaterials = new Material[ponyRenderers.Length][];
-            for (int i = 0; i < ponyRenderers.Length; i++)
-            {
-                originalMaterials[i] = ponyRenderers[i].sharedMaterials;
-                immunityMaterials[i] = System.Array.ConvertAll(originalMaterials[i], MakeTransparent);
-            }
+            // Sprint trail: colourful glow from the feet instead of behind the waist.
+            player.SprintEffectOffset = new Vector3(0f, .06f, -.15f);
 
             Shader standard = Shader.Find("Standard");
             normalEye = new Material(standard) { color = new Color(.12f, .07f, .06f) };
@@ -141,8 +135,8 @@ namespace ToyDash
                 // Animated kind/evil sheep share one skeleton: swap materials instead of models.
                 sheepModel = animatedSheepModel;
                 wildModelMaterial = new Material(normalSheepMaterial);
-                // Light mint tint on the textured wool so caught sheep stay readable without looking sick.
-                teamModelMaterial = new Material(normalSheepMaterial) { color = new Color(.86f, 1f, .88f) };
+                // Faint sky-blue tint on the textured wool marks the sheep the shepherd has caught.
+                teamModelMaterial = new Material(normalSheepMaterial) { color = new Color(.70f, .70f, 1f) };
                 chaseModelMaterial = new Material(evilSheepMaterial);
             }
             else
@@ -163,6 +157,18 @@ namespace ToyDash
 
         private void Start()
         {
+            // The selected player model (the shepherdess here) is swapped in on sceneLoaded, which runs
+            // after Awake, so cache the visible renderers now.
+            ponyRenderers = System.Array.FindAll(
+                player.transform.root.GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.enabled);
+            originalMaterials = new Material[ponyRenderers.Length][];
+            immunityMaterials = new Material[ponyRenderers.Length][];
+            for (int i = 0; i < ponyRenderers.Length; i++)
+            {
+                originalMaterials[i] = ponyRenderers[i].sharedMaterials;
+                immunityMaterials[i] = System.Array.ConvertAll(originalMaterials[i], MakeTransparent);
+            }
+
             if (!roomFloorY.HasValue)
                 return;
 
@@ -355,7 +361,7 @@ namespace ToyDash
         private void SeparateGroundedSheep()
         {
             // The chibi sheep's ears make it ~.7 m wide, so keep bodies a bit further apart than that.
-            float minimum = animatedSheepModel != null ? .85f : .65f;
+            float minimum = animatedSheepModel != null ? .66f : .65f;
             int count = flock.Count;
             if (count > spacingPositions.Length)
             {
@@ -646,7 +652,7 @@ namespace ToyDash
                 {
                     Bounds bounds = model.bounds;
                     // The chibi sheep has a big head, so size it a little shorter than the old block sheep.
-                    float scale = (sheepModel == animatedSheepModel ? .64f : .76f) / bounds.size.z;
+                    float scale = (sheepModel == animatedSheepModel ? .45f : .76f) / bounds.size.z;
                     imported.transform.localScale *= scale;
                     Vector3 pivot = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
                     imported.transform.localPosition = (visual.position - pivot) * scale;

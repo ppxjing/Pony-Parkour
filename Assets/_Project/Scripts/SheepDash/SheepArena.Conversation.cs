@@ -27,6 +27,17 @@ namespace ToyDash
             for (int i = 0; i < bubbles.Length; i++)
                 if (bubbles[i]) bubbles[i].enabled = false;
             System.Array.Clear(speakers, 0, speakers.Length);
+            HideFollowerCalls();
+            HideFollowerFeedback();
+        }
+
+        private void HideFollowerCalls()
+        {
+            for (int i = 0; i < mamaBubbles.Length; i++)
+            {
+                if (mamaBubbles[i]) mamaBubbles[i].gameObject.SetActive(false);
+                mamaSpeakers[i] = null;
+            }
         }
 
         private bool OnScreen(Sheep sheep, out Vector3 point)
@@ -45,11 +56,13 @@ namespace ToyDash
 
         private void UpdateConversation(Vector3 feet)
         {
+            UpdateFollowerFeedback(); // +1 / heart / shepherd's rope (SheepArena.FollowerFeedback.cs)
             if (!view || Round.Status != RoundStatus.Playing) return;
             if (Round.Side != Polarity.Catch)
             {
                 if (voice != null || target != null || speakers[0] != null || speakers[1] != null)
                     ResetConversation();
+                HideFollowerCalls(); // on the chase side the line turns into the berserk pack
                 sampledFeet = feet;
                 sampleAt = Time.time;
                 return;
@@ -115,6 +128,142 @@ namespace ToyDash
                 if (bubbles[i].enabled)
                     bubbles[i].rectTransform.anchorMin = bubbles[i].rectTransform.anchorMax = new Vector2(p.x,p.y);
             }
+            UpdateFollowerCalls();
+        }
+
+        // ---- Caught sheep in the line call "MAMA" at the shepherd now and then. ----
+        private const int MaxMamaBubbles = 6; // at most this many "MAMA" bubbles on screen at once
+        private readonly RawImage[] mamaBubbles = new RawImage[MaxMamaBubbles];
+        private readonly Sheep[] mamaSpeakers = new Sheep[MaxMamaBubbles];
+        private readonly float[] mamaExpires = new float[MaxMamaBubbles];
+        private int mamaSlot;
+        private float nextMama;
+        private static Texture2D mamaBubbleTexture;
+
+        private void UpdateFollowerCalls()
+        {
+            if (Time.time >= nextMama)
+            {
+                nextMama = Time.time + Random.Range(.25f, .8f);
+                Sheep pick = null;
+                int seen = 0;
+                foreach (Sheep sheep in flock)
+                {
+                    if (!sheep.Follows || System.Array.IndexOf(mamaSpeakers, sheep) >= 0 || !OnScreenAny(sheep, out _))
+                        continue;
+                    if (Random.Range(0, ++seen) == 0) pick = sheep; // uniform pick among visible followers
+                }
+                // Use a free slot only, so at most MaxMamaBubbles show at once and none is cut short.
+                int free = -1;
+                for (int k = 0; k < MaxMamaBubbles && free < 0; k++)
+                {
+                    int s = (mamaSlot + k) % MaxMamaBubbles;
+                    if (mamaSpeakers[s] == null || Time.time >= mamaExpires[s]) free = s;
+                }
+                if (pick != null && free >= 0)
+                {
+                    mamaSlot = free;
+                    RawImage bubble = MamaBubble(mamaSlot);
+                    mamaSpeakers[mamaSlot] = pick;
+                    mamaExpires[mamaSlot] = Time.time + Random.Range(1.3f, 1.9f);
+                    bubble.transform.localScale = Vector3.one * Random.Range(.75f, 0.88f);
+                    mamaSlot = (mamaSlot + 1) % mamaBubbles.Length;
+                }
+            }
+            for (int i = 0; i < mamaBubbles.Length; i++)
+            {
+                if (!mamaBubbles[i]) continue;
+                Vector3 p = default;
+                bool show = Time.time < mamaExpires[i] && mamaSpeakers[i] != null && mamaSpeakers[i].Follows &&
+                            OnScreenAny(mamaSpeakers[i], out p);
+                mamaBubbles[i].gameObject.SetActive(show);
+                if (show)
+                    mamaBubbles[i].rectTransform.anchorMin = mamaBubbles[i].rectTransform.anchorMax = new Vector2(p.x, p.y);
+                else
+                    mamaSpeakers[i] = null;
+            }
+        }
+
+        private bool OnScreenAny(Sheep sheep, out Vector3 point)
+        {
+            point = default;
+            if (sheep == null || !sheep.Agent) return false;
+            Vector3 head = sheep.Agent.transform.position + Vector3.up * .85f;
+            point = view.WorldToViewportPoint(head);
+            if (point.z <= 0 || point.z > 38 || point.x <= .05f || point.x >= .95f || point.y <= .07f || point.y >= .82f)
+                return false;
+            // Same rule as the emoji bubbles: no bubble for a sheep hidden behind furniture.
+            Vector3 body = sheep.Agent.transform.position + Vector3.up * .42f;
+            Vector3 ray = body - view.transform.position;
+            return !Physics.Raycast(view.transform.position, ray.normalized, out var hit, ray.magnitude - .45f,
+                view.cullingMask, QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(sheep.Agent.transform) ||
+                hit.transform.IsChildOf(player.transform.root);
+        }
+
+        private RawImage MamaBubble(int index)
+        {
+            if (mamaBubbles[index]) return mamaBubbles[index];
+            var canvas = GameObject.Find("Toy Dash Canvas").GetComponent<Canvas>();
+            var image = new GameObject("Sheep MAMA bubble", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            image.transform.SetParent(canvas.transform, false);
+            image.transform.SetAsFirstSibling();
+            image.texture = MamaBubbleTexture();
+            image.raycastTarget = false;
+            image.rectTransform.sizeDelta = new Vector2(88, 66);
+            image.rectTransform.pivot = new Vector2(.5f, 0);
+
+            var label = new GameObject("Text", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            label.transform.SetParent(image.transform, false);
+            label.rectTransform.anchorMin = new Vector2(0, .25f);
+            label.rectTransform.anchorMax = new Vector2(1, 1);
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.text = "MAMA";
+            label.fontSize = 22;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = new Color(.85f, .25f, .45f);
+            label.raycastTarget = false;
+            image.gameObject.SetActive(false);
+            mamaBubbles[index] = image;
+            return image;
+        }
+
+        // A speech bubble drawn to match the emoji bubbles: white fill, dark outline, tail at the bottom.
+        private static Texture2D MamaBubbleTexture()
+        {
+            if (mamaBubbleTexture) return mamaBubbleTexture;
+            const int w = 176, h = 132, tail = 30, border = 6;
+            const float radius = 34f;
+            var outline = new Color32(66, 44, 58, 255);
+            var fill = new Color32(255, 255, 255, 255);
+            var clear = new Color32(0, 0, 0, 0);
+            var pixels = new Color32[w * h];
+            float BodyDistance(float x, float y)
+            {
+                // Signed distance to the rounded rectangle above the tail (negative inside).
+                float cx = w / 2f, cy = tail + (h - tail) / 2f;
+                float hx = w / 2f - 2f - radius, hy = (h - tail) / 2f - 2f - radius;
+                float qx = Mathf.Abs(x - cx) - hx, qy = Mathf.Abs(y - cy) - hy;
+                return new Vector2(Mathf.Max(qx, 0), Mathf.Max(qy, 0)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0) - radius;
+            }
+            float TailDistance(float x, float y)
+            {
+                // Triangle pointing down from the body to (w/2, 2).
+                float halfWidth = 16f * Mathf.Clamp01((y - 2f) / (tail + 6f - 2f));
+                if (y < 2f || y > tail + 6f) return 99f;
+                return Mathf.Abs(x - w / 2f) - halfWidth;
+            }
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float d = Mathf.Min(BodyDistance(x + .5f, y + .5f), TailDistance(x + .5f, y + .5f));
+                pixels[y * w + x] = d > 0 ? clear : d > -border ? outline : fill;
+            }
+            mamaBubbleTexture = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "MAMA bubble", wrapMode = TextureWrapMode.Clamp };
+            mamaBubbleTexture.SetPixels32(pixels);
+            mamaBubbleTexture.Apply();
+            return mamaBubbleTexture;
         }
 
         private Sheep Nearby(Sheep from)

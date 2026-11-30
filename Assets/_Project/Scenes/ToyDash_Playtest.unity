@@ -1476,7 +1476,7 @@ MonoBehaviour:
   m_OverrideTileSize: 0
   m_TileSize: 256
   m_OverrideVoxelSize: 0
-  m_VoxelSize: 0.016666668
+  m_VoxelSize: 0.05
   m_MinRegionArea: 2
   m_NavMeshData: {fileID: 23800000, guid: 5942a65c31627bb4e88505d8aec9c93b, type: 2}
   m_BuildHeightMesh: 0
@@ -43418,7 +43418,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -14.09
+      value: -13.75
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalPosition.y
@@ -43426,11 +43426,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -11.19
+      value: -11.68
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.6764442
+      value: 0.8452545
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalRotation.x
@@ -43438,7 +43438,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0.736494
+      value: 0.5343639
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalRotation.z
@@ -43450,7 +43450,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
-      value: 94.867
+      value: 64.602
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z

@@ -28,6 +28,8 @@ namespace Adventure.Player
         private float sprintRemaining, sprintCooldownRemaining;
         public float MoveSpeed => moveSpeed;
         public float SprintSpeed => moveSpeed * sprintSpeedMultiplier;
+        /// <summary>Where the sprint trail is emitted, relative to Visuals (per-game override).</summary>
+        public Vector3 SprintEffectOffset { get => sprintEffectOffset; set => sprintEffectOffset = value; }
         public bool IsSprinting => sprintRemaining > 0f;
         public float SprintRemaining => sprintRemaining;
         public float SprintCooldownRemaining => sprintCooldownRemaining;
