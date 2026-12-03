@@ -1,0 +1,21 @@
+import fs from 'node:fs/promises';
+import {FileBlob, SpreadsheetFile} from '@oai/artifact-tool';
+const w=await SpreadsheetFile.importXlsx(await FileBlob.load('D:/gitcolon/Pony-Parkour/.giftedit-29713/Hunter_or_Prey_TT_Gifts.xlsx'));
+const s=w.worksheets.getItemAt(0);
+s.getRange('A13:J13').copyFrom(s.getRange('A12:J12'),'all');
+s.getRange('A12:J12').copyFrom(s.getRange('A11:J11'),'all');
+s.getRange('A11:J11').copyFrom(s.getRange('A10:J10'),'all');
+s.getRange('A11:J11').values=[[8,'中额 · 待绑定',null,'中额 · 待定',null,'主人打喷嚏\nOwner’s Sneeze','床边响起“阿嚏！”，小龙卷风沿地板卷过，将牧羊女及其周围0.5米内的羊定向吹飞，吹飞高度可叠加。',null,null,null]];
+s.getRange('A12:A13').values=[[9],[10]];
+s.getRange('A2').values=[['2 项免费互动 + 8 个付费礼物。未绑定的平台礼物和币价在对应行标注。']];
+s.getRange('A11:J11').format.rowHeight=90;
+const rules=w.worksheets.getItemAt(2);
+rules.getRange('A12:B12').copyFrom(rules.getRange('A11:B11'),'all');
+rules.getRange('A12:B12').values=[['主人打喷嚏','中段礼物。龙卷风有明确吹飞方向和向上高度，影响牧羊女及其周围0.5米内的羊，吹飞高度可叠加。具体币价、方向选取、叠加窗口及高度上限待定。']];
+rules.getRange('A12:B12').format.rowHeight=90;
+w.recalculate();
+await fs.mkdir('D:/gitcolon/Pony-Parkour/outputs/sneeze',{recursive:true});
+const out=await SpreadsheetFile.exportXlsx(w);
+await out.save('D:/gitcolon/Pony-Parkour/outputs/sneeze/Hunter_or_Prey_TT_Gifts.xlsx');
+console.log(JSON.stringify(s.getRange('F11:G11').values));
+try {const p=await w.render({sheetName:s.name,range:'F10:G13',scale:1,format:'png'});await fs.writeFile('D:/gitcolon/Pony-Parkour/.sneeze-edit/preview.png',new Uint8Array(await p.arrayBuffer()));}catch(e){console.log('Preview unavailable: '+e.message);}
