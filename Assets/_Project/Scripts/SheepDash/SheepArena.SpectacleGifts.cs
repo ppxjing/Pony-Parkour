@@ -388,9 +388,9 @@ namespace ToyDash
             foreach (var sheep in flock)
             {
                 if (sheep.Follows) continue;
-                Vector3 offset = sheep.Agent.transform.position + Vector3.up * (.42f * sheep.Size) - rayOrigin;
+                Vector3 offset = sheep.Agent.transform.position + Vector3.up * (.42f * ActorScale * sheep.Size) - rayOrigin;
                 float along = Vector3.Dot(offset, direction);
-                float radius = .41f * sheep.Size;
+                float radius = .41f * ActorScale * sheep.Size;
                 float perpendicular = (offset - along * direction).sqrMagnitude;
                 if (along <= 0f || perpendicular > radius * radius) continue;
                 float entry = along - Mathf.Sqrt(radius * radius - perpendicular);
