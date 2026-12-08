@@ -18,12 +18,22 @@ namespace ToyDash
         private readonly long[] actionWaiting = new long[Commands.Length];
         private readonly long[] actionDone = new long[Commands.Length];
         private readonly List<GiftDrop> fallingGifts = new();
+        private const float ActionGiftVisualScale = 2.2f;
+        private const float ActionGiftFallSeconds = .45f;
         private readonly Transform[] giftPillows = new Transform[2];
         private readonly float[] pillowStarted = new float[2];
         private readonly float[] gustEnds = new float[8];
         private float actionTime, pillowRunEnd, pillowRestEnd, nextGust, lastGust = -10f;
         private int gustCombo, gustDirection;
         private Material hammerInk, handleInk, starInk;
+        private sealed class TornadoVisual
+        {
+            public Transform Root;
+            public LineRenderer[] Strands;
+            public float Started, NextDust;
+        }
+        private readonly List<TornadoVisual> tornadoes = new();
+        private Material tornadoInk;
         private Mesh starMesh;
         private GameObject starModel;
         private Material candyStar;
@@ -35,7 +45,7 @@ namespace ToyDash
         private Material hammerSurface;
         private bool hammerModelLookedUp;
 
-        internal bool IsActionGift(int slot) => slot is HammerSlot or StarSlot or PillowSlot or SneezeSlot;
+        internal bool IsActionGift(int slot) => slot is HammerSlot or StarSlot or PillowSlot or TornadoSlot;
         internal long ActionGiftDone(int slot) => actionDone[slot];
 
         internal bool QueueActionGift(int slot)
@@ -57,6 +67,9 @@ namespace ToyDash
 
             foreach (var drop in fallingGifts) Destroy(drop.Visual.gameObject);
             fallingGifts.Clear();
+            foreach (var tornado in tornadoes)
+                if (tornado.Root) Destroy(tornado.Root.gameObject);
+            tornadoes.Clear();
             foreach (var sheep in flock)
             {
                 sheep.HammerReserved = sheep.StarReserved = false;
@@ -82,7 +95,7 @@ namespace ToyDash
                 var drop = fallingGifts[i];
                 if (drop.Target.Agent)
                 {
-                    float fall = 1f - Mathf.Clamp01((drop.LandsAt - actionTime) / .28f);
+                    float fall = 1f - Mathf.Clamp01((drop.LandsAt - actionTime) / ActionGiftFallSeconds);
                     drop.Visual.position = drop.Target.Agent.transform.position + Vector3.up * (.65f + 2.4f * (1f - fall * fall));
                     drop.Visual.rotation = drop.Slot == HammerSlot
                         ? Quaternion.Euler(0, 20, Mathf.Lerp(-65, 12, fall))
@@ -101,7 +114,7 @@ namespace ToyDash
                         drop.Target.StarUntil = actionTime + 3f;
                     }
                     drop.Target.NextPathUpdate = 0;
-                    EmitActionBurst(drop.Visual.position, hammer ? new Color(1f, .38f, .52f) : StarTrailColor(actionTime, drop.Target.Agent.GetInstanceID()), 10, Vector3.up);
+                    EmitActionBurst(drop.Visual.position, hammer ? new Color(1f, .38f, .52f) : StarTrailColor(actionTime, drop.Target.Agent.GetInstanceID()), 20, Vector3.up, .32f, .8f);
                     actionDone[drop.Slot]++;
                 }
                 else actionWaiting[drop.Slot]++;
@@ -109,43 +122,61 @@ namespace ToyDash
                 fallingGifts.RemoveAt(i);
             }
 
-            // Each hammer reserves its sheep while falling. Each star waits for a free sheep.
-            int hammers = 0, stars = 0, trails = 0;
+            // Reserve the nearest eligible sheep for each queued gift, including multi-gifts.
+            for (int i = 0; i < 16 && actionWaiting[HammerSlot] > 0 && fallingGifts.Count < 48; i++)
+            {
+                var target = NearestActionGiftSheep(feet, HammerSlot);
+                if (target == null) break;
+                StartHammer(target);
+            }
+            for (int i = 0; i < 16 && actionWaiting[StarSlot] > 0 && fallingGifts.Count < 48; i++)
+            {
+                var target = NearestActionGiftSheep(feet, StarSlot);
+                if (target == null) break;
+                StartStar(target);
+            }
+            int trails = 0;
             foreach (var sheep in flock)
             {
                 if (!sheep.Agent || sheep == king || sheep.Follows) continue;
-                if (actionWaiting[HammerSlot] > 0 && hammers < 16 && sheep.HammerUntil <= actionTime &&
-                    !sheep.HammerReserved && fallingGifts.Count < 48)
-                {
-                    StartHammer(sheep);
-                    hammers++;
-                }
-                if (actionWaiting[StarSlot] > 0 && stars < 16 && sheep.StarUntil <= actionTime &&
-                    !sheep.StarReserved && fallingGifts.Count < 48)
-                {
-                    StartStar(sheep);
-                    stars++;
-                }
                 if (sheep.StarUntil > actionTime && sheep.NextStarTrail <= actionTime && trails < 24)
                 {
                     sheep.NextStarTrail = actionTime + .12f;
-                    EmitActionBurst(sheep.Agent.transform.position + Vector3.up * .35f, StarTrailColor(actionTime, sheep.Agent.GetInstanceID()), 1, Vector3.zero);
+                    EmitActionBurst(sheep.Agent.transform.position + Vector3.up * .55f, StarTrailColor(actionTime, sheep.Agent.GetInstanceID()), 2, Vector3.zero, .26f, .7f);
                     trails++;
                 }
             }
 
             TickPillows();
-            if (actionWaiting[SneezeSlot] > 0 && actionTime >= nextGust)
+            TickTornadoes();
+            if (actionWaiting[TornadoSlot] > 0 && actionTime >= nextGust)
             {
                 int available = System.Array.FindIndex(gustEnds, end => end <= actionTime);
-                if (available >= 0 && TrySneeze(feet))
+                if (available >= 0 && TryTornado(feet))
                 {
                     gustEnds[available] = actionTime + 2f;
                     nextGust = actionTime + .18f;
-                    actionWaiting[SneezeSlot]--;
-                    actionDone[SneezeSlot]++;
+                    actionWaiting[TornadoSlot]--;
+                    actionDone[TornadoSlot]++;
                 }
             }
+        }
+
+        private Sheep NearestActionGiftSheep(Vector3 feet, int slot)
+        {
+            Sheep nearest = null;
+            float distance = float.PositiveInfinity;
+            foreach (var sheep in flock)
+            {
+                if (!sheep.Agent || sheep == king || sheep.Follows) continue;
+                if (slot == HammerSlot ? sheep.HammerReserved || sheep.HammerUntil > actionTime :
+                    sheep.StarReserved || sheep.StarUntil > actionTime) continue;
+                float candidate = (sheep.Agent.transform.position - feet).sqrMagnitude;
+                if (candidate >= distance) continue;
+                distance = candidate;
+                nearest = sheep;
+            }
+            return nearest;
         }
 
         private void StartHammer(Sheep sheep)
@@ -163,7 +194,8 @@ namespace ToyDash
                 Mark(root, PrimitiveType.Cube, Vector3.right * .23f, new Vector3(.8f, .35f, .45f), hammerInk);
                 Mark(root, PrimitiveType.Cylinder, new Vector3(-.15f, .35f, 0f), new Vector3(.13f, .35f, .13f), handleInk);
             }
-            fallingGifts.Add(new GiftDrop { Slot = HammerSlot, Target = sheep, Visual = root, LandsAt = actionTime + .28f });
+            root.localScale = Vector3.one * ActionGiftVisualScale;
+            fallingGifts.Add(new GiftDrop { Slot = HammerSlot, Target = sheep, Visual = root, LandsAt = actionTime + ActionGiftFallSeconds });
             sheep.HammerReserved = true;
             actionWaiting[HammerSlot]--;
         }
@@ -215,7 +247,8 @@ namespace ToyDash
             root.SetParent(transform, false);
             root.position = sheep.Agent.transform.position + Vector3.up * 3f;
             if (!TryAddStarModel(root, sheep.Agent.GetInstanceID())) AddFlatStar(root.gameObject);
-            fallingGifts.Add(new GiftDrop { Slot = StarSlot, Target = sheep, Visual = root, LandsAt = actionTime + .28f });
+            root.localScale = Vector3.one * ActionGiftVisualScale;
+            fallingGifts.Add(new GiftDrop { Slot = StarSlot, Target = sheep, Visual = root, LandsAt = actionTime + ActionGiftFallSeconds });
             sheep.StarReserved = true;
             actionWaiting[StarSlot]--;
         }
@@ -299,7 +332,7 @@ namespace ToyDash
             root.AddComponent<MeshRenderer>().sharedMaterial = starInk;
         }
 
-        private void EmitActionBurst(Vector3 at, Color color, int count, Vector3 drift)
+        private void EmitActionBurst(Vector3 at, Color color, int count, Vector3 drift, float size = .16f, float lifetime = .55f)
         {
             for (int i = 0; i < count; i++)
             {
@@ -308,8 +341,8 @@ namespace ToyDash
                     position = at + Random.insideUnitSphere * .13f,
                     velocity = drift + Random.insideUnitSphere * 1.7f,
                     startColor = color,
-                    startSize = .16f,
-                    startLifetime = .55f
+                    startSize = size,
+                    startLifetime = lifetime
                 }, 1);
             }
         }
@@ -378,7 +411,7 @@ namespace ToyDash
 
         }
 
-        private bool TrySneeze(Vector3 feet)
+        private bool TryTornado(Vector3 feet)
         {
             Vector3 direction = Quaternion.Euler(0, (gustDirection * 137.5f) % 360, 0) * ViewForward();
             int combo = actionTime - lastGust < .75f ? gustCombo + 1 : 0;
@@ -388,15 +421,12 @@ namespace ToyDash
             gustCombo = Mathf.Min(combo, 2);
             gustDirection = (gustDirection + 1) % 720;
             lastGust = actionTime;
-            Color wind = new Color(.62f, .96f, 1f, .9f);
-            for (int i = 0; i < 8; i++)
-                EmitActionBurst(feet - direction * (3f - i * .65f) + Vector3.up * (.25f + i * .17f),
-                    wind, 4, direction * 7f + Vector3.up * 2f);
+            CreateTornado(feet);
 
             foreach (var sheep in flock)
             {
                 var agent = sheep.Agent;
-                if (!agent || (agent.transform.position - feet).sqrMagnitude > .25f ||
+                if (!agent || sheep == king || sheep.NameTag || (agent.transform.position - feet).sqrMagnitude > 6.25f ||
                     !agent.isOnNavMesh || agent.isOnOffMeshLink || sheep.JumpDuration > 0f) continue;
                 Vector3 start = agent.transform.position;
                 Vector3 target = start + direction * 2.5f;
@@ -411,12 +441,78 @@ namespace ToyDash
             return true;
         }
 
+        private void CreateTornado(Vector3 at)
+        {
+            if (!tornadoInk)
+                tornadoInk = new Material(Shader.Find("Sprites/Default") ?? redEye.shader)
+                    { color = Color.white };
+            var root = new GameObject("Gift Tornado").transform;
+            root.SetParent(transform, false);
+            root.position = at;
+            var tornado = new TornadoVisual { Root = root, Started = actionTime, Strands = new LineRenderer[4] };
+            for (int i = 0; i < tornado.Strands.Length; i++)
+            {
+                var strand = new GameObject("Spiral wind " + i).AddComponent<LineRenderer>();
+                strand.transform.SetParent(root, false);
+                strand.useWorldSpace = false;
+                strand.positionCount = 96;
+                strand.sharedMaterial = tornadoInk;
+                strand.widthMultiplier = .085f + i * .018f;
+                strand.startColor = new Color(.60f, .91f, 1f, .9f);
+                strand.endColor = new Color(.90f, .98f, 1f, .15f);
+                tornado.Strands[i] = strand;
+            }
+            tornadoes.Add(tornado);
+            DrawTornado(tornado, 0f);
+        }
+
+        private static void DrawTornado(TornadoVisual tornado, float age)
+        {
+            float fade = Mathf.Clamp01((2f - age) / .4f);
+            tornado.Root.localScale = Vector3.one * Mathf.Min(1f, .25f + age * 7f) * fade;
+            for (int s = 0; s < tornado.Strands.Length; s++)
+            {
+                var strand = tornado.Strands[s];
+                for (int i = 0; i < strand.positionCount; i++)
+                {
+                    float t = i / (float)(strand.positionCount - 1);
+                    float angle = t * Mathf.PI * 7f + age * 12f + s * Mathf.PI * .5f;
+                    float radius = .18f + t * 1.3f;
+                    strand.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, t * 3.5f,
+                        Mathf.Sin(angle) * radius));
+                }
+            }
+        }
+
+        private void TickTornadoes()
+        {
+            for (int i = tornadoes.Count - 1; i >= 0; i--)
+            {
+                var tornado = tornadoes[i];
+                float age = actionTime - tornado.Started;
+                if (age >= 2f)
+                {
+                    Destroy(tornado.Root.gameObject);
+                    tornadoes.RemoveAt(i);
+                    continue;
+                }
+                DrawTornado(tornado, age);
+                if (actionTime < tornado.NextDust) continue;
+                tornado.NextDust = actionTime + .08f;
+                float angle = age * 12f;
+                var radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                EmitActionBurst(tornado.Root.position + radial * .65f + Vector3.up * .2f,
+                    new Color(.74f, .91f, 1f, .8f), 3, Vector3.Cross(Vector3.up, radial) * 2f + Vector3.up * 2f);
+            }
+        }
+
         private void DestroyActionGiftMaterials()
         {
             if (hammerInk) Destroy(hammerInk);
             if (handleInk) Destroy(handleInk);
             if (starInk) Destroy(starInk);
             if (starMesh) Destroy(starMesh);
+            if (tornadoInk) Destroy(tornadoInk);
         }
     }
 }

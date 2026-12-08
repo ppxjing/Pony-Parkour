@@ -58,5 +58,11 @@ class Check {
  Test(actionGifts.Dispatch(32, slot => actual[slot]++) == 12, "action gifts: remaining dispatch");
  foreach (int slot in slots)
      Test(actual[slot] == 11 && actionGifts.Counts[slot] == 11, $"action gift {slot + 1:D2} dispatched exactly 11 times");
+ var tornadoQueue = new ToyGiftQueue();
+ foreach (string alias in new[]{"Tornado", "Gift11", "OwnerSneeze", "Airdrop"})
+     Test(tornadoQueue.Enqueue(alias, 1), alias + " accepted as tornado");
+ tornadoQueue.Dispatch(10, slot => Test(slot == 10, "tornado routes to action slot, not blacken wings"));
+ tornadoQueue.Enqueue("Blacken Flock L", 1);
+ tornadoQueue.Dispatch(10, slot => Test(slot == 16, "large blacken wings retain their own slot"));
  }
 }

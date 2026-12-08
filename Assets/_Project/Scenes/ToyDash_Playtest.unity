@@ -14295,7 +14295,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 14.83
+      value: 15.42
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalPosition.y
@@ -14303,7 +14303,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 20.73
+      value: 21.32
       objectReference: {fileID: 0}
     - target: {fileID: 4182363900524102, guid: e4ec3f113f068e24db70bb47fe292ef3, type: 3}
       propertyPath: m_LocalRotation.w
@@ -43359,6 +43359,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: facf1d698343a264aa281307e9c97043, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ToyDash.SheepArena
+  chasePercent: 110
   player: {fileID: 461739633}
   sheepPrefab: {fileID: 6911773013272389963, guid: 2dd7cf3bb73893f40b349262cd629977, type: 3}
   spawnPoint: {fileID: 774016907}

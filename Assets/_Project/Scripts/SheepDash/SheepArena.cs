@@ -265,6 +265,10 @@ namespace ToyDash
 
         private void LateUpdate()
         {
+#if UNITY_EDITOR
+            // Zero delta time alone would still allow spawning, contacts and gift emissions.
+            if (SheepHud.GiftPanelOpen) return;
+#endif
             if (roomMusic)
             {
                 float tempo = Round.Status != RoundStatus.Playing || Round.Side == Polarity.Catch ? 1 :

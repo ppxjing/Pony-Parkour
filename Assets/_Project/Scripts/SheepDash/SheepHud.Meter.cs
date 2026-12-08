@@ -148,7 +148,7 @@ namespace ToyDash
 
         private void BuildMeter()
         {
-            // Use the scene's original green fill and red track, aligned with the two leaderboards.
+            BuildPolarityTrack();
             meterText=Instantiate(sideLabel,gameplay.transform);
             Place(meterText.rectTransform,0,255,510,22);
             meterText.fontSize=17;
@@ -162,10 +162,77 @@ namespace ToyDash
             portrait.enabled=false;
         }
 
+        private void BuildPolarityTrack()
+        {
+            // Fixed role regions; only the gold indicator moves as darkness increases.
+            if (polarity.fillRect)
+            {
+                var oldFill = polarity.fillRect.GetComponent<Image>();
+                if (oldFill) oldFill.enabled = false;
+                polarity.fillRect = null;
+            }
+            var track = polarity.transform;
+            PolarityRegion(track, "Hunter region", 0f, .5f, new Color32(28, 104, 78, 255));
+            PolarityRegion(track, "Prey region", .5f, 1f, new Color32(125, 35, 57, 255));
+            PolarityLabel(track, "HUNTER", -125f);
+            PolarityLabel(track, "PREY", 125f);
+
+            var divider = PolarityRegion(track, "Center divider border", .5f, .5f, Plum);
+            divider.sizeDelta = new Vector2(10f, 16f);
+            var core = PolarityRegion(track, "Center divider", .5f, .5f, Color.white);
+            core.sizeDelta = new Vector2(4f, 12f);
+
+            var handle = PolarityRegion(track, "Darkness indicator", 0f, 0f, new Color32(255, 213, 65, 255));
+            handle.anchorMin = handle.anchorMax = new Vector2(0f, .5f);
+            handle.sizeDelta = new Vector2(6f, 31f);
+            var outline = handle.gameObject.AddComponent<Outline>();
+            outline.effectColor = Plum;
+            outline.effectDistance = new Vector2(2f, 2f);
+            var tip = Instantiate(sideLabel, handle);
+            tip.name = "Darkness pointer";
+            Place(tip.rectTransform, 0f, 23f, 24f, 22f);
+            tip.text = "▼";
+            tip.fontSize = 20;
+            tip.color = new Color32(255, 213, 65, 255);
+            tip.alignment = TextAnchor.MiddleCenter;
+            tip.raycastTarget = false;
+            polarity.handleRect = handle;
+            polarity.direction = Slider.Direction.LeftToRight;
+            polarity.minValue = 0f;
+            polarity.maxValue = 1f;
+            polarity.interactable = false;
+        }
+
+        private static RectTransform PolarityRegion(Transform parent, string name, float left, float right, Color color)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(parent, false);
+            image.color = color;
+            image.raycastTarget = false;
+            var rect = image.rectTransform;
+            rect.anchorMin = new Vector2(left, 0f);
+            rect.anchorMax = new Vector2(right, 1f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return rect;
+        }
+
+        private void PolarityLabel(Transform parent, string caption, float x)
+        {
+            var label = Instantiate(sideLabel, parent);
+            label.name = caption + " label";
+            Place(label.rectTransform, x, 0f, 210f, 25f);
+            label.text = caption;
+            label.fontSize = 16;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = Color.white;
+            label.raycastTarget = false;
+        }
+
         private void DrawMeter(SheepRound r)
         {
             if (kingDisplayed!=r.King) CreditKing(kingDisplayed,r,null,null);
-            polarity.normalizedValue = 1f - Mathf.Clamp01(r.Meter);
+            polarity.normalizedValue = Mathf.Clamp01(r.Meter);
             long extra=System.Math.Max(-r.Darkness,r.Darkness-4000);
             string state=r.Side==Polarity.Catch ? "Catch Sheep" : r.King ? "Super Rage  "+arena.KingAction :
                 r.Enraged ? "Run Away  ·  Rage II" : "Run Away";

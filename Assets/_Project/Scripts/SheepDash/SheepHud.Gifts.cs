@@ -88,6 +88,7 @@ namespace ToyDash
         private readonly Text[] giftLabels = new Text[ToyGiftQueue.Commands.Length];
         private CursorLockMode previousLock;
         private bool previousVisibility;
+        private float giftPanelTimeScale;
         public static bool GiftPanelOpen { get; private set; }
         public bool ReceiveGift(string instruction, int count) => ReceiveLiveGift(instruction, count, null, null);
 
@@ -96,7 +97,7 @@ namespace ToyDash
             var panel = (RectTransform)giftPanel.transform;
             Place(panel, 0, -25, 780, 350);
             var title = panel.GetComponentInChildren<Text>(true);
-            title.text = "Gifts  ·  F8 / T  ·  Ctrl ×10  ·  Ctrl + Bubble ×20  ·  F6/F7 Comment";
+            title.text = "PAUSED · T/F8 to play · Ctrl ×10 · Bubble ×20 · F6/F7 Comment";
             title.fontSize = 22;
             Place(title.rectTransform, 0, 145, 760, 44);
             for (int i = 0; i < giftLabels.Length; i++)
@@ -151,6 +152,7 @@ namespace ToyDash
             if (keyboard.tKey.wasPressedThisFrame || keyboard.f8Key.wasPressedThisFrame)
                 ShowGiftPanel(!giftPanel.activeSelf);
             if (!giftPanel.activeSelf) return;
+            RefreshGiftLabels();
             if (keyboard.f6Key.wasPressedThisFrame) ReceiveLiveComment("6");
             if (keyboard.f7Key.wasPressedThisFrame) ReceiveLiveComment("8");
             for (int i = 0; i < 10; i++)
@@ -164,10 +166,13 @@ namespace ToyDash
 
         private void ShowGiftPanel(bool open)
         {
-            giftPanel.SetActive(open);
+            if (GiftPanelOpen == open) return;
+            if (giftPanel) giftPanel.SetActive(open);
             GiftPanelOpen = open;
             if (open)
             {
+                giftPanelTimeScale = Time.timeScale;
+                Time.timeScale = 0f;
                 previousLock = Cursor.lockState;
                 previousVisibility = Cursor.visible;
                 Cursor.lockState = CursorLockMode.None;
@@ -176,6 +181,7 @@ namespace ToyDash
             }
             else
             {
+                Time.timeScale = giftPanelTimeScale;
                 Cursor.lockState = previousLock;
                 Cursor.visible = previousVisibility;
             }
@@ -183,7 +189,7 @@ namespace ToyDash
 
         private void OnDisable()
         {
-            if (GiftPanelOpen && giftPanel && giftPanel.activeSelf) ShowGiftPanel(false);
+            if (GiftPanelOpen) ShowGiftPanel(false);
         }
 #endif
     }

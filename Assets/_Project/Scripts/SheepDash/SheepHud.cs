@@ -262,6 +262,11 @@ namespace ToyDash
             {
                 if (keyboard.escapeKey.wasPressedThisFrame)
                 {
+#if UNITY_EDITOR
+                    // Leave gift preview without also opening the game's pause menu.
+                    if (GiftPanelOpen) ShowGiftPanel(false);
+                    else
+#endif
                     if (ending)
                         CancelEnd();
                     else if (round.Status == RoundStatus.Playing)
@@ -274,8 +279,14 @@ namespace ToyDash
                 UpdateGiftInput(keyboard, round.Status);
 #endif
             }
-            if (round.Status == RoundStatus.Playing) AdvanceMeter(round);
-            UpdateLikeBox(round.Status == RoundStatus.Playing);
+#if UNITY_EDITOR
+            // Keep accepting UI input, but defer queued gifts until preview is closed.
+            if (!GiftPanelOpen)
+#endif
+            {
+                if (round.Status == RoundStatus.Playing) AdvanceMeter(round);
+                UpdateLikeBox(round.Status == RoundStatus.Playing);
+            }
             UpdateBubbleHud(round.Status == RoundStatus.Playing);
 
             bool paused = round.Status == RoundStatus.Paused;
