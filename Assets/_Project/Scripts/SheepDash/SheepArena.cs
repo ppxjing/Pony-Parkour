@@ -9,8 +9,6 @@ namespace ToyDash
     [DefaultExecutionOrder(100)]
     public sealed partial class SheepArena : MonoBehaviour
     {
-        // Relative to the authored sizes; scoped to this mode, not the shared parkour prefabs.
-        private const float ActorScale = .7f;
         [SerializeField] private ThirdPersonMotor player;
         [SerializeField] private NavMeshAgent sheepPrefab;
         [SerializeField] private Transform spawnPoint;
@@ -131,7 +129,6 @@ namespace ToyDash
             player.ArenaControls = true;
             player.UnlimitedSprint = true; // hold Shift to sprint, no duration or cooldown
             playerCapsule = player.GetComponent<CharacterController>();
-            player.transform.localScale *= ActorScale;
             orbit = player.transform.root.GetComponentInChildren<ThirdPersonOrbitCamera>(true);
             if (orbit != null)
             {
@@ -486,7 +483,7 @@ namespace ToyDash
             if (animatedSheepModel != null && Round.Side != Polarity.Chase)
             {
                 Vector3 feet = player.FootPosition;
-                float keepOut = (playerCapsule != null ? playerCapsule.bounds.extents.x : .4f * ActorScale) + .5f * ActorScale;
+                float keepOut = (playerCapsule != null ? playerCapsule.bounds.extents.x : .4f) + .5f;
                 for (int i = 0; i < count; i++)
                 {
                     if (!spacingActive[i] || !flock[i].Follows)
@@ -744,10 +741,7 @@ namespace ToyDash
             }
             var eyes = model == null ? new[] { CreateEye(visual, -.067f), CreateEye(visual, .067f) } :
                 System.Array.Empty<Renderer>();
-            visual.localScale = Vector3.one * ActorScale;
-            agent.radius = .39f * ActorScale;
-            agent.height *= ActorScale;
-            agent.baseOffset *= ActorScale;
+            agent.radius = .39f;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
             agent.autoBraking = Round.Side != Polarity.Chase;
             agent.speed = SheepSpeed;
@@ -774,8 +768,7 @@ namespace ToyDash
             Vector2 travel = new Vector2(current.x, current.z) - start;
             float t = travel.sqrMagnitude > .00001f ?
                 Mathf.Clamp01(-Vector2.Dot(start, travel) / travel.sqrMagnitude) : 1f;
-            float reach = radius + sheepPrefab.radius * ActorScale * sheep.Size +
-                (Round.Side == Polarity.Chase ? contactPadding : .08f) * ActorScale;
+            float reach = radius + sheepPrefab.radius * sheep.Size + (Round.Side == Polarity.Chase ? contactPadding : .08f);
             float separation = Mathf.Lerp(previous.y, current.y, t);
             if ((start + travel * t).sqrMagnitude > reach * reach ||
                 separation > sheep.Agent.height * sheep.Size + .06f || separation + height < .05f)
@@ -783,10 +776,10 @@ namespace ToyDash
 
             Vector3 sheepAtContact = Vector3.Lerp(sheep.PreviousPosition, sheepPosition, t);
             Vector3 feetAtContact = Vector3.Lerp(previousPlayerFeet, feet, t);
-            float contactY = Mathf.Clamp(sheepAtContact.y + .35f * ActorScale, feetAtContact.y + .05f,
+            float contactY = Mathf.Clamp(sheepAtContact.y + .35f, feetAtContact.y + .05f,
                 feetAtContact.y + height - .05f);
             Vector3 origin = new Vector3(feetAtContact.x, contactY, feetAtContact.z);
-            return !Physics.Linecast(origin, sheepAtContact + Vector3.up * (.35f * ActorScale), out RaycastHit obstruction,
+            return !Physics.Linecast(origin, sheepAtContact + Vector3.up * .35f, out RaycastHit obstruction,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                 obstruction.collider.transform.IsChildOf(player.transform);
         }
@@ -1203,7 +1196,7 @@ namespace ToyDash
         private bool TryStartPounce(Sheep sheep, Vector3 start, Vector3 target, Vector3 offset, Vector3 toward,
             NavMeshQueryFilter filter)
         {
-            float reach = playerCapsule.bounds.extents.x + (sheepPrefab.radius + contactPadding) * ActorScale;
+            float reach = playerCapsule.bounds.extents.x + sheepPrefab.radius + contactPadding;
             if (offset.sqrMagnitude > (reach + 1.2f) * (reach + 1.2f))
                 return false;
 
@@ -1414,8 +1407,8 @@ namespace ToyDash
             }
             if (sheep.Animator != null)
                 hop = 0f; // the Run/Walk clips already bounce
-            sheep.Visual.localPosition = Vector3.up * ((hop * .11f * gait + pop * .38f + idleHop) * ActorScale);
-            sheep.Visual.localScale = ActorScale * sheep.Size * new Vector3(1f + pop * .12f, 1f + pop * .32f, 1f + pop * .12f);
+            sheep.Visual.localPosition = Vector3.up * (hop * .11f * gait + pop * .38f + idleHop);
+            sheep.Visual.localScale = sheep.Size * new Vector3(1f + pop * .12f, 1f + pop * .32f, 1f + pop * .12f);
         }
 
         private void SealFloorGaps()
