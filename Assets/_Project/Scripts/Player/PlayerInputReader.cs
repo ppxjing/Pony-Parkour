@@ -10,6 +10,7 @@ namespace Adventure.Player
         private InputActionAsset runtimeActions;
         private InputAction move, jump, sprint, look, releaseCursor, captureCursor;
         public Vector2 Move => move != null && move.enabled ? move.ReadValue<Vector2>() : Vector2.zero;
+        internal bool JumpHeld => jump != null && jump.enabled && jump.IsPressed();
         public bool JumpPressed => jump != null && jump.enabled && jump.WasPressedThisFrame();
         public bool SprintPressed => sprint != null && sprint.enabled && sprint.WasPressedThisFrame();
         public bool SprintHeld => sprint != null && sprint.enabled && sprint.IsPressed();

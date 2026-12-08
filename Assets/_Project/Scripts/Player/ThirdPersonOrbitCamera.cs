@@ -87,7 +87,10 @@ namespace Adventure.Player
         private void LateUpdate()
         {
             if (target == null || input == null) return;
-            if (GamePauseMenu.IsAnyPaused || ToyDash.SheepHud.GiftPanelOpen) return;
+            if (GamePauseMenu.IsAnyPaused) return;
+#if UNITY_EDITOR
+            if (ToyDash.SheepHud.GiftPanelOpen) return;
+#endif
             bool countingDown = startCountdown != null && startCountdown.IsCountingDown;
             if (countingDown || wasCountingDown)
             {

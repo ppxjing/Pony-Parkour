@@ -3,6 +3,7 @@ Shader "ToyDash/UI/RoundCardOutline"
     Properties
     {
         [PerRendererData] _MainTex ("Card atlas", 2D) = "white" {}
+        _BorderColor ("Selected border", Vector) = (0.20,0.72,0.16,1)
         _AtlasRect ("Card UV bounds", Vector) = (0,0,1,1)
     }
     SubShader
@@ -18,6 +19,7 @@ Shader "ToyDash/UI/RoundCardOutline"
             #include "UnityCG.cginc"
             sampler2D _MainTex;
             float4 _AtlasRect;
+            fixed4 _BorderColor;
             fixed4 frag(v2f_img input) : SV_Target
             {
                 float2 uv = (input.uv - _AtlasRect.xy) / _AtlasRect.zw;
@@ -27,8 +29,7 @@ Shader "ToyDash/UI/RoundCardOutline"
                 float distance = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius;
                 float aa = max(fwidth(distance), 0.5);
                 fixed4 art = tex2D(_MainTex, input.uv);
-                fixed3 green = fixed3(0.20, 0.72, 0.16);
-                art.rgb = lerp(green, art.rgb, smoothstep(6-aa, 6+aa, -distance));
+                art.rgb = lerp(_BorderColor.rgb, art.rgb, smoothstep(6-aa, 6+aa, -distance));
                 art.a *= 1 - smoothstep(-aa, aa, distance);
                 return art;
             }

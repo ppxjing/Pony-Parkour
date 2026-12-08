@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace ToyDash
 {
-    public sealed class ToyGiftQueue
+    public sealed partial class ToyGiftQueue
     {
         public static readonly string[] Commands = {
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
@@ -11,8 +11,9 @@ namespace ToyDash
             "HarvestFlamethrower", "TralaleroTralala", "StreamerClones", "HayRain",
             "HayEngraving", "Tornado", "MeteorLasso", "Airstrike", "StrawAscension"
         };
+        internal const int HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, SneezeSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
-        private sealed class Batch { public int Slot, Remaining; }
+        private sealed class Batch { public int Slot, Remaining; public string Name, Avatar, ViewerId; }
         private readonly Queue<Batch> pending = new Queue<Batch>();
         public readonly long[] Counts = new long[Commands.Length];
 
@@ -24,6 +25,26 @@ namespace ToyDash
                 map.Add(Commands[i], i);
                 map.Add("Gift" + (i + 1).ToString("00"), i);
             }
+            map["SheepSlow"] = HammerSlot;
+            map["StarBoost"] = StarSlot;
+            map["NamedSheep"] = 2;
+            map["RedLightning"] = 2;
+            map["HunterDice"] = 7;
+            map["PreyDice"] = 8;
+            map["SafetyBubble"] = BubbleSlot;
+            map["MagicFeather"] = BubbleSlot;
+            map["PillowCover"] = PillowSlot;
+            map["OwnerSneeze"] = SneezeSlot;
+            map["WeaponDrop"] = 13;
+            map["EnergyCapsule"] = 9;
+            map["WoodenRod"] = 13;
+            map["PullPod"] = 17;
+            map["CalmCell10"] = 5;
+            map["RageCell10"] = 6;
+            map["CalmCell100"] = 11;
+            map["RageCell100"] = 12;
+            map["CalmCell299"] = 15;
+            map["RageCell299"] = 16;
             map["YeetCannon"] = 7;
             map["HayFlamethrower"] = 11;
             map["Clones"] = 13;
@@ -32,18 +53,36 @@ namespace ToyDash
             return map;
         }
 
-        public bool Enqueue(string instruction, int count)
+        public static readonly string[] Effects = {
+            "Hammer", "Star Boost", "Named Sheep", "Safety Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Hunter Dice", "Prey Dice", "Shadow Clones", "Owner Sneeze",
+            "Purify Flock M", "Blacken Flock M", "Toy Blaster", "Toy Slots", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Owner Foot"
+        };
+        public bool Enqueue(string instruction, int count, string name = null, string avatar = null, string viewerId = null)
         {
             if (count < 1 || string.IsNullOrEmpty(instruction)) return false;
             string key = instruction.Replace(" ", "").Replace("_", "");
+            for (int i=0;i<Effects.Length;i++)
+                if (Effects[i].Length>0 && string.Equals(key,Effects[i].Replace(" ",""),StringComparison.OrdinalIgnoreCase))
+                    key = Commands[i];
             if (!routes.TryGetValue(key, out int slot) &&
                 !(key.StartsWith("gift", StringComparison.OrdinalIgnoreCase) &&
                   routes.TryGetValue(key.Substring(4), out slot))) return false;
-            pending.Enqueue(new Batch { Slot = slot, Remaining = count });
+#if UNITY_EDITOR
+            LabAccepted[slot]+=count;
+#endif
+            pending.Enqueue(new Batch { Slot = slot, Remaining = count, Name = name, Avatar = avatar, ViewerId = viewerId });
             return true;
         }
 
         public int Dispatch(int budget, Action<int> onGift)
+        {
+            return DispatchNamed(budget,(slot,name,url)=>onGift?.Invoke(slot));
+        }
+
+        public int DispatchNamed(int budget, Action<int,string,string> onGift) =>
+            DispatchViewer(budget, (slot, name, avatar, _) => onGift?.Invoke(slot, name, avatar));
+
+        internal int DispatchViewer(int budget, Action<int,string,string,string> onGift)
         {
             int processed = 0;
             while (processed < budget && pending.Count > 0)
@@ -52,7 +91,7 @@ namespace ToyDash
                 if (--batch.Remaining == 0) pending.Dequeue();
                 Counts[batch.Slot]++;
                 processed++;
-                onGift?.Invoke(batch.Slot);
+                onGift?.Invoke(batch.Slot, batch.Name, batch.Avatar, batch.ViewerId);
             }
             return processed;
         }

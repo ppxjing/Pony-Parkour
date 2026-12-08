@@ -34,12 +34,18 @@ namespace ToyDash
                 return false;
 
             appliedEvents.Add(eventId);
+            RecordContribution(senderId, displayName, side, contribution);
+            return true;
+        }
+
+        internal void RecordContribution(string senderId, string displayName, Polarity side, int contribution)
+        {
+            if (contribution <= 0 || string.IsNullOrWhiteSpace(senderId)) return;
             Version++;
             var ranks = side == Polarity.Catch ? catchRanks : chaseRanks;
             ranks.TryGetValue(senderId, out GiftRank oldRank);
             var name = string.IsNullOrWhiteSpace(displayName) ? senderId : displayName;
             ranks[senderId] = new GiftRank(name, oldRank.Contribution + contribution, ++sequence);
-            return true;
         }
 
         public GiftRank[] TopThree(Polarity side)

@@ -141,15 +141,15 @@ public static class ToyDashReviewCapture
                 stage++;
                 break;
             case 1 when elapsed >= 9:
-                arena.Gifts.Apply(arena.Round, "demo:1", "viewer:1", "Milo", Polarity.Chase, 10);
+                arena.Gifts.Apply(arena.Round, "demo:1", "viewer:1", "Milo", Polarity.Chase, 500);
                 stage++;
                 break;
             case 2 when elapsed >= 9.45:
-                arena.Gifts.Apply(arena.Round, "demo:2", "viewer:2", "Ava", Polarity.Catch, 10);
+                arena.Gifts.Apply(arena.Round, "demo:2", "viewer:2", "Ava", Polarity.Catch, 400);
                 stage++;
                 break;
             case 3 when elapsed >= 13:
-                arena.Gifts.Apply(arena.Round, "demo:3", "viewer:3", "Luna", Polarity.Chase, 10);
+                arena.Gifts.Apply(arena.Round, "demo:3", "viewer:3", "Luna", Polarity.Chase, 500);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
                 stage++;
                 break;

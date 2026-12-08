@@ -26,10 +26,13 @@ namespace ToyDash
         private static readonly int ShakeState = Animator.StringToHash("Shake");
         private const float ShakeDuration = .27f;
 
-        private sealed class Sheep
+        private sealed partial class Sheep
         {
             public NavMeshAgent Agent;
-            public bool Follows;
+            public bool Follows, MustSeparate;
+            public float Size = 1;
+            public TrailRenderer Trail;
+            public Transform Mask;
             public float NextPathUpdate;
             public Vector3 LastFleePosition;
             public float FleeStallTime;
@@ -44,6 +47,10 @@ namespace ToyDash
             public Animator Animator;
             public int AnimState;
             public float ShakeUntil;
+            public bool HammerReserved, StarReserved;
+            public int BlasterHits;
+            public float BlasterDamageAge;
+            public float HammerUntil, StarUntil, NextStarTrail;
             public float LostSince = -1f;
         }
 
@@ -79,6 +86,18 @@ namespace ToyDash
         private readonly System.Collections.Generic.List<Vector3> groundSpawnSites = new();
         private readonly System.Collections.Generic.List<Vector3> upperSpawnSites = new();
         private CharacterController playerCapsule;
+        private float magnetUntil;
+
+        internal bool ApplyLikeBox(int item)
+        {
+            if (item == 0)
+                magnetUntil = Mathf.Max(Time.time, magnetUntil) + 6f;
+            else if (item == 1)
+                player.ExtendSpringShoes(8f);
+            else
+                return player.TryStartSlip(7f, .65f, 440f);
+            return true;
+        }
         private Vector3 previousPlayerFeet;
         private Polarity previousSide;
         private Quaternion playerFacing;
@@ -155,8 +174,12 @@ namespace ToyDash
             RefreshMovement();
         }
 
+        private AudioSource roomMusic;
+        private float roomPitch;
         private void Start()
         {
+            var music = FindFirstObjectByType<LevelBackgroundMusic>();
+            if (music && music.TryGetComponent(out roomMusic)) roomPitch = roomMusic.pitch;
             // The selected player model (the shepherdess here) is swapped in on sceneLoaded, which runs
             // after Awake, so cache the visible renderers now.
             ponyRenderers = System.Array.FindAll(
@@ -204,6 +227,12 @@ namespace ToyDash
                 Destroy(sheep.Agent.gameObject);
             }
 
+            ResetKing();
+            ResetActionGifts(resetCounts: false);
+            ResetProtectionBubble();
+            ResetSpectacleGifts(clearQueue: false);
+            ResetNamedSheep(clearQueue: false);
+            seenPurifications = LastDamage = 0;
             flock.Clear();
             followers = 0;
             spawnSector = 0;
@@ -212,6 +241,7 @@ namespace ToyDash
             shockwaveGrace = 0f;
             Gifts.Reset();
             player.TeleportAndReset(playerStart, playerFacing);
+            magnetUntil = 0f;
             previousPlayerFeet = player.FootPosition;
             previousSide = Round.Side;
             FeedbackTime = float.NegativeInfinity;
@@ -235,10 +265,29 @@ namespace ToyDash
 
         private void LateUpdate()
         {
+            if (roomMusic)
+            {
+                float tempo = Round.Status != RoundStatus.Playing || Round.Side == Polarity.Catch ? 1 :
+                    Round.King ? 1.17f : Round.Enraged ? 1.12f : 1.05f;
+                roomMusic.pitch = Mathf.MoveTowards(roomMusic.pitch,roomPitch*tempo,Time.unscaledDeltaTime*.23f);
+            }
             if (Round.Status != RoundStatus.Playing)
                 return;
 
+            Round.ChasePercent = chasePercent;
             Round.Tick(Time.deltaTime);
+            TickSpectacleGifts(player.FootPosition);
+            if (seenPurifications != Round.Purifications)
+            {
+                seenPurifications = Round.Purifications;
+                followers = 0;
+                foreach (var animal in flock)
+                {
+                    animal.Follows = false;
+                    animal.MustSeparate = true;
+                    animal.NextPathUpdate = 0;
+                }
+            }
             shockwaveGrace = Mathf.Max(0f, shockwaveGrace - Time.deltaTime);
             bool flipped = previousSide != Round.Side;
             previousSide = Round.Side;
@@ -252,6 +301,9 @@ namespace ToyDash
             Vector3 feet = player.FootPosition;
             float capsuleHeight = playerCapsule.bounds.size.y;
             float capsuleRadius = playerCapsule.bounds.extents.x;
+            TickActionGifts(feet);
+            TickProtectionBubble();
+            TickNamedSheep();
             Vector3 followTarget = feet;
             bool chasing = Round.Side == Polarity.Chase;
             jumpChecksRemaining = 3;
@@ -272,6 +324,7 @@ namespace ToyDash
                     sheep.ShakeUntil = Time.time + ShakeDuration;
                 }
             }
+            UpdateKing(feet);
             if (chasing && needed <= 0 && Time.time >= nextPursuitReposition)
             {
                 nextPursuitReposition = Time.time + FrontReinforcementInterval;
@@ -281,6 +334,7 @@ namespace ToyDash
             for (int i = 0; i < flock.Count && Round.Status == RoundStatus.Playing; i++)
             {
                 Sheep sheep = flock[i];
+                UpdateRageLook(sheep);
                 UpdatePursuitJump(sheep);
                 Vector3 sheepPosition = sheep.Agent.transform.position;
                 Vector3 offset = sheepPosition - feet;
@@ -295,10 +349,21 @@ namespace ToyDash
                         sheep.Model.sharedMaterial = appearance;
                 }
 
-                if ((chasing ? shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 : !follows) &&
-                    IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius))
+                if (sheep.MustSeparate && !IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius))
+                    sheep.MustSeparate = false;
+                if ((chasing ? shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep != king || phase == Ram.Dash) : !follows && !sheep.MustSeparate) &&
+                    IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius + (!chasing && Time.time < magnetUntil ? 2f : 0f)))
                 {
-                    if (chasing && Round.TryTakeHit())
+                    if (chasing && ProtectionSeconds > 0f)
+                    {
+                        if (sheep == king) FinishDash(false);
+                        if (bubbleHitCooldown <= 0f)
+                        {
+                            EmitActionBurst(sheepPosition + Vector3.up * .45f, new Color(.65f, .86f, 1f), 8, Vector3.up);
+                            bubbleHitCooldown = .25f;
+                        }
+                    }
+                    else if (chasing && Round.TryTakeHit(sheep == king ? 5 : 1))
                     {
                         Vector3 direction = Vector3.ProjectOnPlane(sheepPosition - sheep.PreviousPosition, Vector3.up).normalized;
                         if (sheep.JumpDuration <= 0f || direction == Vector3.zero)
@@ -306,7 +371,10 @@ namespace ToyDash
                         if (direction == Vector3.zero)
                             direction = player.transform.forward;
                         float force = Mathf.Min(18f, 5f + 2f * Round.Combo);
-                        player.TryReceiveRacerImpact(direction * force + Vector3.up * 4.3f, 0.25f, 0f);
+                        LastDamage = sheep == king ? 5 : 1;
+                        if (sheep == king) { direction = aim; force = 24; FinishDash(true); }
+                        else if (Round.Enraged) force *= 1.3f;
+                        player.TryReceiveRacerImpact(direction * force + Vector3.up * (sheep == king ? 8f : 4.3f), 0.25f, 0f);
                         PlayContactFeedback(false, sheepPosition);
                     }
                     else if (!chasing && !follows && Round.TryCatch())
@@ -329,7 +397,7 @@ namespace ToyDash
                     }
                 }
 
-                if (flipped || Time.time >= sheep.NextPathUpdate)
+                if ((sheep != king || phase == Ram.Follow) && (flipped || Time.time >= sheep.NextPathUpdate))
                 {
                     sheep.NextPathUpdate = Time.time + (follows && !chasing ? 0.12f : 0.25f);
                     UpdateSheepPath(sheep, sheepPosition, feet, followTarget, chasing);
@@ -338,6 +406,10 @@ namespace ToyDash
                 AnimateSheep(sheep, !chasing && !follows && offset.sqrMagnitude < 225f, chasing,
                     !chasing && !follows && offset.sqrMagnitude <= fleeNoticeDistance * fleeNoticeDistance,
                     SheepWalkSpeed, feet);
+                if (sheep == king && phase == Ram.Windup)
+                    sheep.Visual.rotation = Quaternion.LookRotation(aim) * Quaternion.Euler(22,0,0);
+                if (sheep == king && phase == Ram.Stunned)
+                    sheep.Visual.rotation *= Quaternion.Euler(0,0,12*Mathf.Sin(Time.time*12));
                 sheep.PreviousPosition = sheepPosition;
                 if (follows)
                     followTarget = sheepPosition;
@@ -555,7 +627,7 @@ namespace ToyDash
                 float farthestDistance = 13f * 13f;
                 foreach (Sheep sheep in flock)
                 {
-                    if (sheep.Follows || sheep.JumpDuration > 0f || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink)
+                    if (sheep == king || sheep.NameTag || sheep.Follows || sheep.JumpDuration > 0f || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink)
                         continue;
 
                     Vector3 position = sheep.Agent.transform.position;
@@ -692,10 +764,10 @@ namespace ToyDash
             Vector2 travel = new Vector2(current.x, current.z) - start;
             float t = travel.sqrMagnitude > .00001f ?
                 Mathf.Clamp01(-Vector2.Dot(start, travel) / travel.sqrMagnitude) : 1f;
-            float reach = radius + sheepPrefab.radius + (Round.Side == Polarity.Chase ? contactPadding : .08f);
+            float reach = radius + sheepPrefab.radius * sheep.Size + (Round.Side == Polarity.Chase ? contactPadding : .08f);
             float separation = Mathf.Lerp(previous.y, current.y, t);
             if ((start + travel * t).sqrMagnitude > reach * reach ||
-                separation > sheep.Agent.height + .06f || separation + height < .05f)
+                separation > sheep.Agent.height * sheep.Size + .06f || separation + height < .05f)
                 return false;
 
             Vector3 sheepAtContact = Vector3.Lerp(sheep.PreviousPosition, sheepPosition, t);
@@ -715,26 +787,28 @@ namespace ToyDash
                 return;
 
             bool following = sheep.Follows && !chasing;
+            if (chasing && sheep != king) feet = CloneLure(position, feet);
             Vector3 target = following ? leader : feet;
             bool near = Vector3.ProjectOnPlane(position - feet, Vector3.up).sqrMagnitude <=
                 fleeNoticeDistance * fleeNoticeDistance;
             // Wild sheep walk at the player's pace when far and run (a bit under the sprint) when the
             // player gets close; followers run so the line keeps up; the chase pack keeps its old pace.
-            agent.speed = chasing ? SheepSpeed : following || near ? SheepRunSpeed : SheepWalkSpeed;
+            float baseSpeed = chasing ? SheepSpeed * (Round.Enraged ? 1.1f : 1f) : following || near ? SheepRunSpeed : SheepWalkSpeed;
+            agent.speed = baseSpeed * ActionGiftSpeed(sheep) * (sheep.NameTag ? .65f : 1f);
             agent.autoBraking = !chasing;
             agent.stoppingDistance = following ? .78f : .05f;
 
             var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
             if (!following && !chasing)
             {
-                if (!TryStartDodgeJump(sheep, position, feet, filter) &&
-                    !TryStartRoamingJump(sheep, position, feet))
+                if (sheep.NameTag || (!TryStartDodgeJump(sheep, position, feet, filter) &&
+                    !TryStartRoamingJump(sheep, position, feet)))
                     UpdateEscapeRoute(sheep, position, feet, filter);
                 return;
             }
 
             sheep.WasFleeing = false;
-            if (chasing && TryStartPursuitJump(sheep, position, feet, filter))
+            if (chasing && !sheep.NameTag && TryStartPursuitJump(sheep, position, feet, filter))
                 return;
 
             // Spread approach points around the player within contact range.
@@ -747,10 +821,11 @@ namespace ToyDash
 
             // A missing projection is common while the target is airborne. Keep the previous route.
             if (NavMesh.SamplePosition(target, out NavMeshHit hit, following || chasing ? 4f : .6f, filter) &&
+                (!sheep.NameTag || Mathf.Abs(hit.position.y - position.y) < .6f) &&
                 (!agent.hasPath || (agent.destination - hit.position).sqrMagnitude > .04f))
                 agent.SetDestination(hit.position);
 
-            if (following)
+            if (following && !sheep.NameTag)
                 UpdateFollowerCatchUp(sheep, position, feet, leader, filter);
         }
 
@@ -1204,6 +1279,7 @@ namespace ToyDash
 
         private static void BeginSheepJump(Sheep sheep, Vector3 start, Vector3 end, Vector3 direction, float duration, Vector3? lift = null)
         {
+            if (sheep.NameTag) return;
             sheep.JumpStart = start;
             sheep.JumpEnd = end;
             sheep.JumpLift = lift ?? Vector3.up * 1.25f;
@@ -1328,7 +1404,7 @@ namespace ToyDash
             if (sheep.Animator != null)
                 hop = 0f; // the Run/Walk clips already bounce
             sheep.Visual.localPosition = Vector3.up * (hop * .11f * gait + pop * .38f + idleHop);
-            sheep.Visual.localScale = new Vector3(1f + pop * .12f, 1f + pop * .32f, 1f + pop * .12f);
+            sheep.Visual.localScale = sheep.Size * new Vector3(1f + pop * .12f, 1f + pop * .32f, 1f + pop * .12f);
         }
 
         private void SealFloorGaps()
@@ -1432,12 +1508,14 @@ namespace ToyDash
             if (!playing)
             {
                 SetImmunityVisual(false);
+                if (protectionShell) protectionShell.gameObject.SetActive(false);
+                if (Round.Status != RoundStatus.Paused) ResetProtectionBubble();
                 if (view != null) view.fieldOfView = baseFov;
             }
             foreach (Sheep sheep in flock)
             {
                 if (sheep.Agent.isOnNavMesh)
-                    sheep.Agent.isStopped = !playing || sheep.JumpDuration > 0f;
+                    sheep.Agent.isStopped = !playing || sheep.JumpDuration > 0 || (sheep == king && phase != Ram.Follow);
             }
         }
 
@@ -1487,12 +1565,16 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            DestroyActionGiftMaterials();
+            DestroySpectacleMaterials();
             SetImmunityVisual(false);
             if (immunityMaterials != null)
                 for (int i = 0; i < immunityMaterials.Length; i++)
                     for (int j = 0; j < immunityMaterials[i].Length; j++)
                         if (immunityMaterials[i][j] != originalMaterials[i][j])
                             Destroy(immunityMaterials[i][j]);
+            if (roomMusic) roomMusic.pitch = roomPitch;
+            Destroy(hornMesh); Destroy(rageInk); Destroy(kingInk); Destroy(hornInk);
             Destroy(normalEye);
             Destroy(redEye);
             Destroy(teamEye);

@@ -26,6 +26,25 @@ namespace Adventure.Player
         [SerializeField] private Vector3 sprintEffectOffset = new Vector3(0f, 0.5f, -0.5f);
         private ParticleSystem sprintEffect;
         private float sprintRemaining, sprintCooldownRemaining;
+        private float springShoesUntil;
+        private bool bubbleFlight;
+
+        internal void SetBubbleFlight(bool active)
+        {
+            if (bubbleFlight == active) return;
+            bubbleFlight = active;
+            verticalVelocity = 0f;
+            lastGrounded = jumpRequested = float.NegativeInfinity;
+            if (!active) return;
+            CancelSlip();
+            ClearSupport();
+        }
+
+        internal void ExtendSpringShoes(float seconds)
+        {
+            springShoesUntil = Mathf.Max(Time.time, springShoesUntil) + seconds;
+        }
+
         public float MoveSpeed => moveSpeed;
         public float SprintSpeed => moveSpeed * sprintSpeedMultiplier;
         /// <summary>Where the sprint trail is emitted, relative to Visuals (per-game override).</summary>
@@ -114,20 +133,28 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             if (desired.sqrMagnitude > 0.001f)
                 visuals.rotation = Quaternion.RotateTowards(visuals.rotation, Quaternion.LookRotation(desired), turnSpeed * dt);
 
-            if (controller.isGrounded && verticalVelocity <= 0f)
-            { lastGrounded = Time.time; verticalVelocity = -2f; }
-            if (!IsSlipping && Time.time >= racerControlLockUntil && input.JumpPressed) jumpRequested = Time.time;
-            if (Time.time - jumpRequested <= jumpBufferTime && Time.time - lastGrounded <= coyoteTime)
+            if (bubbleFlight)
             {
-                if (standingTurntable != null)
-                    externalHorizontalVelocity += Vector3.ProjectOnPlane(standingTurntable.GetTangentialVelocity(FootPosition), Vector3.up);
-                if (standingRoller != null)
-                    externalHorizontalVelocity += Vector3.ProjectOnPlane(standingRoller.GetTangentialVelocity(FootPosition), Vector3.up);
-                ClearSupport();
-                verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(gravity) * jumpHeight);
-                jumpRequested = lastGrounded = float.NegativeInfinity;
+                verticalVelocity = input.JumpHeld && !IsSlipping && Time.time >= racerControlLockUntil ? 3f : 0f;
             }
-            verticalVelocity = Mathf.Max(verticalVelocity + gravity * dt, -terminalSpeed);
+            else
+            {
+                if (controller.isGrounded && verticalVelocity <= 0f)
+                { lastGrounded = Time.time; verticalVelocity = -2f; }
+                if (!IsSlipping && Time.time >= racerControlLockUntil && input.JumpPressed) jumpRequested = Time.time;
+                if (Time.time - jumpRequested <= jumpBufferTime && Time.time - lastGrounded <= coyoteTime)
+                {
+                    if (standingTurntable != null)
+                        externalHorizontalVelocity += Vector3.ProjectOnPlane(standingTurntable.GetTangentialVelocity(FootPosition), Vector3.up);
+                    if (standingRoller != null)
+                        externalHorizontalVelocity += Vector3.ProjectOnPlane(standingRoller.GetTangentialVelocity(FootPosition), Vector3.up);
+                    ClearSupport();
+                    float height = jumpHeight * (Time.time < springShoesUntil ? 1.75f : 1f);
+                    verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(gravity) * height);
+                    jumpRequested = lastGrounded = float.NegativeInfinity;
+                }
+                verticalVelocity = Mathf.Max(verticalVelocity + gravity * dt, -terminalSpeed);
+            }
             if (IsSlipping) UpdateSlip(dt);
             else externalHorizontalVelocity = Vector3.MoveTowards(externalHorizontalVelocity, Vector3.zero,
                 (controller.isGrounded && verticalVelocity <= 0f ? 25f : 1f) * dt);
@@ -331,6 +358,20 @@ if (!isActiveAndEnabled) return;
             racerImpactCooldownUntil = Time.time + Mathf.Max(0f, cooldown);
             return true;
         }
+        internal Quaternion GiftFacing => visuals ? visuals.rotation : transform.rotation;
+
+        internal bool TryReceiveGiftGust(Vector3 direction, float height)
+        {
+            if (!isActiveAndEnabled || controller == null || !controller.enabled) return false;
+            CancelSlip();
+            if (IsSprinting) EndSprint();
+            horizontalVelocity = Vector3.zero;
+            float lift = Mathf.Sqrt(2f * Mathf.Abs(gravity) * height);
+            LaunchFromSupport(direction * 6f + Vector3.up * Mathf.Max(verticalVelocity, lift));
+            racerControlLockUntil = Mathf.Max(racerControlLockUntil, Time.time + .22f);
+            return true;
+        }
+
         public bool TryStartSlip(float speed, float duration, float spinSpeed)
         {
             if (!isActiveAndEnabled || !controller.enabled || input == null || !input.isActiveAndEnabled ||
@@ -426,6 +467,7 @@ private void OnDisable()
         }
         public void TeleportAndReset(Vector3 position, Quaternion rotation)
         {
+            springShoesUntil = 0f;
             CancelSlip();
             ResetSprint();
             racerControlLockUntil = racerImpactCooldownUntil = 0f;

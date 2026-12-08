@@ -61,13 +61,15 @@ public static class ToyDashSmoke
             UnityEngine.Object.FindFirstObjectByType<SheepHud>().StartRound();
             Require(arena.Round.Status == RoundStatus.Playing, "Scene failed to start through HUD");
             var round = arena.Round;
-            Require(arena.Gifts.Apply(round, "a", "viewer", "Milo", Polarity.Chase, 1), "Chase gift");
-            Require(round.WarningRemaining > 0, "Flip warning");
-            Require(arena.Gifts.Apply(round, "b", "viewer", "Milo", Polarity.Catch, 1), "Catch gift");
+            Require(arena.Gifts.Apply(round, "a", "viewer", "Milo", Polarity.Chase, 200), "Chase gift");
+            Require(round.Side == Polarity.Chase && round.LockSeconds == 5, "Immediate flip");
+            Require(arena.Gifts.Apply(round, "b", "viewer", "Milo", Polarity.Catch, 420), "Catch gift");
+            Require(round.Pending && round.Side == Polarity.Chase,"Locked reversal");
+            round.Tick(5);
             Require(round.WarningRemaining == 0 && round.Side == Polarity.Catch, "Warning cancellation");
             Require(!arena.Gifts.Apply(round, "b", "viewer", "Milo", Polarity.Catch, 1), "Gift dedup");
-            Require(arena.Gifts.TopThree(Polarity.Catch).Single().Contribution == 1 &&
-                arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 1, "Independent rankings");
+            Require(arena.Gifts.TopThree(Polarity.Catch).Single().Contribution == 420 &&
+                arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 200, "Independent rankings");
             var rules = new SheepRound();
             Require(rules.TryStart(-10), "Chase start");
             Require(rules.TryTakeHit() && !rules.TryTakeHit() && rules.Score == -1, "Immunity");
@@ -130,7 +132,7 @@ public static class ToyDashSmoke
                 if (arena.WildCount != SheepRound.WildSheepCount)
                     return;
 
-                Require(arena.Gifts.Apply(arena.Round, "load", "viewer", "Milo", Polarity.Chase, 3), "Load flip gift");
+                Require(arena.Gifts.Apply(arena.Round, "load", "viewer", "Milo", Polarity.Chase, 500), "Load flip gift");
                 loadStage = 2;
                 deadline = EditorApplication.timeSinceStartup + 20;
                 return;
@@ -189,7 +191,7 @@ public static class ToyDashSmoke
         }
     }
 
-    private static void Capture(string name)
+    internal static void Capture(string name)
     {
         var camera = Camera.main;
         if (camera == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -207,7 +209,7 @@ public static class ToyDashSmoke
         {
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
             canvas.worldCamera = camera;
-            canvas.planeDistance = camera.nearClipPlane + .5f;
+            canvas.planeDistance = camera.nearClipPlane + .02f;
             camera.targetTexture = target;
             Canvas.ForceUpdateCanvases();
             camera.Render();

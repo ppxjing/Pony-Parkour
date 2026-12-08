@@ -7,7 +7,10 @@ namespace ToyDash
     public sealed partial class SheepHud : MonoBehaviour
     {
         [SerializeField] private SheepArena arena;
-        [SerializeField] private GameObject setup, gameplay, pause, endConfirmation, results, giftPanel;
+        [SerializeField] private GameObject setup, gameplay, pause, endConfirmation, results;
+#if UNITY_EDITOR
+        [SerializeField] private GameObject giftPanel;
+#endif
         [SerializeField] private InputField firstScore;
         [SerializeField] private Text setupError, score, sideLabel, warning, combo, catchRanks, chaseRanks, result;
         [SerializeField] private Slider polarity, comboTimer;
@@ -30,7 +33,14 @@ namespace ToyDash
 
         private void Awake()
         {
+#if UNITY_EDITOR
             BuildGiftPanel();
+#endif
+            BuildMeter();
+            BuildLikeBox();
+            BuildBubbleHud();
+            BuildAudienceEffects();
+            BuildSlotMachines();
             var hudRect = (RectTransform)gameplay.transform;
             var scaler = hudRect.GetComponentInParent<CanvasScaler>(true);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
@@ -64,6 +74,7 @@ namespace ToyDash
             ActivateButton(catchMode, 846, 257, 626, 323);
             catchSelection = SelectedCard(catchMode, texture, 846);
             chaseSelection = SelectedCard(chaseMode, texture, 201);
+            chaseSelection.material.SetColor("_BorderColor", new Color(.88f,.15f,.19f));
             var startButton = panel.Find("Start Round").GetComponent<Button>();
             ActivateButton(startButton, 526, 790, 619, 113);
             startArt = Artwork(startButton.transform, Resources.Load<Texture2D>("RoundStartButton"), "Start button face");
@@ -87,9 +98,11 @@ namespace ToyDash
             thumb.rectTransform.sizeDelta = new Vector2(64, 0);
             startPosition.handleRect = thumb.rectTransform;
             startPosition.targetGraphic = thumb;
-            startPosition.minValue = -SheepRound.StartingBalanceLimit;
-            startPosition.maxValue = SheepRound.StartingBalanceLimit;
+            // The opening artwork uses a signed -500 to +500 scale, with green on the right.
+            startPosition.minValue = -500;
+            startPosition.maxValue = 500;
             startPosition.wholeNumbers = true;
+            startPosition.direction = Slider.Direction.LeftToRight;
             setupSide.gameObject.SetActive(true);
             setupSide.transform.SetAsLastSibling();
             Place(setupSide.rectTransform, 0, -231, 220, 32);
@@ -157,6 +170,14 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            ClearBubbleAvatar();
+            DestroyDiceRenderer();
+            if (arena)
+            {
+                arena.GiantGiftLanded -= OnGiantGiftLanded;
+                arena.SpectacleStarted -= ShowSpectacleToast;
+            }
+            if (portrait && portrait.texture) Destroy(portrait.texture);
             if (catchSelection != null) Destroy(catchSelection.material);
             if (chaseSelection != null) Destroy(chaseSelection.material);
         }
@@ -165,7 +186,7 @@ namespace ToyDash
 
         private void SelectMode(Polarity mode)
         {
-            startPosition.value = (int)mode * (SheepRound.StartingBalanceLimit / 2f);
+            startPosition.value = (int)mode * startPosition.maxValue / 2f;
         }
 
         private void RefreshModeSelection()
@@ -197,9 +218,15 @@ namespace ToyDash
         }
         public void StartRound()
         {
-            if (!arena.StartRound((int)startPosition.value))
+            // Convert the displayed polarity only at the round boundary.
+            int balance = Mathf.RoundToInt(startPosition.value * SheepRound.StartingBalanceLimit / startPosition.maxValue);
+            if (!arena.StartRound(balance))
                 return;
 
+            pendingName=pendingAvatar=null;
+            CreditKing(!arena.Round.King,arena.Round,null,null);
+            flash = 0;
+            ResetSlotMachines(keepWaiting: true);
             catchRanks.text = "";
             chaseRanks.text = "";
             configuring = false;
@@ -243,19 +270,27 @@ namespace ToyDash
                         Resume();
                 }
 
+#if UNITY_EDITOR
                 UpdateGiftInput(keyboard, round.Status);
+#endif
             }
-            if (giftQueue.Dispatch(128, null) > 0 && giftPanel.activeSelf) RefreshGiftLabels();
+            if (round.Status == RoundStatus.Playing) AdvanceMeter(round);
+            UpdateLikeBox(round.Status == RoundStatus.Playing);
+            UpdateBubbleHud(round.Status == RoundStatus.Playing);
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.Status == RoundStatus.Cleared || round.Status == RoundStatus.Ended;
             setup.SetActive(configuring);
             gameplay.SetActive(!configuring && !complete);
+            if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
+            arena.SetPillowVisible(round.Status == RoundStatus.Playing);
             pause.SetActive(paused && !ending);
             endConfirmation.SetActive(paused && ending);
             results.SetActive(complete && !configuring);
+#if UNITY_EDITOR
             if (round.Status != RoundStatus.Playing && giftPanel.activeSelf)
                 ShowGiftPanel(false);
+#endif
 
             if (displayedGiftVersion != arena.Gifts.Version)
             {
@@ -270,15 +305,11 @@ namespace ToyDash
                 ? Mathf.Clamp01(1f - (Time.time - arena.FeedbackTime) / .38f)
                 : 0f;
             bool caught = arena.LastContactWasCatch;
-            score.text = pulse > .35f ? scoreText + (caught ? "  +1" : "  −1") : scoreText;
+            score.text = pulse > .35f ? scoreText + (caught ? "  +1" : $"  −{arena.LastDamage}") : scoreText;
             score.color = Color.Lerp(scoreColor, caught ? new Color(.58f, 1f, .45f) :
                 new Color(1f, .39f, .27f), pulse);
             score.rectTransform.localScale = scoreScale * (1f + pulse * .15f);
-            sideLabel.text = round.Side == Polarity.Catch ? "Catch Sheep" : "Run Away";
-            polarity.value = 0.5f + Mathf.Clamp(round.GiftBalance / (2f * SheepRound.StartingBalanceLimit), -0.5f, 0.5f);
-            warning.text = round.WarningRemaining > 0
-                ? (round.Side == Polarity.Catch ? "RUN IN " : "CATCH IN ") + round.WarningRemaining.ToString("0.0")
-                : "";
+            DrawMeter(round);
             combo.text = round.Combo > 0 ? $"COMBO ×{round.Combo}" : "";
             comboTimer.gameObject.SetActive(round.Combo > 0);
             comboTimer.value = round.ComboRemaining / SheepRound.ComboWindowSeconds;

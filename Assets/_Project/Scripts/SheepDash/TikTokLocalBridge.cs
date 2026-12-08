@@ -111,7 +111,8 @@ namespace ToyDash
     Action<bool> complete=ok=>{if(result.Completed)return;result.Completed=true;result.Success=ok;for(int n=0;n<result.Deliveries;n++)AckFor(d.interaction_id,ok);};
     if(d.play_id!=play){complete(false);continue;}
     if (!panel) panel = FindFirstObjectByType<SheepHud>();
-    complete(panel && panel.ReceiveGift(d.instruction, d.count));
+    complete(panel && (panel.ReceiveLiveGift(d.instruction, d.count, d.trigger_nick_name, d.trigger_avatar_url, d.trigger_encrypted_id)
+      || panel.ReceiveLiveComment(d.comment_text)));
    }
    if(sending!=null&&sending.IsCompleted){if(sending.IsFaulted)End();sending=null;}
    if(!closing&&sending==null&&outgoing.Count>0&&socket!=null&&socket.State==WebSocketState.Open)sending=SendPending();

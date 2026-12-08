@@ -153,6 +153,7 @@ public static class InstallToyDashPlaytest
         var combo = Label(g, "", 420, 80, 240, 45, 30);
         var comboTimer = Bar(g, "Combo Timer", 420, 40, 210, green, pill);
         var gifts = Box(g, "Gift Test", 430, -145, 290, 255, plate);
+        gifts.tag = "EditorOnly";
         Label(gifts.transform, "Gift Test\nT  Close\n1  Catch Boost\n2  Run Boost\nCtrl+1  Catch Surge\nCtrl+2  Run Surge", 0, 0, 275, 240, 22);
         gifts.SetActive(false);
 
