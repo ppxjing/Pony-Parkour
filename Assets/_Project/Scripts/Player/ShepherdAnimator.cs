@@ -92,6 +92,18 @@ namespace Adventure.Player
                 playSpeed = Mathf.Clamp(speed / Mathf.Max(.1f, motor.MoveSpeed) * 1.5f, .7f, 1.7f);
             }
 
+            PlayMotion(state, playSpeed);
+        }
+
+        public void AnimateClone(float speed, bool airborne)
+        {
+            if (!animator) return;
+            int state = airborne ? JumpState : speed < .2f ? IdleState : RunState;
+            PlayMotion(state, state == RunState ? Mathf.Clamp(speed / 2f, .8f, 1.5f) : 1f);
+        }
+
+        private void PlayMotion(int state, float playSpeed)
+        {
             // Re-issue the cross-fade whenever the Animator is neither in nor heading to the wanted
             // state, so quick landings or interrupted fades can never leave a stale pose playing.
             bool inState = animator.GetCurrentAnimatorStateInfo(0).shortNameHash == state;

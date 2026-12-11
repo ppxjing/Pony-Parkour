@@ -282,6 +282,8 @@ namespace ToyDash
             return result;
         }
 
+        private const float SheepEmojiSize = 68f;
+
         private void Speak(Sheep sheep)
         {
             if (!bubbles[slot])
@@ -292,7 +294,7 @@ namespace ToyDash
                 image.transform.SetAsFirstSibling();
                 image.texture = Resources.Load<Texture2D>("SheepEmoji");
                 image.raycastTarget = false;
-                image.rectTransform.sizeDelta = new Vector2(68,68);
+                image.rectTransform.sizeDelta = Vector2.one * SheepEmojiSize;
                 image.rectTransform.pivot = new Vector2(.5f,0);
                 bubbles[slot] = image;
             }

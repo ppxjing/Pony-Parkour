@@ -129,3 +129,5 @@ The project uses imported character, environment, and obstacle assets, including
 - Yang Cheng, `YCYCYC111`
 
 See [REPORT.md](REPORT.md) for testing results and contribution details.
+
+[AI 交接与 UI 修改范围](Docs/AI-Handoff.md)

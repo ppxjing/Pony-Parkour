@@ -20,10 +20,12 @@ namespace ToyDash
         private readonly List<GiftDrop> fallingGifts = new();
         private const float ActionGiftVisualScale = 2.2f;
         private const float ActionGiftFallSeconds = .45f;
-        private readonly Transform[] giftPillows = new Transform[2];
-        private readonly float[] pillowStarted = new float[2];
+        private const int PillowCapacity = 16;
+        private readonly Vector2[] pillowTargets = new Vector2[PillowCapacity];
+        private readonly Transform[] giftPillows = new Transform[PillowCapacity];
+        private readonly float[] pillowStarted = new float[PillowCapacity];
         private readonly float[] gustEnds = new float[8];
-        private float actionTime, pillowRunEnd, pillowRestEnd, nextGust, lastGust = -10f;
+        private float actionTime, nextGust, lastGust = -10f;
         private int gustCombo, gustDirection;
         private Material hammerInk, handleInk, starInk;
         private sealed class TornadoVisual
@@ -57,6 +59,10 @@ namespace ToyDash
 
         internal void ResetActionGifts(bool resetCounts = true)
         {
+            if (!resetCounts && playerStar) actionWaiting[StarSlot]++;
+            ClearPlayerStar();
+            foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);
+            bananaRoots.Clear();
             if (resetCounts)
             {
                 System.Array.Clear(actionWaiting, 0, actionWaiting.Length);
@@ -76,12 +82,95 @@ namespace ToyDash
                 sheep.HammerUntil = sheep.StarUntil = sheep.NextStarTrail = 0;
                 sheep.NextPathUpdate = 0;
             }
+            ClearPillowPreview();
             System.Array.Clear(pillowStarted, 0, pillowStarted.Length);
             System.Array.Clear(gustEnds, 0, gustEnds.Length);
-            actionTime = pillowRunEnd = pillowRestEnd = nextGust = 0;
+            actionTime = nextGust = 0;
             lastGust = -10f;
             gustCombo = gustDirection = 0;
             SetPillowVisible(false);
+        }
+
+        private readonly List<Transform> bananaRoots = new();
+
+        internal void DropBanana(string sender, string avatar)
+        {
+            Vector3 feet = player.FootPosition;
+            Vector3 forward = Vector3.ProjectOnPlane(player.GiftFacing * Vector3.forward, Vector3.up).normalized;
+            Vector3 target = feet + forward * 4f;
+            if (NavMesh.Raycast(feet, target, out var edge, NavMesh.AllAreas))
+                target = edge.position - forward * .2f;
+            if (NavMesh.SamplePosition(target, out var floor, 2f, NavMesh.AllAreas)) target = floor.position;
+            var root = new GameObject("Banana Peel").transform;
+            root.SetParent(transform, true);
+            var model = Instantiate(Resources.Load<GameObject>("ToyDash/BananaPeel"), root);
+            foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
+            var renderer = model.GetComponentInChildren<Renderer>();
+            float width = playerCapsule.bounds.size.x * 5f;
+            model.transform.localScale *= width / Mathf.Max(.01f, renderer.bounds.size.x, renderer.bounds.size.z);
+            model.transform.position += root.position - new Vector3(renderer.bounds.center.x, renderer.bounds.min.y, renderer.bounds.center.z);
+            var badge = new GameObject("Sender", typeof(TextMesh)).transform;
+            badge.SetParent(root, false);
+            badge.localPosition = Vector3.up * (renderer.bounds.size.y + .45f);
+            var label = badge.GetComponent<TextMesh>();
+            label.anchor = TextAnchor.MiddleCenter;
+            label.characterSize = .12f;
+            label.text = string.IsNullOrEmpty(sender) ? "★" : sender;
+            bananaRoots.Add(root);
+            if (System.Uri.TryCreate(avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
+                StartCoroutine(ShowBananaAvatar(badge, avatar));
+            StartCoroutine(TrackBanana(root, badge, target, width));
+        }
+
+        private System.Collections.IEnumerator ShowBananaAvatar(Transform badge, string url)
+        {
+            using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url);
+            yield return request.SendWebRequest();
+            if (!badge || request.result != UnityEngine.Networking.UnityWebRequest.Result.Success) yield break;
+            var texture = UnityEngine.Networking.DownloadHandlerTexture.GetContent(request);
+            var sprite = Sprite.Create(texture, new Rect(0,0,texture.width,texture.height), Vector2.one * .5f, Mathf.Max(texture.width,texture.height) / .8f);
+            var icon = new GameObject("Portrait", typeof(SpriteRenderer));
+            icon.transform.SetParent(badge, false);
+            icon.GetComponent<SpriteRenderer>().sprite = sprite;
+            badge.GetComponent<TextMesh>().text = "";
+            while (badge) yield return null;
+            Destroy(sprite);
+            Destroy(texture);
+        }
+
+        private System.Collections.IEnumerator TrackBanana(Transform root, Transform badge, Vector3 ground, float width)
+        {
+            float start = Time.time;
+            while (root)
+            {
+                float fall = Mathf.Clamp01((Time.time - start) / .45f);
+                root.position = ground + Vector3.up * (3f * (1f - fall * fall));
+                if (view) badge.rotation = view.transform.rotation;
+                Vector3 offset = player.FootPosition - ground;
+                bool contact = fall >= 1f && Mathf.Abs(offset.y) < .3f &&
+                    offset.x * offset.x + offset.z * offset.z < width * width * .25f;
+                if (contact && player.enabled)
+                {
+                    player.StepOnGiftBanana();
+                    badge.gameObject.SetActive(false);
+                    float hitTime = Time.time;
+                    while (root)
+                    {
+                        float flip = Mathf.Clamp01((Time.time - hitTime) / .35f);
+                        root.rotation = Quaternion.AngleAxis(180f * flip, Vector3.right);
+                        root.position = ground + Vector3.up * width * (.5f * Mathf.Sin(Mathf.PI * flip) + .35f * flip);
+                        yield return null;
+                        if (flip >= 1f) break;
+                    }
+                    if (root)
+                    {
+                        bananaRoots.Remove(root);
+                        Destroy(root.gameObject);
+                    }
+                    yield break;
+                }
+                yield return null;
+            }
         }
 
         private float ActionGiftSpeed(Sheep sheep) =>
@@ -129,24 +218,8 @@ namespace ToyDash
                 if (target == null) break;
                 StartHammer(target);
             }
-            for (int i = 0; i < 16 && actionWaiting[StarSlot] > 0 && fallingGifts.Count < 48; i++)
-            {
-                var target = NearestActionGiftSheep(feet, StarSlot);
-                if (target == null) break;
-                StartStar(target);
-            }
-            int trails = 0;
-            foreach (var sheep in flock)
-            {
-                if (!sheep.Agent || sheep == king || sheep.Follows) continue;
-                if (sheep.StarUntil > actionTime && sheep.NextStarTrail <= actionTime && trails < 24)
-                {
-                    sheep.NextStarTrail = actionTime + .12f;
-                    EmitActionBurst(sheep.Agent.transform.position + Vector3.up * .55f, StarTrailColor(actionTime, sheep.Agent.GetInstanceID()), 2, Vector3.zero, .26f, .7f);
-                    trails++;
-                }
-            }
-
+            TickPlayerStar();
+            TickPreviewPillow();
             TickPillows();
             TickTornadoes();
             if (actionWaiting[TornadoSlot] > 0 && actionTime >= nextGust)
@@ -241,18 +314,71 @@ namespace ToyDash
             return true;
         }
 
-        private void StartStar(Sheep sheep)
+        private Transform playerStar;
+        private float starStarted, boostEnds;
+        private TrailRenderer starTrail;
+        private readonly Dictionary<Renderer, Material[]> originalStarMaterials = new();
+
+        private void TickPlayerStar()
         {
-            var root = new GameObject("Gift Star").transform;
-            root.SetParent(transform, false);
-            root.position = sheep.Agent.transform.position + Vector3.up * 3f;
-            if (!TryAddStarModel(root, sheep.Agent.GetInstanceID())) AddFlatStar(root.gameObject);
-            root.localScale = Vector3.one * ActionGiftVisualScale;
-            fallingGifts.Add(new GiftDrop { Slot = StarSlot, Target = sheep, Visual = root, LandsAt = actionTime + ActionGiftFallSeconds });
-            sheep.StarReserved = true;
-            actionWaiting[StarSlot]--;
+            if (player.StarBoostActive && actionTime >= boostEnds) ClearPlayerStar();
+            if (player.StarBoostActive) return;
+            if (!playerStar)
+            {
+                if (actionWaiting[StarSlot] == 0) return;
+                actionWaiting[StarSlot]--;
+                playerStar = new GameObject("Gift Star").transform;
+                playerStar.SetParent(player.transform, false);
+                if (!TryAddStarModel(playerStar, player.GetInstanceID())) AddFlatStar(playerStar.gameObject);
+                starStarted = actionTime;
+            }
+
+            float elapsed = actionTime - starStarted;
+            float fall = Mathf.Clamp01((elapsed - .5f) / ActionGiftFallSeconds);
+            var bounds = playerCapsule.bounds;
+            playerStar.position = bounds.center + Vector3.up * (bounds.extents.y + 2f * (1f - fall * fall) - .3f * fall);
+            playerStar.rotation = Quaternion.LookRotation(view ? view.transform.forward : Vector3.forward) *
+                Quaternion.Euler(0, elapsed * 720f, 0);
+            if (fall < 1f) return;
+
+            Destroy(playerStar.gameObject);
+            playerStar = null;
+            player.StarBoostActive = true;
+            boostEnds = actionTime + 1f;
+            actionDone[StarSlot]++;
+            if (candyStar)
+                foreach (var renderer in player.GiftVisuals.GetComponentsInChildren<Renderer>())
+                {
+                    if (!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer)) continue;
+                    var materials = renderer.sharedMaterials;
+                    originalStarMaterials.Add(renderer, materials);
+                    var colors = new Material[materials.Length];
+                    for (int i = 0; i < colors.Length; i++) colors[i] = candyStar;
+                    renderer.sharedMaterials = colors;
+                }
+
+            var anchor = new GameObject("Star Trail").transform;
+            anchor.SetParent(player.transform, false);
+            anchor.position = bounds.center;
+            starTrail = anchor.gameObject.AddComponent<TrailRenderer>();
+            starTrail.sharedMaterial = feedbackBurst.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+            starTrail.time = .28f;
+            starTrail.startWidth = bounds.size.x * .7f;
+            starTrail.endWidth = 0f;
+            starTrail.startColor = StarTrailColor(actionTime, 0);
+            starTrail.endColor = StarTrailColor(actionTime + .6f, 0);
         }
 
+        private void ClearPlayerStar()
+        {
+            if (playerStar) Destroy(playerStar.gameObject);
+            playerStar = null;
+            if (player) player.StarBoostActive = false;
+            if (starTrail) Destroy(starTrail.gameObject);
+            foreach (var pair in originalStarMaterials)
+                if (pair.Key) pair.Key.sharedMaterials = pair.Value;
+            originalStarMaterials.Clear();
+        }
         private static Color StarTrailColor(float time, int seed)
         {
             float phase = Mathf.Repeat(time * .65f + seed * .127f, 1f) * 3f;
@@ -347,6 +473,109 @@ namespace ToyDash
             }
         }
 
+        private GameObject previewPillows;
+        private Renderer pressingPillow;
+        private float dropStarted;
+        private bool pillowLanded;
+        private Vector3 landingOffset;
+        private float cageEnd;
+
+        private void ClearPillowPreview()
+        {
+            if (player) player.PillowPressed = false;
+            if (previewPillows)
+            {
+                previewPillows.SetActive(false);
+                Destroy(previewPillows);
+            }
+            previewPillows = null;
+            pressingPillow = null;
+        }
+
+        internal void PreviewPillow(bool cage)
+        {
+            ClearPillowPreview();
+            var prefab = Resources.Load<GameObject>("ToyDashGiftPillow");
+            if (!prefab || !player) return;
+            previewPillows = new GameObject("Pillow Combo");
+            previewPillows.transform.SetParent(transform, false);
+            Vector3 center = player.FootPosition;
+            float radius = 3f;
+            if (cage)
+            {
+                float nearest = float.PositiveInfinity;
+                Vector3 offset = Vector3.zero;
+                foreach (var sheep in flock)
+                {
+                    if (!sheep.Agent || !sheep.Agent.gameObject.activeInHierarchy) continue;
+                    Vector3 delta = Vector3.ProjectOnPlane(sheep.Agent.transform.position - center, Vector3.up);
+                    if (delta.sqrMagnitude >= nearest) continue;
+                    nearest = delta.sqrMagnitude;
+                    offset = delta;
+                }
+                center += offset * .5f;
+                radius += offset.magnitude * .5f;
+                cageEnd = actionTime + 5f;
+            }
+            for (int i = 0; i < (cage ? 8 : 1); i++)
+            {
+                var pillow = Instantiate(prefab, previewPillows.transform).transform;
+                var mesh = pillow.GetComponent<MeshFilter>().sharedMesh.bounds;
+                float width = cage ? 2f * radius * Mathf.Tan(Mathf.PI / 8f) : 3f;
+                pillow.localScale = new Vector3(width / mesh.size.x, (cage ? 1.8f : .55f) / mesh.size.y,
+                    (cage ? .7f : 2.4f) / mesh.size.z);
+                pillow.rotation = Quaternion.Euler(0, i * 45f, 0);
+                var target = center + Vector3.up * (cage ? .9f : 1.35f);
+                if (cage) target += pillow.forward * radius;
+                pillow.position += target - pillow.TransformPoint(mesh.center);
+                if (cage)
+                {
+                    var wall = pillow.gameObject.AddComponent<BoxCollider>();
+                    wall.center = mesh.center;
+                    wall.size = mesh.size;
+                    var obstacle = pillow.gameObject.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+                    obstacle.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
+                    obstacle.center = mesh.center;
+                    obstacle.size = mesh.size;
+                    obstacle.carving = true;
+                }
+                else
+                {
+                    pressingPillow = pillow.GetComponent<Renderer>();
+                    dropStarted = actionTime;
+                    pillowLanded = false;
+                    var body = player.GetComponent<CharacterController>().bounds;
+                    float span = Mathf.Max(body.size.x, body.size.z, body.size.y) * 1.65f;
+                    pillow.localScale = new Vector3(span / mesh.size.x, body.size.y * 1.1f / mesh.size.y,
+                        span / mesh.size.z);
+                    landingOffset = body.center - player.FootPosition - pillow.TransformVector(mesh.center);
+                    pillow.position = player.FootPosition + landingOffset + Vector3.up * 7f;
+                }
+            }
+        }
+
+        private void TickPreviewPillow()
+        {
+            if (!previewPillows) return;
+            if (pressingPillow)
+            {
+                if (!pillowLanded)
+                {
+                    float t = Mathf.Clamp01((actionTime - dropStarted) / .65f);
+                    pressingPillow.transform.position = player.FootPosition + landingOffset + Vector3.up * (7f * (1f - t * t));
+                    if (t < 1f) return;
+                    pillowLanded = true;
+                    player.PillowPressed = true;
+                }
+                var bounds = pressingPillow.bounds;
+                var position = player.FootPosition;
+                position.y = bounds.center.y;
+                if (bounds.Contains(position)) return;
+            }
+            else if (actionTime < cageEnd) return;
+            ClearPillowPreview();
+        }
+
         internal void SetPillowVisible(bool playing)
         {
             if (playing) return;
@@ -357,56 +586,46 @@ namespace ToyDash
         private void TickPillows()
         {
             if (!view) return;
-            if (pillowRunEnd > 0f && actionTime >= pillowRunEnd)
-            {
-                pillowRestEnd = pillowRunEnd + 3f;
-                pillowRunEnd = 0f;
-            }
             var camera = view.transform;
             for (int i = 0; i < giftPillows.Length; i++)
             {
                 if (pillowStarted[i] > 0f && actionTime - pillowStarted[i] >= 3f)
                     pillowStarted[i] = 0f;
 
-                if (pillowStarted[i] == 0f && actionWaiting[PillowSlot] > 0 && actionTime >= pillowRestEnd)
+                if (pillowStarted[i] == 0f && actionWaiting[PillowSlot] > 0)
                 {
-                    bool first = pillowRunEnd == 0f;
-                    if (first || (actionTime - pillowStarted[0] >= .16f && actionTime + 3f <= pillowRunEnd))
+                    if (!giftPillows[i])
                     {
-                        if (!giftPillows[i])
-                        {
-                            var prefab = Resources.Load<GameObject>("ToyDashGiftPillow");
-                            if (!prefab) return;
-                            giftPillows[i] = Instantiate(prefab, transform).transform;
-                        }
-                        if (first)
-                        {
-                            pillowRunEnd = actionTime + 6f;
-                            pillowRestEnd = 0f;
-                        }
-                        pillowStarted[i] = actionTime;
-                        actionWaiting[PillowSlot]--;
-                        actionDone[PillowSlot]++;
+                        var prefab = Resources.Load<GameObject>("ToyDashGiftPillow");
+                        if (!prefab) return;
+                        giftPillows[i] = Instantiate(prefab, transform).transform;
                     }
+                    pillowTargets[i] = new Vector2(UnityEngine.Random.Range(-.75f, .75f),
+                        UnityEngine.Random.Range(-.68f, .68f));
+                    pillowStarted[i] = Mathf.Max(actionTime, Mathf.Epsilon);
+                    actionWaiting[PillowSlot]--;
+                    actionDone[PillowSlot]++;
                 }
-
                 Transform pillow = giftPillows[i];
                 if (!pillow) continue;
                 bool active = pillowStarted[i] > 0f;
                 pillow.gameObject.SetActive(active);
                 if (!active) continue;
                 float elapsed = actionTime - pillowStarted[i];
-                float side = i == 0 ? -1f : 1f;
-                float entry = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / .24f));
+                float side = Mathf.Sign(pillowTargets[i].x);
+                float entry = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / .32f));
                 float exit = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - 2.75f) / .25f));
                 float depth = view.nearClipPlane + .75f;
                 float halfHeight = Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) * depth;
                 float halfWidth = halfHeight * view.aspect;
-                pillow.position = camera.TransformPoint(new Vector3(side * halfWidth * (1.75f - 1.29f * entry + 1.29f * exit),
-                    .12f * halfHeight, depth));
-                pillow.rotation = camera.rotation * Quaternion.Euler(90, 0, side * (12f + 18f * (1f - entry)));
+                float flightDepth = Mathf.Lerp(depth * 4f, depth, entry);
+                Vector3 center = camera.TransformPoint(new Vector3(pillowTargets[i].x * halfWidth,
+                    halfHeight * (pillowTargets[i].y - 2f * exit), flightDepth));
+                pillow.rotation = camera.rotation * Quaternion.Euler(90, 0, side * (8f + 18f * (1f - entry)));
                 Bounds mesh = pillow.GetComponent<MeshFilter>().sharedMesh.bounds;
-                pillow.localScale = Vector3.one * (halfWidth * 1.15f / Mathf.Max(mesh.size.x, mesh.size.z));
+                float span = Mathf.Min(halfWidth * .64f, halfHeight * .78f);
+                pillow.localScale = Vector3.one * (span / mesh.size.magnitude);
+                pillow.position = center - pillow.TransformVector(mesh.center);
             }
 
         }

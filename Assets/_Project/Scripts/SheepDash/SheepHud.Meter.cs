@@ -30,9 +30,10 @@ namespace ToyDash
 
         private void Schedule(int slot,string name,string avatar,string viewerId)
         {
+            if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(name, avatar); return; }
             if (slot == 2)
             {
-                arena.QueueNamedSheep(viewerId, name);
+                arena.QueueNamedSheep(viewerId, name, avatar);
                 return;
             }
             if (slot == 7 || slot == 8)

@@ -19,7 +19,7 @@ namespace ToyDash
 
     public sealed partial class ToyGiftQueue
     {
-        public readonly long[] LabAccepted=new long[20];
+        public readonly long[] LabAccepted=new long[ToyGiftQueue.Commands.Length];
         public long LabWaiting
         {
             get { long sum=0; foreach(var batch in pending) sum+=batch.Remaining; return sum; }
@@ -33,7 +33,7 @@ namespace ToyDash
 
     public sealed partial class SheepHud
     {
-        private readonly long[] executed = new long[20], skipped = new long[20];
+        private readonly long[] executed = new long[ToyGiftQueue.Commands.Length], skipped = new long[ToyGiftQueue.Commands.Length];
         public static bool EffectsUnsupported(int slot) => string.IsNullOrEmpty(ToyGiftQueue.Effects[slot]);
         public long LabAccepted(int slot) => giftQueue.LabAccepted[slot];
         public long LabDone(int slot) => arena.IsSpectacleGift(slot) ? arena.SpectacleDone(slot) : slot == 2 ? arena.NamedSheepApplied : arena.IsActionGift(slot) ? arena.ActionGiftDone(slot) : executed[slot];

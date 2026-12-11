@@ -113,7 +113,7 @@ namespace ToyDash
             if (diceCount == 0) return;
 
             diceAge += dt;
-            if (!diceResolved && diceAge >= .85f)
+            if (!diceResolved && diceAge >= diceBatchLanding)
             {
                 bool wasKing = round.King;
                 string name = null, avatar = null;
@@ -133,7 +133,7 @@ namespace ToyDash
                 diceResolved = true;
             }
 
-            if (diceAge >= 2.1f) diceCount = 0;
+            if (diceAge >= diceBatchLanding + 1.25f) diceCount = 0;
             DrawDiceModels();
             for (int i = 0; i < diceTiles.Length; i++)
             {
@@ -145,9 +145,9 @@ namespace ToyDash
                 bool dark = result.slot == 8;
                 tile.color = dark ? new Color(1f, .49f, .67f) : new Color(.48f, 1f, .8f);
                 int rollingFace = ((int)(diceAge * 25f) + i) % 6 + 1;
-                tile.text = diceResolved
+                tile.text = diceAge >= diceThrows[i].delay + diceThrows[i].duration
                     ? $"[{result.face + 1}] {(dark ? "+" : "−")}{DicePoints[result.face]}\n{AudienceName(result.name)}"
-                    : dicePreviews[i].enabled ? $"\n{AudienceName(result.name)}" : $"[ {rollingFace} ]\n{AudienceName(result.name)}";
+                    : diceModels[i] ? $"\n{AudienceName(result.name)}" : $"[ {rollingFace} ]\n{AudienceName(result.name)}";
             }
         }
     }

@@ -44,6 +44,7 @@ namespace ToyDash
             public float CatchTime = float.NegativeInfinity;
             public Vector3 JumpStart, JumpEnd, JumpLift;
             public float JumpElapsed, JumpDuration, NextJumpCheck;
+            public bool MagnetPull;
             public Animator Animator;
             public int AnimState;
             public float ShakeUntil;
@@ -88,16 +89,6 @@ namespace ToyDash
         private CharacterController playerCapsule;
         private float magnetUntil;
 
-        internal bool ApplyLikeBox(int item)
-        {
-            if (item == 0)
-                magnetUntil = Mathf.Max(Time.time, magnetUntil) + 6f;
-            else if (item == 1)
-                player.ExtendSpringShoes(8f);
-            else
-                return player.TryStartSlip(7f, .65f, 440f);
-            return true;
-        }
         private Vector3 previousPlayerFeet;
         private Polarity previousSide;
         private Quaternion playerFacing;
@@ -241,6 +232,7 @@ namespace ToyDash
             shockwaveGrace = 0f;
             Gifts.Reset();
             player.TeleportAndReset(playerStart, playerFacing);
+            ResetLikeChest();
             magnetUntil = 0f;
             previousPlayerFeet = player.FootPosition;
             previousSide = Round.Side;
@@ -340,6 +332,7 @@ namespace ToyDash
                 Sheep sheep = flock[i];
                 UpdateRageLook(sheep);
                 UpdatePursuitJump(sheep);
+                if (sheep.MagnetPull) continue;
                 Vector3 sheepPosition = sheep.Agent.transform.position;
                 Vector3 offset = sheepPosition - feet;
                 bool follows = sheep.Follows;
@@ -355,8 +348,13 @@ namespace ToyDash
 
                 if (sheep.MustSeparate && !IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius))
                     sheep.MustSeparate = false;
-                if ((chasing ? shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep != king || phase == Ram.Dash) : !follows && !sheep.MustSeparate) &&
-                    IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius + (!chasing && Time.time < magnetUntil ? 2f : 0f)))
+                bool eligible = chasing
+                    ? shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep != king || phase == Ram.Dash)
+                    : !follows && !sheep.MustSeparate;
+                bool touching = eligible && IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius);
+                bool magnetCatch = eligible && !touching && !chasing && Time.time < magnetUntil &&
+                    IsInMagnetRange(sheepPosition, sheep.Size);
+                if (touching || magnetCatch)
                 {
                     if (chasing && ProtectionSeconds > 0f)
                     {
@@ -383,6 +381,13 @@ namespace ToyDash
                     }
                     else if (!chasing && !follows && Round.TryCatch())
                     {
+                        if (sheep.NameTag)
+                        {
+                            PlayContactFeedback(true, sheepPosition);
+                            RemoveGiftSheep(sheep);
+                            i--;
+                            continue;
+                        }
                         sheep.Follows = true;
                         sheep.CatchTime = Time.time;
                         sheep.NextPathUpdate = 0f;
@@ -392,7 +397,10 @@ namespace ToyDash
                         else
                             sheep.Visual.Find("Wool").GetComponent<Renderer>().sharedMaterial = teamWool;
                         followers++;
-                        PlayContactFeedback(true, sheepPosition);
+                        if (magnetCatch && Round.Status == RoundStatus.Playing && sheep.Agent.isOnNavMesh && !sheep.Agent.isOnOffMeshLink)
+                            BeginMagnetPull(sheep, sheepPosition, feet);
+                        else
+                            PlayContactFeedback(true, sheepPosition);
                         // Move the new follower after the existing chain.
                         flock.RemoveAt(i);
                         flock.Add(sheep);
@@ -702,6 +710,12 @@ namespace ToyDash
                 return true;
             }
 
+            CreateSheep(spawnPosition);
+            return true;
+        }
+
+        private Sheep CreateSheep(Vector3 spawnPosition)
+        {
             NavMeshAgent agent = Instantiate(sheepPrefab, spawnPosition, Quaternion.identity, transform);
             Transform visual = new GameObject("Sheep Visual").transform;
             visual.SetParent(agent.transform, false);
@@ -747,13 +761,14 @@ namespace ToyDash
             agent.speed = SheepSpeed;
             agent.acceleration = 30f;
             agent.gameObject.AddComponent<NavMeshLinkTraversal>();
-            flock.Add(new Sheep
+            var created = new Sheep
             {
                 Agent = agent, Eyes = eyes, Model = model, Visual = visual, PreviousPosition = spawnPosition,
                 Animator = animator, AnimState = WalkState,
                 NextPathUpdate = Time.time + Random.Range(0f, 0.25f)
-            });
-            return true;
+            };
+            flock.Add(created);
+            return created;
         }
 
         private bool IsTouching(Sheep sheep, Vector3 sheepPosition, Vector3 feet, float height, float radius)
@@ -1283,7 +1298,7 @@ namespace ToyDash
 
         private static void BeginSheepJump(Sheep sheep, Vector3 start, Vector3 end, Vector3 direction, float duration, Vector3? lift = null)
         {
-            if (sheep.NameTag) return;
+            if (sheep.NameTag || sheep.MagnetPull) return;
             sheep.JumpStart = start;
             sheep.JumpEnd = end;
             sheep.JumpLift = lift ?? Vector3.up * 1.25f;
@@ -1335,6 +1350,11 @@ namespace ToyDash
                 return;
 
             NavMeshAgent agent = sheep.Agent;
+            if (sheep.MagnetPull)
+            {
+                UpdateMagnetPull(sheep);
+                return;
+            }
             sheep.JumpElapsed += Time.deltaTime;
             float t = Mathf.Clamp01(sheep.JumpElapsed / sheep.JumpDuration);
             agent.transform.position = JumpPosition(sheep.JumpStart, sheep.JumpEnd, t, sheep.JumpLift);
@@ -1513,7 +1533,11 @@ namespace ToyDash
             {
                 SetImmunityVisual(false);
                 if (protectionShell) protectionShell.gameObject.SetActive(false);
-                if (Round.Status != RoundStatus.Paused) ResetProtectionBubble();
+                if (Round.Status != RoundStatus.Paused)
+                {
+                    ResetProtectionBubble();
+                    ResetLikeChest();
+                }
                 if (view != null) view.fieldOfView = baseFov;
             }
             foreach (Sheep sheep in flock)
@@ -1569,8 +1593,11 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            foreach (var sheep in namedSheep.Values)
+                if (sheep.Portrait) Destroy(sheep.Portrait);
             DestroyActionGiftMaterials();
             DestroySpectacleMaterials();
+            if (magnetRangeMaterial) Destroy(magnetRangeMaterial);
             SetImmunityVisual(false);
             if (immunityMaterials != null)
                 for (int i = 0; i < immunityMaterials.Length; i++)

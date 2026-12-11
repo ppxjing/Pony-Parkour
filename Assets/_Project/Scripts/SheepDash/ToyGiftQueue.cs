@@ -9,9 +9,9 @@ namespace ToyDash
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
             "HayBlower", "HayVacuum", "Yeet", "HayRover", "Jail", "Tornado",
             "HarvestFlamethrower", "TralaleroTralala", "StreamerClones", "HayRain",
-            "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension"
+            "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension", "BananaPeel"
         };
-        internal const int HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
+        internal const int BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
         private sealed class Batch { public int Slot, Remaining; public string Name, Avatar, ViewerId; }
         private readonly Queue<Batch> pending = new Queue<Batch>();
@@ -25,6 +25,7 @@ namespace ToyDash
                 map.Add(Commands[i], i);
                 map.Add("Gift" + (i + 1).ToString("00"), i);
             }
+            map["香蕉皮"] = BananaSlot;
             map["SheepSlow"] = HammerSlot;
             map["StarBoost"] = StarSlot;
             map["NamedSheep"] = 2;
@@ -36,6 +37,8 @@ namespace ToyDash
             map["PillowCover"] = PillowSlot;
             map["OwnerSneeze"] = TornadoSlot;
             map["Airdrop"] = TornadoSlot;
+            map["ToyBlaster"] = 13;
+            map["火箭炮支援"] = 13;
             map["WeaponDrop"] = 13;
             map["EnergyCapsule"] = 9;
             map["WoodenRod"] = 13;
@@ -56,7 +59,7 @@ namespace ToyDash
 
         public static readonly string[] Effects = {
             "Hammer", "Star Boost", "Named Sheep", "Safety Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Hunter Dice", "Prey Dice", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Blacken Flock M", "Toy Blaster", "Toy Slots", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Owner Foot"
+            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Toy Slots", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Owner Foot", "Banana Peel"
         };
         public bool Enqueue(string instruction, int count, string name = null, string avatar = null, string viewerId = null)
         {

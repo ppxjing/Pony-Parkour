@@ -13,10 +13,20 @@ namespace ToyDash
         private readonly RawImage[] dicePreviews = new RawImage[10];
         private readonly Vector3[][] diceFaces = new Vector3[2][];
         private readonly Quaternion[] diceSettledPose = new Quaternion[10];
+        private struct DiceThrow
+        {
+            public float delay, duration, height, drift, spin, tilt;
+            public Vector3 axis;
+            public Vector2 landing;
+        }
+
+        private readonly DiceThrow[] diceThrows = new DiceThrow[10];
+        private float diceBatchLanding;
+
         private Camera diceCamera;
         private RenderTexture diceTarget;
         private Material diceSurface;
-        private GameObject paleDiceModel, redDiceModel;
+        private GameObject paleDiceModel, blackDiceModel;
 
         private void BuildDicePreview(Transform parent, int index)
         {
@@ -31,10 +41,10 @@ namespace ToyDash
         {
             if (diceCamera) return true;
             paleDiceModel = Resources.Load<GameObject>("ToyDash/GiftDice/DieRight");
-            redDiceModel = Resources.Load<GameObject>("ToyDash/GiftDice/DieLeft");
+            blackDiceModel = Resources.Load<GameObject>("ToyDash/GiftDice/DieLeft");
             var surface = Resources.Load<Material>("ToyDash/GiftDice/DicePreview");
-            var albedo = Resources.Load<Texture2D>("ToyDash/GiftDice/DiceAlbedo");
-            if (!paleDiceModel || !redDiceModel || !surface || !albedo || !surface.shader.isSupported) return false;
+            var albedo = Resources.Load<Texture2D>("ToyDash/GiftDice/DiceScores");
+            if (!paleDiceModel || !blackDiceModel || !surface || !albedo || !surface.shader.isSupported) return false;
 
             diceSurface = new Material(surface) { mainTexture = albedo };
             diceTarget = new RenderTexture(800, 320, 24, RenderTextureFormat.ARGB32)
@@ -66,6 +76,23 @@ namespace ToyDash
 
         private void StartDiceModels()
         {
+            diceBatchLanding = 0f;
+            for (int i = 0; i < diceCount; i++)
+            {
+                var motion = new DiceThrow
+                {
+                    delay = Random.Range(0f, .24f),
+                    duration = Random.Range(.62f, 1.12f),
+                    height = Random.Range(32f, 58f),
+                    drift = Random.Range(-25f, 25f),
+                    landing = new Vector2(Random.Range(-8f, 8f), Random.Range(-4f, 4f)),
+                    axis = Random.onUnitSphere,
+                    spin = Random.Range(420f, 820f),
+                    tilt = Random.Range(-12f, 12f)
+                };
+                diceThrows[i] = motion;
+                diceBatchLanding = Mathf.Max(diceBatchLanding, motion.delay + motion.duration);
+            }
             if (!EnsureDiceRenderer()) return;
             var anchor = diceCamera.transform;
             Vector3 center = anchor.position + anchor.forward * Mathf.Sqrt(89f);
@@ -78,7 +105,8 @@ namespace ToyDash
                 root.SetParent(diceCamera.transform, false);
                 root.SetPositionAndRotation(center + anchor.right * ((i % 5 - 2) * DiceCellSize) +
                     anchor.up * ((.5f - i / 5) * DiceCellSize), Quaternion.identity);
-                var model = Instantiate(dark ? redDiceModel : paleDiceModel, root);
+                root.localScale = Vector3.one * 1.32f;
+                var model = Instantiate(dark ? blackDiceModel : paleDiceModel, root);
                 foreach (var node in model.GetComponentsInChildren<Transform>()) node.gameObject.layer = DicePreviewLayer;
                 var meshRenderer = model.GetComponentInChildren<MeshRenderer>();
                 if (!meshRenderer || !meshRenderer.TryGetComponent(out MeshFilter body))
@@ -88,51 +116,33 @@ namespace ToyDash
                 }
                 meshRenderer.sharedMaterial = diceSurface;
                 if (diceFaces[variant] == null)
-                    diceFaces[variant] = ReadDieFaces(body, root);
+                    diceFaces[variant] = GetDieFaces(body, root);
                 var target = diceFaces[variant][diceRolls[i].face];
                 if (target == Vector3.zero)
                 {
                     Destroy(root.gameObject);
                     continue;
                 }
-                diceSettledPose[i] = Quaternion.AngleAxis(26f + (i % 3) * 14f, Vector3.up) *
-                    Quaternion.FromToRotation(target, Vector3.up);
+                var bounds = body.sharedMesh.bounds;
+                var properties = new MaterialPropertyBlock();
+                properties.SetVector("_FaceCenter", bounds.center);
+                properties.SetVector("_FaceSize", bounds.size);
+                properties.SetFloat("_Dark", dark ? 1f : 0f);
+                meshRenderer.SetPropertyBlock(properties);
+                var faceUp = Mathf.Abs(DiceDirections[diceRolls[i].face].y) > .5f ? Vector3.forward : Vector3.up;
+                var up = root.InverseTransformDirection(body.transform.TransformDirection(faceUp));
+                diceSettledPose[i] = anchor.rotation * Quaternion.AngleAxis(diceThrows[i].tilt, Vector3.forward) * Quaternion.Inverse(Quaternion.LookRotation(-target, up));
                 diceModels[i] = root;
             }
         }
 
-        private static Vector3[] ReadDieFaces(MeshFilter body, Transform root)
+        private static Vector3[] GetDieFaces(MeshFilter body, Transform root)
         {
-            // The source has recessed pips. Sample each face's nine candidate pip positions.
-            var result = new Vector3[6];
-            var collider = body.gameObject.AddComponent<MeshCollider>();
-            collider.sharedMesh = body.sharedMesh;
-            Physics.SyncTransforms();
-            Bounds bounds = body.sharedMesh.bounds;
-            float width = bounds.size.x;
-            foreach (Vector3 normal in DiceDirections)
-            {
-                Vector3 sideways = Vector3.Cross(normal, Mathf.Abs(normal.y) > .5f ? Vector3.forward : Vector3.up);
-                Vector3 vertical = Vector3.Cross(normal, sideways);
-                int pips = 0;
-                for (int x = -1; x <= 1; x++)
-                for (int y = -1; y <= 1; y++)
-                {
-                    Vector3 local = bounds.center + normal * (width * .72f) +
-                        (sideways * x + vertical * y) * (width * .26f);
-                    var ray = new Ray(body.transform.TransformPoint(local), -body.transform.TransformDirection(normal));
-                    if (collider.Raycast(ray, out RaycastHit hit, body.transform.TransformVector(normal * width).magnitude) &&
-                        Vector3.Dot(body.transform.InverseTransformPoint(hit.point) - bounds.center, normal) < width * .483f)
-                        pips++;
-                }
-                if (pips >= 1 && pips <= 6)
-                    result[pips - 1] = root.InverseTransformDirection(body.transform.TransformDirection(normal));
-            }
-            collider.enabled = false;
-            Destroy(collider);
-            return result;
+            var faces = new Vector3[DiceDirections.Length];
+            for (int i = 0; i < faces.Length; i++)
+                faces[i] = root.InverseTransformDirection(body.transform.TransformDirection(DiceDirections[i]));
+            return faces;
         }
-
         private void DrawDiceModels()
         {
             if (!diceCamera) return;
@@ -145,12 +155,27 @@ namespace ToyDash
                 if (!model) continue;
                 model.gameObject.SetActive(visible);
                 if (!visible) continue;
-                float t = Mathf.Clamp01(diceAge / .85f);
-                float spin = (1f - Mathf.SmoothStep(0f, 1f, t)) * (670f + i % 3 * 95f);
-                model.rotation = Quaternion.AngleAxis(spin, new Vector3(.7f, .29f, .68f)) * diceSettledPose[i];
-                Vector3 position = model.localPosition;
-                position.y = (.5f - i / 5) * DiceCellSize + .32f * (1f - t) * Mathf.Abs(Mathf.Cos(t * 8f));
-                model.localPosition = position;
+                var motion = diceThrows[i];
+                dicePreviews[i].enabled = diceAge >= motion.delay;
+                float t = Mathf.Clamp01((diceAge - motion.delay) / motion.duration);
+                float remaining = 1f - t;
+                model.rotation = Quaternion.AngleAxis(motion.spin * remaining * remaining, motion.axis) * diceSettledPose[i];
+
+                // Animate the HUD image so a high toss never crosses into a neighboring atlas cell.
+                float height;
+                if (t < .52f)
+                {
+                    float fall = t / .52f;
+                    height = 1f - fall * fall;
+                }
+                else
+                {
+                    bool firstBounce = t < .84f;
+                    float bounce = firstBounce ? (t - .52f) / .32f : (t - .84f) / .16f;
+                    height = 4f * bounce * (1f - bounce) * (firstBounce ? .25f : .06f);
+                }
+                dicePreviews[i].rectTransform.anchoredPosition = motion.landing +
+                    new Vector2(motion.drift * remaining, 19f + height * motion.height);
             }
         }
 
@@ -178,7 +203,7 @@ namespace ToyDash
             {
                 var roll = diceRolls[i];
                 if (!diceModels[i] || Vector3.Dot(diceModels[i].TransformDirection(diceFaces[roll.slot == 8 ? 1 : 0][roll.face]),
-                    Vector3.up) < .995f) return false;
+                    -diceCamera.transform.forward) < .995f) return false;
             }
             return true;
         }

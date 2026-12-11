@@ -170,6 +170,7 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            DestroyCabinet();
             ClearBubbleAvatar();
             DestroyDiceRenderer();
             if (arena)

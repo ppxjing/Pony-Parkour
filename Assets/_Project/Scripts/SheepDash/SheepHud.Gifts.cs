@@ -20,10 +20,7 @@ namespace ToyDash
         private const int LikesPerBox = 150;
         private int likeRemainder;
         private long pendingLikeBoxes;
-        private int drawnLikeItem = -1;
-        private readonly int[] likeResults = new int[3];
         private Text likeBoxLabel;
-        private float likeRevealAt, likeHideAt;
 
         private void BuildLikeBox()
         {
@@ -51,38 +48,18 @@ namespace ToyDash
             likeBoxLabel.gameObject.SetActive(playing);
             if (!playing) return;
 
-            float now = Time.time;
-            if (now >= likeHideAt && pendingLikeBoxes > 0)
+            if (Time.deltaTime > 0f && !arena.LikeChestPlaying && pendingLikeBoxes > 0)
             {
-                System.Array.Clear(likeResults, 0, likeResults.Length);
-                likeRevealAt = now + .45f;
-                likeHideAt = now + 3f;
+                arena.StartLikeChest();
+                pendingLikeBoxes--;
             }
 
-            if (now >= likeRevealAt)
-            {
-                // Bound the work per frame and hold a blocked soap draw until it can apply.
-                for (int i = 0; i < 16 && pendingLikeBoxes > 0; i++)
-                {
-                    if (drawnLikeItem < 0) drawnLikeItem = Random.Range(0, likeResults.Length);
-                    if (!arena.ApplyLikeBox(drawnLikeItem)) break;
-                    likeResults[drawnLikeItem]++;
-                    drawnLikeItem = -1;
-                    pendingLikeBoxes--;
-                    likeHideAt = now + 2.5f;
-                }
-            }
-
+            arena.TickLikeChest();
             string progress = $"Likes {likeRemainder}/{LikesPerBox}";
-            string message = progress;
-            if (now < likeRevealAt)
-                message = "Opening Like Mystery Box…";
-            else if (now < likeHideAt)
-                message = $"Magnet ×{likeResults[0]}    Spring Shoes ×{likeResults[1]}    Soap ×{likeResults[2]}";
+            string message = arena.LikeChestPlaying ? arena.LikeChestMessage : progress;
+            if (pendingLikeBoxes > 0) message += $"  ·  Queued ×{pendingLikeBoxes}";
             if (likeBoxLabel.text != message) likeBoxLabel.text = message;
-            float opening = Mathf.Clamp01((likeRevealAt - now) / .45f);
-            likeBoxLabel.rectTransform.localScale = Vector3.one * (1f + .16f * Mathf.Sin(opening * Mathf.PI));
-        }
+                    }
 
 #if UNITY_EDITOR
         private readonly Text[] giftLabels = new Text[ToyGiftQueue.Commands.Length];
@@ -95,17 +72,17 @@ namespace ToyDash
         private void BuildGiftPanel()
         {
             var panel = (RectTransform)giftPanel.transform;
-            Place(panel, 0, -25, 780, 350);
+            Place(panel, 0, -25, 780, 500);
             var title = panel.GetComponentInChildren<Text>(true);
             title.text = "PAUSED · T/F8 to play · Ctrl ×10 · Bubble ×20 · F6/F7 Comment";
             title.fontSize = 22;
-            Place(title.rectTransform, 0, 145, 760, 44);
+            Place(title.rectTransform, 0, 215, 760, 44);
             for (int i = 0; i < giftLabels.Length; i++)
             {
                 int slot = i;
                 var tile = new GameObject("Gift " + (i + 1), typeof(RectTransform), typeof(Image), typeof(Button));
                 tile.transform.SetParent(panel, false);
-                Place((RectTransform)tile.transform, (i % 5 - 2) * 150, 86 - i / 5 * 68, 142, 60);
+                Place((RectTransform)tile.transform, (i % 5 - 2) * 150, 120 - i / 5 * 68, 142, 60);
                 tile.GetComponent<Image>().color = new Color(.25f, .18f, .32f, .95f);
                 tile.GetComponent<Button>().onClick.AddListener(() => PreviewGift(slot));
                 var label = Instantiate(title, tile.transform);
@@ -116,13 +93,36 @@ namespace ToyDash
                 label.raycastTarget = false;
                 giftLabels[i] = label;
             }
+            AddAudienceButton("Pillow ×10", 0, title, () => { ShowGiftPanel(false); arena.PreviewPillow(false); }, -152);
+            AddAudienceButton("Pillow ×50", 250, title, () => { ShowGiftPanel(false); arena.PreviewPillow(true); }, -152);
+            AddAudienceButton("Like Box\n+150 Likes [F9]", -250, title, () =>
+                ReceiveGift("web_like", Keyboard.current != null && Keyboard.current.ctrlKey.isPressed ? 1500 : 150));
+            AddAudienceButton("Purify Comment\n6 [F6]", 0, title, () => ReceiveLiveComment("6"));
+            AddAudienceButton("Blacken Comment\n8 [F7]", 250, title, () => ReceiveLiveComment("8"));
             giftPanel.SetActive(false);
+        }
+
+        private void AddAudienceButton(string caption, float x, Text title, UnityEngine.Events.UnityAction onClick, float y = -213)
+        {
+            var tile = new GameObject(caption.Split('\n')[0], typeof(RectTransform), typeof(Image), typeof(Button));
+            tile.transform.SetParent(giftPanel.transform, false);
+            Place((RectTransform)tile.transform, x, y, 234, 60);
+            tile.GetComponent<Image>().color = new Color(.18f, .26f, .39f, .95f);
+            tile.GetComponent<Button>().onClick.AddListener(onClick);
+            var label = Instantiate(title, tile.transform);
+            label.text = caption;
+            label.fontSize = 17;
+            label.color = Color.white;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.raycastTarget = false;
+            Place(label.rectTransform, 0, 0, 228, 58);
         }
 
         private void RefreshGiftLabels()
         {
             for (int i = 0; i < giftLabels.Length; i++)
             {
+                if (i == ToyGiftQueue.BananaSlot) { giftLabels[i].text = $"Banana Peel ×{giftQueue.Counts[i]}"; continue; }
                 string shortcut = (i >= 10 ? "Shift+" : "") + ((i + 1) % 10);
                 string progress = arena.IsSpectacleGift(i) ? $"{arena.SpectacleDone(i)}/" : i == 2 ? $"{arena.NamedSheepApplied}/" :
                     i == 7 || i == 8 ? $"{executed[i]}/" :
@@ -131,14 +131,17 @@ namespace ToyDash
             }
         }
 
+        private long previewShepherdNumber;
+
         private void PreviewGift(int slot)
         {
             bool batch = Keyboard.current != null && Keyboard.current.ctrlKey.isPressed;
+            if (slot == ToyGiftQueue.PillowSlot) ShowGiftPanel(false);
             if (slot == 2)
             {
                 bool alternate = Keyboard.current != null && Keyboard.current.altKey.isPressed;
                 ReceiveLiveGift("named_sheep", batch ? 10 : 1, alternate ? "Test Rancher" : "Test Shepherd", null,
-                    alternate ? "test-rancher" : "test-shepherd");
+                    alternate ? "test-rancher" : $"preview-shepherd-{++previewShepherdNumber}");
             }
             else if (slot == ToyGiftQueue.BubbleSlot)
                 ReceiveLiveGift("safety_bubble", batch ? 20 : 1, "Test viewer", null);
