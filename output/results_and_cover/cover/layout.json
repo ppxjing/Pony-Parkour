@@ -1,0 +1,98 @@
+{
+  "canvas": [
+    3840,
+    2160
+  ],
+  "layers_bottom_to_top": [
+    {
+      "group": "10_Main_components",
+      "name": "Logo",
+      "file": "layers/00_Logo.png",
+      "x": 21,
+      "y": 54,
+      "width": 1816,
+      "height": 928
+    },
+    {
+      "group": "10_Main_components",
+      "name": "Start_button",
+      "file": "layers/01_Start_button.png",
+      "x": 130,
+      "y": 930,
+      "width": 1332,
+      "height": 655
+    },
+    {
+      "group": "10_Main_components",
+      "name": "Settings_button",
+      "file": "layers/02_Settings_button.png",
+      "x": 104,
+      "y": 1586,
+      "width": 1181,
+      "height": 246
+    },
+    {
+      "group": "10_Main_components",
+      "name": "Quit_button",
+      "file": "layers/03_Quit_button.png",
+      "x": 101,
+      "y": 1832,
+      "width": 1184,
+      "height": 248
+    },
+    {
+      "group": "20_Decorations",
+      "name": "Decor_798_57",
+      "file": "layers/04_Decor_798_57.png",
+      "x": 794,
+      "y": 56,
+      "width": 119,
+      "height": 138
+    },
+    {
+      "group": "20_Decorations",
+      "name": "Decor_851_107",
+      "file": "layers/05_Decor_851_107.png",
+      "x": 847,
+      "y": 103,
+      "width": 143,
+      "height": 127
+    },
+    {
+      "group": "20_Decorations",
+      "name": "Decor_207_848",
+      "file": "layers/06_Decor_207_848.png",
+      "x": 203,
+      "y": 847,
+      "width": 99,
+      "height": 116
+    },
+    {
+      "group": "20_Decorations",
+      "name": "Decor_138_907",
+      "file": "layers/07_Decor_138_907.png",
+      "x": 134,
+      "y": 903,
+      "width": 115,
+      "height": 105
+    },
+    {
+      "group": "20_Decorations",
+      "name": "Decor_1331_1125",
+      "file": "layers/08_Decor_1331_1125.png",
+      "x": 1327,
+      "y": 1124,
+      "width": 99,
+      "height": 124
+    },
+    {
+      "group": "20_Decorations",
+      "name": "Decor_1378_1175",
+      "file": "layers/09_Decor_1378_1175.png",
+      "x": 1374,
+      "y": 1171,
+      "width": 118,
+      "height": 115
+    }
+  ]
+}

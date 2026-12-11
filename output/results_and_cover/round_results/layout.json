@@ -1,0 +1,467 @@
+{
+  "canvas": [
+    1672,
+    941
+  ],
+  "layers_bottom_to_top": [
+    {
+      "group": "00_Background",
+      "name": "Clean_scene",
+      "file": "layers/00_Clean_scene.png",
+      "x": 0,
+      "y": 0,
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "group": "00_Background",
+      "name": "Dim_scrim",
+      "file": "layers/01_Dim_scrim.png",
+      "x": 0,
+      "y": 0,
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "group": "10_Panel",
+      "name": "Cream_fill_82pct",
+      "file": "layers/02_Cream_fill_82pct.png",
+      "x": 494,
+      "y": 111,
+      "width": 682,
+      "height": 808
+    },
+    {
+      "group": "10_Panel",
+      "name": "Opaque_border",
+      "file": "layers/03_Opaque_border.png",
+      "x": 494,
+      "y": 111,
+      "width": 682,
+      "height": 808
+    },
+    {
+      "group": "20_Header",
+      "name": "Header_plate",
+      "file": "layers/04_Header_plate.png",
+      "x": 586,
+      "y": 65,
+      "width": 495,
+      "height": 122
+    },
+    {
+      "group": "20_Header",
+      "name": "Happy_sheep",
+      "file": "layers/05_Happy_sheep.png",
+      "x": 495,
+      "y": 16,
+      "width": 131,
+      "height": 119
+    },
+    {
+      "group": "20_Header",
+      "name": "Evil_sheep",
+      "file": "layers/06_Evil_sheep.png",
+      "x": 1041,
+      "y": 12,
+      "width": 129,
+      "height": 119
+    },
+    {
+      "group": "20_Header",
+      "name": "Title",
+      "file": "layers/07_Title.png",
+      "x": 654,
+      "y": 87,
+      "width": 373,
+      "height": 55
+    },
+    {
+      "group": "30_Score",
+      "name": "Trophy",
+      "file": "layers/08_Trophy.png",
+      "x": 596,
+      "y": 188,
+      "width": 111,
+      "height": 105
+    },
+    {
+      "group": "30_Score",
+      "name": "Score_label",
+      "file": "layers/09_Score_label.png",
+      "x": 729,
+      "y": 176,
+      "width": 333,
+      "height": 38
+    },
+    {
+      "group": "30_Score",
+      "name": "Final_score",
+      "file": "layers/10_Final_score.png",
+      "x": 727,
+      "y": 211,
+      "width": 338,
+      "height": 73
+    },
+    {
+      "group": "30_Score",
+      "name": "Separator_297",
+      "file": "layers/11_Separator_297.png",
+      "x": 557,
+      "y": 297,
+      "width": 552,
+      "height": 2
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_card",
+      "file": "layers/12_MVP_card.png",
+      "x": 592,
+      "y": 336,
+      "width": 476,
+      "height": 120
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_badge",
+      "file": "layers/13_MVP_badge.png",
+      "x": 714,
+      "y": 306,
+      "width": 247,
+      "height": 44
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_title",
+      "file": "layers/14_MVP_title.png",
+      "x": 762,
+      "y": 310,
+      "width": 181,
+      "height": 31
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_avatar_ring",
+      "file": "layers/15_MVP_avatar_ring.png",
+      "x": 643,
+      "y": 349,
+      "width": 94,
+      "height": 96
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_avatar",
+      "file": "layers/16_MVP_avatar.png",
+      "x": 648,
+      "y": 359,
+      "width": 84,
+      "height": 76
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_name",
+      "file": "layers/17_MVP_name.png",
+      "x": 766,
+      "y": 346,
+      "width": 250,
+      "height": 58
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_subtitle_plate",
+      "file": "layers/18_MVP_subtitle_plate.png",
+      "x": 771,
+      "y": 408,
+      "width": 211,
+      "height": 34
+    },
+    {
+      "group": "40_MVP",
+      "name": "MVP_subtitle",
+      "file": "layers/19_MVP_subtitle.png",
+      "x": 777,
+      "y": 409,
+      "width": 199,
+      "height": 29
+    },
+    {
+      "group": "30_Score",
+      "name": "Separator_473",
+      "file": "layers/20_Separator_473.png",
+      "x": 557,
+      "y": 473,
+      "width": 552,
+      "height": 2
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "List_caption",
+      "file": "layers/21_List_caption.png",
+      "x": 688,
+      "y": 479,
+      "width": 294,
+      "height": 38
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "List_heading",
+      "file": "layers/22_List_heading.png",
+      "x": 708,
+      "y": 481,
+      "width": 254,
+      "height": 32
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Row_1",
+      "file": "layers/23_Row_1.png",
+      "x": 546,
+      "y": 522,
+      "width": 580,
+      "height": 57
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Rank_badge_1",
+      "file": "layers/24_Rank_badge_1.png",
+      "x": 553,
+      "y": 527,
+      "width": 46,
+      "height": 47
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Rank_1",
+      "file": "layers/25_Rank_1.png",
+      "x": 556,
+      "y": 530,
+      "width": 41,
+      "height": 36
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Avatar_ring_1",
+      "file": "layers/26_Avatar_ring_1.png",
+      "x": 623,
+      "y": 524,
+      "width": 53,
+      "height": 54
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Avatar_1",
+      "file": "layers/27_Avatar_1.png",
+      "x": 627,
+      "y": 530,
+      "width": 45,
+      "height": 41
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Name_1",
+      "file": "layers/28_Name_1.png",
+      "x": 700,
+      "y": 530,
+      "width": 208,
+      "height": 41
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Coins_chip_1",
+      "file": "layers/29_Coins_chip_1.png",
+      "x": 944,
+      "y": 532,
+      "width": 168,
+      "height": 38
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Coins_1",
+      "file": "layers/30_Coins_1.png",
+      "x": 950,
+      "y": 534,
+      "width": 156,
+      "height": 32
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Row_2",
+      "file": "layers/31_Row_2.png",
+      "x": 546,
+      "y": 588,
+      "width": 580,
+      "height": 57
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Rank_badge_2",
+      "file": "layers/32_Rank_badge_2.png",
+      "x": 553,
+      "y": 593,
+      "width": 46,
+      "height": 47
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Rank_2",
+      "file": "layers/33_Rank_2.png",
+      "x": 556,
+      "y": 596,
+      "width": 41,
+      "height": 36
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Avatar_ring_2",
+      "file": "layers/34_Avatar_ring_2.png",
+      "x": 623,
+      "y": 590,
+      "width": 53,
+      "height": 54
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Avatar_2",
+      "file": "layers/35_Avatar_2.png",
+      "x": 628,
+      "y": 596,
+      "width": 44,
+      "height": 41
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Name_2",
+      "file": "layers/36_Name_2.png",
+      "x": 700,
+      "y": 596,
+      "width": 208,
+      "height": 41
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Coins_chip_2",
+      "file": "layers/37_Coins_chip_2.png",
+      "x": 944,
+      "y": 598,
+      "width": 168,
+      "height": 38
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Coins_2",
+      "file": "layers/38_Coins_2.png",
+      "x": 950,
+      "y": 600,
+      "width": 156,
+      "height": 32
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Row_3",
+      "file": "layers/39_Row_3.png",
+      "x": 546,
+      "y": 654,
+      "width": 580,
+      "height": 57
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Rank_badge_3",
+      "file": "layers/40_Rank_badge_3.png",
+      "x": 553,
+      "y": 659,
+      "width": 46,
+      "height": 47
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Rank_3",
+      "file": "layers/41_Rank_3.png",
+      "x": 556,
+      "y": 662,
+      "width": 41,
+      "height": 36
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Avatar_ring_3",
+      "file": "layers/42_Avatar_ring_3.png",
+      "x": 623,
+      "y": 656,
+      "width": 53,
+      "height": 54
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Avatar_3",
+      "file": "layers/43_Avatar_3.png",
+      "x": 627,
+      "y": 662,
+      "width": 45,
+      "height": 41
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Name_3",
+      "file": "layers/44_Name_3.png",
+      "x": 700,
+      "y": 662,
+      "width": 208,
+      "height": 41
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Coins_chip_3",
+      "file": "layers/45_Coins_chip_3.png",
+      "x": 944,
+      "y": 664,
+      "width": 168,
+      "height": 38
+    },
+    {
+      "group": "50_Leaderboard",
+      "name": "Coins_3",
+      "file": "layers/46_Coins_3.png",
+      "x": 950,
+      "y": 666,
+      "width": 156,
+      "height": 32
+    },
+    {
+      "group": "60_Actions",
+      "name": "Next_round_button",
+      "file": "layers/47_Next_round_button.png",
+      "x": 541,
+      "y": 734,
+      "width": 589,
+      "height": 87
+    },
+    {
+      "group": "60_Actions",
+      "name": "Next_round_label",
+      "file": "layers/48_Next_round_label.png",
+      "x": 587,
+      "y": 747,
+      "width": 496,
+      "height": 55
+    },
+    {
+      "group": "60_Actions",
+      "name": "Main_menu_button",
+      "file": "layers/49_Main_menu_button.png",
+      "x": 669,
+      "y": 830,
+      "width": 336,
+      "height": 53
+    },
+    {
+      "group": "60_Actions",
+      "name": "Main_menu_label",
+      "file": "layers/50_Main_menu_label.png",
+      "x": 695,
+      "y": 836,
+      "width": 284,
+      "height": 35
+    }
+  ]
+}

@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/HunterStartPage.unity
+    guid: 67edc15f85c4fa140a5b5ca97b901eca
+  - enabled: 1
+    path: Assets/_Project/Scenes/ToyDash_Playtest.unity
+    guid: 42a22926d90a47cf964c9e8c122a4964
+  - enabled: 1
     path: Assets/_Project/Scenes/MainMenuScene.unity
     guid: 3107022f8e1d44941810dab7da99cd1f
   - enabled: 1

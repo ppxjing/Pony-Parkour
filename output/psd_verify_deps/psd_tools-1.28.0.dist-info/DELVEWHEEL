@@ -1,0 +1,2 @@
+Version: 1.13.4
+Arguments: ['C:\\Program Files (x86)\\pipx\\.cache\\a463c8cb43b8cb2\\Scripts\\delvewheel', 'repair', '-v', '-w', 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\cibw-run-r81zbtv8\\cp312-win_amd64\\repaired_wheel', 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\cibw-run-r81zbtv8\\cp312-win_amd64\\built_wheel\\psd_tools-1.28.0-cp312-cp312-win_amd64.whl']
