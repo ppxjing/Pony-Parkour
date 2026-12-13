@@ -1,0 +1,12 @@
+SWITCH 1 score=0 darkness=1000 side=Catch remaining=0 gap=0 feedback=0
+SWITCH 2 score=0 darkness=1000 side=Catch remaining=0 gap=0 feedback=0
+SWITCH 3 score=0 darkness=1020 side=Catch remaining=0 gap=0 feedback=0
+SWITCH 4 score=0 darkness=1021 side=Catch remaining=0 gap=0 feedback=0
+SWITCH 5 score=0 darkness=2000 side=Catch remaining=0 gap=0 feedback=0
+SWITCH 6 score=0 darkness=2001 side=Catch remaining=4.549319 gap=1 feedback=0
+SWITCH 7 score=-2 darkness=2964 side=Chase remaining=0 gap=0 feedback=0
+SWITCH 8 score=-2 darkness=3847 side=Chase remaining=0 gap=0 feedback=0
+SWITCH 9 score=-3 darkness=2077 side=Chase remaining=0 gap=0 feedback=0
+SWITCH 10 score=-4 darkness=3597 side=Chase remaining=0 gap=0 feedback=0
+SWITCH 11 score=-5 darkness=2001 side=Chase remaining=0 gap=0 feedback=0
+DRIFT PASS

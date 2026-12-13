@@ -15,6 +15,7 @@ namespace ToyDash
         private static readonly Dictionary<string, int> routes = BuildRoutes();
         private sealed class Batch { public int Slot, Remaining; public string Name, Avatar, ViewerId; }
         private readonly Queue<Batch> pending = new Queue<Batch>();
+        internal bool HasPending => pending.Count > 0;
         public readonly long[] Counts = new long[Commands.Length];
 
         private static Dictionary<string, int> BuildRoutes()

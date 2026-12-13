@@ -99,7 +99,8 @@ namespace ToyDash
         private NavMeshPath escapePath;
         private static readonly float[] CornerEscapeAngles = { 70f, -70f, 105f, -105f, 145f, -145f, 0f, 35f, -35f };
         private int escapeChecksRemaining;
-        private float SheepSpeed => Mathf.Max(0f, player.MoveSpeed - .01f);
+        private float SheepSpeed => Mathf.Max(0f, player.MoveSpeed * .92f);
+        private float RoamingJumpSpeed => Mathf.Max(0f, player.MoveSpeed - .01f);
         [Tooltip("Fleeing (near the player) run speed as a fraction of the player's Shift sprint speed.")]
         [SerializeField, Range(.5f, 1f)] private float runSpeedOfPlayerSprint = .9f;
         // Reference pace for animation. Roaming uses a fraction of this speed.
@@ -150,8 +151,21 @@ namespace ToyDash
         public SheepRound Round { get; } = new SheepRound();
         public SheepGiftLedger Gifts { get; } = new SheepGiftLedger();
 
+#if UNITY_EDITOR
+        [System.NonSerialized] private bool reloadLocked;
+#endif
+
         private void Awake()
         {
+#if UNITY_EDITOR
+            // Hot reload loses the audio mix and HUD caches without rerunning Awake.
+            // Keep them alive until this play session ends or the arena is unloaded.
+            if (Application.IsPlaying(gameObject) && !reloadLocked)
+            {
+                UnityEditor.EditorApplication.LockReloadAssemblies();
+                reloadLocked = true;
+            }
+#endif
             playerStart = player.transform.position;
             sheepSpawnCenter = spawnPoint.position;
             playerFacing = player.transform.rotation;
@@ -867,9 +881,10 @@ namespace ToyDash
             }
             var eyes = model == null ? new[] { CreateEye(visual, -.067f), CreateEye(visual, .067f) } :
                 System.Array.Empty<Renderer>();
-            // Cache the unanimated height even for sheep born in Hunter mode.
-            float targetHeight = 1.2f * SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.localScale.y);
-            float baseHeight = model ? model.bounds.size.y : agent.height;
+            // Match the standing silhouette, including fully grown horns, before pose animation.
+            float targetHeight = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.localScale.y);
+            float hornHeight = (HornPivot.y + PreyHornMesh.bounds.max.y) * Mathf.Abs(visual.lossyScale.y);
+            float baseHeight = Mathf.Max(model ? model.bounds.size.y : agent.height, hornHeight);
             agent.radius = .39f;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
             agent.autoBraking = Round.Side != Polarity.Chase;
@@ -879,7 +894,7 @@ namespace ToyDash
             {
                 Traversal = agent.gameObject.AddComponent<NavMeshLinkTraversal>(),
                 Agent = agent, Eyes = eyes, Model = model, Visual = visual, PreviousPosition = spawnPosition,
-                PreyScaleBonus = baseHeight > .001f ? Mathf.Max(0f, targetHeight / baseHeight - 1f) : 0f,
+                PreyScaleBonus = baseHeight > .001f ? targetHeight / baseHeight - 1f : 0f,
                 Animator = animator, AnimState = WalkState,
                 NextPathUpdate = Time.time + Random.Range(0f, 0.25f)
             };
@@ -1305,7 +1320,7 @@ namespace ToyDash
 
             Vector3 direction = Vector3.ProjectOnPlane(landing - start, Vector3.up).normalized;
             BeginSheepJump(sheep, start, landing, direction,
-                Mathf.Clamp(Vector3.Distance(start, landing) / Mathf.Max(.01f, SheepSpeed), .42f, .85f));
+                Mathf.Clamp(Vector3.Distance(start, landing) / Mathf.Max(.01f, RoamingJumpSpeed), .42f, .85f));
             sheep.NextJumpCheck = Time.time + 3f;
             return true;
         }
@@ -1697,7 +1712,7 @@ namespace ToyDash
         {
             feedbackAudio = new GiftAudioMix(gameObject);
             catchSound = MakeContactSound("Sheep caught", 520f, 900f, .14f);
-            hitSound = MakeContactSound("Player hit", 170f, 65f, .19f);
+            hitSound = MakeContactSound("Player hit", 760f, 210f, .32f);
             var effects = new GameObject("Contact burst");
             effects.transform.SetParent(transform, false);
             catchRing = ContactTexture(false);
@@ -1741,9 +1756,11 @@ namespace ToyDash
             main.startColor = caught ? new Color(.60f, 1f, .33f) : new Color(1f, .27f, .13f);
             main.startSpeed = caught ? 2.6f : 4.2f;
             if (emitBurst) feedbackBurst.Emit(caught ? 12 : 20);
-            if (Time.time >= nextFeedbackSound)
+            if (!caught)
+                feedbackAudio.PlayHit(hitSound);
+            else if (Time.time >= nextFeedbackSound)
             {
-                feedbackAudio.PlayOneShot(caught ? catchSound : hitSound, caught ? .34f : .48f, caught ? 0 : 2);
+                feedbackAudio.PlayOneShot(catchSound, .34f, 0);
                 nextFeedbackSound = Time.time + .09f;
             }
         }
@@ -1845,6 +1862,13 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+#if UNITY_EDITOR
+            if (reloadLocked)
+            {
+                reloadLocked = false;
+                UnityEditor.EditorApplication.UnlockReloadAssemblies();
+            }
+#endif
             if(clawShow) Destroy(clawShow.transform.parent.gameObject);
             Destroy(clawMotor);
             Destroy(clawJackpot);

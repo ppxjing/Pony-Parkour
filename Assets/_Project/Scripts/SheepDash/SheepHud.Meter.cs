@@ -26,7 +26,6 @@ namespace ToyDash
         private int portraitVersion;
         private RawImage portrait;
         private Text meterText;
-        private double rate;
 
         private void Schedule(int slot,string name,string avatar,string viewerId)
         {
@@ -100,9 +99,22 @@ namespace ToyDash
             }
         }
 
+        private bool HasGiftPlayback()
+        {
+            if (giftQueue.HasPending || pendingLikeBoxes > 0 || pendingDice.Count > 0 || diceHands[0].Count > 0 ||
+                diceHands[1].Count > 0 || waitingMachines.Count > 0) return true;
+            foreach (var machine in machines)
+                if (machine != null) return true;
+            for (int lane = 0; lane < streams.Length; lane++)
+                if (streams[lane].Count > 0 || activeWings[lane].Count > 0) return true;
+            return arena.HasGiftPlayback();
+        }
+
         private void AdvanceMeter(SheepRound round)
         {
             giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch);
+            // Sample before any payout, including the last frame of dice, reels and wings.
+            round.GiftPlaybackActive = HasGiftPlayback();
             bubbleSender = arena.BubbleSender;
             bubbleSenderAvatar = arena.BubbleAvatar;
 #if UNITY_EDITOR
@@ -112,7 +124,6 @@ namespace ToyDash
             UpdateSlotMachines(round);
             flash -= Time.deltaTime;
             long points = 0;
-            rate = 0;
             int lightTier = 0, darkTier = 0;
             string name = null, avatar = null;
             for (int lane = 0; lane < streams.Length; lane++)
@@ -140,7 +151,6 @@ namespace ToyDash
                     if (dark && delta > 0) { name = wing.Name; avatar = wing.Avatar; }
                     if (wing.Elapsed < wing.Duration)
                     {
-                        rate += (dark ? 1 : -1) * wing.Points / wing.Duration;
                         if (dark) darkTier = tier + 1;
                         else lightTier = tier + 1;
                         continue;
@@ -229,17 +239,14 @@ namespace ToyDash
             string state=r.King ? "KING -5  ·  "+arena.KingAction : r.Enraged ? "RAGE II" : "";
             warning.rectTransform.sizeDelta=new Vector2(390,90);
             sideLabel.text=state+(r.King && !string.IsNullOrEmpty(summoner) ? "  ·  "+summoner : "");
-            string value=extra>0 ? (r.Darkness<0 ? "PURIFY +" : "BLACKOUT +")+extra.ToString("N0") : $"{r.Darkness} / 4000";
-            double netRate = rate + r.DriftRate;
-            float eta=r.Predict(netRate);
-            // A one-point crossover is subpixel at normal resolutions. Show the center hold explicitly.
-            if (netRate == 0 && !float.IsInfinity(eta))
-                value += "   AUTO SWITCH IN " + Mathf.CeilToInt(eta) + "s";
+            string value=extra>0 ? (r.Darkness<0 ? "PURIFY +" : "BLACKOUT +")+extra.ToString("N0") : string.Empty;
+            driftFlow.Refresh(r, marker.anchoredPosition.x);
             float pulse = Mathf.Clamp01(1f - (Time.time-roleChanged)/.55f);
-            marker.localScale = Vector3.one * (1f + .28f * Mathf.Sin(pulse*Mathf.PI));
-            meterText.text=value+
-                (netRate!=0 ? "   "+netRate.ToString("+0.#;-0.#")+"/s" : "")+(flash>0 ? "   "+change : "");
-            warning.text=arena.KingAction=="DODGE!" ? "DODGE!" : "";
+            // Keep the top of the thumb clear of the fixed switch pointer.
+            float breath = r.ShowDrift && r.DriftRate == 0 ? .08f * (1 - Mathf.Cos(Time.time * 3f)) : 0;
+            marker.localScale = new Vector3(1f + breath + .28f * Mathf.Sin(pulse*Mathf.PI),1f,1f);
+            meterText.text=value+(flash>0 ? "   "+change : "");
+            warning.text=string.Empty;
         }
     }
 }

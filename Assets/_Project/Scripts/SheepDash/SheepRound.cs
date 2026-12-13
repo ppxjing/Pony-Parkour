@@ -7,9 +7,10 @@ namespace ToyDash
 
     public sealed partial class SheepRound
     {
-        public const int TargetScore = 500;
+        public const int TargetScore = 1000;
         public const int WildSheepCount = 100;
         public const float WarningSeconds = 5f;
+        public bool GiftPlaybackActive { private get; set; }
         public float SwitchRemaining { get; private set; }
         public float SwitchFeedback { get; private set; }
         public bool SwitchSaved { get; private set; }
@@ -41,6 +42,8 @@ namespace ToyDash
         private double NaturalDeadline => DriftPerSecond > 0
             ? DriftDelay + (opening ? 200d : 400d) / DriftPerSecond : double.PositiveInfinity;
         private bool WaitingAtCenter => sideSeconds < NaturalDeadline && DistanceToSwitch <= 10;
+        internal bool ShowDrift => Status == RoundStatus.Playing && DriftPerSecond > 0 &&
+            !Pending && SwitchRemaining <= 0 && SwitchFeedback <= 0;
         internal double DriftRate => Pending || sideSeconds < DriftDelay || WaitingAtCenter ? 0 :
             (Side == Polarity.Catch ? DriftPerSecond : -DriftPerSecond);
         private int remainder;
@@ -53,21 +56,27 @@ namespace ToyDash
         private bool Pending => DistanceToSwitch <= 0;
         internal long PointsToSwitch => (long)Math.Ceiling(DistanceToSwitch / 10m);
 
-        public void Force(Polarity side)
+        public void Force(Polarity side) => SetModeMeter(side, true);
+
+        // Gift playback and counter-gifts follow the same warning rules as ordinary meter changes.
+        public void ApplyModeGift(Polarity side) => SetModeMeter(side, false);
+
+        private void SetModeMeter(Polarity side, bool immediate)
         {
             if (Status != RoundStatus.Playing) return;
             tenths = side == Polarity.Chase ? 40000 : 0;
             remainder = 0;
-            Resolve(force: true);
+            Resolve(force: immediate);
         }
 
         private void Resolve(bool force = false, float elapsed = 0)
         {
             GiftBalance = 2000 - Darkness;
             bool crossing = Pending;
+            bool flip = force && crossing;
             if (force)
                 SwitchRemaining = SwitchFeedback = 0;
-            else if (crossing && SwitchRemaining <= 0)
+            else if (crossing && SwitchRemaining <= 0 && !GiftPlaybackActive)
             {
                 SwitchRemaining = WarningSeconds;
                 SwitchFeedback = 0;
@@ -79,9 +88,11 @@ namespace ToyDash
                 {
                     SwitchFeedback = 1.15f;
                     SwitchSaved = !crossing;
+                    flip = crossing;
                 }
             }
-            if (crossing && SwitchRemaining == 0)
+            // A deferred warning has no timer yet. Only force or an expired warning can flip sides.
+            if (flip)
             {
                 Side = Side == Polarity.Catch ? Polarity.Chase : Polarity.Catch;
                 if (Side == Polarity.Catch) Purifications++;
@@ -98,6 +109,7 @@ namespace ToyDash
                 return false;
 
             Score = 0;
+            GiftPlaybackActive = false;
             Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
             tenths = (2000L - startingBalance) * 10;
             King = false;
@@ -141,6 +153,7 @@ namespace ToyDash
 
         public float Predict(double rate)
         {
+            if (GiftPlaybackActive && SwitchRemaining <= 0) return float.PositiveInfinity;
             if (Pending) return SwitchRemaining;
             if (rate == 0 && WaitingAtCenter) return (float)(NaturalDeadline - sideSeconds) + WarningSeconds;
             if (Side == Polarity.Catch ? rate <= 0 : rate >= 0) return float.PositiveInfinity;

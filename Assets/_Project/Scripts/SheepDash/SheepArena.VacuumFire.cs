@@ -18,6 +18,8 @@ namespace ToyDash
 
         void StartInferno()
         {
+            blastInk = new Material(Resources.Load<Shader>("ToyDash/VacuumFinalBlast"));
+            vacuumBoom = Resources.Load<AudioClip>("ToyDash/VacuumBoom");
             dents = 0;
             frictionBudget = 0;
             touching = vacuumAudioPaused = false;
@@ -74,6 +76,7 @@ namespace ToyDash
         void StopInferno()
         {
             if (rally) rally.Stop();
+            if (blastInk) Destroy(blastInk);
             if (flameWall) Destroy(flameWall);
             if (flameMaterial) Destroy(flameMaterial);
             if (emberMaterial) Destroy(emberMaterial);
@@ -104,7 +107,8 @@ namespace ToyDash
         {
             Vector3 delta = car.position-last;
             if (last == Vector3.zero) { last = car.position; return; }
-            int count = Mathf.Min(22,Mathf.FloorToInt(delta.magnitude/discSize*36));
+            bool boost = car == hostDisc && dashLeft > 0;
+            int count = Mathf.Min(32,Mathf.FloorToInt(delta.magnitude/discSize*(boost ? 72 : 36)));
             if (count == 0) return;
             for (int i=0;i<count;i++)
             {
@@ -117,7 +121,7 @@ namespace ToyDash
                     velocity = velocity*discSize,
                     startLifetime = SparkRange(.14f,.35f),
                     startSize = SparkRange(.024f,.062f)*discSize,
-                    startColor = new Color(1,.35f,.025f)
+                    startColor = boost ? new Color(.15f,.9f,1) : new Color(1,.35f,.025f)
                 };
                 sparks.Emit(ember,1);
             }

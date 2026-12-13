@@ -120,7 +120,11 @@ namespace ToyDash
         }
 
         float VerdictHold => timedOut ? 1.55f : .85f;
-        const float KnockoutDuration = 1.25f;
+        const float BlastDuration = 1.04f;
+        const float KnockoutDuration = .855f+BlastDuration;
+        Material blastInk;
+        AudioClip vacuumBoom;
+        Vector3 blastPoint;
         bool launched, landed;
         LineRenderer impactWave;
         readonly Transform[] knockoutStars = new Transform[9];
@@ -180,7 +184,11 @@ namespace ToyDash
             if (!landed && flight>=1)
             {
                 landed = true;
+                blastPoint = exitPoint+exitDirection*travel+Vector3.up*(discSize*.2f);
                 VacuumImpact(exitPoint+exitDirection*travel,1.25f);
+                if (vacuumBoom) feedbackAudio.PlayOneShot(vacuumBoom,.86f,2);
+                HideForVacuum(loser);
+                if (loser == hostDisc) HideForVacuum(player.transform);
             }
             float wave = Mathf.Clamp01((landed ? elapsed-.855f : elapsed)/.39f);
             impactWave.transform.position = (landed ? exitPoint+exitDirection*travel : exitPoint)+Vector3.up*.06f;
@@ -195,7 +203,7 @@ namespace ToyDash
                 float radius = .69f+.45f*Mathf.Sin(flight*Mathf.PI)+.16f*(i%3);
                 star.position = loser.position+Vector3.up*.4f*discSize+radial*radius*discSize;
                 star.rotation = view.transform.rotation*Quaternion.Euler(0,0,angle*2);
-                star.localScale = Vector3.one*Mathf.Clamp01(vacuumResultTime*6);
+                star.localScale = Vector3.one*Mathf.Clamp01((vacuumResultTime-BlastDuration)*6);
             }
             if (loser == hostDisc)
             {
@@ -282,8 +290,8 @@ namespace ToyDash
             arenaInk.SetFloat("_Power",Mathf.Clamp01(duelAge*4)*Mathf.Clamp01(vacuumResultTime*4));
             arenaInk.SetFloat("_Age",duelAge);
             arenaInk.SetVector("_Guides",new Vector4(
-                duelAge>=1 && !loser && ShowEdgeDistance(hostMargin) ? 1 : 0,
-                duelAge>=1 && !loser && ShowEdgeDistance(viewerMargin) ? 1 : 0));
+                duelAge>=VacuumStart && !loser && ShowEdgeDistance(hostMargin) ? 1 : 0,
+                duelAge>=VacuumStart && !loser && ShowEdgeDistance(viewerMargin) ? 1 : 0));
             arenaInk.SetVector("_Host",new Vector4(hostDisc.localPosition.x,hostDisc.localPosition.z)/arenaRadius);
             arenaInk.SetVector("_Viewer",new Vector4(viewerDisc.localPosition.x,viewerDisc.localPosition.z)/arenaRadius);
             foreach (var brush in sweepers) brush.Rotate(0,dt*880,0);

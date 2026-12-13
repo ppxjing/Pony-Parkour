@@ -14,7 +14,7 @@ namespace ToyDash
         readonly AudioSource[] voices = new AudioSource[4];
         readonly int[] ranks = new int[4];
         readonly float[] levels = new float[4];
-        readonly AudioSource theme;
+        readonly AudioSource theme, hit;
         readonly float effects = PlayerPrefs.GetFloat("hunter-menu-effects-volume", .8f);
         internal readonly float Music = PlayerPrefs.GetFloat("hunter-menu-music-volume", .65f);
         internal readonly AudioClip Stomp, Unbox, Grip, Miss, Net;
@@ -39,6 +39,10 @@ namespace ToyDash
             Grip=Load("Grip");
             Miss=Load("Miss");
             Net=Load("Net");
+            hit=host.AddComponent<AudioSource>();
+            hit.playOnAwake=false;
+            hit.priority=64;
+            hit.volume=.62f*effects;
             theme=host.AddComponent<AudioSource>();
             theme.playOnAwake=false;
             theme.priority=48;
@@ -48,6 +52,14 @@ namespace ToyDash
                 voices[i]=host.AddComponent<AudioSource>();
                 voices[i].playOnAwake=false;
             }
+        }
+
+        // Keep damage audible even when all gift voices are busy.
+        internal void PlayHit(AudioClip clip)
+        {
+            if (!clip || paused || effects<=0) return;
+            hit.clip=clip;
+            hit.Play();
         }
 
         internal void Bind(AudioSource music)
@@ -99,6 +111,7 @@ namespace ToyDash
             {
                 paused=hold;
                 foreach(var v in voices) { if (hold) v.Pause(); else v.UnPause(); }
+                if (hold) hit.Pause(); else hit.UnPause();
                 if (hold) theme.Pause(); else theme.UnPause();
             }
             if (hold) return;
@@ -115,6 +128,7 @@ namespace ToyDash
 
         internal void Reset()
         {
+            hit.Stop();
             foreach(var v in voices) v.Stop();
             theme.Stop();
             paused=false;

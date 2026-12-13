@@ -140,3 +140,17 @@ Front row and outer stands use per-seat deterministic variations in reaction tim
 2026-12-13 · 移除预警礼物卡上方蓝粉条和滑块，挽回差额降低时短暂放大变色，常规腐化条保留。隔离 Unity 6000.3.23f1 规则 26/26，固定 1280×720 场景检查两方向、Gift06 差额 66→42、挽回和常规 HUD 恢复。见 Logs/SwitchClean/review.png、fixed.log 和 manifest.json。Rider 目录与 Search 索引异常未中断，未测试设备、导出和真实直播。
 2026-12-13 已移除当前模式金色内框，保留高亮字和头像对比。隔离 Unity qa5 规则 26/26，6 次无框及高亮检查通过。Search 索引异常未中断。
 2026-12-13 · SwitchPanels 逃跑阵营底图改为紫色和浅紫放射纹。Unity 隔离复测通过，见 Logs/SwitchClean/Purple/Switch2.png、purple.log 和 Purple/manifest.json。
+
+2026-12-13 · 开局界面移除滑条，Mode_panel 使用左紫羊、礼物向两侧指示、右白羊。默认和下一局选抓羊，两种模式使用原点选强度 ±1000，得分从 0 开始。LabRestart 保留中性起点。Unity 6000.3.23f1 ToyDash_Playtest 按钮事件、下一局和模拟送礼推进 5 秒预警后双向切换通过，见 Logs/MenuGiftVerify.log、Logs/ToyDash-Chase/menu-default.png 和 menu-run.png。未测真实直播与导出。
+
+### 2026-12-13 Vacuum handling
+Host speed 4.5 disc widths/s, acceleration 15, braking 18, countersteering 20. Keep initial hit recoil at 7 for up to 0.22s. Editor request handling runs a start, coast, reverse and steering sequence followed by timeout fixtures. In outputs/vacuum/handling/check.txt the vehicle stopped between 1.414 and 1.663s, travelling 0.4533m after release.
+牧场音乐盒三同独立 1/3，固定面值不足时三只羊用相同的 25 倍数面值，目标反转 50%。独立验证见 outputs/meadow/Compare.mp4 和 triples.txt（起始余额、三同数、过线数，每行一万次）。
+
+### 2026-12-13 Vacuum countdown
+1s entry then a 3s input lock with pulsing 3/2/1 and WASD MOVE keycaps. Movement, AI and 10s clock start together at age 4. Preview holds right throughout and logs both positions plus match time. See outputs/vacuum/countdown/check.txt and verify.jpg for the start, both verdict guides and full-screen landing blast.
+2026-12-13 · 67 大脚高抛、折返和定点快踩。每轮随机左右起步，前九次升空换位，受阻尝试改向、缩短或原地。隔离 Unity 测试 9.98 秒 20 脚、换位 9 次，首次升高 2.77 米横移 4.16 米，释放和狂暴通过，见 outputs/owner-67/drift/result.txt、float.png。
+2026-12-13 · 大脚换位加强低台阶净空检测，已按 ApplyModeGift 复测，9.98 秒 20 脚，9 次换位与红区一致，恢复控制、满条、模式切换后狂暴均通过。以 outputs/owner-67/driftfinal/result.txt 为准。
+
+### 2026-12-13 Vacuum Shift dash and adaptive opponent
+Shift edge during play locks WASD or forward for 0.20 s at 10 disc widths/s, cancelled by contact. Two-second cooldown. Countdown keycaps and cooldown HUD verified via Unity editor preview in outputs/vacuum/dash. Difficulty starts at 0.50 and updates only between completed non-preview duels in the scene. It integrates win/loss differences and weights the latest ten outcomes. Timing, prediction and speed change with difficulty. Synthetic result sequences verified in difficulty.txt. Real player win rates have not been measured.

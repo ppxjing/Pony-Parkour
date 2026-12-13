@@ -59,24 +59,181 @@ namespace ToyDash
         }
 
         private Text hunterWord, preyWord;
-        private RawImage lightTrack, darkTrack;
+        private CorruptionFill corruptionFill;
+
+        // The 520 x 77 frame has a 504 x 50 opening. Bleed under its ink on all sides.
+        private sealed class CorruptionFill : MaskableGraphic
+        {
+            public override Texture mainTexture => Texture2D.whiteTexture;
+            private float split;
+            public void SetSplit(float x)
+            {
+                if (split == x) return;
+                split = x;
+                SetVerticesDirty();
+            }
+
+            protected override void OnPopulateMesh(VertexHelper mesh)
+            {
+                mesh.Clear();
+                float radius = rectTransform.rect.height * .5f;
+                float half = rectTransform.rect.width * .5f;
+                Color32 light = new Color32(247,241,232,255);
+                Color32 dark = new Color32(40,29,46,255);
+                // Both colours share the same boundary, including inside the round ends.
+                const int steps = 16;
+                for (int i = 0; i <= steps; i++)
+                {
+                    float angle = Mathf.PI * i / steps;
+                    float y = -radius * Mathf.Cos(angle);
+                    float edge = half - radius + radius * Mathf.Sin(angle);
+                    float x = Mathf.Clamp(split,-edge,edge);
+                    mesh.AddVert(new Vector2(-edge,y),light,Vector2.zero);
+                    mesh.AddVert(new Vector2(x,y),light,Vector2.zero);
+                    mesh.AddVert(new Vector2(x,y),dark,Vector2.zero);
+                    mesh.AddVert(new Vector2(edge,y),dark,Vector2.zero);
+                    if (i == 0) continue;
+                    for (int j = i*4-4; j <= i*4-2; j += 2)
+                    {
+                        mesh.AddTriangle(j,j+4,j+1);
+                        mesh.AddTriangle(j+1,j+4,j+5);
+                    }
+                }
+            }
+        }
         private RawImage hunterFace, preyFace;
         private static readonly Color RoleGold = new Color32(255,212,35,255);
 
         private Text ModeLabel(Transform bar, string title, float x)
         {
             var label = BoardLabel(bar,title,x,4,190,48,37);
+            label.color = RoleGold;
             var outline = label.gameObject.AddComponent<Outline>();
             outline.effectColor = BoardInk;
             outline.effectDistance = new Vector2(4,-4);
             return label;
         }
+
+        private CanvasGroup switchTicks;
+        private static readonly Color SwitchCyan = new Color32(76,229,245,255);
+
+        private sealed class SwitchPointer : MaskableGraphic
+        {
+            public override Texture mainTexture => Texture2D.whiteTexture;
+
+            protected override void OnPopulateMesh(VertexHelper mesh)
+            {
+                mesh.Clear();
+                void Triangle(float halfWidth, float top, float bottom, Color32 tint)
+                {
+                    int first = mesh.currentVertCount;
+                    mesh.AddVert(new Vector2(-halfWidth,top),tint,Vector2.zero);
+                    mesh.AddVert(new Vector2(halfWidth,top),tint,Vector2.zero);
+                    mesh.AddVert(new Vector2(0,bottom),tint,Vector2.zero);
+                    mesh.AddTriangle(first,first+1,first+2);
+                }
+                Triangle(15,9,-9,BoardInk);
+                Triangle(9,6,-4,SwitchCyan);
+            }
+        }
+
+        private DriftFlow driftFlow;
+
+        // The growing colour pushes the thumb from behind. The mode name stays on the other side.
+        private sealed class DriftFlow : MaskableGraphic
+        {
+            private float phase, direction, room;
+            public override Texture mainTexture => Texture2D.whiteTexture;
+
+            public void Refresh(SheepRound round, float x)
+            {
+                bool active = round.ShowDrift && round.DriftRate != 0;
+                if (gameObject.activeSelf != active) gameObject.SetActive(active);
+                if (!active) return;
+
+                direction = round.Side == Polarity.Catch ? -1 : 1;
+                rectTransform.anchoredPosition = new Vector2(x,0);
+                room = 215 - Mathf.Abs(x); // Leave clearance for both sheep portraits.
+                float seconds = round.PointsToSwitch / round.DriftPerSecond;
+                float speed = Mathf.Lerp(2.5f, 1.05f, Mathf.Clamp01(seconds / 12f));
+                phase = Mathf.Repeat(phase + Time.deltaTime * speed, 1);
+                SetVerticesDirty();
+            }
+
+            protected override void OnPopulateMesh(VertexHelper mesh)
+            {
+                mesh.Clear();
+                bool dark = direction < 0;
+                Color edge = dark ? new Color32(160,62,255,255) : new Color32(211,116,4,255);
+                Color core = dark ? new Color32(244,200,255,255) : new Color32(255,255,223,255);
+                void Chevron(float offset, float width, float height, float stroke, Color tint)
+                {
+                    int n = mesh.currentVertCount;
+                    void Vertex(float x, float y) =>
+                        mesh.AddVert(new Vector2(direction * (x-offset),y),tint,Vector2.zero);
+                    Vertex(-width,height); Vertex(stroke-width,height);
+                    Vertex(0,0); Vertex(stroke,0);
+                    Vertex(-width,-height); Vertex(stroke-width,-height);
+                    for (int j=n;j<n+4;j+=2)
+                    {
+                        mesh.AddTriangle(j,j+1,j+2);
+                        mesh.AddTriangle(j+2,j+1,j+3);
+                    }
+                }
+
+                // Near an endpoint the growing segment is narrower than a single arrow.
+                if (room < 41)
+                {
+                    Chevron(3 - 1.5f*Mathf.Sin(phase*2*Mathf.PI),5,10,6,dark ? new Color32(91,34,150,255) : BoardInk);
+                    return;
+                }
+                int count = Mathf.Clamp(1 + (int)((room-41)/24),1,3);
+                for (int i=0;i<count;i++)
+                {
+                    float wave = .5f + .5f*Mathf.Cos(2*Mathf.PI*(phase+i*.25f));
+                    float x = 27 + 24*i - 5*wave;
+                    float h = 12 + 3*wave;
+                    Color glow = dark ? edge : RoleGold;
+                    glow.a = .2f + .25f*wave;
+                    Chevron(x+4,11,h+4,16,glow);
+                    Chevron(x+2,11,h+2,12,edge);
+                    Chevron(x,11,h,8,Color.Lerp(dark ? new Color32(198,124,255,255) : RoleGold,core,wave));
+                }
+            }
+        }
+
+        private void BuildSwitchPoint(RectTransform bar)
+        {
+            var center = Group(bar,"Switch point",0,0,0,0);
+            switchTicks = center.gameObject.AddComponent<CanvasGroup>();
+            void Tick(float y, float w, float h, Color color)
+            {
+                var mark = Artwork(center,Texture2D.whiteTexture,"Tick");
+                Place(mark.rectTransform,0,y,w,h);
+                mark.color = color;
+            }
+            for (int y = -16; y <= 16; y += 16)
+            {
+                Tick(y,6,11,BoardInk);
+                Tick(y,2,7,SwitchCyan);
+            }
+            marker = Sticker(bar,42,0,0).rectTransform;
+            var tip = Group(bar,"Switch pointer",0,56,30,18).gameObject;
+            tip.AddComponent<CanvasRenderer>();
+            tip.AddComponent<SwitchPointer>().raycastTarget = false;
+            var flow = Group(bar,"Drift arrows",0,0,184,44);
+            flow.gameObject.AddComponent<CanvasRenderer>();
+            driftFlow = flow.gameObject.AddComponent<DriftFlow>();
+            driftFlow.raycastTarget = false;
+            flow.gameObject.SetActive(false);
+        }
+
         private void DrawCorruption(float darkness)
         {
             // Corruption is the purple share, filled from the right edge.
             float x = Mathf.Lerp(248,-248,darkness);
-            Place(lightTrack.rectTransform,(x-248)/2,0,x+248,48);
-            Place(darkTrack.rectTransform,(x+248)/2,0,248-x,48);
+            corruptionFill.SetSplit(x);
+            switchTicks.alpha = Mathf.InverseLerp(22f,42f,Mathf.Abs(x));
             marker.anchoredPosition = new Vector2(x,0);
         }
 
@@ -235,26 +392,24 @@ namespace ToyDash
             likeFill.pivot = new Vector2(0,.5f);
             Sticker(bottomLeft,30,-636,-418);
             Sticker(bottomLeft,32,-775,-418);
-            Sticker(bottomLeft,33,-603,-404);
-            Sticker(bottomLeft,34,-603,-428);
+            BoardLabel(bottomLeft,"Comment CATCH or RUN",-603,-405,268,26,20);
+            BoardLabel(bottomLeft,"to push the bar",-603,-429,268,26,20);
             Sticker(bottomRight,30,636,-418);
             Sticker(bottomRight,35,497,-418);
             Sticker(bottomRight,36,672,-400);
             Sticker(bottomRight,37,672,-431);
 
             var bar = Group(bottom,"Corruption",0,-411,496,48);
-            lightTrack = Sticker(bar,38,0,0);
-            lightTrack.uvRect = new Rect(.06f,0,.26f,1);
-            darkTrack = Sticker(bar,38,0,0);
-            darkTrack.uvRect = new Rect(.5f,0,.43f,1);
-            darkTrack.color = new Color(.83f,.83f,.83f,1);
+            var fillRoot = Group(bar,"Corruption fill",0,0,510,56).gameObject;
+            fillRoot.AddComponent<CanvasRenderer>();
+            corruptionFill = fillRoot.AddComponent<CorruptionFill>();
+            corruptionFill.raycastTarget = false;
             Sticker(bar,39,0,-5);
-            marker = Sticker(bar,42,0,0).rectTransform;
-            hunterWord = ModeLabel(bar,"HUNTER",-120);
-            preyWord = ModeLabel(bar,"PREY",116);
+            BuildSwitchPoint(bar);
+            hunterWord = ModeLabel(bar,"CATCH",-120);
+            preyWord = ModeLabel(bar,"RUN",116);
             hunterFace = Sticker(bar,43,-290,9);
             preyFace = Sticker(bar,44,285,9);
-            Sticker(bar,45,-19,65,234,38);
             foreach(var arrow in giftArrows) arrow.transform.SetParent(bar,false);
 
             identity = Group(top,"Identity change",0,224,630,106);
@@ -286,7 +441,7 @@ namespace ToyDash
                 label.gameObject.AddComponent<Outline>().effectColor = Plum;
             }
             Place(likeBoxLabel.rectTransform,-460,-261,335,36);
-            Place(meterText.rectTransform,0,-236,530,24);
+            Place(meterText.rectTransform,0,-226,530,24);
             Place(commentNotice.rectTransform,0,-208,550,30);
             Place(sideLabel.rectTransform,-320,309,228,46);
             Place(portrait.rectTransform,-456,309,38,38);
@@ -315,8 +470,13 @@ namespace ToyDash
                 ranks.transform.parent.gameObject.SetActive(false);
         }
 
+        private const float IdentityDuration = 3f;
+        private float identityAge;
+
         private void SetIdentity(bool hunter)
         {
+            identityAge = float.IsNegativeInfinity(roleChanged) ? IdentityDuration : 0f;
+            identity.gameObject.SetActive(false);
             // The marker represents the exact value. Identify the player independently of its position.
             var selected = hunter ? hunterFace : preyFace;
             var other = hunter ? preyFace : hunterFace;
@@ -324,13 +484,9 @@ namespace ToyDash
             other.color = hunter ? new Color32(71,78,92,255) : new Color32(120,125,140,255);
             selected.rectTransform.localScale = Vector3.one;
             other.rectTransform.localScale = Vector3.one * .72f;
-            var active = hunter ? hunterWord : preyWord;
-            var inactive = hunter ? preyWord : hunterWord;
-            active.color = RoleGold;
-            inactive.color = new Color32(175,179,191,255);
-            active.rectTransform.localScale = Vector3.one * .5f;
-            inactive.rectTransform.localScale = Vector3.one * .30f;
-            identityTitle.text = hunter ? "YOU ARE HUNTER!" : "YOU ARE PREY!";
+            hunterWord.enabled = hunter;
+            preyWord.enabled = !hunter;
+            identityTitle.text = hunter ? "CATCH!" : "RUN!";
             identityGoal.text = hunter ? "CATCH THE SHEEP!" : "RUN FROM THE SHEEP!";
             identityIcon.texture = stickers[hunter ? 43 : 44];
             if (gameplay.activeInHierarchy && !float.IsNegativeInfinity(roleChanged))
@@ -353,9 +509,11 @@ namespace ToyDash
         private void RefreshHunterBoard(SheepRound round)
         {
             ShowGuidePage(Mathf.FloorToInt((Time.time-guideStart)/6f) % guidePages.Length);
-            float age = Time.time-roleChanged;
-            identity.gameObject.SetActive(age<2 && round.Status==RoundStatus.Playing);
-            identity.localScale = Vector3.one * (1+.14f*Mathf.Pow(Mathf.Clamp01(1-age/.3f),2));
+            // Count only frames where the switch overlay left the identity visible.
+            if (identity.gameObject.activeSelf) identityAge += Time.deltaTime;
+            identity.gameObject.SetActive(identityAge < IdentityDuration && round.Status == RoundStatus.Playing
+                && round.SwitchRemaining <= 0 && round.SwitchFeedback <= 0);
+            identity.localScale = Vector3.one * (1+.14f*Mathf.Pow(Mathf.Clamp01(1-identityAge/.3f),2));
             if(previousLikes!=likeRemainder)
             {
                 previousLikes = likeRemainder;

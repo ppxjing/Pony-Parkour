@@ -1,0 +1,57 @@
+PASS single accepted
+PASS contact 1 at 0.489s delta -1
+PASS first hit follows reposition
+PASS flattened
+PASS sole above feet 0.57m, height 28%, width 236%
+PASS contact 2 at 1.937s delta -1
+PASS landed on preview
+PASS lift 2.77m, drift 4.16m floor 0.150 feet 0.185
+PASS contact 3 at 3.183s delta -1
+PASS landed on preview
+PASS lift 2.42m, drift 2.88m floor 0.150 feet 0.185
+PASS contact 4 at 4.288s delta -1
+PASS landed on preview
+PASS lift 2.24m, drift 2.05m floor 0.150 feet 0.185
+PASS contact 5 at 5.186s delta -1
+PASS landed on preview
+PASS lift 2.24m, drift 3.68m floor 0.150 feet 0.185
+PASS contact 6 at 5.984s delta -1
+PASS landed on preview
+PASS lift 1.71m, drift 2.31m floor 0.150 feet 0.185
+PASS contact 7 at 6.633s delta -1
+PASS landed on preview
+PASS lift 1.45m, drift 2.06m floor 0.150 feet 0.185
+PASS contact 8 at 7.186s delta -1
+PASS landed on preview
+PASS lift 1.62m, drift 2.25m floor 0.150 feet 0.185
+PASS contact 9 at 7.634s delta -1
+PASS landed on preview
+PASS lift 1.10m, drift 1.71m floor 0.150 feet 0.185
+PASS contact 10 at 7.985s delta -1
+PASS landed on preview
+PASS lift 0.92m, drift 1.17m floor 0.150 feet 0.185
+PASS contact 11 at 8.285s delta -1
+PASS lift 0.84m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 12 at 8.538s delta -1
+PASS lift 0.75m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 13 at 8.736s delta -1
+PASS lift 0.66m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 14 at 8.912s delta -1
+PASS lift 0.63m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 15 at 9.075s delta -1
+PASS lift 0.59m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 16 at 9.217s delta -1
+PASS lift 0.56m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 17 at 9.334s delta -1
+PASS lift 0.52m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 18 at 9.446s delta -1
+PASS lift 0.50m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 19 at 9.547s delta -1
+PASS lift 0.49m, drift 0.00m floor 0.150 feet 0.185
+PASS contact 20 at 9.643s delta -1
+PASS lift 0.49m, drift 0.00m floor 0.150 feet 0.185
+PASS 9 changes of landing point
+PASS 20 hits in 9.98s
+PASS released and scale restored
+PASS single gift settled, meter full, shoe removed
+PASS frenzy active after mode transition

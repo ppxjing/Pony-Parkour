@@ -1,0 +1,5 @@
+HEIGHT stage=1 count=100 role=Catch weight=0.000 visible=0 fullHornRatio=0.6176127..0.6176127
+HEIGHT stage=2 count=100 role=Chase weight=0.491 visible=100 fullHornRatio=0.8053436..0.8053436
+HEIGHT stage=3 count=101 role=Chase weight=1.000 visible=101 fullHornRatio=1..1
+HEIGHT stage=4 count=101 role=Catch weight=0.481 visible=101 fullHornRatio=0.8014543..0.8014543
+HEIGHT stage=5 count=101 role=Catch weight=0.000 visible=0 fullHornRatio=0.6176127..0.6176127

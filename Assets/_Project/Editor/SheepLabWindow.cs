@@ -21,7 +21,7 @@ public sealed class SheepLabWindow : EditorWindow
     private SheepArena arena;
     private SheepHud hud;
     private Vector2 scroll;
-    private int tab,score=499,dark=2000,amount=100,slot=19,count=1,frame,oldMultiplier;
+    private int tab,score=SheepRound.TargetScore - 1,dark=2000,amount=100,slot=19,count=1,frame,oldMultiplier;
     private string viewer="测试观众",stage="",lastIssue="",lastState="",verdict="";
     private readonly List<string> entries=new();
     private IEnumerator<string> run;
@@ -183,7 +183,7 @@ public sealed class SheepLabWindow : EditorWindow
             score=EditorGUILayout.IntField(score);
             if(Button("设置分数"))r.LabSetScore(score);
             if(Button("负 2000"))r.LabSetScore(-2000);
-            if(Button("差 1 分"))r.LabSetScore(499);
+            if(Button("差 1 分"))r.LabSetScore(SheepRound.TargetScore - 1);
         }
         using(new EditorGUILayout.HorizontalScope())
         {

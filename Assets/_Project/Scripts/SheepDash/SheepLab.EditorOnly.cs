@@ -56,7 +56,6 @@ namespace ToyDash
             foreach(var stream in streams) stream.Clear();
             foreach (var lane in activeWings) lane.Clear();
             flash=0;
-            rate=0;
 
             Array.Clear(executed,0,executed.Length);
             Array.Clear(skipped,0,skipped.Length);
@@ -68,8 +67,7 @@ namespace ToyDash
             if (arena.Round.Status == RoundStatus.Playing) arena.SetPaused(true);
             if (arena.Round.Status == RoundStatus.Paused) arena.EndRound();
             ending=false;
-            startPosition.value=0;
-            StartRound();
+            BeginRound(0); // Keep lab scenarios at the neutral threshold.
         }
     }
 

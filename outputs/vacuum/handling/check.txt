@@ -1,0 +1,102 @@
+Start 0
+Track=VacuumRally playing=True duration=12
+From (-8.323, 0.185, -0.215) yaw=126.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
+age=0.030 z=-0.0128 input=1
+age=0.204 z=-0.4959 input=1
+age=0.236 z=-0.6407 input=1
+age=0.270 z=-0.7972 input=1
+age=0.289 z=-0.8897 input=1
+age=0.314 z=-1.0035 input=1
+age=0.341 z=-1.1210 input=1
+age=0.365 z=-1.2185 input=1
+age=0.400 z=-1.3379 input=1
+age=0.434 z=-1.4269 input=1
+age=0.458 z=-1.4681 input=1
+age=0.481 z=-1.4907 input=1
+age=0.502 z=-1.4968 input=1
+age=0.521 z=-1.4892 input=1
+age=0.542 z=-1.4683 input=1
+age=0.565 z=-1.4273 input=1
+age=0.585 z=-1.3809 input=1
+age=0.607 z=-1.3161 input=1
+age=0.630 z=-1.2358 input=1
+age=0.651 z=-1.1537 input=1
+age=0.673 z=-1.0627 input=1
+age=0.697 z=-0.9546 input=1
+age=0.813 z=-0.4251 input=1
+age=0.842 z=-0.3114 input=1
+age=0.871 z=-0.2132 input=1
+age=0.905 z=-0.1193 input=1
+age=0.936 z=-0.0552 input=1
+age=0.964 z=-0.0178 input=1
+age=0.992 z=-0.0010 input=1
+age=1.022 z=0.0046 input=1
+age=1.063 z=0.0288 input=1
+age=1.097 z=0.0664 input=1
+age=1.126 z=0.1079 input=1
+age=1.153 z=0.1566 input=1
+age=1.179 z=0.2136 input=1
+age=1.203 z=0.2726 input=1
+age=1.225 z=0.3331 input=1
+age=1.246 z=0.3963 input=1
+age=1.266 z=0.4649 input=1
+age=1.288 z=0.5415 input=1
+age=1.308 z=0.6182 input=1
+age=1.331 z=0.7039 input=1
+age=1.349 z=0.7722 input=1
+age=1.368 z=0.8433 input=1
+age=1.388 z=0.9210 input=1
+age=1.414 z=1.0166 input=0
+age=1.438 z=1.1004 input=0
+age=1.467 z=1.1937 input=0
+age=1.486 z=1.2440 input=0
+age=1.503 z=1.2875 input=0
+age=1.520 z=1.3260 input=0
+age=1.538 z=1.3606 input=0
+age=1.555 z=1.3896 input=0
+age=1.576 z=1.4194 input=0
+age=1.599 z=1.4435 input=0
+age=1.621 z=1.4597 input=0
+age=1.641 z=1.4678 input=0
+age=1.663 z=1.4699 input=0
+age=1.687 z=1.4699 input=0
+age=1.705 z=1.4699 input=-1
+age=1.724 z=1.4664 input=-1
+age=1.747 z=1.4558 input=-1
+age=1.767 z=1.4417 input=-1
+age=1.788 z=1.4206 input=-1
+age=1.811 z=1.3923 input=-1
+age=1.833 z=1.3582 input=-1
+age=1.851 z=1.3253 input=-1
+age=1.870 z=1.2873 input=-1
+age=1.890 z=1.2424 input=-1
+age=1.908 z=1.1979 input=-1
+age=1.925 z=1.1496 input=-1
+age=1.946 z=1.0875 input=-1
+age=1.966 z=1.0226 input=-1
+age=1.984 z=0.9606 input=-1
+age=2.001 z=0.8978 input=-1
+age=2.020 z=0.8278 input=-1
+age=2.037 z=0.7614 input=-1
+age=2.054 z=0.6989 input=-1
+age=2.072 z=0.6287 input=-1
+age=2.090 z=0.5617 input=1
+age=2.108 z=0.4993 input=1
+age=2.126 z=0.4402 input=1
+age=2.147 z=0.3785 input=1
+age=2.168 z=0.3257 input=1
+age=2.187 z=0.2817 input=1
+age=2.210 z=0.2395 input=1
+age=2.234 z=0.2035 input=1
+age=2.262 z=0.1748 input=1
+age=2.290 z=0.1588 input=1
+Handling 0 Lost  -1 time=5.942337 margins=-0.0299/1.0672 score before=0
+Return (-8.323, 0.185, -0.215) distance=0.0000 angle=0.00 motor=True score=-1
+Track=VacuumRally playing=True duration=12
+From (-6.700, 0.185, 0.300) yaw=120.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
+Timeout fixture 1 Win  +1 time=3.50335 margins=4.9940/2.3231 score before=-1
+Return (-6.700, 0.185, 0.300) distance=0.0000 angle=0.00 motor=True score=0
+Track=VacuumRally playing=True duration=12
+From (-6.700, 0.185, 0.300) yaw=240.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
+Timeout fixture 2 Lost  -1 time=3.500994 margins=0.8440/4.6186 score before=0
+Return (-6.700, 0.185, 0.300) distance=0.0000 angle=0.00 motor=True score=-1

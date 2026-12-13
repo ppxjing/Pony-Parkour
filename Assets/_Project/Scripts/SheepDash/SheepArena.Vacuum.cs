@@ -101,13 +101,14 @@ namespace ToyDash
             StartInferno();
             DetailDisc(hostDisc,new Color(.03f,.4f,1),0);
             DetailDisc(viewerDisc,new Color(1,.38f,.02f),2);
-            duelAge = hitPulse = hitStop = 0;
+            duelAge = hitPulse = hitStop = hostRecoil = 0;
             vacuumResultTime = 1;
             rider = player.GetComponentInChildren<Adventure.Player.ShepherdAnimator>();
             if (rider) rider.RidingVacuum = true;
             GiftCue(ToyGiftQueue.VacuumSlot);
             hostVelocity = viewerVelocity = Vector3.zero;
             vacuumSeconds = 10;
+            dashLeft = dashCooldown = 0;
             lastHostLead = timedOut = false;
             hostMargin = viewerMargin = arenaRadius*.52f;
             chargeDirection = Vector3.zero;
@@ -128,6 +129,9 @@ namespace ToyDash
                 vacuumPortrait = DownloadHandlerTexture.GetContent(request);
         }
 
+        const float VacuumEntry = 1f;
+        const float VacuumStart = VacuumEntry + 3f;
+
         private bool TickVacuum()
         {
             if (!vacuumRoot)
@@ -139,9 +143,10 @@ namespace ToyDash
             player.enabled = false;
             float dt = Time.deltaTime;
             duelAge += dt;
-            if (duelAge < 1)
+            if (duelAge < VacuumStart)
             {
-                float t = Mathf.SmoothStep(0,1,duelAge);
+                // Hold the final entrance pose while both drivers wait for the signal.
+                float t = Mathf.SmoothStep(0,1,duelAge/VacuumEntry);
                 var lane = new Vector3(Mathf.Lerp(1.13f,.48f,t),0,.27f*Mathf.Sin(t*Mathf.PI))*arenaRadius;
                 hostDisc.localPosition = -lane;
                 viewerDisc.localPosition = lane;
@@ -160,10 +165,23 @@ namespace ToyDash
                 }
                 var k = Keyboard.current;
                 Vector3 input = k == null ? Vector3.zero : new Vector3(k.dKey.ReadValue()-k.aKey.ReadValue(),0,k.wKey.ReadValue()-k.sKey.ReadValue());
+                bool dash = k != null && (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame);
 #if UNITY_EDITOR
-                if (PreviewDrive.HasValue) input = PreviewDrive.Value;
+                if (PreviewDrive.HasValue)
+                {
+                    input = PreviewDrive.Value;
+                    dash = PreviewDash;
+                    PreviewDash = false;
+                }
 #endif
-                float remaining = Mathf.Min(dt, vacuumSeconds, duelAge-1);
+                if (dash && dashCooldown <= 0 && hitStop <= 0)
+                {
+                    dashHeading = input == Vector3.zero ? hostDisc.forward : vacuumRoot.TransformDirection(input.normalized);
+                    dashLeft = .20f;
+                    dashCooldown = DashInterval;
+                    hostRecoil = 0;
+                }
+                float remaining = Mathf.Min(dt, vacuumSeconds, duelAge-VacuumStart);
                 while (remaining>0 && vacuumResult == null)
                 {
                     float step = Mathf.Min(remaining,1f/90);
@@ -184,15 +202,36 @@ namespace ToyDash
 
 #if UNITY_EDITOR
         public Vector3? PreviewDrive;
+        public bool PreviewDash;
+        public float DuelCooldown => dashCooldown;
+        public float DuelDifficulty => rivalDifficulty;
         public Vector3 DuelOrigin => vacuumReturn;
         public Quaternion DuelFacing => vacuumFacing;
         public string DuelMargins => $"{hostMargin:F4}/{viewerMargin:F4}";
         public float DuelAge => duelAge;
+        public float DuelStartTime => VacuumStart;
+        public float DuelSecondsLeft => vacuumSeconds;
         public float DuelHit => hitPulse;
         public string DuelResult => vacuumResult;
         public float ResultTime => vacuumResultTime;
 #endif
-        float duelAge, hitStop, hostMargin, viewerMargin;
+        const float HostDriveSpeed = 4.5f; // disc widths per second
+        const float DashInterval = 2f;
+        float dashLeft, dashCooldown;
+        Vector3 dashHeading;
+
+        // One bounded adjustment per completed duel, local to this play session.
+        float rivalDifficulty = .5f;
+        readonly Queue<int> recentDuels = new();
+        void RecordDuel(bool won)
+        {
+            int result = won ? 1 : -1;
+            recentDuels.Enqueue(result);
+            int expired = recentDuels.Count > 10 ? recentDuels.Dequeue() : 0;
+            // Integrate the win/loss error plus the change in the last ten games' balance.
+            rivalDifficulty = Mathf.Clamp01(rivalDifficulty + .055f*result + .015f*(result-expired));
+        }
+        float duelAge, hitStop, hostMargin, viewerMargin, hostRecoil;
         bool lastHostLead, timedOut;
         Transform loser, winner;
         Vector3 exitPoint, exitDirection, chargeDirection;
@@ -203,24 +242,41 @@ namespace ToyDash
         {
             var facing = hostDisc.rotation;
             if (loser == hostDisc) facing = exitRotation;
-            var lean = Quaternion.Euler(10*hostVelocity.magnitude/discSize/3.6f-18*hitPulse,0,0);
+            var lean = Quaternion.Euler(10*hostVelocity.magnitude/discSize/HostDriveSpeed-18*hitPulse,0,0);
             player.transform.SetPositionAndRotation(hostDisc.position+riderOffset+Vector3.up*(.3f+jump)*discSize,facing*lean);
         }
 
         void MoveVacuums(float dt,Vector3 input)
         {
             vacuumSeconds -= dt;
+            dashCooldown = Mathf.Max(0,dashCooldown-dt);
             if (hitStop > 0) hitStop -= dt;
             else
             {
-                var target = vacuumRoot.TransformDirection(input.normalized)*discSize*3.6f;
-                hostVelocity = Vector3.MoveTowards(hostVelocity,target,dt*discSize*7);
+                var target = vacuumRoot.TransformDirection(input.normalized)*discSize*HostDriveSpeed;
+                float acceleration = input == Vector3.zero ? 18f :
+                    Vector3.Dot(hostVelocity,target) < 0 ? 20f : 15f;
+                // Retain the initial knockback before normal steering takes over.
+                if (hostRecoil > 0)
+                {
+                    acceleration = 7f;
+                    hostRecoil -= dt;
+                }
+                bool rushing = dashLeft > 0;
+                if (rushing)
+                {
+                    hostVelocity = dashHeading*(10f*discSize);
+                    dashLeft -= dt;
+                }
+                else hostVelocity = Vector3.MoveTowards(hostVelocity,target,dt*discSize*acceleration);
                 SteerViewer(dt);
                 hostDisc.position += hostVelocity*dt;
                 viewerDisc.position += viewerVelocity*dt;
                 if (hostVelocity.sqrMagnitude>.01f) hostDisc.forward = hostVelocity.normalized;
                 if (viewerVelocity.sqrMagnitude>.01f) viewerDisc.forward = viewerVelocity.normalized;
                 ResolveVacuumContact();
+                if (rushing && dashLeft <= 0 && !touching)
+                    hostVelocity = Vector3.ClampMagnitude(hostVelocity,HostDriveSpeed*discSize);
             }
             hostMargin = arenaRadius-hostDisc.localPosition.magnitude;
             viewerMargin = arenaRadius-viewerDisc.localPosition.magnitude;
@@ -252,7 +308,8 @@ namespace ToyDash
         {
             Vector3 center = vacuumRoot.position-viewerDisc.position;
             Vector3 gap = hostDisc.position-viewerDisc.position;
-            Vector3 pursuit = (gap+hostVelocity*.12f).normalized;
+            float speed = Mathf.Lerp(5.2f,9.2f,rivalDifficulty);
+            Vector3 pursuit = (gap+hostVelocity*Mathf.Lerp(.04f,.20f,rivalDifficulty)).normalized;
             dashGuide.enabled = false;
             Vector3 goal;
             float acceleration = 24;
@@ -276,14 +333,14 @@ namespace ToyDash
             else if (rushTime > 0)
             {
                 rushTime -= dt;
-                goal = chargeDirection*7.2f;
+                goal = chargeDirection*speed;
                 acceleration = 36;
             }
             else if (gap.magnitude > discSize*4.5f && aimTime <= 0)
-                goal = pursuit*4.3f;
+                goal = pursuit*Mathf.Lerp(3.3f,5.3f,rivalDifficulty);
             else
             {
-                if (aimTime <= 0) aimTime = .23f;
+                if (aimTime <= 0) aimTime = Mathf.Lerp(.34f,.12f,rivalDifficulty);
                 aimTime -= dt;
                 if (aimTime > .06f) chargeDirection = pursuit;
                 goal = Vector3.zero;
@@ -291,7 +348,7 @@ namespace ToyDash
                 var start = viewerDisc.position+Vector3.up*.07f;
                 dashGuide.SetPosition(0,start);
                 dashGuide.SetPosition(1,start+chargeDirection*Mathf.Min(gap.magnitude,discSize*3));
-                if (aimTime <= 0) rushTime = Mathf.Clamp(gap.magnitude/discSize/7.2f+.09f,.22f,.69f);
+                if (aimTime <= 0) rushTime = Mathf.Clamp(gap.magnitude/discSize/speed+.09f,.22f,.85f);
             }
             viewerVelocity = Vector3.MoveTowards(viewerVelocity,goal*discSize,dt*discSize*acceleration);
         }
@@ -313,9 +370,11 @@ namespace ToyDash
             float strength = Mathf.Clamp01(impact/(discSize*5));
             if (touching) return;
             touching = true;
+            dashLeft = 0;
+            hostRecoil = .22f*strength;
             dashGuide.enabled = false;
             aimTime = rushTime = 0;
-            recoilTime = .36f;
+            recoilTime = Mathf.Lerp(.46f,.26f,rivalDifficulty);
             rebound = Quaternion.AngleAxis(dents%2 == 0 ? 23 : -23,Vector3.up)*normal;
             viewerVelocity += normal*Mathf.Max(0,discSize*4.2f-Vector3.Dot(viewerVelocity,normal));
 
@@ -332,6 +391,10 @@ namespace ToyDash
         private void FinishVacuum()
         {
             bool victory = winner == hostDisc;
+#if UNITY_EDITOR
+            if (!PreviewDrive.HasValue)
+#endif
+                RecordDuel(victory);
             ReleaseVacuum();
             if (victory) Round.TryScoreGiftDefeat();
             else Round.PenalizeGiftHit();
@@ -363,14 +426,13 @@ namespace ToyDash
             ReleaseVacuum();
         }
 
-        bool ShowEdgeDistance(float margin) => margin < arenaRadius*.5f;
+        bool ShowEdgeDistance(float margin) => loser || margin < arenaRadius*.5f;
 
         string DefeatReason()
         {
             string side = loser == hostDisc ? "BLUE" : "ORANGE";
             if (!timedOut) return side+" CROSSED THE LINE";
             if (hostMargin == viewerMargin) return "TIED DISTANCE  ·  LAST LEAD WINS";
-            if (!ShowEdgeDistance(Mathf.Max(hostMargin,viewerMargin))) return $"TIME UP  ·  {side} CLOSER TO EDGE";
             float gap = Mathf.Abs(hostMargin-viewerMargin);
             string distance = gap < .01f ? "< 1 cm" : $"{gap:F2} m";
             return $"TIME UP  ·  {side} CLOSER TO EDGE BY {distance}";
@@ -384,7 +446,6 @@ namespace ToyDash
                 return new Vector2(screen.x,Screen.height-screen.y);
             }
             bool lost = car == loser;
-            bool showDistance = ShowEdgeDistance(margin);
             Vector3 radial = (car.position-vacuumRoot.position).normalized;
             if (radial == Vector3.zero) radial = vacuumRoot.right;
             Vector2 edge = ScreenPoint(vacuumRoot.position+radial*arenaRadius);
@@ -392,9 +453,8 @@ namespace ToyDash
             Color ink = lost ? new Color(1,.16f,.12f) : team;
             float pulse = .5f+.5f*Mathf.Sin(vacuumResultTime*12);
             float diameter = (lost ? 27+9*pulse : 18)*scale;
-            if (showDistance) GUI.DrawTexture(new Rect(edge.x-diameter/2,edge.y-diameter/2,diameter,diameter),
+            GUI.DrawTexture(new Rect(edge.x-diameter/2,edge.y-diameter/2,diameter,diameter),
                 Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,ink,4*scale,diameter/2);
-            if (timedOut && showDistance)
             {
                 Vector2 delta = edge-center;
                 Matrix4x4 saved = GUI.matrix;
@@ -406,7 +466,7 @@ namespace ToyDash
             float width = 146*scale;
             float x = Mathf.Clamp(center.x-width*.5f,4,Screen.width-width-4);
             float y = center.y+44*scale;
-            if (timedOut && lost)
+            if (lost)
             {
                 Vector2 other = ScreenPoint(winner.position);
                 if (Mathf.Abs(other.x-center.x)<width && Mathf.Abs(other.y-center.y)<40*scale)
@@ -418,8 +478,8 @@ namespace ToyDash
             GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,ink,3*scale,10*scale);
             style.normal.textColor = Color.white;
             string status = lost ? "LOST" : "WON";
-            if (showDistance) status += $"   {margin:F2} m";
-            GUI.Label(box,timedOut ? status : "RING OUT",style);
+            status += $"   {Mathf.Max(0,margin):F2} m";
+            GUI.Label(box,status,style);
         }
         private void DrawEdgeComparison()
         {
@@ -469,13 +529,103 @@ namespace ToyDash
             if (loser && !launched)
             {
                 style.alignment = TextAnchor.MiddleCenter;
-                if (timedOut || loser == hostDisc) DrawVerdictMarker(hostDisc,hostMargin,blue,unit,style);
-                if (timedOut || loser == viewerDisc) DrawVerdictMarker(viewerDisc,viewerMargin,orange,unit,style);
+                DrawVerdictMarker(hostDisc,hostMargin,blue,unit,style);
+                DrawVerdictMarker(viewerDisc,viewerMargin,orange,unit,style);
             }
         }
         private void DrawVacuumHud()
         {
             if (!vacuumRoot || !view) return;
+            if (loser && landed)
+            {
+                if (Event.current.type == EventType.Repaint)
+                {
+                    Vector3 center = view.WorldToViewportPoint(blastPoint);
+                    blastInk.SetVector("_Blast",new Vector4(center.x,center.y,BlastDuration-vacuumResultTime,loser==hostDisc ? 1 : 0));
+                    Graphics.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture,blastInk);
+                }
+            }
+            else DrawViewerName();
+            if (duelAge < VacuumEntry) return;
+            if (duelAge < VacuumStart)
+            {
+                DrawVacuumCountdown();
+                return;
+            }
+            DrawEdgeComparison();
+            DrawVacuumScore();
+            if (!loser) DrawDashStatus();
+        }
+
+        void DrawDashStatus()
+        {
+            float u = Mathf.Min(Screen.width/780f,Screen.height/920f);
+            float x = Screen.width*.5f-118*u, y = Screen.height-86*u;
+            Color accent = dashLeft > 0 ? Color.white : new Color(.27f,.85f,1);
+            var box = new Rect(x,y,236*u,53*u);
+            GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,
+                new Color(.06f,.035f,.12f,.95f),0,14*u);
+            var style = new GUIStyle(GUI.skin.label) { alignment=TextAnchor.MiddleCenter,
+                fontSize=Mathf.RoundToInt(22*u),fontStyle=FontStyle.Bold };
+            style.normal.textColor = dashCooldown <= 0 ? accent : Color.white;
+            box.height = 40*u;
+            GUI.Label(box,dashLeft>0 ? "DASH!" : dashCooldown<=0 ? "SHIFT   DASH" :
+                $"SHIFT   {Mathf.Ceil(dashCooldown*10)*.1f:F1}s",style);
+            var bar = new Rect(x+17*u,y+40*u,202*u,5*u);
+            GUI.DrawTexture(bar,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.24f,.23f,.32f),0,2*u);
+            bar.width *= 1-dashCooldown/DashInterval;
+            if (bar.width>0) GUI.DrawTexture(bar,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,accent,0,2*u);
+        }
+
+        void DrawVacuumCountdown()
+        {
+            float left = VacuumStart-duelAge;
+            int number = Mathf.CeilToInt(left);
+            float beat = 1-Mathf.SmoothStep(0,1,(number-left)/.28f);
+            float unit = Mathf.Min(Screen.width/780f,Screen.height/920f);
+            float cx = Screen.width*.5f, cy = Screen.height*.5f;
+            var ink = new Color(.075f,.04f,.12f,.95f);
+            var gold = new Color(1,.81f,.21f);
+            var style = new GUIStyle(GUI.skin.label) { alignment=TextAnchor.MiddleCenter,
+                fontStyle=FontStyle.Bold, padding=new RectOffset(), fontSize=Mathf.RoundToInt((136+28*beat)*unit) };
+            Rect Box(float x,float y,float w,float h) => new Rect(cx+x*unit,cy+y*unit,w*unit,h*unit);
+            void Panel(Rect rect,Color color,float radius) =>
+                GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,radius*unit);
+            var digit = Box(-100,-142,200,200);
+            string label = number.ToString();
+            style.normal.textColor = ink;
+            for (int i=0;i<8;i++)
+            {
+                float a = i*Mathf.PI*.25f;
+                var shadow = digit;
+                shadow.position += new Vector2(Mathf.Cos(a)*5,Mathf.Sin(a)*5+3)*unit;
+                GUI.Label(shadow,label,style);
+            }
+            style.normal.textColor = gold;
+            GUI.Label(digit,label,style);
+            Panel(Box(-159,82,318,128),ink,17);
+            style.fontSize = Mathf.RoundToInt(25*unit);
+            style.normal.textColor = ink;
+            for (int i=0;i<4;i++)
+            {
+                float x = -145+50*i;
+                Panel(Box(x,97,43,42),new Color(.68f,.58f,.51f),8);
+                var key = Box(x,93,43,42);
+                Panel(key,new Color(1,.97f,.86f),8);
+                GUI.Label(key,"WASD"[i].ToString(),style);
+            }
+            style.normal.textColor = gold;
+            GUI.Label(Box(54,89,98,53),"MOVE",style);
+            Panel(Box(-145,157,193,42),new Color(.15f,.44f,.68f),8);
+            Panel(Box(-145,153,193,42),new Color(.55f,.91f,1),8);
+            style.normal.textColor = ink;
+            GUI.Label(Box(-145,153,193,42),"SHIFT",style);
+            style.normal.textColor = gold;
+            GUI.Label(Box(54,149,98,53),"DASH",style);
+        }
+
+        void DrawViewerName()
+        {
             Vector3 at = view.WorldToScreenPoint(viewerDisc.position+Vector3.up*discSize*.58f);
             if (at.z <= 0) return;
             at.x = Mathf.Clamp(at.x,70,Screen.width-70);
@@ -486,8 +636,10 @@ namespace ToyDash
             var portrait = vacuumPortrait ? vacuumPortrait : defaultViewerPortrait;
             if (portrait) GUI.DrawTexture(new Rect(at.x-65,y+3,22,22),portrait,ScaleMode.ScaleAndCrop,true,0,Color.white,0,11);
             GUI.Label(new Rect(at.x-40,y+2,104,23),vacuumName);
-            if (duelAge < 1) return;
-            DrawEdgeComparison();
+        }
+
+        void DrawVacuumScore()
+        {
             var style = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter,
                 fontSize = Mathf.Clamp(Screen.height/28,22,55) };
             string label = vacuumResult ?? $"{Mathf.CeilToInt(vacuumSeconds):00}s";

@@ -12,6 +12,7 @@ namespace ToyDash
         }
 
         private Mesh hornMesh;
+        private Mesh PreyHornMesh => hornMesh ? hornMesh : (hornMesh = BuildPreyHorns());
         private Material hornInk, royalHornInk;
         private static readonly Vector3 HornPivot = new Vector3(0, .343f, .105f);
 
@@ -23,9 +24,8 @@ namespace ToyDash
             if (!sheep.Horns)
             {
                 if (growth <= 0) return;
-                if (!hornMesh)
+                if (!hornInk)
                 {
-                    hornMesh = BuildPreyHorns();
                     hornInk = new Material(Resources.Load<Shader>("ToyDash/PreyHorns")) { enableInstancing = true };
                     royalHornInk = new Material(hornInk);
                     royalHornInk.SetColor("_Root", new Color(.53f,.19f,.035f));
@@ -35,7 +35,7 @@ namespace ToyDash
                 var go = new GameObject("Prey horns", typeof(MeshFilter), typeof(MeshRenderer));
                 go.transform.SetParent(sheep.Visual, false);
                 go.transform.localPosition = HornPivot;
-                go.GetComponent<MeshFilter>().sharedMesh = hornMesh;
+                go.GetComponent<MeshFilter>().sharedMesh = PreyHornMesh;
                 sheep.Horns = go.GetComponent<MeshRenderer>();
                 sheep.Horns.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 sheep.Horns.sharedMaterial = hornInk;

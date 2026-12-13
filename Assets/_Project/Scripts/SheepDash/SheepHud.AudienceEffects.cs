@@ -49,8 +49,10 @@ namespace ToyDash
         public bool ReceiveLiveComment(string message)
         {
             if (string.IsNullOrWhiteSpace(message)) return false;
-            bool purify = message.Trim().Equals("HUNTER", System.StringComparison.OrdinalIgnoreCase) || message.IndexOf('6') >= 0;
-            bool rage = message.Trim().Equals("PREY", System.StringComparison.OrdinalIgnoreCase) || message.IndexOf('8') >= 0;
+            string command = message.Trim();
+            const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
+            bool purify = command.Equals("CATCH", ignoreCase) || command.Equals("HUNTER", ignoreCase) || command.IndexOf('6') >= 0;
+            bool rage = command.Equals("RUN", ignoreCase) || command.Equals("PREY", ignoreCase) || command.IndexOf('8') >= 0;
             if (purify == rage) return false;
             if (purify) pendingPurifyComments++;
             else pendingRageComments++;

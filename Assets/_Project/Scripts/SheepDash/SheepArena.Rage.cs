@@ -19,8 +19,7 @@ namespace ToyDash
         private Material warningInk, emberInk;
         private const float WindupSeconds = 1.2f;
         private Material rageInk, kingInk;
-        public string KingAction => king == null ? "" : phase == Ram.Windup ? "DODGE!" :
-            phase == Ram.Stunned ? "STUNNED" : phase == Ram.Dash ? "CHARGE!" : "RAM KING";
+        public string KingAction => king == null ? "" : phase == Ram.Stunned ? "STUNNED" : phase == Ram.Dash ? "CHARGE!" : "RAM KING";
 
         private void ResetKing()
         {

@@ -8,6 +8,8 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         private readonly List<Transform> bananaRoots = new();
+        private const float PeelFallSeconds = .45f, PeelBounceSeconds = .32f;
+        private float bananaLandingUntil;
 
         internal void DropBanana(string sender, string avatar)
         {
@@ -47,6 +49,7 @@ namespace ToyDash
             label.characterSize = .065f;
             label.text = string.IsNullOrWhiteSpace(sender) ? "★" : System.Globalization.StringInfo.GetNextTextElement(sender);
             bananaRoots.Add(root);
+            bananaLandingUntil = Time.time + PeelFallSeconds + PeelBounceSeconds;
             if (System.Uri.TryCreate(avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
                 StartCoroutine(ShowBananaAvatar(badge, avatar));
             StartCoroutine(TrackBanana(root, model.transform, badge, target, width));
@@ -281,7 +284,7 @@ namespace ToyDash
             while (root)
             {
                 float age = Time.time - start;
-                float fall = Mathf.Clamp01(age / .45f);
+                float fall = Mathf.Clamp01(age / PeelFallSeconds);
                 if (!landed)
                 {
                     root.position = ground + Vector3.up * (3f * (1f - fall * fall));
@@ -295,7 +298,7 @@ namespace ToyDash
                         PeelDust(ground, width * .38f);
                     }
                 }
-                float bounce = Mathf.Clamp01((age - .45f) / .32f);
+                float bounce = Mathf.Clamp01((age - PeelFallSeconds) / PeelBounceSeconds);
                 float squash = landed ? Mathf.Cos(bounce * Mathf.PI * 2f) * (1f - bounce) * (1f - bounce) : 0;
                 var stretch = new Vector3(1 + .18f * squash, 1 - .42f * squash, 1 + .18f * squash);
                 model.localScale = Vector3.Scale(scale, stretch);

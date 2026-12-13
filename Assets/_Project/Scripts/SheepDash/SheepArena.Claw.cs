@@ -337,7 +337,11 @@ namespace ToyDash
             if(summary>0)
             {
                 summary-=dt;
-                if(summary<=0) ExitClaw();
+                if(summary<=0)
+                {
+                    ExitClaw();
+                    Round.ApplyModeGift(Polarity.Catch);
+                }
                 else PresentClaw();
                 return;
             }

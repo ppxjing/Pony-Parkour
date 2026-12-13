@@ -8,10 +8,11 @@ using ToyDash;
 internal static class VacuumPreviewCapture
 {
     const string Request = "Temp/vacuum-preview-request";
-    const string Folder = "outputs/vacuum/finale/";
+    static bool testHandling;
+    static string Folder => testHandling ? "outputs/vacuum/handling/" : "outputs/vacuum/dash/";
     static bool entry, hit, result, landing;
-    static int battle, captureFrame, lastFrame;
-    static bool record;
+    static int battle, captureFrame, lastFrame, lastCount;
+    static bool record, dashSent, dashSeen, dashReady;
 
     static Vector3 origin;
     static Quaternion facing;
@@ -31,13 +32,16 @@ internal static class VacuumPreviewCapture
 
     static void Check()
     {
-        if (!File.Exists(Request) || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        if (!File.Exists(Request)) return;
+        if (!EditorApplication.isPlaying && (EditorApplication.isCompiling || EditorApplication.isUpdating)) return;
         if (!EditorApplication.isPlaying)
         {
             if (!EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isPaused) EditorApplication.isPlaying = true;
             return;
         }
-        if (!Application.isPlaying || Time.timeSinceLevelLoad < 1) return;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        if (!Application.isPlaying || Time.unscaledTime < 1) return;
+        if (Time.timeScale == 0 && File.ReadAllText(Request).Trim()=="start") Time.timeScale = 1;
         if (File.ReadAllText(Request).Trim()=="restart")
         {
             File.WriteAllText(Request,"start");
@@ -59,8 +63,10 @@ internal static class VacuumPreviewCapture
             EditorApplication.isPlaying = false;
             return;
         }
-        if (File.ReadAllText(Request).Trim() == "start")
+        string mode = File.ReadAllText(Request).Trim();
+        if (mode == "start" || mode == "handling")
         {
+            testHandling = mode == "handling";
             EditorApplication.isPaused = false;
             if (!Object.FindFirstObjectByType<Adventure.Player.ShepherdAnimator>())
                 typeof(SelectedPlayerCharacter).GetMethod("ApplyToScene",System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
@@ -77,7 +83,7 @@ internal static class VacuumPreviewCapture
             if (record)
             {
                 File.WriteAllText(Folder+"hits.txt","");
-                Directory.CreateDirectory("Temp/VacuumFinaleShots");
+                Directory.CreateDirectory("Temp/VacuumDashShots");
                 Time.captureFramerate = 30;
                 captureFrame = 0;
             }
@@ -89,7 +95,11 @@ internal static class VacuumPreviewCapture
         var stage = GameObject.Find("Robot Vacuum Duel");
         if (!stage)
         {
-            if (!tracking) return;
+            if (!tracking)
+            {
+                if (Time.frameCount%60==0) File.AppendAllText(Folder+"check.txt",$"Waiting {arena.Round.Status} panel={SheepHud.GiftPanelOpen} scale={Time.timeScale} frame={Time.frameCount}\n");
+                return;
+            }
             File.AppendAllText(Folder+"check.txt",$"Return {motor.transform.position:F3} distance={Vector3.Distance(origin,motor.transform.position):F4} angle={Quaternion.Angle(facing,motor.transform.rotation):F2} motor={motor.enabled} score={arena.Round.Score}\n");
             tracking = false;
             if (++battle == 3)
@@ -111,6 +121,8 @@ internal static class VacuumPreviewCapture
         if (!tracking)
         {
             tracking = true;
+            lastCount = 4;
+            dashSent = dashSeen = dashReady = false;
             verdict = landing = placed = false;
             var music = stage.GetComponent<AudioSource>();
             File.AppendAllText(Folder+"check.txt",$"Track={music.clip.name} playing={music.isPlaying} duration={music.clip.length}\n");
@@ -119,35 +131,71 @@ internal static class VacuumPreviewCapture
             File.AppendAllText(Folder+"check.txt",$"From {origin:F3} yaw={facing.eulerAngles.y:F2} center={stage.transform.position:F3} forward={stage.transform.forward:F2}\n");
         }
         float age = arena.DuelAge;
+        float driving = age-arena.DuelStartTime;
+        int count = Mathf.Max(0,Mathf.CeilToInt(-driving));
+        if (battle == 0 && count < lastCount)
+        {
+            lastCount = count;
+            var host = stage.transform.Find("Shepherd Vacuum");
+            var viewer = stage.transform.Find("Viewer Vacuum");
+            File.AppendAllText(Folder+"check.txt",$"count={count} age={age:F3} clock={arena.DuelSecondsLeft:F3} host={host.localPosition:F3} viewer={viewer.localPosition:F3}\n");
+            ScreenCapture.CaptureScreenshot(Folder+"count"+count+".png");
+        }
         if (record && battle == 0 && lastFrame != Time.frameCount)
         {
             lastFrame = Time.frameCount;
             if (arena.DuelHit > 0) File.AppendAllText(Folder+"hits.txt",$"{captureFrame} {arena.DuelHit}\n");
-            ScreenCapture.CaptureScreenshot($"Temp/VacuumFinaleShots/shot{captureFrame++:D4}.png");
+            ScreenCapture.CaptureScreenshot($"Temp/VacuumDashShots/shot{captureFrame++:D4}.png");
         }
-        if (battle > 0 && !placed && age >= 1)
+        if (battle > 0 && !placed && driving >= 0)
         {
             PreviewFinalPositions(arena,battle==1);
             placed = true;
         }
 
         arena.PreviewDrive = battle == 0 ? Vector3.right : Vector3.zero;
+        if (battle == 0 && !testHandling && arena.DuelResult == null)
+        {
+            if (!dashSent && driving >= .42f)
+            {
+                arena.PreviewDash = true;
+                dashSent = true;
+            }
+            if (!dashSeen && arena.DuelCooldown > 0)
+            {
+                dashSeen = true;
+                File.AppendAllText(Folder+"check.txt",$"dash {driving:F3} cooldown={arena.DuelCooldown:F3} difficulty={arena.DuelDifficulty:F2}\n");
+                ScreenCapture.CaptureScreenshot(Folder+"dash.png");
+            }
+            if (dashSeen && !dashReady && arena.DuelCooldown <= 0)
+            {
+                dashReady = true;
+                File.AppendAllText(Folder+"check.txt",$"ready {driving:F3}\n");
+            }
+        }
+        if (testHandling && battle == 0 && driving < 1.3f)
+        {
+            arena.PreviewDrive = driving < .4f ? Vector3.forward :
+                driving < .7f ? Vector3.zero : driving < 1.08f ? Vector3.back : Vector3.forward;
+            var car = stage.transform.Find("Shepherd Vacuum");
+            File.AppendAllText(Folder+"check.txt",$"age={age:F3} z={car.localPosition.z:F4} input={arena.PreviewDrive.Value.z}\n");
+        }
         if (!entry && age>.66f) { entry=true; ScreenCapture.CaptureScreenshot(Folder+"arrival.png"); }
         if (!hit && arena.DuelHit>.2f && arena.DuelHit<.75f && arena.DuelResult==null) { hit=true; ScreenCapture.CaptureScreenshot(Folder+"impact.png"); }
-        if (!verdict && arena.DuelResult != null && arena.ResultTime < 1.85f)
+        if (!verdict && arena.DuelResult != null && arena.ResultTime < 2.48f)
         {
             verdict = true;
             ScreenCapture.CaptureScreenshot(Folder+"verdict"+battle+".png");
         }
-        if (!landing && arena.DuelResult != null && arena.ResultTime < .29f)
+        if (!landing && arena.DuelResult != null && arena.ResultTime < .76f)
         {
             landing = true;
             ScreenCapture.CaptureScreenshot(Folder+"landing"+battle+".png");
         }
-        if (!result && arena.DuelResult!=null && arena.ResultTime < .81f)
+        if (!result && arena.DuelResult!=null && arena.ResultTime < 1.46f)
         {
             result=true;
-            File.AppendAllText(Folder+"check.txt",(battle==0 ? "Hold right " : "Timeout fixture ")+battle+" "+arena.DuelResult+" time="+age+" margins="+arena.DuelMargins+" score before="+arena.Round.Score+"\n");
+            File.AppendAllText(Folder+"check.txt",(battle==0 ? (testHandling ? "Handling " : "Hold right ") : "Timeout fixture ")+battle+" "+arena.DuelResult+" time="+age+" margins="+arena.DuelMargins+" score before="+arena.Round.Score+"\n");
             ScreenCapture.CaptureScreenshot(Folder+"finish"+battle+".png");
         }
     }

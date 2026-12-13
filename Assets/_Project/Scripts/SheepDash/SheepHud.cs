@@ -24,7 +24,7 @@ namespace ToyDash
         
         private bool ending, configuring = true;
         private int displayedGiftVersion = -1;
-        private Slider startPosition;
+        private Polarity openingMode = Polarity.Catch;
 
         private void Awake()
         {
@@ -51,7 +51,7 @@ namespace ToyDash
                 return;
 
             BuildRoundBriefing();
-            RefreshModeSelection();
+            SelectMode(openingMode);
         }
 
         private static Texture2D RoundTexture(string id) => Resources.Load<Texture2D>("RoundResults/" + id);
@@ -109,30 +109,18 @@ namespace ToyDash
             catchSelection = MenuButton(board, catchMode, catchActive, 239, 115.5f);
             startArt = MenuButton(board, start, RoundTexture("Start_face"), .5f, -220);
 
-            var track = new GameObject("Starting balance", typeof(RectTransform), typeof(Image), typeof(Slider));
-            track.transform.SetParent(board, false);
-            track.GetComponent<Image>().color = Color.clear;
-            Place((RectTransform)track.transform, 0, -86.5f, 840, 66);
-            startPosition = track.GetComponent<Slider>();
-            var thumb = Artwork(track.transform, RoundTexture("Balance_thumb"), "Drag handle");
-            thumb.raycastTarget = true;
-            thumb.rectTransform.sizeDelta = new Vector2(66, 0);
-            startPosition.handleRect = thumb.rectTransform;
-            startPosition.targetGraphic = thumb;
-            startPosition.minValue = -500;
-            startPosition.maxValue = 500;
-            startPosition.wholeNumbers = true;
-            startPosition.value = 0;
             setupSide.transform.SetParent(board, false);
             setupSide.gameObject.SetActive(true);
-            Place(setupSide.rectTransform, 0, -136, 120, 40);
+            // Rasterize the caption at twice its display size for the scaled menu.
+            Place(setupSide.rectTransform, 0, -134, 1680, 88);
+            setupSide.rectTransform.localScale = Vector3.one * .5f;
+            setupSide.text = "Gifts change the sheep's mood!";
             setupSide.alignment = TextAnchor.MiddleCenter;
             setupSide.fontStyle = FontStyle.BoldAndItalic;
             setupSide.resizeTextForBestFit = false;
-            setupSide.fontSize = 28;
+            setupSide.fontSize = 64;
             setupSide.color = new Color32(4, 35, 40, 255);
             setupSide.raycastTarget = false;
-            startPosition.onValueChanged.AddListener(_ => RefreshModeSelection());
 
             var cancel = endConfirmation.transform.Find("Cancel").GetComponent<Button>();
             var end = endConfirmation.transform.Find("End Round").GetComponent<Button>();
@@ -177,17 +165,9 @@ namespace ToyDash
 
         private void SelectMode(Polarity mode)
         {
-            startPosition.value = (int)mode * startPosition.maxValue / 2f;
-        }
-
-        private void RefreshModeSelection()
-        {
-            float value = startPosition.value;
-            catchSelection.texture = value >= 0 ? catchActive : catchIdle;
-            chaseSelection.texture = value < 0 ? runActive : runIdle;
-            setupSide.text = value.ToString("+0;-0;0");
-            // Leave room for the fixed endpoint labels.
-            setupSide.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(value * .84f, -327, 327), -136);
+            openingMode = mode;
+            catchSelection.texture = mode == Polarity.Catch ? catchActive : catchIdle;
+            chaseSelection.texture = mode == Polarity.Chase ? runActive : runIdle;
         }
 
         public void PressStartRound()
@@ -205,10 +185,10 @@ namespace ToyDash
             startArt.color = Color.white;
             starting = false;
         }
-        public void StartRound()
+        public void StartRound() => BeginRound((int)openingMode * (SheepRound.StartingBalanceLimit / 2));
+
+        private void BeginRound(int balance)
         {
-            // Convert the displayed polarity only at the round boundary.
-            int balance = Mathf.RoundToInt(startPosition.value * SheepRound.StartingBalanceLimit / startPosition.maxValue);
             if (!arena.StartRound(balance))
                 return;
 
@@ -243,7 +223,7 @@ namespace ToyDash
 
         public void NextRound()
         {
-            startPosition.value = 0;
+            SelectMode(Polarity.Catch);
             configuring = true;
         }
 

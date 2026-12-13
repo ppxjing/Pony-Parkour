@@ -1,0 +1,53 @@
+{
+  "captured_utc": "2026-12-13T15:41:05.566685+00:00",
+  "root": "E:\\TT Gaming\\Pony-Parkour",
+  "head": {
+    "exit_code": 0,
+    "output": "58f7f67e1c89428f8be9163bea090ad4bab4f5dc",
+    "error": ""
+  },
+  "working_tree": {
+    "exit_code": 0,
+    "output": "M Assets/_Project/Editor/OwnerFootPlayCheck.cs\n M Assets/_Project/Editor/SheepLabChecks.cs\n M Assets/_Project/Editor/SheepLabWindow.cs\n M Assets/_Project/Editor/ToyDashSmoke.cs\n M Assets/_Project/Editor/VacuumPreviewCapture.cs\n M Assets/_Project/Resources/RoundResults/Mode_panel.png\n M Assets/_Project/Scripts/Player/ThirdPersonMotor.cs\n M Assets/_Project/Scripts/SheepDash/GiftAudioMix.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.ActionGifts.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Banana.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Claw.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.PreyHorns.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Rage.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.SpectacleGifts.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumFire.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumStage.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.AudienceEffects.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.HunterBoard.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Meter.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.SlotMachines.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.cs\n M Assets/_Project/Scripts/SheepDash/SheepLab.EditorOnly.cs\n M Assets/_Project/Scripts/SheepDash/SheepRound.cs\n M Assets/_Project/Scripts/SheepDash/ToyGiftQueue.cs\n M Docs/AI-Handoff.md\n M outputs/meadow/.gitignore\n?? Assets/_Project/Resources/ToyDash/SlotMachine/MeadowDouble.shader\n?? Assets/_Project/Resources/ToyDash/SlotMachine/MeadowDouble.shader.meta\n?? Assets/_Project/Resources/ToyDash/VacuumBoom.wav\n?? Assets/_Project/Resources/ToyDash/VacuumBoom.wav.meta\n?? Assets/_Project/Resources/ToyDash/VacuumFinalBlast.shader\n?? Assets/_Project/Resources/ToyDash/VacuumFinalBlast.shader.meta\n?? outputs/DriftFlow/\n?? outputs/DriftReview/\n?? outputs/PreyHorns/equal-hunter.png\n?? outputs/PreyHorns/equal-prey.png\n?? outputs/PreyHorns/height-check.txt\n?? outputs/PreyHorns/height-manifest.json\n?? outputs/meadow/Compare.mp4\n?? outputs/meadow/Impact.mp4\n?? outputs/meadow/ImpactSlow.mp4\n?? outputs/meadow/Signs.png\n?? outputs/meadow/Triple.mp4\n?? outputs/meadow/impact086.png\n?? outputs/meadow/signs092.png\n?? outputs/meadow/signs153.png\n?? outputs/meadow/triple-manifest.json\n?? outputs/meadow/triple106.png\n?? outputs/meadow/triple168.png\n?? outputs/meadow/triples.txt\n?? outputs/owner-67/drift/\n?? outputs/owner-67/driftfinal/\n?? outputs/vacuum/blast/\n?? outputs/vacuum/countdown/\n?? outputs/vacuum/dash/\n?? outputs/vacuum/handling/",
+    "error": ""
+  },
+  "files": [
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.Vacuum.cs",
+      "sha256": "aae9f703b00f04adb74cba6617836a0bd306bd8eb2f1d59f4acbfa94e29f59a1",
+      "bytes": 32004,
+      "modified_utc": "2026-12-13T15:39:13.058972+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.VacuumFire.cs",
+      "sha256": "30808b1e32da9236e9128520784076850230105fcf7c90ecaa268df12ff8b94b",
+      "bytes": 7445,
+      "modified_utc": "2026-12-13T15:37:57.870119+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Editor\\VacuumPreviewCapture.cs",
+      "sha256": "c74a5fff7c6110017f9fa7f3f32c88ca051555f2a19204c778066783b4b45a1f",
+      "bytes": 9611,
+      "modified_utc": "2026-12-13T15:37:57.880643+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\vacuum\\dash\\check.txt",
+      "sha256": "0938bf046299a06870e79974d70d5fa573369f24d6d3a6f67a90eaee2de57ddb",
+      "bytes": 1295,
+      "modified_utc": "2026-12-13T15:41:01.640508+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\vacuum\\dash\\difficulty.txt",
+      "sha256": "ddc2de7c61d46dea2605a45bc12085365ec42f0afe085e7767dcda07f4c037d0",
+      "bytes": 490,
+      "modified_utc": "2026-12-13T15:39:59.284109+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\vacuum\\dash\\preview.jpg",
+      "sha256": "3925e16e756992bb64562a85d0b33234538052a8f93de2c6ff2737ff6676febc",
+      "bytes": 129949,
+      "modified_utc": "2026-12-13T15:40:44.323712+00:00"
+    }
+  ],
+  "test_result": "not evaluated by this script"
+}

@@ -1,0 +1,47 @@
+{
+  "captured_utc": "2026-12-13T15:03:18.038401+00:00",
+  "root": "E:\\TT Gaming\\Pony-Parkour",
+  "head": {
+    "exit_code": 0,
+    "output": "58f7f67e1c89428f8be9163bea090ad4bab4f5dc",
+    "error": ""
+  },
+  "working_tree": {
+    "exit_code": 0,
+    "output": "M Assets/_Project/Editor/SheepLabChecks.cs\n M Assets/_Project/Editor/ToyDashSmoke.cs\n M Assets/_Project/Editor/VacuumPreviewCapture.cs\n M Assets/_Project/Resources/RoundResults/Mode_panel.png\n M Assets/_Project/Scripts/SheepDash/SheepArena.ActionGifts.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Banana.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.PreyHorns.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumFire.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumStage.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.AudienceEffects.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.HunterBoard.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Meter.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.SlotMachines.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.cs\n M Assets/_Project/Scripts/SheepDash/SheepLab.EditorOnly.cs\n M Assets/_Project/Scripts/SheepDash/SheepRound.cs\n M Assets/_Project/Scripts/SheepDash/ToyGiftQueue.cs\n M Docs/AI-Handoff.md\n M outputs/meadow/.gitignore\n?? Assets/_Project/Resources/ToyDash/VacuumBoom.wav\n?? Assets/_Project/Resources/ToyDash/VacuumBoom.wav.meta\n?? Assets/_Project/Resources/ToyDash/VacuumFinalBlast.shader\n?? Assets/_Project/Resources/ToyDash/VacuumFinalBlast.shader.meta\n?? outputs/PreyHorns/equal-hunter.png\n?? outputs/PreyHorns/equal-prey.png\n?? outputs/PreyHorns/height-check.txt\n?? outputs/PreyHorns/height-manifest.json\n?? outputs/meadow/Compare.mp4\n?? outputs/meadow/Signs.png\n?? outputs/meadow/Triple.mp4\n?? outputs/meadow/signs092.png\n?? outputs/meadow/signs153.png\n?? outputs/meadow/triple106.png\n?? outputs/meadow/triple168.png\n?? outputs/meadow/triples.txt\n?? outputs/vacuum/blast/\n?? outputs/vacuum/handling/",
+    "error": ""
+  },
+  "files": [
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepHud.SlotMachines.cs",
+      "sha256": "ba5fc032cfb3560d8464d7b42cfd936289e653a3c697cdd79c2e3ceac5dbdd51",
+      "bytes": 48550,
+      "modified_utc": "2026-12-13T15:02:18.462692+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\meadow\\Triple.mp4",
+      "sha256": "1e0acb83239e7e472d4227d4d167d01520e20f865b36829d0466766bf5cd91ca",
+      "bytes": 3714215,
+      "modified_utc": "2026-12-13T15:03:15.002444+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\meadow\\Compare.mp4",
+      "sha256": "4f47168877b591eff289b7a4c957d08672463057cc0537c39beed9b7c3cd3645",
+      "bytes": 4037838,
+      "modified_utc": "2026-12-13T15:03:17.264504+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\meadow\\triples.txt",
+      "sha256": "1c9aff550927a6896a10a2ad96626a0d3d9465cececdda0a6b67b70112b2390c",
+      "bytes": 161,
+      "modified_utc": "2026-12-13T15:02:34.451625+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\meadow\\triple106.png",
+      "sha256": "d4aa0558d38d99a9b04e621a9cea24784ba308ea90c76ca5fce41911c41a31dd",
+      "bytes": 883829,
+      "modified_utc": "2026-12-13T15:02:52.391258+00:00"
+    }
+  ],
+  "test_result": "not evaluated by this script"
+}

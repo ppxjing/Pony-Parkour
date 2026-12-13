@@ -1,0 +1,19 @@
+Start 0
+Track=VacuumRally playing=True duration=12
+From (-8.323, 0.195, -0.215) yaw=126.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
+count=3 age=1.019 clock=10.000 host=(-2.661, 0.000, 0.000) viewer=(2.661, 0.000, 0.000)
+count=2 age=2.018 clock=10.000 host=(-2.661, 0.000, 0.000) viewer=(2.661, 0.000, 0.000)
+count=1 age=3.015 clock=10.000 host=(-2.661, 0.000, 0.000) viewer=(2.661, 0.000, 0.000)
+count=0 age=4.001 clock=9.999 host=(-2.661, 0.000, 0.000) viewer=(2.661, 0.000, 0.000)
+dash 0.453 cooldown=1.982 difficulty=0.50
+ready 2.436
+Hold right 0 Lost  -1 time=8.737143 margins=-0.0058/3.0741 score before=0
+Return (-8.323, 0.195, -0.215) distance=0.0000 angle=0.00 motor=True score=-1
+Track=VacuumRally playing=True duration=12
+From (-6.700, 0.198, 0.300) yaw=120.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
+Timeout fixture 1 Win  +1 time=6.502879 margins=4.9940/2.3385 score before=-1
+Return (-6.700, 0.198, 0.300) distance=0.0000 angle=0.00 motor=True score=0
+Track=VacuumRally playing=True duration=12
+From (-6.700, 0.185, 0.300) yaw=240.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
+Timeout fixture 2 Lost  -1 time=6.509796 margins=0.8440/4.6048 score before=0
+Return (-6.700, 0.185, 0.300) distance=0.0000 angle=0.00 motor=True score=-1

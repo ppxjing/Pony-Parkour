@@ -66,6 +66,7 @@ namespace ToyDash
             ClearPlayerStar(true);
             foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);
             bananaRoots.Clear();
+            bananaLandingUntil = 0;
             if (bananaReaction) Destroy(bananaReaction.gameObject);
             if (resetCounts)
             {
@@ -102,6 +103,25 @@ namespace ToyDash
 
         private float ActionGiftSpeed(Sheep sheep) =>
             (sheep.HammerUntil > actionTime ? .5f : 1f) * (sheep.StarUntil > actionTime ? 1.3f : 1f);
+
+        internal bool HasGiftPlayback()
+        {
+            // Unused claw credits and idle banana peels can persist indefinitely.
+            if (ClawActive || VacuumActive || vacuumQueue.Count > 0 || DiscoPlaying || LikeChestPlaying ||
+                namingQueue.Count > 0 || namedSheep.Count > 0 ||
+                pendingParcelGroups > 0 || parcels.Count > 0 || dryerModel ||
+                spectacle.Count > 0 || cloneGifts.Count > 0 || blasterGifts.Count > 0 ||
+                trainGifts.Count > 0 || giantGifts.Count > 0 || netCatches.Count > 0 ||
+                bubbleQueue.Count > 0 || ProtectionSeconds > 0 || BubbleFlightSeconds > 0 || flockFlight > 0 ||
+                fallingGifts.Count > 0 || tornadoes.Count > 0 || playerStar || player.StarBoostActive ||
+                player.BananaAirborne || Time.time < bananaLandingUntil ||
+                previewPillows || pendingPillowCombos.Count > 0) return true;
+            foreach (long count in actionWaiting)
+                if (count > 0) return true;
+            foreach (float started in pillowStarted)
+                if (started > 0) return true;
+            return false;
+        }
 
         private void TickActionGifts(Vector3 feet)
         {

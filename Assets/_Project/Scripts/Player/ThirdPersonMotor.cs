@@ -123,7 +123,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         private Vector3 beforeFootPress;
         private float footFloor;
 
-        internal void CarryByOwnerFoot(float floor, float lift, float heightScale)
+        internal void CarryByOwnerFoot(Vector3 ground, float lift, float heightScale)
         {
             if (!isActiveAndEnabled || !controller.enabled || !visuals) return;
             if (!heldByFoot)
@@ -135,10 +135,10 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 CancelSlip();
                 jumpRequested = float.NegativeInfinity;
             }
-            footFloor = floor;
+            footFloor = ground.y;
             horizontalVelocity = externalHorizontalVelocity = Vector3.zero;
             verticalVelocity = 0f;
-            controller.Move(Vector3.up * (floor + lift - FootPosition.y));
+            controller.Move(ground + Vector3.up * lift - FootPosition);
             float width = 1.25f / Mathf.Sqrt(heightScale);
             visuals.localScale = Vector3.Scale(beforeFootPress, new Vector3(width, heightScale, width));
         }
