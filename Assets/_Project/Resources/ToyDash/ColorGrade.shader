@@ -4,6 +4,8 @@ Shader "Hidden/ToyDash/ColorGrade"
     {
         _MainTex ("Source", 2D) = "white" {}
         _Saturation ("Saturation", Float) = 1
+        _Exposure ("Exposure", Float) = 1
+        _ShadowLift ("Shadow Lift", Float) = 1
     }
 
     SubShader
@@ -19,6 +21,7 @@ Shader "Hidden/ToyDash/ColorGrade"
 
             sampler2D _MainTex;
             float _Saturation, _Night, _Midnight;
+            float _Exposure, _ShadowLift;
 
             float _Mirror, _Delivery, _Vacuum;
             float _RocketCatch;
@@ -113,12 +116,12 @@ Shader "Hidden/ToyDash/ColorGrade"
                 half luma = dot(color.rgb, half3(0.2126, 0.7152, 0.0722));
                 color.rgb = max(0, lerp(luma.xxx, color.rgb, _Saturation));
 
-                half shadow = 1 - smoothstep(.15, .86, luma);
+                half shadow = (1 - smoothstep(.15, .86, luma)) * _ShadowLift;
                 half3 day = color.rgb * half3(1.025,1.04,1.065) + shadow * half3(.052,.066,.09);
                 half3 night = color.rgb * half3(.81,.81,1.055) + shadow * half3(.025,.045,.144);
                 half2 edge = input.uv * 2 - 1;
                 night += half3(.12,.002,.065) * saturate(dot(edge,edge) - .38) * luma;
-                color.rgb = lerp(day,night,_Night);
+                color.rgb = lerp(day,night,_Night) * _Exposure;
                 half warmth = saturate((color.r - color.b) * 2.5);
                 half3 moonlight = color.rgb * half3(.39, .5, .83) + half3(.02, .025, .09);
                 color.rgb = lerp(color.rgb, moonlight, _Midnight * (1 - warmth * .86));

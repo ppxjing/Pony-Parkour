@@ -48,6 +48,7 @@ namespace ToyDash
         private void OnDisable() => OnPostRender();
 
         private Light sun;
+        private GameplayLighting lighting;
         private Color originalSun;
         private SheepArena arena;
         private float blend;
@@ -74,9 +75,11 @@ namespace ToyDash
                 background.material = sky;
             }
             foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
-                if (light.type == LightType.Directional && light.name == "Sun_Light")
+                if (light.gameObject.scene == arena.gameObject.scene &&
+                    light.type == LightType.Directional && light.name == "Sun_Light")
                 {
                     sun = light;
+                    lighting = sun.GetComponentInParent<GameplayLighting>();
                     originalSun = sun.color;
                     break;
                 }
@@ -164,6 +167,12 @@ namespace ToyDash
 
         private void OnRenderImage(RenderTexture source, RenderTexture destination)
         {
+            if (material)
+            {
+                bool custom = lighting && lighting.isActiveAndEnabled;
+                material.SetFloat("_Exposure", custom ? lighting.exposure : 1f);
+                material.SetFloat("_ShadowLift", custom ? lighting.shadowLift : 1f);
+            }
             if (material) material.SetFloat("_RocketPunch",arena && arena.RocketViewActive ? arena.RocketPunch : 0);
             if (material) material.SetVector("_SheepContact", arena && arena.isActiveAndEnabled ? arena.ContactScreen : Vector4.zero);
             if (material) material.SetFloat("_RocketCatch", arena && arena.RocketViewActive ? arena.NetGlow : 0);
