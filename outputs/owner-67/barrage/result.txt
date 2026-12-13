@@ -1,0 +1,46 @@
+PASS single accepted
+PASS contact 1 at 0.492s delta -1
+PASS first hit follows reposition
+PASS flattened
+PASS shoe carries player
+PASS contact 2 at 1.941s delta -1
+PASS lift 2.42m then grounded
+PASS contact 3 at 3.189s delta -1
+PASS lift 2.42m then grounded
+PASS contact 4 at 4.286s delta -1
+PASS lift 2.24m then grounded
+PASS contact 5 at 5.189s delta -1
+PASS lift 1.89m then grounded
+PASS contact 6 at 5.989s delta -1
+PASS lift 1.71m then grounded
+PASS contact 7 at 6.641s delta -1
+PASS lift 1.45m then grounded
+PASS contact 8 at 7.191s delta -1
+PASS lift 1.27m then grounded
+PASS contact 9 at 7.638s delta -1
+PASS lift 1.10m then grounded
+PASS contact 10 at 7.989s delta -1
+PASS lift 0.92m then grounded
+PASS contact 11 at 8.290s delta -1
+PASS lift 0.84m then grounded
+PASS contact 12 at 8.537s delta -1
+PASS lift 0.75m then grounded
+PASS contact 13 at 8.737s delta -1
+PASS lift 0.66m then grounded
+PASS contact 14 at 8.918s delta -1
+PASS lift 0.63m then grounded
+PASS contact 15 at 9.078s delta -1
+PASS lift 0.59m then grounded
+PASS contact 16 at 9.216s delta -1
+PASS lift 0.56m then grounded
+PASS contact 17 at 9.339s delta -1
+PASS lift 0.52m then grounded
+PASS contact 18 at 9.449s delta -1
+PASS lift 0.50m then grounded
+PASS contact 19 at 9.548s delta -1
+PASS lift 0.49m then grounded
+PASS contact 20 at 9.650s delta -1
+PASS lift 0.49m then grounded
+PASS 20 hits in 9.99s
+PASS released and scale restored
+PASS single gift settled, frenzy active, shoe removed

@@ -66,6 +66,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1228307476996990, guid: a6856e3c6fb563a4cb835561246fb2e3, type: 3}
       insertIndex: -1
       addedObject: {fileID: 38392970172040904}
+    - targetCorrespondingSourceObject: {fileID: 1228307476996990, guid: a6856e3c6fb563a4cb835561246fb2e3, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7234532329123661256}
   m_SourcePrefab: {fileID: 100100000, guid: a6856e3c6fb563a4cb835561246fb2e3, type: 3}
 --- !u!1 &214387360294542026 stripped
 GameObject:
@@ -106,3 +109,16 @@ MonoBehaviour:
   inflatedScale: 1.18
   inflateSeconds: 0.08
   recoverSeconds: 0.3
+--- !u!114 &7234532329123661256
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 214387360294542026}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3a5ee4232174a0f93265204d311d814, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Adventure.Obstacles.JumpSurfaceHint
+  interaction: {fileID: 38392970172040904}

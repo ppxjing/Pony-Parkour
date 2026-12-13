@@ -1,0 +1,71 @@
+{
+  "captured_utc": "2026-12-12T13:56:38.377888+00:00",
+  "root": "E:\\TT Gaming\\Pony-Parkour",
+  "head": {
+    "exit_code": 0,
+    "output": "948113e3fb6661ce94eb8cce535934d3f0cd707f",
+    "error": ""
+  },
+  "working_tree": {
+    "exit_code": 0,
+    "output": "M Assets/_Project/Editor/SheepLabChecks.cs\n M Assets/_Project/Resources/ToyDash/ColorGrade.shader\n M Assets/_Project/Resources/ToyDash/GiftDice/DicePreview.shader\n M Assets/_Project/Resources/ToyDash/GiftDice/DiceScores.png\n M Assets/_Project/Resources/ToyDash/GiftStar/CandyStar.shader\n M Assets/_Project/Resources/ToyDash/ProtectionBubble.shader\n M Assets/_Project/Scripts/Player/ShepherdAnimator.cs\n M Assets/_Project/Scripts/Player/ThirdPersonMotor.cs\n M Assets/_Project/Scripts/Player/ThirdPersonOrbitCamera.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.ActionGifts.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.LikeChest.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.NamedSheep.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.ProtectionBubble.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.SpectacleGifts.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.AudienceEffects.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.DiceModels.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Gifts.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Meter.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.ProtectionBubble.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.SlotMachines.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.cs\n M Assets/_Project/Scripts/SheepDash/SheepLab.EditorOnly.cs\n M Assets/_Project/Scripts/SheepDash/SheepRound.cs\n M Assets/_Project/Scripts/SheepDash/ToyDashColorGrade.cs\n M Assets/_Project/Scripts/SheepDash/ToyGiftQueue.cs\n M Docs/AI-Handoff.md\n M ProjectSettings/EditorBuildSettings.asset\n M ProjectSettings/TimeManager.asset\n?? AGENTS.md\n?? Assets/_Project/Editor/OwnerFootPlayCheck.cs\n?? Assets/_Project/Editor/OwnerFootPlayCheck.cs.meta\n?? Assets/_Project/Editor/ParcelGiftPreview.cs\n?? Assets/_Project/Editor/ParcelGiftPreview.cs.meta\n?? Assets/_Project/Editor/StarTrailCliProbe.cs\n?? Assets/_Project/Editor/StarTrailCliProbe.cs.meta\n?? Assets/_Project/Editor/TrainGiftPreview.cs\n?? Assets/_Project/Editor/TrainGiftPreview.cs.meta\n?? Assets/_Project/Editor/VacuumPreviewCapture.cs\n?? Assets/_Project/Editor/VacuumPreviewCapture.cs.meta\n?? Assets/_Project/Editor/WakeOwnerPreview.cs\n?? Assets/_Project/Editor/WakeOwnerPreview.cs.meta\n?? Assets/_Project/Resources/RoundResults.meta\n?? Assets/_Project/Resources/RoundResults/\n?? Assets/_Project/Resources/ToyDash/BedroomSky.shader\n?? Assets/_Project/Resources/ToyDash/BedroomSky.shader.meta\n?? Assets/_Project/Resources/ToyDash/BubbleLight.shader\n?? Assets/_Project/Resources/ToyDash/BubbleLight.shader.meta\n?? Assets/_Project/Resources/ToyDash/DiscoBeam.shader\n?? Assets/_Project/Resources/ToyDash/DiscoBeam.shader.meta\n?? Assets/_Project/Resources/ToyDash/DryerMotor.wav\n?? Assets/_Project/Resources/ToyDash/DryerMotor.wav.meta\n?? Assets/_Project/Resources/ToyDash/DryerWind.shader\n?? Assets/_Project/Resources/ToyDash/DryerWind.shader.meta\n?? Assets/_Project/Resources/ToyDash/ExpressWhistle.wav\n?? Assets/_Project/Resources/ToyDash/ExpressWhistle.wav.meta\n?? Assets/_Project/Resources/ToyDash/GiftDice/DiceAura.shader\n?? Assets/_Project/Resources/ToyDash/GiftDice/DiceAura.shader.meta\n?? Assets/_Project/Resources/ToyDash/GiftStar/StarSilk.shader\n?? Assets/_Project/Resources/ToyDash/GiftStar/StarSilk.shader.meta\n?? Assets/_Project/Resources/ToyDash/LikeParcelClosed.prefab\n?? Assets/_Project/Resources/ToyDash/LikeParcelClosed.prefab.meta\n?? Assets/_Project/Resources/ToyDash/LikeParcelOpen.prefab\n?? Assets/_Project/Resources/ToyDash/LikeParcelOpen.prefab.meta\n?? Assets/_Project/Resources/ToyDash/MidnightExpress.fbx\n?? Assets/_Project/Resources/ToyDash/MidnightExpress.fbx.meta\n?? Assets/_Project/Resources/ToyDash/MidnightTrack.shader\n?? Assets/_Project/Resources/ToyDash/MidnightTrack.shader.meta\n?? Assets/_Project/Resources/ToyDash/MirrorEcho.shader\n?? Assets/_Project/Resources/ToyDash/MirrorEcho.shader.meta\n?? Assets/_Project/Resources/ToyDash/MirrorLight.shader\n?? Assets/_Project/Resources/ToyDash/MirrorLight.shader.meta\n?? Assets/_Project/Resources/ToyDash/Mischief.shader\n?? Assets/_Project/Resources/ToyDash/Mischief.shader.meta\n?? Assets/_Project/Resources/ToyDash/ParcelGate.shader\n?? Assets/_Project/Resources/ToyDash/ParcelGate.shader.meta\n?? Assets/_Project/Resources/ToyDash/ParcelPuff.shader\n?? Assets/_Project/Resources/ToyDash/ParcelPuff.shader.meta\n?? Assets/_Project/Resources/ToyDash/PeelGlints.shader\n?? Assets/_Project/Resources/ToyDash/PeelGlints.shader.meta\n?? Assets/_Project/Resources/ToyDash/PeelGloss.shader\n?? Assets/_Project/Resources/ToyDash/PeelGloss.shader.meta\n?? Assets/_Project/Resources/ToyDash/SalonDryer.fbx\n?? Assets/_Project/Resources/ToyDash/SalonDryer.fbx.meta\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face-200.png\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face-200.png.meta\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face-300.png\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face-300.png.meta\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face-600.png\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face-600.png.meta\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face200.png\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face200.png.meta\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face300.png\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face300.png.meta\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face600.png\n?? Assets/_Project/Resources/ToyDash/SlotMachine/Face600.png.meta\n?? Assets/_Project/Resources/ToyDash/VacuumRing.shader\n?? Assets/_Project/Resources/ToyDash/VacuumRing.shader.meta\n?? Assets/_Project/Resources/ToyDash/WakeOwner.wav\n?? Assets/_Project/Resources/ToyDash/WakeOwner.wav.meta\n?? Assets/_Project/Resources/ToyDashGiftPillow02.prefab\n?? Assets/_Project/Resources/ToyDashGiftPillow02.prefab.meta\n?? Assets/_Project/Scripts/SheepDash/DiscoStage.cs\n?? Assets/_Project/Scripts/SheepDash/DiscoStage.cs.meta\n?? Assets/_Project/Scripts/SheepDash/MirrorBurst.cs\n?? Assets/_Project/Scripts/SheepDash/MirrorBurst.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Banana.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Banana.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Claw.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Claw.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Delivery.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Delivery.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Disco.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Disco.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Dryer.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Dryer.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.NamedLooks.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.NamedLooks.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.OwnerFoot.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.OwnerFoot.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Parcel.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Parcel.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.RocketArt.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.RocketArt.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.VacuumStage.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.VacuumStage.cs.meta\n?? Assets/_Project/Scripts/SheepDash/SheepHud.Results.cs\n?? Assets/_Project/Scripts/SheepDash/SheepHud.Results.cs.meta\n?? Assets/_Project/Scripts/SheepDash/StarGiftVfx.cs\n?? Assets/_Project/Scripts/SheepDash/StarGiftVfx.cs.meta\n?? Assets/_Recovery.meta\n?? Assets/_Recovery/\n?? outputs/claw/\n?? outputs/named-sheep-combos/\n?? outputs/owner-67/\n?? outputs/owner-foot/\n?? outputs/parcel/\n?? outputs/rocket-armor/\n?? outputs/slot-stage-20261212/\n?? outputs/train/\n?? outputs/vacuum/\n?? outputs/wake-owner/",
+    "error": ""
+  },
+  "files": [
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.RocketArt.cs",
+      "sha256": "82d5db7f146df689a16f08602af9aef730846585045d33ebd48e7e7333a3cd86",
+      "bytes": 8723,
+      "modified_utc": "2026-12-12T13:53:07.916250+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.SpectacleGifts.cs",
+      "sha256": "17258e50891977698b08fc10f0329729bff729a80efa943c7229861cedb8e469",
+      "bytes": 61806,
+      "modified_utc": "2026-12-12T13:49:12.581972+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\Player\\ShepherdAnimator.cs",
+      "sha256": "631fec0458ccc3bca1141eb317b0acaae8b65ed2ce19ebbeb41c0314259e2e93",
+      "bytes": 11801,
+      "modified_utc": "2026-12-12T13:53:07.310558+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\Player\\ThirdPersonMotor.cs",
+      "sha256": "8da28e6dd1acf3a8a4b6a2c54931580114f2adc5900efeca567ee36e97eeab8f",
+      "bytes": 29871,
+      "modified_utc": "2026-12-12T13:40:30.941119+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepHud.SlotMachines.cs",
+      "sha256": "0fd44d18cd69ed1932fba141785fe48f1c0a32da54c0ca0f11aae2b77fa5e4a8",
+      "bytes": 33484,
+      "modified_utc": "2026-12-12T13:53:08.620156+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\rocket-armor\\RamSide.png",
+      "sha256": "c3ee25f30b1d761bb83dfb83009f8a6c9a052b1f9665eb4358436b51d087ccaf",
+      "bytes": 963331,
+      "modified_utc": "2026-12-12T13:55:38.171736+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\rocket-armor\\RamPlay.png",
+      "sha256": "132d5a78c23669ddb9c4bbc5d4cd33a7635d1b72fe7601b4bb5b1c02f309b3c2",
+      "bytes": 1083557,
+      "modified_utc": "2026-12-12T13:55:37.927917+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\rocket-armor\\RamFinal.png",
+      "sha256": "c2a19f8b47a9f193ad9e917f5111fa6a4957768a212296c5c9dcc0ca805bfadd",
+      "bytes": 1090816,
+      "modified_utc": "2026-12-12T13:55:42.626365+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\rocket-armor\\check.txt",
+      "sha256": "f30a6460aabb914537ee384b119e30f625d6244b8cd329a5bb5b6f8239829c3b",
+      "bytes": 326,
+      "modified_utc": "2026-12-12T13:56:15.760023+00:00"
+    }
+  ],
+  "test_result": "not evaluated by this script"
+}

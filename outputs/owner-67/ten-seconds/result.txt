@@ -1,0 +1,13 @@
+PASS single accepted
+PASS impact 1 at 1.18s, before frenzy
+PASS standing hit -1
+PASS impact 2 at 2.84s, before frenzy
+PASS second stomp D dodge distance 4.22, score delta 0
+PASS warning stayed locked
+PASS impact 3 at 4.52s, before frenzy
+PASS relocked on new position
+PASS impact 4 at 6.18s, before frenzy
+PASS impact 5 at 7.84s, before frenzy
+PASS impact 6 at 9.51s, before frenzy
+PASS six impacts in 9.97s
+PASS single gift settled, frenzy active, shoe removed

@@ -21,9 +21,8 @@ public sealed class SheepLabWindow : EditorWindow
     private SheepArena arena;
     private SheepHud hud;
     private Vector2 scroll;
-    private int tab,score=499,dark=2200,amount=100,slot=19,count=1,frame,oldMultiplier;
+    private int tab,score=499,dark=2000,amount=100,slot=19,count=1,frame,oldMultiplier;
     private string viewer="测试观众",stage="",lastIssue="",lastState="",verdict="";
-    private bool ignoreLock=true;
     private readonly List<string> entries=new();
     private IEnumerator<string> run;
     private double deadline,nextPaint;
@@ -115,7 +114,7 @@ public sealed class SheepLabWindow : EditorWindow
         {
             var r=arena.Round;
             EditorGUILayout.LabelField(Snapshot(),EditorStyles.wordWrappedLabel);
-            EditorGUILayout.LabelField($"翻转锁定 {r.LockSeconds:F1}s    无敌 {r.ImmunityRemaining:F1}s    连撞 {r.Combo}    {(r.Pending?"等待反转":"")}");
+            EditorGUILayout.LabelField($"无敌 {r.ImmunityRemaining:F1}s    连撞 {r.Combo}");
             EditorGUILayout.LabelField($"待分发 {hud.LabWaiting}    瞬时礼物待执行 {hud.LabBursts}    翅膀剩余 {hud.LabWings}    错误 {errors}");
             using(new EditorGUI.DisabledScope(run!=null))
             using(new EditorGUILayout.HorizontalScope())
@@ -152,20 +151,19 @@ public sealed class SheepLabWindow : EditorWindow
     private void SetDark(int value)
     {
         dark=value;
-        arena.Round.LabSetDarkness(value,ignoreLock);
-        Record("设黑化值 "+value+"，解除锁定 "+ignoreLock);
+        arena.Round.LabSetDarkness(value);
+        Record("设黑化值 "+value);
     }
     private void Situations()
     {
         var r=arena.Round;
         Header("快速切换局势");
-        ignoreLock=EditorGUILayout.ToggleLeft("直接定位时解除锁定（普通推条仍遵循规则）",ignoreLock);
         using(new EditorGUILayout.HorizontalScope())
         {
             dark=EditorGUILayout.IntField(dark);
             if(Button("设置黑化值"))SetDark(dark);
         }
-        foreach(var row in new[]{new[]{-1000,0,1800,1801},new[]{2199,2200,3199,3200},new[]{3599,3600,4000,12000}})
+        foreach(var row in new[]{new[]{-1000,0,1999,2000},new[]{2001,2002,3199,3200},new[]{3599,3600,4000,12000}})
             using(new EditorGUILayout.HorizontalScope())
                 foreach(int v in row)if(Button(v.ToString()))SetDark(v);
         EditorGUILayout.HelpBox("中间区保留身份。先点 4000，再点 3600、3599 可检查羊王退出。直接设置不清除持续礼物。",MessageType.None);
@@ -205,6 +203,9 @@ public sealed class SheepLabWindow : EditorWindow
         viewer=EditorGUILayout.TextField("模拟昵称",viewer);
         slot=EditorGUILayout.Popup("礼物",slot,names);
         count=Mathf.Clamp(EditorGUILayout.IntField("份数",count),1,1000);
+        EditorGUILayout.LabelField("价格", SheepHud.LabGiftPrice(slot) is int price
+            ? $"单价 {price} coins × {count} 份，合计 {price * count} coins"
+            : "未配置单价");
         using(new EditorGUILayout.HorizontalScope())
         {
             foreach(int n in new[]{1,10,50,100})if(Button("×"+n))Send(slot,n);
@@ -232,7 +233,7 @@ public sealed class SheepLabWindow : EditorWindow
         using(new EditorGUI.DisabledScope(run!=null))
         {
             Header("独立规则检查");
-            EditorGUILayout.LabelField("检查翻转边界、锁定、羊王、突破、无敌、胜负和连送。不会改变当前对局。",EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("检查翻转边界、羊王、突破、无敌、胜负和连送。不会改变当前对局。",EditorStyles.wordWrappedLabel);
             if(Button("运行规则自检"))
             {
                 int failed=SheepLabChecks.Rules(Record);

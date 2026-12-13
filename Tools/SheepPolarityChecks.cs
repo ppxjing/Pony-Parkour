@@ -3,6 +3,25 @@ using ToyDash;
 class Check {
  static void Test(bool pass,string label){if(!pass)throw new Exception(label);Console.WriteLine("PASS "+label);}
  static void Main(){
+ var slow = new SheepRound();
+ slow.TryStart(0);
+ slow.Tick(30);
+ Test(slow.Darkness==2000,"opening delay");
+ slow.SetPaused(true); slow.Tick(60); slow.SetPaused(false);
+ slow.Tick(33.3f);
+ Test(slow.Side==Polarity.Catch && slow.Darkness==2000,"pause freezes drift and first switch waits");
+ slow.Tick(.04f);
+ Test(slow.Side==Polarity.Chase && slow.Darkness==2001,"first switch at 63.34s");
+ slow.Tick(30);
+ Test(slow.Darkness==2001,"switch resets delay");
+ for(int i=0;i<3999;i++) slow.Tick(1f/60);
+ Test(slow.Side==Polarity.Chase,"chase lasts until 96.67s");
+ slow.Tick(1f/60);
+ Test(slow.Side==Polarity.Catch && slow.Darkness==2000,"natural purification");
+ slow.Tick(15); slow.ApplyExactAudiencePoints(480); slow.Tick(30);
+ Test(slow.Side==Polarity.Chase && slow.Darkness==2480,"gift switches during delay and retains excess");
+ slow.Tick(1);
+ Test(slow.Darkness==2474,"drift resumes after gift switch");
  var bubble = new SheepProtectionBubble();
  bubble.AddGift();
  Test(bubble.ProtectionSeconds == 8 && bubble.Combo == 1 && bubble.FlightSeconds == 0, "bubble single starts eight seconds of protection");
@@ -32,11 +51,11 @@ class Check {
  bubble.Reset();
  Test(bubble.Combo == 0 && bubble.ProtectionSeconds == 0 && bubble.FlightSeconds == 0, "new round clears bubble");
  var r=new SheepRound();r.TryStart(0);r.TryCatch();
- r.ApplyGift(Polarity.Chase,181);Test(r.Side==Polarity.Catch,"neutral");
- r.ApplyGift(Polarity.Chase,1);Test(r.Side==Polarity.Chase && r.LockSeconds==5,"2200 immediate");
- r.ApplyGift(Polarity.Catch,401);r.Tick(4.99f);Test(r.Pending && r.Side==Polarity.Chase,"locked");
- r.Push(100,0);r.Tick(.02f);Test(!r.Pending && r.Side==Polarity.Chase,"cancel pending");
- r.Push(0,110);Test(r.Side==Polarity.Catch && r.Score==1 && r.Purifications==1,"return keeps score");
+ Test(r.Side==Polarity.Catch && r.Darkness==2000,"2000 starts catch");
+ r.ApplyGift(Polarity.Chase,1);Test(r.Side==Polarity.Chase && r.Darkness==2001,"2001 immediate");
+ r.ApplyGift(Polarity.Catch,1);Test(r.Side==Polarity.Catch && r.Darkness==2000 && r.Score==1,"2000 immediate return keeps score");
+ r.ApplyExactAudiencePoints(-1);Test(r.Darkness==1999 && r.Side==Polarity.Catch,"1999 catch");
+ r.ApplyExactAudiencePoints(1);Test(r.Darkness==2000 && r.Side==Polarity.Catch,"2000 from below");
  r.Force(Polarity.Chase);Test(r.King && r.Darkness==4000,"foot bypass");
  Test(r.TryTakeHit(5)&&r.Score==-4&&!r.TryTakeHit(),"king hit and immunity");
  r.Push(0,400);Test(r.King,"3600 stays");r.Push(0,1);Test(!r.King&&r.Enraged,"3599 exits");

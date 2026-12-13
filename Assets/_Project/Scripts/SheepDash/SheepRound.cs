@@ -9,7 +9,11 @@ namespace ToyDash
     {
         public const int TargetScore = 500;
         public const int WildSheepCount = 100;
-        public const float WarningSeconds = 1f;
+        public const float WarningSeconds = 5f;
+        public float SwitchRemaining { get; private set; }
+        public float SwitchFeedback { get; private set; }
+        public bool SwitchSaved { get; private set; }
+        public long PointsToSave => SwitchRemaining > 0 ? 1 - PointsToSwitch : 0;
         public const float ImmunitySeconds = .5f;
         public const float ComboWindowSeconds = 2f;
 
@@ -17,7 +21,6 @@ namespace ToyDash
         public Polarity Side { get; private set; }
         public int Score { get; private set; }
         public long GiftBalance { get; private set; }
-        public float WarningRemaining { get; private set; }
         public float ImmunityRemaining { get; private set; }
         public float ComboRemaining { get; private set; }
         public int Combo { get; private set; }
@@ -30,32 +33,62 @@ namespace ToyDash
         public long Darkness => tenths / 10;
         public float Meter => tenths / 40000f;
         public int ChasePercent = 110;
+        public float DriftDelay = 30f;
+        public float DriftPerSecond = 6f;
+        private double sideSeconds, fractionalTenths;
+        private bool opening;
+        // Preserve slow pacing near center without delaying audience gifts.
+        private double NaturalDeadline => DriftPerSecond > 0
+            ? DriftDelay + (opening ? 200d : 400d) / DriftPerSecond : double.PositiveInfinity;
+        private bool WaitingAtCenter => sideSeconds < NaturalDeadline && DistanceToSwitch <= 10;
+        internal double DriftRate => Pending || sideSeconds < DriftDelay || WaitingAtCenter ? 0 :
+            (Side == Polarity.Catch ? DriftPerSecond : -DriftPerSecond);
         private int remainder;
-        public float LockSeconds { get; private set; }
         public bool King { get; private set; }
         public bool Enraged => Side == Polarity.Chase && tenths >= 32000;
         public int Purifications { get; private set; }
-        public bool Pending => Side == Polarity.Catch ? tenths >= 22000 : tenths <= 18000;
+        // Darkness displays whole points. 2000.9 still displays 2000.
+        private long SwitchThreshold => Side == Polarity.Catch ? 20010 : 20009;
+        private long DistanceToSwitch => Side == Polarity.Catch ? SwitchThreshold - tenths : tenths - SwitchThreshold;
+        private bool Pending => DistanceToSwitch <= 0;
+        internal long PointsToSwitch => (long)Math.Ceiling(DistanceToSwitch / 10m);
 
         public void Force(Polarity side)
         {
             if (Status != RoundStatus.Playing) return;
             tenths = side == Polarity.Chase ? 40000 : 0;
             remainder = 0;
-            Resolve(true);
+            Resolve(force: true);
         }
 
-        private void Resolve(bool force)
+        private void Resolve(bool force = false, float elapsed = 0)
         {
             GiftBalance = 2000 - Darkness;
-            if (Pending && (force || LockSeconds <= 0))
+            bool crossing = Pending;
+            if (force)
+                SwitchRemaining = SwitchFeedback = 0;
+            else if (crossing && SwitchRemaining <= 0)
+            {
+                SwitchRemaining = WarningSeconds;
+                SwitchFeedback = 0;
+            }
+            else if (SwitchRemaining > 0)
+            {
+                SwitchRemaining = crossing ? Math.Max(0, SwitchRemaining - elapsed) : 0;
+                if (SwitchRemaining == 0)
+                {
+                    SwitchFeedback = 1.15f;
+                    SwitchSaved = !crossing;
+                }
+            }
+            if (crossing && SwitchRemaining == 0)
             {
                 Side = Side == Polarity.Catch ? Polarity.Chase : Polarity.Catch;
                 if (Side == Polarity.Catch) Purifications++;
-                LockSeconds = 5;
+                opening = false;
+                sideSeconds = fractionalTenths = 0;
             }
             King = Side == Polarity.Chase && tenths >= (King ? 36000 : 40000);
-            WarningRemaining = Pending ? Math.Min(1, LockSeconds) : 0;
         }
 
         public bool TryStart(int startingBalance)
@@ -68,10 +101,10 @@ namespace ToyDash
             Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
             tenths = (2000L - startingBalance) * 10;
             King = false;
-            LockSeconds = 0;
+            opening = true;
+            sideSeconds = fractionalTenths = 0;
             remainder = Purifications = 0;
-            Resolve(false);
-            WarningRemaining = 0;
+            Resolve(force: true);
             ImmunityRemaining = 0;
             ComboRemaining = 0;
             Combo = 0;
@@ -96,21 +129,22 @@ namespace ToyDash
             long scaled = dark * ChasePercent + remainder;
             remainder = (int)(scaled % 10);
             tenths += scaled / 10 - light * 10;
-            Resolve(false);
+            Resolve();
         }
 
         internal void ApplyExactAudiencePoints(long points)
         {
             if (Status != RoundStatus.Playing || points == 0) return;
             tenths += points * 10;
-            Resolve(false);
+            Resolve();
         }
 
         public float Predict(double rate)
         {
-            if (Pending) return LockSeconds;
+            if (Pending) return SwitchRemaining;
+            if (rate == 0 && WaitingAtCenter) return (float)(NaturalDeadline - sideSeconds) + WarningSeconds;
             if (Side == Polarity.Catch ? rate <= 0 : rate >= 0) return float.PositiveInfinity;
-            return Math.Max(LockSeconds, (float)(((Side == Polarity.Catch ? 22000 : 18000) - tenths) / (10 * rate)));
+            return (float)((SwitchThreshold - tenths) / (10 * rate)) + WarningSeconds;
         }
 
         public void Tick(float elapsed)
@@ -118,8 +152,22 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || elapsed <= 0)
                 return;
 
-            LockSeconds = Math.Max(0, LockSeconds - elapsed);
-            Resolve(false);
+            double waiting = Math.Max(0, DriftDelay - sideSeconds);
+            sideSeconds += elapsed;
+            SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
+            if (!Pending && elapsed > waiting && DriftPerSecond > 0)
+            {
+                // Keep sub-frame fractions separate from the audience gift multiplier.
+                fractionalTenths += (elapsed - waiting) * DriftPerSecond * 10;
+                long step = (long)fractionalTenths;
+                fractionalTenths -= step;
+                long target = Side == Polarity.Catch ? 20010 : 20000;
+                long distance = Math.Abs(target - tenths);
+                if (sideSeconds < NaturalDeadline) distance = Math.Max(0L, distance - 10);
+                step = sideSeconds >= NaturalDeadline && sideSeconds - elapsed < NaturalDeadline && distance <= 10 ? distance : Math.Min(step, distance);
+                tenths += Side == Polarity.Catch ? step : -step;
+            }
+            Resolve(elapsed: elapsed);
             ImmunityRemaining = Math.Max(0, ImmunityRemaining - elapsed);
             ComboRemaining = Math.Max(0, ComboRemaining - elapsed);
             if (ComboRemaining == 0)
@@ -136,6 +184,8 @@ namespace ToyDash
             return true;
         }
 
+        internal void PenalizeGiftHit() { if (Status == RoundStatus.Playing && Score > int.MinValue) Score--; }
+
         internal bool TryScoreGiftDefeat()
         {
             if (Status != RoundStatus.Playing) return false;
@@ -151,8 +201,8 @@ namespace ToyDash
 
             Wins++;
             FinishedRounds++;
-            WarningRemaining = 0;
             Status = RoundStatus.Cleared;
+            SwitchRemaining = SwitchFeedback = 0;
         }
 
         public bool TryTakeHit(int damage = 1)
@@ -181,8 +231,8 @@ namespace ToyDash
                 return false;
 
             FinishedRounds++;
-            WarningRemaining = 0;
             Status = RoundStatus.Ended;
+            SwitchRemaining = SwitchFeedback = 0;
             return true;
         }
     }

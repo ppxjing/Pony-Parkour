@@ -1,0 +1,15 @@
+0 Setup panel=False active=False credits=0 ortho=False scale=1
+1 Playing panel=False active=False credits=0 ortho=False scale=1
+2 Playing panel=True active=False credits=0 ortho=False scale=0
+20 娃娃机
+1000 coins · [Shift+8] ×0 hit=2 top=Gift 18 expected=Gift 18
+3 Playing panel=False active=True credits=1 ortho=False scale=1
+4 Playing panel=False active=True credits=1 ortho=False scale=1
+aim=(3.30, 0.15, 8.59) screen=(0.34, 0.46, 23.16) pitch=53 running=59/63 cycle=0 drops=0 cursor=None input=(265.54, 523.02)
+5 Playing panel=False active=True credits=1 ortho=False scale=1
+aim=(-6.36, 0.15, 6.30) screen=(0.61, 0.55, 24.54) pitch=53 running=78/86 cycle=0 drops=0 cursor=None input=(476.41, 625.35)
+6 Playing panel=False active=True credits=1 ortho=False scale=1
+aim=(-6.36, 0.15, 6.30) screen=(0.61, 0.55, 24.54) pitch=53 running=86/96 cycle=0.3122204 drops=0 cursor=None input=(476.41, 625.35)
+7 Playing panel=False active=True credits=1 ortho=False scale=1
+aim=(-6.36, 0.15, 6.30) screen=(0.61, 0.55, 24.54) pitch=53 running=100/100 cycle=0 drops=1 cursor=None input=(476.41, 625.35)
+8 Playing panel=False active=False credits=0 ortho=False scale=1

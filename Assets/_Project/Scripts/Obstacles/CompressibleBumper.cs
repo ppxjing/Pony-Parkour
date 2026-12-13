@@ -31,6 +31,8 @@ namespace Adventure.Obstacles
 
         private readonly List<PendingRacer> pending = new List<PendingRacer>(4);
         private Collider solid;
+        private Transform pulseTarget;
+        private MeshFilter[] wallPillows;
         private Vector3 restScale;
         private float pulseTime;
         private float nextHitTime;
@@ -43,13 +45,29 @@ namespace Adventure.Obstacles
         protected virtual void Awake()
         {
             solid = GetComponent<Collider>();
+            pulseTarget = transform;
             restScale = transform.localScale;
             initialized = true;
         }
 
+        internal void ConfigurePillowWall()
+        {
+            // Match both bedroom pillow prefabs. Keep the shared wall collider rigid.
+            horizontalSpeed = 5f;
+            upwardSpeed = 7f;
+            referenceDiameter = 2.6f;
+            wallPillows = GetComponentsInChildren<MeshFilter>(true);
+        }
+
         private float RestingSizeMultiplier()
         {
-            Vector3 scale = transform.lossyScale;
+            Vector3 scale = pulseTarget.lossyScale;
+            if (wallPillows != null && pulseTarget != transform)
+            {
+                var meshSize = pulseTarget.GetComponent<MeshFilter>().sharedMesh.bounds.size;
+                Vector3 size = Vector3.Scale(meshSize, scale);
+                return Mathf.Max(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) / referenceDiameter;
+            }
             float largestAxis = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
             float diameter;
             if (solid is SphereCollider sphere) diameter = 2f * sphere.radius * largestAxis;
@@ -72,6 +90,23 @@ namespace Adventure.Obstacles
             return QueueRacer(player, null, player.transform, contactNormal);
         }
 
+        internal bool TryBump(ThirdPersonMotor player, Vector3 contactNormal, Vector3 contactPoint)
+        {
+            if (wallPillows != null && !animating && Time.time >= nextHitTime)
+            {
+                float nearest = float.PositiveInfinity;
+                foreach (var pillow in wallPillows)
+                {
+                    var center = pillow.transform.TransformPoint(pillow.sharedMesh.bounds.center);
+                    float distance = (center - contactPoint).sqrMagnitude;
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    pulseTarget = pillow.transform;
+                }
+            }
+            return TryBump(player, contactNormal);
+        }
+
         public bool TryBump(RacerCollisionBody ai)
         {
             if (ai == null || !ai.CanReceiveObstacleImpact) return false;
@@ -89,7 +124,7 @@ namespace Adventure.Obstacles
             if (!animating)
             {
                 // Sample before compression so neither the animation nor queued contacts amplify the force.
-                restScale = transform.localScale;
+                restScale = pulseTarget.localScale;
                 launchSizeMultiplier = RestingSizeMultiplier();
                 pulseTime = 0f;
                 released = false;
@@ -116,7 +151,7 @@ namespace Adventure.Obstacles
                 factor = Mathf.Lerp(shrunkenScale, inflatedScale, Mathf.SmoothStep(0f, 1f, (pulseTime - shrinkSeconds) / inflateSeconds));
             else
                 factor = Mathf.Lerp(inflatedScale, 1f, Mathf.SmoothStep(0f, 1f, (pulseTime - releaseTime) / recoverSeconds));
-            transform.localScale = restScale * factor;
+            pulseTarget.localScale = restScale * factor;
 
             if (!released && pulseTime >= releaseTime)
             {
@@ -134,14 +169,14 @@ namespace Adventure.Obstacles
             }
             if (pulseTime >= releaseTime + recoverSeconds)
             {
-                transform.localScale = restScale;
+                pulseTarget.localScale = restScale;
                 animating = false;
             }
         }
 
         protected virtual void OnDisable()
         {
-            if (initialized && animating) transform.localScale = restScale;
+            if (initialized && animating && pulseTarget) pulseTarget.localScale = restScale;
             pending.Clear();
             animating = released = false;
             nextHitTime = 0f;

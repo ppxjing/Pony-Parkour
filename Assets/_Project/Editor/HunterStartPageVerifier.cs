@@ -34,6 +34,10 @@ public static class HunterStartPageVerifier
             Require(a.runtimeAnimatorController != null && a.runtimeAnimatorController.animationClips.All(c => c.isLooping), "native looping animation: " + a.name);
         var canvas = roots.SelectMany(r => r.GetComponentsInChildren<Canvas>(true)).Single();
         Require(PrefabUtility.IsPartOfPrefabInstance(canvas), "editable UI prefab instance");
+        var scaler = canvas.GetComponent<CanvasScaler>();
+        Require(scaler && scaler.uiScaleMode == CanvasScaler.ScaleMode.ScaleWithScreenSize &&
+                scaler.screenMatchMode == CanvasScaler.ScreenMatchMode.Expand &&
+                scaler.referenceResolution == new Vector2(1920, 1080), "keep full cover visible across aspect ratios");
         foreach (string name in new[] { "Start_button", "Settings_button", "Quit_button" })
         {
             var button = all.First(t => t.name == name).GetComponent<Button>();

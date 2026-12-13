@@ -30,15 +30,26 @@ namespace Adventure.Player
         private bool springJumpActive;
         private float SpringShoeJumpHeight => jumpHeight * 4f;
         internal float SpringJumpSpeed => springJumpActive ? verticalVelocity : 0f;
+        internal bool SpringJumpActive => springJumpActive;
         private bool bubbleFlight;
+        private const float SwimRecoilDrag = 24f;
+        private const float SwimLiftDrag = 20f;
+        internal bool Swimming => bubbleFlight;
 
         internal void SetBubbleFlight(bool active)
         {
             if (bubbleFlight == active) return;
             bubbleFlight = active;
+            externalHorizontalVelocity = Vector3.zero;
+            springJumpActive = false;
             verticalVelocity = 0f;
             lastGrounded = jumpRequested = float.NegativeInfinity;
-            if (!active) return;
+            if (!active)
+            {
+                visuals.rotation = Quaternion.Euler(0f, visuals.eulerAngles.y, 0f);
+                return;
+            }
+            bananaSpinDuration = 0f;
             CancelSlip();
             ClearSupport();
         }
@@ -49,6 +60,8 @@ namespace Adventure.Player
         }
 
         internal bool RocketEquipped { get; set; }
+        internal Transform RocketVisuals => visuals;
+        internal float RocketKick { get; set; }
         public float MoveSpeed => moveSpeed;
         public float SprintSpeed => moveSpeed * sprintSpeedMultiplier;
         /// <summary>Where the sprint trail is emitted, relative to Visuals (per-game override).</summary>
@@ -106,12 +119,47 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             if (cameraTransform == null || visuals == null)
             { Debug.LogError("ThirdPersonMotor needs Camera Transform and Visuals references.", this); enabled = false; }
         }
+        private bool heldByFoot;
+        private Vector3 beforeFootPress;
+        private float footFloor;
+
+        internal void CarryByOwnerFoot(float floor, float lift, float heightScale)
+        {
+            if (!isActiveAndEnabled || !controller.enabled || !visuals) return;
+            if (!heldByFoot)
+            {
+                beforeFootPress = visuals.localScale;
+                heldByFoot = true;
+                ClearSupport();
+                ResetSprint();
+                CancelSlip();
+                jumpRequested = float.NegativeInfinity;
+            }
+            footFloor = floor;
+            horizontalVelocity = externalHorizontalVelocity = Vector3.zero;
+            verticalVelocity = 0f;
+            controller.Move(Vector3.up * (floor + lift - FootPosition.y));
+            float width = 1.25f / Mathf.Sqrt(heightScale);
+            visuals.localScale = Vector3.Scale(beforeFootPress, new Vector3(width, heightScale, width));
+        }
+
+        internal void ClearFootPress()
+        {
+            if (!heldByFoot) return;
+            heldByFoot = false;
+            if (visuals) visuals.localScale = beforeFootPress;
+            if (controller && controller.enabled && gameObject.activeInHierarchy)
+                controller.Move(Vector3.down * Mathf.Max(0, FootPosition.y - footFloor));
+            horizontalVelocity = externalHorizontalVelocity = Vector3.zero;
+            verticalVelocity = 0f;
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
-            if (dt <= 0f) return;
+            if (dt <= 0f || heldByFoot) return;
             bool bananaAirborne = bananaSpinDuration > 0f;
-            if (!bananaAirborne) FollowSupport(dt);
+            if (!bananaAirborne && !bubbleFlight) FollowSupport(dt);
             if (!isActiveAndEnabled) return;
             if (UnlimitedSprint)
             {
@@ -128,29 +176,29 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 UpdateSprint(dt);
                 if (input.SprintPressed) TryStartSprint();
             }
-            Vector2 stick = (bananaAirborne || IsSlipping || Time.time < racerControlLockUntil) ? Vector2.zero : Vector2.ClampMagnitude(input.Move, 1f);
-            Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
-            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            bool movementLocked = !bubbleFlight && (bananaAirborne || IsSlipping || Time.time < racerControlLockUntil);
+            Vector2 stick = movementLocked ? Vector2.zero : Vector2.ClampMagnitude(input.Move, 1f);
+            Vector3 forward = bubbleFlight ? cameraTransform.forward : Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
+            Vector3 right = bubbleFlight ? cameraTransform.right : Vector3.Cross(Vector3.up, forward);
             float speedMultiplier = IsSprinting ? sprintSpeedMultiplier : 1f;
+            if (bubbleFlight && !IsSprinting) speedMultiplier = 1.25f;
             if (RocketEquipped) speedMultiplier *= .9f;
             if (PillowPressed) speedMultiplier *= .22f;
             if (StarBoostActive) speedMultiplier *= 3f;
             if (Time.time < bananaUntil) speedMultiplier *= .5f;
             Vector3 desired = (forward * stick.y + right * stick.x) * (moveSpeed * speedMultiplier);
-            horizontalVelocity = ArenaControls ? desired :
-                Vector3.MoveTowards(horizontalVelocity, desired, acceleration * speedMultiplier * dt);
-            if (desired.sqrMagnitude > 0.001f)
+            Vector3 planarDesired = Vector3.ProjectOnPlane(desired, Vector3.up);
+            horizontalVelocity = ArenaControls ? planarDesired :
+                Vector3.MoveTowards(horizontalVelocity, planarDesired, acceleration * speedMultiplier * dt);
+            if (RocketEquipped && forward.sqrMagnitude > .001f)
+                visuals.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up));
+            else if (desired.sqrMagnitude > 0.001f)
                 visuals.rotation = Quaternion.RotateTowards(visuals.rotation, Quaternion.LookRotation(desired), turnSpeed * dt);
 
-            if (bananaSpinDuration > 0f)
+            if (bubbleFlight)
             {
-                float progress = Mathf.Clamp01((Time.time - bananaSpinStart) / bananaSpinDuration);
-                visuals.rotation = bananaFacing * Quaternion.Euler(360f * progress, 0f, 0f);
-
-            }
-            if (bubbleFlight && bananaSpinDuration <= 0f)
-            {
-                verticalVelocity = input.JumpHeld && !IsSlipping && Time.time >= racerControlLockUntil ? 3f : 0f;
+                // Swim input stays independent of the short upward bounce.
+                verticalVelocity = Mathf.MoveTowards(verticalVelocity, 0f, SwimLiftDrag * dt);
             }
             else
             {
@@ -171,7 +219,9 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 }
                 verticalVelocity = Mathf.Max(verticalVelocity + gravity * dt, -terminalSpeed);
             }
-            if (IsSlipping) UpdateSlip(dt);
+            if (bubbleFlight)
+                externalHorizontalVelocity = Vector3.MoveTowards(externalHorizontalVelocity, Vector3.zero, SwimRecoilDrag * dt);
+            else if (IsSlipping) UpdateSlip(dt);
             else externalHorizontalVelocity = Vector3.MoveTowards(externalHorizontalVelocity, Vector3.zero,
                 (controller.isGrounded && verticalVelocity <= 0f ? 25f : 1f) * dt);
             var previousTurntable = standingTurntable;
@@ -184,7 +234,8 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 horizontalVelocity = Vector3.zero;
                 externalHorizontalVelocity = Vector3.zero;
             }
-            var flags = controller.Move((horizontalVelocity + externalHorizontalVelocity + Vector3.up * verticalVelocity) * dt);
+            float swimVertical = bubbleFlight ? desired.y : 0f;
+            var flags = controller.Move((horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
             if (standingTurntable != previousTurntable) turntableRideTime = 0f;
             if (previousTurntable != null && standingTurntable == null && verticalVelocity <= 0f)
@@ -232,7 +283,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             }
             if (sprintEffect != null)
             {
-                UpdateSprintEffectPose();
+                UpdateSprintEffectPose(sprintEffect);
                 sprintEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 sprintEffect.Play(true);
             }
@@ -276,15 +327,26 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 sprintEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
 
+        private Material jumpHintMaterial;
+        private MaterialPropertyBlock jumpHintProperties;
+
         private void LateUpdate()
         {
-            if (sprintEffect != null) UpdateSprintEffectPose();
+            if (controller.enabled)
+                JumpSurfaceHint.Draw(FootPosition, ref jumpHintMaterial, ref jumpHintProperties);
+            if (sprintEffect != null) UpdateSprintEffectPose(sprintEffect);
+            if (starPuffs && StarBoostActive) UpdateSprintEffectPose(starPuffs);
         }
 
-        private void UpdateSprintEffectPose()
+        private void UpdateSprintEffectPose(ParticleSystem effect)
         {
-            sprintEffect.transform.position = visuals.TransformPoint(sprintEffectOffset);
-            sprintEffect.transform.rotation = Quaternion.LookRotation(-visuals.forward, Vector3.up);
+            effect.transform.position = visuals.TransformPoint(sprintEffectOffset);
+            if (effect == starPuffs)
+            {
+                var capsule = GetComponent<CharacterController>().bounds;
+                effect.transform.position = capsule.center - visuals.forward * (capsule.extents.z + .25f);
+            }
+            effect.transform.rotation = Quaternion.LookRotation(-visuals.forward, Vector3.up);
         }
 
         private void FollowSupport(float dt)
@@ -343,7 +405,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             
 if (!isActiveAndEnabled) return;
             var bumper = hit.collider.GetComponentInParent<CompressibleBumper>();
-            if (bumper != null) bumper.TryBump(this, hit.normal);
+            if (bumper != null) bumper.TryBump(this, hit.normal, hit.point);
             var banana = hit.collider.GetComponentInParent<BananaSlip>();
             if (banana != null) banana.TrySlip(this, hit.normal);
             var prop = hit.collider.GetComponentInParent<PushableProp>();
@@ -389,6 +451,21 @@ if (!isActiveAndEnabled) return;
             racerImpactCooldownUntil = Time.time + Mathf.Max(0f, cooldown);
             return true;
         }
+
+        internal bool TryReceiveSheepImpact(Vector3 velocity, float controlLockTime, float cooldown)
+        {
+            if (!bubbleFlight) return TryReceiveRacerImpact(velocity, controlLockTime, cooldown);
+            if (!CanReceiveRacerImpact) return false;
+            ClearSupport();
+            externalHorizontalVelocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(velocity, Vector3.up), 4f);
+            verticalVelocity = Mathf.Max(9f, velocity.y);
+            racerImpactCooldownUntil = Time.time + Mathf.Max(0f, cooldown);
+            return true;
+        }
+        internal bool BananaAirborne => bananaSpinDuration > 0f;
+        internal float BananaFlip => BananaAirborne
+            ? Mathf.SmoothStep(0f, 1f, (Time.time - bananaSpinStart) / bananaSpinDuration) : 0f;
+        internal float BananaSlowRemaining => Mathf.Max(0f, bananaUntil - Time.time);
         private float bananaUntil;
         private float bananaSpinStart, bananaSpinDuration;
         private Quaternion bananaFacing;
@@ -404,7 +481,47 @@ if (!isActiveAndEnabled) return;
         }
         internal Transform GiftVisuals => visuals;
         internal bool PillowPressed { get; set; }
-        internal bool StarBoostActive { get; set; }
+        internal void ClearStarPuffs()
+        {
+            if (starPuffs) starPuffs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        private ParticleSystem starPuffs;
+        private bool starBoostActive;
+        internal bool StarBoostActive
+        {
+            get => starBoostActive;
+            set
+            {
+                if (starBoostActive == value) return;
+                starBoostActive = value;
+                if (!value)
+                {
+                    if (starPuffs) starPuffs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                    return;
+                }
+                if (!sprintEffectPrefab) return;
+                if (!starPuffs)
+                {
+                    starPuffs = Instantiate(sprintEffectPrefab, transform);
+                    starPuffs.name = "Star Sprint Puffs";
+                    starPuffs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    foreach (var puff in starPuffs.GetComponentsInChildren<ParticleSystem>(true))
+                    {
+                        var main = puff.main;
+                        main.simulationSpace = ParticleSystemSimulationSpace.World;
+                        main.startLifetimeMultiplier *= 4f;
+                        main.startSizeMultiplier *= 2f;
+                        main.maxParticles = Mathf.Max(main.maxParticles, 1500);
+                        var emission = puff.emission;
+                        emission.rateOverTimeMultiplier *= 8f;
+                        emission.rateOverDistance = 16f;
+                    }
+                }
+                UpdateSprintEffectPose(starPuffs);
+                starPuffs.Play(true);
+            }
+        }
         internal Quaternion GiftFacing => visuals ? visuals.rotation : transform.rotation;
 
         internal bool TryReceiveGiftGust(Vector3 direction, float height)
@@ -470,8 +587,10 @@ if (!isActiveAndEnabled) return;
             lastGrounded = jumpRequested = float.NegativeInfinity;
             return true;
         }
-private void OnDisable()
+        private void OnDisable()
         {
+            ClearFootPress();
+            if (jumpHintMaterial) Destroy(jumpHintMaterial);
             CancelSlip();
             ResetSprint();
             ClearSupport();
@@ -517,6 +636,7 @@ private void OnDisable()
         }
         public void TeleportAndReset(Vector3 position, Quaternion rotation)
         {
+            ClearFootPress();
             springShoesUntil = 0f;
             springJumpActive = false;
             CancelSlip();

@@ -6,17 +6,38 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        private static readonly int[] DicePoints = { 60, 80, 100, 140, 220, 300 };
-        private static readonly int[] DiceCutoffs = { 40, 65, 80, 90, 97 };
+        private const int PointsPerPip = 20;
         private readonly Queue<(int slot, string name, string avatar)> pendingDice = new();
         private readonly Text[] diceTiles = new Text[10];
+        private readonly Text[] diceDeltas = new Text[10];
         private readonly (int slot, string name, string avatar, int face)[] diceRolls =
             new (int, string, string, int)[10];
-        private Text commentNotice, diceQueueNotice;
+        private Text commentNotice;
+        private readonly Text[] diceCaptions = new Text[2];
+        private readonly Text[] dicePrompts = new Text[2];
+        private readonly RawImage[] lastDieSlots = new RawImage[2];
+        private readonly Queue<DiceHand>[] diceHands = { new(), new() };
+        private readonly DiceHand[] collecting = new DiceHand[2];
+        private readonly RawImage[] diceWatches = new RawImage[2];
+        private readonly RawImage[] diceRibbons = new RawImage[2];
+        private readonly Image[] diceRings = new Image[2];
+        private readonly RectTransform[] diceHandsUI = new RectTransform[2];
+        private readonly RawImage[] diceNamePlates = new RawImage[10];
+        private Sprite diceRingSprite;
+        private float diceClock;
+
+        private sealed class DiceHand
+        {
+            public readonly (int slot, string name, string avatar, int face)[] rolls =
+                new (int, string, string, int)[5];
+            public int count, shown, paid;
+            public float deadline, limit, elapsed;
+            public int tenths = 10;
+            public string caption;
+        }
         private long pendingPurifyComments, pendingRageComments, displayedPurify, displayedRage;
-        private float commentSeconds, diceAge;
+        private float commentSeconds;
         private int diceCount;
-        private bool diceResolved;
 
         internal static string AudienceName(string name)
         {
@@ -28,12 +49,26 @@ namespace ToyDash
         public bool ReceiveLiveComment(string message)
         {
             if (string.IsNullOrWhiteSpace(message)) return false;
-            bool purify = message.IndexOf('6') >= 0;
-            bool rage = message.IndexOf('8') >= 0;
+            bool purify = message.Trim().Equals("HUNTER", System.StringComparison.OrdinalIgnoreCase) || message.IndexOf('6') >= 0;
+            bool rage = message.Trim().Equals("PREY", System.StringComparison.OrdinalIgnoreCase) || message.IndexOf('8') >= 0;
             if (purify == rage) return false;
             if (purify) pendingPurifyComments++;
             else pendingRageComments++;
             return true;
+        }
+
+        private void UpdateDiceWatch(int lane, float seconds)
+        {
+            float remaining = Mathf.Clamp01(seconds / 3f);
+            var ring = diceRings[lane];
+            ring.fillAmount = remaining;
+            ring.color = seconds <= 1 ? new Color32(255, 99, 46, 255) :
+                lane == 0 ? new Color32(46, 245, 198, 255) : new Color32(229, 125, 255, 255);
+            diceHandsUI[lane].localRotation = Quaternion.Euler(0, 0, 360f * remaining);
+            float tick = seconds <= 1 ? Mathf.Sin(seconds * 22f) : 0;
+            var watch = diceWatches[lane].rectTransform;
+            watch.localRotation = Quaternion.Euler(0, 0, 6 * tick);
+            watch.localScale = Vector3.one * (1 + .07f * Mathf.Abs(tick));
         }
 
         private void BuildAudienceEffects()
@@ -43,25 +78,91 @@ namespace ToyDash
             commentNotice.fontSize = 18;
             commentNotice.raycastTarget = false;
             commentNotice.gameObject.SetActive(false);
-            diceQueueNotice = Instantiate(commentNotice, gameplay.transform);
-            Place(diceQueueNotice.rectTransform, 0, 110, 450, 26);
-            diceQueueNotice.gameObject.SetActive(false);
+            var atlas = Resources.Load<Texture2D>("ToyDash/GiftDice/DiceHud");
+            // Atlas rectangles use top-left design coordinates at half texture resolution.
+            RawImage Art(Transform parent, string title, int x, int y, int w, int h)
+            {
+                var image = Artwork(parent, atlas, title);
+                image.uvRect = new Rect(x / 512f, 1 - (y + h) / 256f, w / 512f, h / 256f);
+                return image;
+            }
+            diceRingSprite = Sprite.Create(atlas, new Rect(512, 256, 96, 96), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect);
+            var font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial" }, 32);
+            for (int lane = 0; lane < 2; lane++)
+            {
+                float x = lane == 0 ? -392 : 392;
+                int row = lane * 128;
+                var watch = diceWatches[lane] = Art(gameplay.transform, "Dice stopwatch", 0, row, 128, 128);
+                Place(watch.rectTransform, x, 146, 72, 72);
+                var ring = diceRings[lane] = new GameObject("Time left", typeof(Image)).GetComponent<Image>();
+                ring.transform.SetParent(watch.transform, false);
+                Place(ring.rectTransform, 0, -.56f, 54, 54);
+                ring.sprite = diceRingSprite;
+                ring.type = Image.Type.Filled;
+                ring.fillMethod = Image.FillMethod.Radial360;
+                ring.fillOrigin = (int)Image.Origin360.Top;
+                ring.fillClockwise = false;
+                ring.raycastTarget = false;
+                var needle = diceHandsUI[lane] = Art(watch.transform, "Minute hand", 304, 80, 48, 48).rectTransform;
+                Place(needle, 0, -.56f, 42, 42);
+                watch.gameObject.SetActive(false);
+                var ribbon = diceRibbons[lane] = Art(gameplay.transform, "Dice combo", 128, row, 256, 80);
+                Place(ribbon.rectTransform, x, 160, 242, 76);
+                ribbon.gameObject.SetActive(false);
+                var caption = Instantiate(sideLabel, ribbon.transform);
+                Place(caption.rectTransform, 0, 3, 145, 46);
+                caption.alignment = TextAnchor.MiddleCenter;
+                caption.font = font;
+                caption.fontStyle = FontStyle.Bold;
+                caption.resizeTextForBestFit = false;
+                caption.color = new Color32(255, 242, 171, 255);
+                caption.raycastTarget = false;
+                var outline = caption.gameObject.AddComponent<Outline>();
+                outline.effectColor = lane == 0 ? new Color32(89, 47, 14, 255) : new Color32(65, 12, 94, 255);
+                outline.effectDistance = new Vector2(2, -2);
+                diceCaptions[lane] = caption;
+                var prompt = Instantiate(caption, gameplay.transform);
+                Place(prompt.rectTransform, x, -224, 320, 42);
+                prompt.fontSize = 22;
+                dicePrompts[lane] = prompt;
+                prompt.enabled = false;
+                var slot = Art(gameplay.transform, "Last die slot", 384, row, 128, 128);
+                var position = DiceOffsets[4] + new Vector2(x, 0);
+                Place(slot.rectTransform, position.x, position.y, 98, 98);
+                slot.color = lane == 0 ? new Color32(255, 222, 135, 255) : new Color32(228, 176, 255, 255);
+                slot.enabled = false;
+                lastDieSlots[lane] = slot;
+            }
             for (int i = 0; i < diceTiles.Length; i++)
             {
-                var tile = new GameObject("Dice Result", typeof(RectTransform), typeof(Image));
+                var tile = new GameObject("Dice Result", typeof(RectTransform), typeof(CanvasGroup));
                 tile.transform.SetParent(gameplay.transform, false);
-                Place((RectTransform)tile.transform, (i % 5 - 2) * 121, 46 - (i / 5) * 105, 115, 98);
-                var background = tile.GetComponent<Image>();
-                background.color = new Color(.13f, .1f, .23f, .94f);
-                background.raycastTarget = false;
+                diceGroups[i] = tile.GetComponent<CanvasGroup>();
+                diceGroups[i].blocksRaycasts = false;
                 BuildDicePreview(tile.transform, i);
+                var namePlate = diceNamePlates[i] = Art(tile.transform, "Sender", 128, i < 5 ? 80 : 208, 128, 48);
+                Place(namePlate.rectTransform, 0, -62, 100, 34);
                 var label = Instantiate(sideLabel, tile.transform);
-                Place(label.rectTransform, 0, -25, 109, 44);
-                label.fontSize = 17;
-                label.resizeTextForBestFit = false;
+                Place(label.rectTransform, 0, -62, 92, 23);
+                label.font = font;
+                label.fontSize = 16;
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 10;
+                label.resizeTextMaxSize = 16;
+                label.alignment = TextAnchor.MiddleCenter;
+                label.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .85f);
                 label.supportRichText = false;
                 label.raycastTarget = false;
                 diceTiles[i] = label;
+                var delta = Instantiate(label, tile.transform);
+                delta.name = "Progress per die";
+                Place(delta.rectTransform, 0, 70, 134, 48);
+                delta.resizeTextForBestFit = false;
+                delta.fontStyle = FontStyle.BoldAndItalic;
+                delta.fontSize = 30;
+                delta.GetComponent<Outline>().effectColor = i < 5 ? new Color32(6, 52, 65, 255) : new Color32(62, 12, 82, 255);
+                delta.GetComponent<Outline>().effectDistance = new Vector2(2, -2);
+                diceDeltas[i] = delta;
                 tile.SetActive(false);
             }
         }
@@ -72,9 +173,20 @@ namespace ToyDash
             ClearDiceModels();
             pendingPurifyComments = pendingRageComments = displayedPurify = displayedRage = 0;
             diceCount = 0;
+            System.Array.Clear(diceThrows, 0, diceThrows.Length);
+            System.Array.Clear(diceRolls, 0, diceRolls.Length);
             commentSeconds = 0f;
             if (commentNotice) commentNotice.gameObject.SetActive(false);
-            if (diceQueueNotice) diceQueueNotice.gameObject.SetActive(false);
+            diceClock = 0;
+            for (int lane = 0; lane < 2; lane++)
+            {
+                diceHands[lane].Clear();
+                collecting[lane] = null;
+                if (diceRibbons[lane]) diceRibbons[lane].gameObject.SetActive(false);
+                if (diceWatches[lane]) diceWatches[lane].gameObject.SetActive(false);
+                if (dicePrompts[lane]) dicePrompts[lane].enabled = false;
+                if (lastDieSlots[lane]) lastDieSlots[lane].enabled = false;
+            }
             foreach (var tile in diceTiles)
                 if (tile) tile.transform.parent.gameObject.SetActive(false);
         }
@@ -95,61 +207,166 @@ namespace ToyDash
             }
             commentNotice.gameObject.SetActive(commentSeconds > 0f);
 
-            if (diceCount == 0 && pendingDice.Count > 0)
-            {
-                diceAge = 0;
-                diceResolved = false;
-                while (diceCount < diceRolls.Length && pendingDice.Count > 0)
-                {
-                    var gift = pendingDice.Dequeue();
-                    int roll = Random.Range(0, 100);
-                    int face = System.Array.FindIndex(DiceCutoffs, cutoff => roll < cutoff);
-                    diceRolls[diceCount++] = (gift.slot, gift.name, gift.avatar, face < 0 ? 5 : face);
-                }
-                StartDiceModels();
-            }
-            diceQueueNotice.gameObject.SetActive(pendingDice.Count > 0);
-            if (pendingDice.Count > 0) diceQueueNotice.text = $"Dice queued ×{pendingDice.Count}";
-            if (diceCount == 0) return;
+            if (diceHands[0].Count == 0 && diceHands[1].Count == 0 && pendingDice.Count == 0) return;
+            UpdateDice(round, dt);
+        }
 
-            diceAge += dt;
-            if (!diceResolved && diceAge >= diceBatchLanding)
+        private void UpdateDice(SheepRound round, float dt)
+        {
+            diceClock += dt;
+            while (pendingDice.Count > 0)
             {
-                bool wasKing = round.King;
-                string name = null, avatar = null;
-                long points = 0;
-                for (int i = 0; i < diceCount; i++)
+                var gift = pendingDice.Dequeue();
+                int lane = gift.slot - 7;
+                var hand = collecting[lane];
+                if (hand == null || diceClock >= hand.deadline)
                 {
-                    var result = diceRolls[i];
-                    bool dark = result.slot == 8;
-                    points += (dark ? 1 : -1) * DicePoints[result.face];
-                    if (dark) { name = result.name; avatar = result.avatar; }
-#if UNITY_EDITOR
-                    executed[result.slot]++;
-#endif
+                    hand = new DiceHand { limit = diceClock + 6f };
+                    diceHands[lane].Enqueue(hand);
+                    collecting[lane] = hand;
                 }
-                round.ApplyExactAudiencePoints(points);
-                CreditKing(wasKing, round, name, avatar);
-                diceResolved = true;
+                int face = Random.Range(0, DiceDirections.Length);
+                hand.rolls[hand.count++] = (gift.slot, gift.name, gift.avatar, face);
+                hand.deadline = Mathf.Min(hand.limit, diceClock + 3f);
+                if (hand.count == 5) collecting[lane] = null;
             }
-
-            if (diceAge >= diceBatchLanding + 1.25f) diceCount = 0;
+            for (int lane = 0; lane < 2; lane++)
+                if (diceHands[lane].Count > 0) UpdateDiceHand(lane, round, dt);
             DrawDiceModels();
-            for (int i = 0; i < diceTiles.Length; i++)
+        }
+
+        private static (string label, int tenths, int gold, int cyan) DiceCombo(DiceHand hand)
+        {
+            if (hand.count < 5) return ("", 10, 0, 0);
+            var counts = new int[6];
+            foreach (var die in hand.rolls) counts[die.face]++;
+            // Each bit identifies a face value, so matching dice share an outline.
+            int primary = 0, secondary = 0, highest = 0;
+            for (int face = 0; face < counts.Length; face++)
             {
-                var tile = diceTiles[i];
-                var plate = tile.rectTransform.parent;
-                plate.gameObject.SetActive(i < diceCount);
-                if (i >= diceCount) continue;
-                var result = diceRolls[i];
-                bool dark = result.slot == 8;
-                tile.color = dark ? new Color(1f, .49f, .67f) : new Color(.48f, 1f, .8f);
-                int rollingFace = ((int)(diceAge * 25f) + i) % 6 + 1;
-                tile.text = diceAge >= diceThrows[i].delay + diceThrows[i].duration
-                    ? $"[{result.face + 1}] {(dark ? "+" : "−")}{DicePoints[result.face]}\n{AudienceName(result.name)}"
-                    : diceModels[i] ? $"\n{AudienceName(result.name)}" : $"[ {rollingFace} ]\n{AudienceName(result.name)}";
+                int n = counts[face];
+                if (n < 2) continue;
+                if (n > highest)
+                {
+                    secondary = primary;
+                    primary = 1 << face;
+                    highest = n;
+                }
+                else secondary = 1 << face;
             }
+            if (highest == 5) return ("五条", 50, primary, 0);
+            if (highest == 4) return ("四条", 30, primary, 0);
+            if (highest == 3) return secondary != 0 ? ("葫芦", 25, primary, secondary) : ("三条", 18, primary, 0);
+            if (secondary != 0) return ("两对", 15, primary, secondary);
+            if (highest == 2) return ("一对", 12, primary, 0);
+            return counts[0] == 0 || counts[5] == 0 ? ("顺子", 20, 0b111111, 0) : ("散牌", 10, 0, 0);
+        }
+
+        private void UpdateDiceHand(int lane, SheepRound round, float dt)
+        {
+            var queue = diceHands[lane];
+            var hand = queue.Peek();
+            int start = lane * 5;
+            var caption = diceCaptions[lane];
+            var prompt = dicePrompts[lane];
+            while (hand.shown < hand.count)
+            {
+                int i = start + hand.shown;
+                diceRolls[i] = hand.rolls[hand.shown++];
+                diceCount++;
+                StartDiceModel(i);
+                arena.GiftCue(diceRolls[i].slot);
+                diceNamePlates[i].enabled = diceTiles[i].enabled = diceDeltas[i].enabled = false;
+                dicePreviews[i].rectTransform.anchoredPosition = Vector2.zero;
+                diceGroups[i].gameObject.SetActive(true);
+            }
+
+            float speed = queue.Count >= 5 ? 3f : queue.Count >= 2 ? 1.6f : 1f;
+            bool landed = true;
+            for (int i = start; i < start + hand.count; i++)
+            {
+                ref var motion = ref diceThrows[i];
+                motion.age += dt * speed;
+                if (motion.age < motion.delay + motion.duration) landed = false;
+            }
+            bool waiting = hand.count < 5 && diceClock < hand.deadline;
+            lastDieSlots[lane].enabled = waiting && hand.count == 4;
+            prompt.enabled = waiting && hand.count < 4;
+            var watch = diceWatches[lane].gameObject;
+            if (watch.activeSelf != waiting) watch.SetActive(waiting);
+            if (waiting)
+            {
+                UpdateDiceWatch(lane, hand.deadline - diceClock);
+                if (prompt.enabled) prompt.text = $"还差 {5 - hand.count} 颗";
+                return;
+            }
+            if (!landed) return;
+            if (hand.caption == null)
+            {
+                var combo = DiceCombo(hand);
+                for (int j = 0; j < hand.count; j++)
+                {
+                    int bit = 1 << hand.rolls[j].face;
+                    if ((combo.gold & bit) != 0) OutlineDie(start + j, new Color32(255, 183, 66, 255));
+                    if ((combo.cyan & bit) != 0) OutlineDie(start + j, new Color32(66, 202, 232, 255));
+                }
+                hand.tenths = combo.tenths;
+                hand.caption = hand.count == 5 ? $"{combo.label} ×{combo.tenths / 10f:0.#}" : "";
+                caption.text = hand.caption;
+                caption.fontSize = 26;
+                diceRibbons[lane].gameObject.SetActive(hand.count == 5);
+                diceRibbons[lane].transform.SetAsLastSibling();
+            }
+            hand.elapsed += dt * speed;
+            float pulse = Mathf.Clamp01(hand.elapsed / .32f);
+            diceRibbons[lane].rectTransform.localScale = Vector3.one * (1 + .12f * Mathf.Sin(pulse * Mathf.PI));
+            const float beat = .18f;
+            while (hand.paid < hand.count && hand.elapsed >= hand.paid * beat)
+            {
+                int i = start + hand.paid++;
+                diceThrows[i].resolved = true;
+                ResolveDie(i, round, hand.tenths);
+            }
+            float afterLast = hand.elapsed - (hand.count - 1) * beat;
+            for (int j = 0; j < hand.count; j++)
+            {
+                diceThrows[start + j].scoreAge = hand.elapsed - j * beat;
+                diceThrows[start + j].exit = Mathf.SmoothStep(0, 1, (afterLast - .83f) / .28f);
+            }
+            if (afterLast < 1.11f) return;
+            diceRibbons[lane].gameObject.SetActive(false);
+            for (int i = start; i < start + hand.count; i++)
+            {
+                diceThrows[i] = default;
+                diceRolls[i] = default;
+                diceGroups[i].gameObject.SetActive(false);
+            }
+            diceCount -= hand.count;
+            queue.Dequeue();
+            if (collecting[lane] == hand) collecting[lane] = null;
+        }
+
+        private void ResolveDie(int i, SheepRound round, int tenths)
+        {
+            var result = diceRolls[i];
+            bool dark = result.slot == 8;
+            bool wasKing = round.King;
+            int delta = (dark ? 1 : -1) * (result.face + 1) * PointsPerPip * tenths / 10;
+            ShowGiftDirection(delta);
+            round.ApplyExactAudiencePoints(delta);
+            CreditKing(wasKing, round, dark ? result.name : null, dark ? result.avatar : null);
+#if UNITY_EDITOR
+            executed[result.slot]++;
+#endif
+            var tile = diceTiles[i];
+            tile.color = dark ? new Color(.93f, .83f, 1f) : new Color(1f, .94f, .75f);
+            tile.text = diceModels[i] ? AudienceName(result.name) :
+                $"[{result.face + 1}]  {AudienceName(result.name)}";
+            diceNamePlates[i].enabled = tile.enabled = true;
+            var score = diceDeltas[i];
+            score.text = delta.ToString("+0;-0;0");
+            score.color = dark ? new Color(1f, .66f, .92f) : new Color(.55f, 1f, .94f);
+            score.enabled = true;
         }
     }
 }
-

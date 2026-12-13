@@ -1,0 +1,4 @@
+'Simulacra' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+Source: https://www.scottbuckley.com.au/library/simulacra/
+License: https://creativecommons.org/licenses/by/4.0/
+In prey mode the music loops and playback speed and pitch vary during gameplay.

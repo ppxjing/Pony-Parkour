@@ -1,0 +1,31 @@
+ToyDash_Playtest, 100 wild sheep, 1 gift per round
+trial=0 side=Catch flock=100 feet=(-17.11, 0.19, 14.58) controlled=False
+boxes=10 occupied=2 sheep=2 hint=False
+empty distance=0.88 hint=False
+trial=1 side=Chase flock=100 feet=(-4.24, 0.18, 14.05) controlled=False
+boxes=10 occupied=2 sheep=3 hint=False
+empty distance=0.88 hint=False
+trial=2 side=Catch flock=100 feet=(-17.41, 0.18, 12.52) controlled=False
+boxes=9 occupied=2 sheep=2 hint=False
+empty distance=0.88 hint=False
+trial=3 side=Chase flock=100 feet=(-14.56, 0.18, 0.12) controlled=False
+boxes=10 occupied=4 sheep=4 hint=False
+empty distance=0.88 hint=False
+trial=4 side=Catch flock=100 feet=(-15.78, 0.18, 13.28) controlled=False
+boxes=9 occupied=2 sheep=3 hint=False
+empty distance=0.88 hint=False
+trial=5 side=Chase flock=100 feet=(-14.58, 0.18, 7.74) controlled=False
+boxes=10 occupied=2 sheep=3 hint=False
+empty distance=0.88 hint=False
+trial=6 side=Catch flock=100 feet=(-18.13, 0.18, 14.38) controlled=False
+boxes=8 occupied=1 sheep=1 hint=False
+empty distance=0.87 hint=False
+trial=7 side=Chase flock=100 feet=(2.91, 0.18, 13.80) controlled=False
+boxes=10 occupied=2 sheep=2 hint=False
+empty distance=0.88 hint=False
+trial=8 side=Catch flock=100 feet=(2.92, 0.19, 17.83) controlled=False
+boxes=10 occupied=2 sheep=2 hint=False
+empty distance=0.88 hint=False
+trial=9 side=Chase flock=100 feet=(-14.86, 0.18, 2.79) controlled=False
+boxes=10 occupied=1 sheep=1 hint=False
+empty distance=0.88 hint=False

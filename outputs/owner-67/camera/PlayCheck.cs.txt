@@ -1,0 +1,182 @@
+using System;
+using System.IO;
+using ToyDash;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using Adventure.Player;
+
+[InitializeOnLoad]
+internal static class OwnerFootPlayCheck
+{
+    const string Request = "Temp/owner-foot-check";
+    const string Active = "ToyDash.OwnerFootCheck";
+    const string Output = "outputs/owner-67/camera";
+    static int step;
+    static float started;
+    static bool moved, captured, grounded, sceneRequested;
+    static int impacts;
+    static float firstWarning;
+    static float warningStarted = -1f;
+    static int warnings;
+    static Keyboard keyboard;
+    static Vector3 origin;
+    static bool warningCaptured, rampCaptured;
+    static OwnerFootPlayCheck() => EditorApplication.update += Tick;
+    static void Check(bool ok, string note)
+    {
+        File.AppendAllText(Output + "/result.txt", (ok ? "PASS " : "FAIL ") + note + "\n");
+        if (!ok) throw new Exception(note);
+    }
+    static float hitTime=-1;
+    static int recovered;
+    public static void Run()
+    {
+        EditorSceneManager.OpenScene("Assets/_Project/Scenes/ToyDash_Playtest.unity");
+        File.WriteAllText(Request, "go");
+    }
+    static void Tick()
+    {
+        try
+        {
+            if (File.Exists(Request) && !EditorApplication.isPlayingOrWillChangePlaymode &&
+                !EditorApplication.isCompiling && !EditorApplication.isUpdating)
+            {
+                File.Delete(Request);
+                Directory.CreateDirectory(Output);
+                File.WriteAllText(Output + "/result.txt", "");
+                SessionState.SetBool(Active,true);
+                EditorApplication.EnterPlaymode();
+                return;
+            }
+            if (!SessionState.GetBool(Active,false) || !Application.isPlaying || Time.timeSinceLevelLoad < .6f) return;
+            var hud = UnityEngine.Object.FindFirstObjectByType<SheepHud>();
+            if (!hud)
+            {
+                if (sceneRequested) throw new Exception("Playtest HUD missing");
+                sceneRequested = true;
+                EditorSceneManager.LoadSceneInPlayMode("Assets/_Project/Scenes/ToyDash_Playtest.unity", new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+                return;
+            }
+            var arena = UnityEngine.Object.FindFirstObjectByType<SheepArena>();
+            var motor = UnityEngine.Object.FindFirstObjectByType<ThirdPersonMotor>();
+            if (step == 0)
+            {
+                if (new FileInfo(Output + "/result.txt").Length > 0)
+                    throw new Exception("Editor reloaded during check");
+                hud.StartRound();
+                Check(hud.ReceiveLiveGift("Owner Foot",1,"Check",null),"single accepted");
+                started = Time.realtimeSinceStartup;
+                step++;
+            }
+            if (Time.realtimeSinceStartup - started > 90) throw new Exception("timeout step " + step);
+            var shoe = GameObject.Find("Owner 67 Sneaker");
+            if (shoe && !moved)
+            {
+                moved = true;
+                firstWarning = Time.time;
+                origin = shoe.transform.parent.position;
+            }
+            if (shoe)
+            {
+                var cam=Camera.main;
+                var orbit=cam.GetComponent<ThirdPersonOrbitCamera>();
+                var smooth=(Quaternion)typeof(ThirdPersonOrbitCamera).GetField("smoothedRotation",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(orbit);
+                float angle=Quaternion.Angle(smooth,cam.transform.rotation);
+                if(hitTime>=0 && Time.time-hitTime>=.32f){
+                    Check(angle<.25f,$"recovered {warnings} after {Time.time-hitTime:F3}s angle {angle:F3}");
+                    hitTime=-1;
+                    recovered++;
+                }
+                var warning = shoe.transform.parent.Find("Foot warning");
+                if (warning.gameObject.activeSelf && warningStarted < 0)
+                    warningStarted = Time.time;
+                if (!warning.gameObject.activeSelf && warningStarted >= 0)
+                {
+                    float seconds = Time.time - warningStarted;
+                    warningStarted = -1f;
+                    warnings++;
+                    hitTime=Time.time;
+                    Check(angle>1.5f && angle<3.5f,$"contact {warnings} camera angle {angle:F3}");
+                    Check(Mathf.Abs(seconds - .5f) <= .045f && shoe.transform.localPosition.y < .01f,
+                        $"warning {warnings} visible {seconds:F3}s until contact");
+                }
+                if (warning.gameObject.activeSelf && warning.GetComponent<Projector>().material.GetFloat("_Progress") > .61f)
+                {
+                    if (!warningCaptured || (impacts == 3 && !rampCaptured))
+                    {
+                        string name = warningCaptured ? "ramp" : "warning";
+                        ToyDashSmoke.Capture("owner-foot-" + name);
+                        File.Copy("Logs/ToyDash-Chase/owner-foot-" + name + ".png",Output+"/"+name+".png",true);
+                        rampCaptured = warningCaptured;
+                        warningCaptured = true;
+                    }
+                }
+                var wave = shoe.transform.parent.Find("Stomp wave");
+                bool down = wave.gameObject.activeSelf && wave.GetChild(0).localScale.x > 3f;
+                if (down && !grounded)
+                {
+                    impacts++;
+                    float elapsed = Time.time - firstWarning;
+                    Check(!arena.Round.King, $"wave {impacts} at {elapsed:F2}s, before frenzy");
+                    if (impacts == 1)
+                    {
+                        Check(arena.LabFootScoreDelta == -1, "standing hit -1");
+                        ToyDashSmoke.Capture("owner-foot-impact");
+                        File.Copy("Logs/ToyDash-Chase/owner-foot-impact.png",Output+"/impact.png",true);
+                        captured = true;
+                    }
+                    if (impacts == 2)
+                    {
+                        float distance = Vector3.Distance(origin,motor.FootPosition);
+                        Check(distance > 1.6f && arena.LabFootScoreDelta == 0,
+                            $"second stomp reposition fixture distance {distance:F2}, score delta {arena.LabFootScoreDelta}");
+                        Check(Vector3.Distance(origin,shoe.transform.parent.position)<.01f,"warning stayed locked");
+                        ToyDashSmoke.Capture("owner-foot-dodge");
+                        File.Copy("Logs/ToyDash-Chase/owner-foot-dodge.png",Output+"/dodge.png",true);
+                        InputSystem.RemoveDevice(keyboard);
+                        keyboard = null;
+                    }
+                    if (impacts == 3)
+                    {
+                        Check(Vector3.Distance(origin,shoe.transform.parent.position)>1.6f,"relocked on new position");
+                        for (int x = -12; x <= 12; x++)
+                        for (int z = -12; z <= 12; z++)
+                        {
+                            if (!Physics.Raycast(new Vector3(x, 12, z), Vector3.down, out var surface, 15,
+                                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                            if (surface.normal.y < .78f || surface.normal.y > .96f || surface.collider.bounds.size.magnitude < 4f) continue;
+                            grounded = true;
+                            motor.TeleportAndReset(surface.point + Vector3.up * .08f, motor.transform.rotation);
+                            File.AppendAllText(Output+"/result.txt", $"Slope fixture {surface.collider.name} normal {surface.normal}\n");
+                            return;
+                        }
+                    }
+                }
+                grounded = down;
+                if (impacts == 1 && warning.gameObject.activeSelf && keyboard == null)
+                {
+                    origin = shoe.transform.parent.position;
+                    keyboard = InputSystem.AddDevice<Keyboard>();
+                    motor.TeleportAndReset(origin + Vector3.right * 3f, motor.transform.rotation);
+                }
+            }
+            if (hud.LabDone(19) == 1)
+            {
+                float duration = Time.time - firstWarning;
+                Check(recovered==6,"six recoveries"); Check(captured && warnings == 6 && impacts == 6 && Mathf.Abs(duration-10f)<.35f, $"six impacts in {duration:F2}s");
+                Check(hud.LabAccepted(19)==1 && arena.Round.King && !shoe,"single gift settled, frenzy active, shoe removed");
+                Stop();
+            }
+        }
+        catch(Exception ex) { File.AppendAllText(Output+"/result.txt",ex+"\n"); Stop(); }
+    }
+    static void Stop()
+    {
+        if (keyboard != null && keyboard.added) InputSystem.RemoveDevice(keyboard);
+        SessionState.SetBool(Active,false);
+        EditorApplication.Exit(0);
+    }
+}

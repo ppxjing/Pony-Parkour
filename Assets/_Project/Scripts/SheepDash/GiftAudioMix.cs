@@ -1,0 +1,125 @@
+using UnityEngine;
+
+namespace ToyDash
+{
+    // Slots follow ToyGiftQueue. Empty entries already have a synchronized native cue.
+    internal sealed class GiftAudioMix
+    {
+        static readonly string[] cues = {
+            "Hammer", "Star", "Sheep", "Bubble", null, "Light", "Dark", "DiceUp", "DiceDown",
+            "Clones", "Gust", "LightM", "DarkM", "Rocket", "Meadow", "LightL", "DarkL",
+            "Train", "Hand", "Foot", null, null, "Vacuum", "Parcel", "Claw", null
+        };
+        readonly AudioClip[] clips = new AudioClip[cues.Length];
+        readonly AudioSource[] voices = new AudioSource[4];
+        readonly int[] ranks = new int[4];
+        readonly float[] levels = new float[4];
+        readonly AudioSource theme;
+        readonly float effects = PlayerPrefs.GetFloat("hunter-menu-effects-volume", .8f);
+        internal readonly float Music = PlayerPrefs.GetFloat("hunter-menu-music-volume", .65f);
+        internal readonly AudioClip Stomp, Unbox, Grip, Miss, Net;
+        AudioSource room;
+        float baseline, duck = 1;
+        int themeRank;
+        bool paused;
+
+        static AudioClip Load(string id)
+        {
+            var clip = Resources.Load<AudioClip>("ToyDash/GiftAudio/" + id);
+            if (!clip) Debug.LogWarning("Missing gift audio " + id);
+            return clip;
+        }
+
+        internal GiftAudioMix(GameObject host)
+        {
+            for (int i=0; i<cues.Length; i++)
+                if (cues[i]!=null) clips[i]=Load(cues[i]);
+            Stomp=Load("Stomp");
+            Unbox=Load("Unbox");
+            Grip=Load("Grip");
+            Miss=Load("Miss");
+            Net=Load("Net");
+            theme=host.AddComponent<AudioSource>();
+            theme.playOnAwake=false;
+            theme.priority=48;
+            theme.volume=.48f*Music;
+            for (int i=0; i<voices.Length; i++)
+            {
+                voices[i]=host.AddComponent<AudioSource>();
+                voices[i].playOnAwake=false;
+            }
+        }
+
+        internal void Bind(AudioSource music)
+        {
+            room=music;
+            if (room) baseline=room.volume;
+        }
+
+        internal void Cue(int slot, bool stage)
+        {
+            var clip=clips[slot];
+            if (!clip || paused) return;
+            int rank=slot switch {
+                19 or 24 => 4, 17 or 23 => 3, 13 or 14 or 15 or 16 => 2, _ => 0
+            };
+            if (rank==0) { PlayOneShot(clip,.42f); return; }
+            if (stage || Music<=0 || (theme.isPlaying && themeRank>=rank)) return;
+            themeRank=rank;
+            theme.clip=clip;
+            theme.Play();
+        }
+
+        // Reserve a separate music voice. Repeated samples share a short refractory period.
+        internal void PlayOneShot(AudioClip clip, float gain, int rank=1, float pitch=1)
+        {
+            if (!clip || paused || effects<=0) return;
+            int pick=-1, lowest=rank;
+            for (int i=0; i<voices.Length; i++)
+            {
+                var v=voices[i];
+                if (!v.isPlaying) { pick=i; lowest=-1; continue; }
+                if (v.clip==clip && v.time<.095f) return;
+                if (ranks[i]<lowest) { lowest=ranks[i]; pick=i; }
+            }
+            if (pick<0) return;
+            var source=voices[pick];
+            ranks[pick]=rank;
+            levels[pick]=Mathf.Min(.46f,gain)*effects;
+            source.volume=levels[pick];
+            source.priority=140-25*rank;
+            source.pitch=pitch;
+            source.clip=clip;
+            source.Play();
+        }
+
+        internal void Tick(bool hold, bool stage, float dt)
+        {
+            if (paused!=hold)
+            {
+                paused=hold;
+                foreach(var v in voices) { if (hold) v.Pause(); else v.UnPause(); }
+                if (hold) theme.Pause(); else theme.UnPause();
+            }
+            if (hold) return;
+            if (stage) theme.Stop();
+            int active=0;
+            foreach(var v in voices) if (v.isPlaying) active++;
+            float headroom=(stage ? .64f : theme.isPlaying ? .78f : 1f)/Mathf.Sqrt(Mathf.Max(1,active));
+            for (int i=0;i<voices.Length;i++)
+                voices[i].volume=levels[i]*headroom;
+            float target=stage ? .08f : theme.isPlaying ? .26f : active>=3 ? .65f : 1;
+            duck=Mathf.MoveTowards(duck,target,dt*(target<duck ? 10 : 2));
+            if (room) room.volume=baseline*duck;
+        }
+
+        internal void Reset()
+        {
+            foreach(var v in voices) v.Stop();
+            theme.Stop();
+            paused=false;
+            duck=1;
+            if (room) room.volume=baseline;
+        }
+    }
+}

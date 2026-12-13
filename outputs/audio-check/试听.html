@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>牧羊女 · 礼物试听</title>
+<style>body{background:#f8f5eb;color:#23433b;font:16px/1.6 system-ui;max-width:820px;margin:6vh auto;padding:18px}
+h1{margin:0}p{color:#52655d}audio{width:100%;margin:12px 0}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:10px}
+button{font:inherit;border:1px solid #c4d5bc;border-radius:13px;background:white;padding:16px 10px;cursor:pointer;color:inherit}
+button:hover,button.on{background:#205549;color:white}small{display:block;opacity:.75}</style>
+<h1>牧羊女 · 礼物试听</h1><p>选择一个声音单独试听，或播放全部。原始采样不包含关卡音乐和混音。</p>
+<audio controls></audio><main><button data-id="Gifts">▶ 播放全部<small>27 段</small></button>
+<button data-id="Hammer">落锤<small>Hammer</small></button><button data-id="Star">星星加速<small>Star</small></button><button data-id="Sheep">冠名羊<small>Sheep</small></button><button data-id="Bubble">弹飞泡泡<small>Bubble</small></button><button data-id="Light">小净化<small>Light</small></button><button data-id="Dark">小黑化<small>Dark</small></button><button data-id="LightM">中净化<small>LightM</small></button><button data-id="DarkM">中黑化<small>DarkM</small></button><button data-id="LightL">大净化<small>LightL</small></button><button data-id="DarkL">大黑化<small>DarkL</small></button><button data-id="DiceUp">净化骰子<small>DiceUp</small></button><button data-id="DiceDown">黑化骰子<small>DiceDown</small></button><button data-id="Clones">影分身<small>Clones</small></button><button data-id="Gust">旋风<small>Gust</small></button><button data-id="Rocket">火箭支援<small>Rocket</small></button><button data-id="Meadow">牧场音乐盒<small>Meadow</small></button><button data-id="Train">玩具火车<small>Train</small></button><button data-id="Hand">主人的手<small>Hand</small></button><button data-id="Foot">大脚登场<small>Foot</small></button><button data-id="Stomp">大脚踩踏<small>Stomp</small></button><button data-id="Parcel">快递盒<small>Parcel</small></button><button data-id="Unbox">拆箱<small>Unbox</small></button><button data-id="Claw">娃娃机<small>Claw</small></button><button data-id="Grip">抓取<small>Grip</small></button><button data-id="Miss">落空<small>Miss</small></button><button data-id="Vacuum">扫地机入场<small>Vacuum</small></button><button data-id="Net">回收<small>Net</small></button></main>
+<script>const a=document.querySelector('audio')
+function clearActive(){document.querySelectorAll('.on').forEach(b=>b.classList.remove('on'))}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{clearActive();b.classList.add('on')
+a.src=b.dataset.id==='Gifts'?'Gifts.wav':'../../Assets/_Project/Resources/ToyDash/GiftAudio/'+b.dataset.id+'.wav';a.play()})
+a.onended=clearActive</script></html>

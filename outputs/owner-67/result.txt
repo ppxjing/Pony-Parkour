@@ -1,0 +1,8 @@
+PASS single accepted
+PASS standing hit score -1
+PASS impact rendered and frenzy applied
+PASS dodge gift accepted
+PASS movement dodged, score 0
+PASS warning stayed locked
+PASS ten gifts accepted
+PASS all ten settled and frenzy active

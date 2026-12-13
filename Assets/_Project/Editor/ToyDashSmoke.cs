@@ -62,11 +62,11 @@ public static class ToyDashSmoke
             Require(arena.Round.Status == RoundStatus.Playing, "Scene failed to start through HUD");
             var round = arena.Round;
             Require(arena.Gifts.Apply(round, "a", "viewer", "Milo", Polarity.Chase, 200), "Chase gift");
-            Require(round.Side == Polarity.Chase && round.LockSeconds == 5, "Immediate flip");
+            round.Tick(SheepRound.WarningSeconds);
+            Require(round.Side == Polarity.Chase, "Countdown flip");
             Require(arena.Gifts.Apply(round, "b", "viewer", "Milo", Polarity.Catch, 420), "Catch gift");
-            Require(round.Pending && round.Side == Polarity.Chase,"Locked reversal");
-            round.Tick(5);
-            Require(round.WarningRemaining == 0 && round.Side == Polarity.Catch, "Warning cancellation");
+            round.Tick(SheepRound.WarningSeconds);
+            Require(round.Side == Polarity.Catch, "Countdown purification");
             Require(!arena.Gifts.Apply(round, "b", "viewer", "Milo", Polarity.Catch, 1), "Gift dedup");
             Require(arena.Gifts.TopThree(Polarity.Catch).Single().Contribution == 420 &&
                 arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 200, "Independent rankings");

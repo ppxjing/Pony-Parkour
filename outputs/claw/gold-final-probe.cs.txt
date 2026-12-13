@@ -1,0 +1,75 @@
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.AI;
+using System.Reflection;
+using System.Collections;
+using System.IO;
+using ToyDash;
+[InitializeOnLoad]
+static class ClawMagnetCheck {
+ const string key="magnet-test", marker="Temp/check-magnet", path="outputs/claw/gold-final";
+ static ClawMagnetCheck(){EditorApplication.update+=Tick;}
+ static SheepArena a;
+ static Camera cam;
+ static int phase,shot,frame;
+ static readonly float[] times={.25f,1.25f,2.25f,3.25f,4.25f,5.25f,6.25f,7.25f,8.25f,9.25f,10.25f};
+ static int goldenCount;
+ static float goldenAt;
+ static float next;
+ static bool snap;
+ const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ static object F(string k)=>typeof(SheepArena).GetField(k,flags).GetValue(a);
+ static void Call(string k,params object[] args)=>typeof(SheepArena).GetMethod(k,flags).Invoke(a,args);
+ static void Log(string s)=>File.AppendAllText(path+".txt",Time.time+" "+s+"\n");
+ public static void Begin(){ AssetDatabase.ImportAsset("Assets/_Project/Scripts",ImportAssetOptions.ForceUpdate|ImportAssetOptions.ImportRecursive|ImportAssetOptions.ForceSynchronousImport); UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/_Project/Scenes/ToyDash_Playtest.unity"); File.WriteAllText(marker,"test"); }
+ static void End(){EditorApplication.Exit(0);SessionState.SetBool(key,false);EditorApplication.isPlaying=false;}
+ static void Tick(){
+ if(!SessionState.GetBool(key,false)){
+ if(!File.Exists(marker)||(EditorApplication.isPlayingOrWillChangePlaymode&&!Application.isPlaying)||EditorApplication.isCompiling||UnityEngine.SceneManagement.SceneManager.GetActiveScene().name!="ToyDash_Playtest")return;
+ File.Delete(marker);File.WriteAllText(path+".txt","begin\n");SessionState.SetBool(key,true);if(!Application.isPlaying)EditorApplication.isPlaying=true;return;}
+ if(!Application.isPlaying||Time.frameCount==frame)return;
+ frame=Time.frameCount;
+ try{Run();}catch(System.Exception e){Log(e.ToString());End();}
+ }
+ static void Run(){
+ if(Time.time>60){Log("timeout phase="+phase);End();return;}
+ if(phase==0){
+ var h=Object.FindFirstObjectByType<SheepHud>();if(!h && Time.time>1 && phase==0 && !snap){snap=true;Log("reload");UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode("Assets/_Project/Scenes/ToyDash_Playtest.unity",new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));return;} if(!h||Time.time<.6f)return;
+ h.StartRound();a=Object.FindFirstObjectByType<SheepArena>();Log("queued "+h.ReceiveGift("ClawMachine",2));phase++;return;}
+ if(phase==1||phase==3){
+ if((int)F("credits")==0 || (bool)F("usingClaw") || Time.time<3)return;
+ cam=(Camera)F("view");cam.aspect=16f/9;Call("EnterClaw");Call("FrameClaw",0f);phase++;shot=0;next=Time.time+1.65f;Log("entry "+phase);return;}
+ float cycle=(float)F("cycle");
+ bool gold=(bool)typeof(SheepArena).GetProperty("Golden",flags).GetValue(a);
+ float elapsed=15-(float)F("clawSeconds");
+ if((float)F("summary")>0){
+ float duration=Time.time-goldenAt;
+ var cab=F("cabinet");
+ bool ring=((Renderer)cab.GetType().GetField("ring",flags).GetValue(cab)).enabled;
+ Log("summary total="+F("clawTotal")+" grabs="+shot+" gold duration="+duration+" credits="+F("credits")+" cycle="+cycle+" ring="+ring);
+ if(elapsed!=15 || cycle!=0 || ring || duration<2.13f || duration>2.4f || (phase==2 && (shot!=11 || goldenCount!=1 || (int)F("credits")!=1)) || (phase==4 && (shot!=1 || (int)F("credits")!=0 || (int)F("clawTotal")!=0)))throw new System.Exception("failed");
+ phase++;if(phase==5){Log("PASS");End();}return;}
+ if(cycle>0 || (float)F("entry")<1)return;
+ if(shot==0 && elapsed<1 && (gold || (int)F("clawTotal")!=0))throw new System.Exception("did not reset");
+ if(shot>=times.Length || (phase==4 && shot>0))throw new System.Exception("extra turn");
+ if(elapsed<(phase==2?times[shot]:10.15f))return;
+ if(gold){goldenCount++;goldenAt=Time.time;}
+ if(gold!=(shot==10 || phase==4))throw new System.Exception("wrong golden timing");
+ var flock=(IList)F("flock");
+ Vector3 p=new Vector3(3.1f,.15f,6.5f);
+ foreach(var s in flock){
+ var agent=(NavMeshAgent)s.GetType().GetField("Agent").GetValue(s);
+ var q=agent.transform.position;var v=cam.WorldToViewportPoint(q);
+ if(v.x<.1f||v.x>.9f||v.y<.1f||v.y>.88f)continue;
+ p=q;break;
+ }
+ Call("AimClaw",(Vector2)cam.WorldToScreenPoint(p));
+ var locks=(IList)F("clawLocks");
+ if(phase==4) locks.Clear(); else if(gold && locks.Count==0)throw new System.Exception("empty test target");
+ int before=flock.Count;
+ Call("StartGrab");shot++;
+ Log("click="+shot+" elapsed="+elapsed+" gold="+gold+" removed="+(before-flock.Count)+" total="+F("clawTotal"));
+ }
+}
+
+

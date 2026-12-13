@@ -1,0 +1,215 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hunter or Prey · Mode switch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#051c23;color:#03262b;display:grid;place-items:center;height:100dvh;font:italic 1000 16px Arial,sans-serif}
+main{width:min(100vw,177.77778vh);aspect-ratio:16/9;container-type:inline-size;position:relative;overflow:hidden;background:center/cover url("../../../Logs/SeaBefore.png");isolation:isolate;--next:#ffafc2;--save:#026855;--blue:#96ceff;--pink:#ffadbf}
+main.catch{--next:var(--blue);--save:#af2350}
+main:before{content:"";position:absolute;inset:0;background:linear-gradient(#00122199,transparent 59%,#011e2c77)}
+section{position:absolute;inset:0;--tone:var(--blue);--cut:polygon(0 0,8% 0,25% 43%,20% 40%,30% 58%,24% 56%,11% 100%,0 100%);pointer-events:none}
+section.r{transform:scaleX(-1);--tone:var(--pink)}
+section:before,section:after{content:"";position:absolute;inset:0;clip-path:var(--cut);background:#03262b}
+section:after{background:radial-gradient(#0420322b 19%,transparent 21%) 0 0/.8cqw .8cqw,linear-gradient(115deg,var(--tone),#fff 51%);transform:translateX(-.55cqw)}
+section img{position:absolute;z-index:1;width:24%;left:-5%;top:27%;transform:rotate(12deg);filter:drop-shadow(.3cqw .55cqw #03262b33);transition:all .34s}
+main:not(.catch) .r img,.catch .l img{width:30%;top:21%;left:-5%}
+svg{position:absolute;width:100%;z-index:1;inset:0}
+header,h1,article,footer{position:absolute;left:50%;translate:-50%;margin:0;white-space:nowrap;text-align:center}
+header{width:35%;aspect-ratio:493/123;background:center/contain no-repeat url("../../../Assets/_Project/Resources/RoundResults/Header_plate.png");top:1%;font-size:2.65cqw;line-height:8.45cqw;letter-spacing:-.11cqw}
+h1,article{font-family:"Arial Black",Arial,sans-serif;line-height:1;paint-order:stroke fill;-webkit-text-stroke:.87cqw #03262b;text-shadow:0 .64cqw #03262b;color:var(--next);transform:rotate(-3deg);top:16%;font-size:6.1cqw;letter-spacing:-.35cqw}
+article{top:28%;font-size:11.1cqw;color:#ffda23;transform:rotate(-5deg)}
+article.pop{animation:pop .36s ease-out}@keyframes pop{from{scale:1.12}65%{scale:.96}}
+footer{bottom:4.5%;width:50%;background:#ffe8cfe8;border:.36cqw solid;border-radius:2.2cqw;box-shadow:0 .48cqw #ffc400,0 .78cqw #03262b,inset 0 .2cqw #fff;padding:1.85cqw 0 .82cqw;font-size:2.5cqw;letter-spacing:-.1cqw}
+aside{position:absolute;width:82%;left:9%;top:-1cqw;border:.25cqw solid;border-radius:2cqw;height:1.85cqw;background:linear-gradient(90deg,#79c6ff 50%,#fa88a5 50%);box-shadow:inset 0 .25cqw #fff8}
+aside img{position:absolute;width:9%;left:var(--pos);top:50%;translate:-50% -50%;transition:left .25s}
+small{display:block;font-size:1.53cqw;letter-spacing:0;color:var(--save);margin-top:.19cqw}
+nav{position:absolute;bottom:0;display:flex;justify-content:space-between;width:100%;z-index:2}
+button{cursor:pointer;background:#03262b;color:white;border:0;padding:.45cqw 1cqw;font:bold 1.1cqw Arial;opacity:0}
+button:hover,button:focus{opacity:1}
+.done article{font-size:7cqw;top:33%}.done aside{display:none}.done footer{padding-top:.9cqw}
+main{--pink:#fa6d99;--blue:#5bc4ff}
+main:not(.catch) .l,.catch .r{scale:.62;filter:grayscale(.83) brightness(.74)}
+.l{transform-origin:left center}.r{transform-origin:center;right:0}
+main:not(.catch) .r{right:0}
+.catch .r{transform:scaleX(-1) translateX(-30.65%)}
+section{transition:scale .28s,filter .28s}
+main:not(.catch) .r img,.catch .l img{width:32%;top:20%;left:-5%}
+main:before{background:linear-gradient(#14202be6,transparent 62%,#011e2c77),linear-gradient(270deg,#cf22685c,transparent 57%)}
+.catch:before{background:linear-gradient(#14202be6,transparent 62%,#011e2c77),linear-gradient(90deg,#1baaff69,transparent 57%)}
+header{color:transparent;top:-.5%}
+h1{top:3.5%;font-size:3.1cqw;letter-spacing:-.1cqw;transform:none;color:#03262b;-webkit-text-stroke:0;text-shadow:none}
+article,.done article{top:14%;font-size:10cqw}
+.done article{font-size:3.25cqw;top:20%;letter-spacing:-.16cqw}
+.race{position:absolute;top:14%;left:27%;width:46%;height:35%;filter:drop-shadow(0 .32cqw #061c2c70)}
+.race svg{position:static;overflow:visible}
+.catch .flee,main:not(.catch) .hunt{display:none}
+.flee .girl{transform:translate(205px,22px) scale(-.88,.88)}
+.hunt .girl{transform:translate(6px,0)}
+.bounce{animation:stride .42s infinite alternate ease-in-out}
+@keyframes stride{to{translate:0 -8px}}
+.arrow{animation:dash .65s infinite ease-in-out}
+@keyframes dash{from{translate:-12px;opacity:.65}to{translate:12px}}
+.blind :is(header,h1,article,footer,nav){visibility:hidden}
+#flock{--fur:url(#plum)}.catch #flock{--fur:url(#wool)}
+#flash path:first-child{opacity:.18}
+main>svg{z-index:0}section img{z-index:2}.race,article,footer,h1,header{z-index:3}nav{z-index:5}
+.race{filter:drop-shadow(0 .22cqw 0 #fffae5) drop-shadow(0 .45cqw .15cqw #00152c80)}
+section img{animation:breathe 1.3s infinite ease-in-out alternate}
+@keyframes breathe{to{translate:0 -1cqw;rotate:-4deg}}
+.done .race{animation:win .45s ease-out}
+@keyframes win{35%{scale:1.07}}
+</style>
+<main>
+<section class="l"><img src="../../../Assets/_Project/Resources/RoundResults/Happy_sheep.png"></section>
+<section class="r"><img src="../../../Assets/_Project/Resources/RoundResults/Evil_sheep.png"></section>
+<svg viewBox="0 0 1600 900"><defs><g id="flash" fill="#fff9e8"><path d="M0 80L405 318 0 127M0 168L280 280 0 181M0 760L413 531 0 815M0 702L237 594 0 719M0 26L230 193 0 44"/><path fill="#ffda18" stroke="#03262b" stroke-width="6" d="M285 609l13 35 36 11-36 13-13 38-14-38-35-13 35-11zM385 152l8 23 23 8-23 9-8 23-9-23-22-9 22-8z"/></g></defs><use href="#flash"/><use href="#flash" transform="translate(1600) scale(-1 1)"/></svg>
+<div class="race">
+<svg viewBox="0 0 600 220" stroke="#072935" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="cap" x2=".3" y2="1"><stop stop-color="#d5fbff"/><stop offset=".58" stop-color="#72cafe"/><stop offset="1" stop-color="#3579c3"/></linearGradient>
+<linearGradient id="dress" x2=".25" y2="1"><stop stop-color="#fff58b"/><stop offset="1" stop-color="#ffac28"/></linearGradient>
+<linearGradient id="hair" x2="0" y2="1"><stop stop-color="#df8043"/><stop offset="1" stop-color="#813326"/></linearGradient>
+<linearGradient id="wool" x2=".2" y2="1"><stop stop-color="#fffef8"/><stop offset="1" stop-color="#ffdba8"/></linearGradient>
+<linearGradient id="plum" x2=".2" y2="1"><stop stop-color="#d870ad"/><stop offset="1" stop-color="#78356e"/></linearGradient>
+<g id="boot"><path fill="#fff1d3" d="M-8 0h16v32H-8z"/><path fill="#994a34" d="M-11 18h22v9q21 0 19 14h-41z"/><path d="M-9 22H9" stroke="#ffc94a" stroke-width="4"/><path d="M-10 41h40" stroke-width="6"/></g>
+<g id="limb"><path d="M0 0v31" stroke-width="22"/><path d="M0 0v31" stroke="#fff0d8" stroke-width="13"/></g>
+<g id="leg"><path fill="#423444" d="M-8 0h16v28q-10 6-16 0z"/><path d="M-6 19H6" stroke="#916382" stroke-width="3"/></g>
+<g id="hoof"><use href="#leg"/><circle cy="2" r="10" fill="var(--fur)"/></g>
+<g id="fist"><path fill="#ffddbc" d="M-9 6q-5-9 0-14 5-6 10-1 10-5 11 5 5 15-13 14z"/></g>
+<g id="chev"><path fill="url(#dress)" d="M-22-18H1l22 18L1 18h-23L-2 0Z"/><path d="M-10-13H0l11 9" stroke="#fff7c6" stroke-width="3" fill="none"/></g>
+</defs>
+<g id="tracks" stroke="none"></g>
+<g id="runner">
+<g id="rearArm"><path d="M92 111L60 129 33 111" fill="none" stroke-width="21"/><path d="M92 111L60 129 33 111" fill="none" stroke="#ffccac" stroke-width="12"/><use href="#fist" x="32" y="110"/></g>
+<g id="thigh0"><use href="#limb"/><use id="knee0" href="#boot"/></g>
+<g id="thigh1"><use href="#limb"/><use id="knee1" href="#boot"/></g>
+<path fill="url(#cap)" d="M89 91q-26 4-20 23l12 3-3 16 40 5 10-37z"/>
+<g id="skirt">
+<path fill="#fff1d8" d="M26 143q-5 17 11 15 1 12 16 8 7 13 21 5 13 12 23 1 18 6 24-7l13-10z"/>
+<path fill="url(#dress)" d="M82 119q-37-6-67 26 58 36 121 12l-21-31z"/>
+<path d="M35 145q17-16 36-16M62 151l16-16" stroke="#fff28b" fill="none"/>
+<path fill="#fff7dd" d="M94 123q-8 23-29 27 32 14 65-1l-17-24Z"/>
+<path d="M80 121l34 6" stroke="#95482a" stroke-width="7"/>
+</g>
+<g id="head">
+<g id="pony"><path fill="url(#hair)" d="M70 53Q27 29 3 61q15 0 14 9-7 9-24 6 15 25 61 7l18-16z"/><path d="M17 58q15-8 30 0" stroke="#ffac63" fill="none"/><path fill="#ff797b" d="M53 62Q10 23 31 71q-20 35 24 6z"/></g>
+<path fill="#ffdebc" d="M70 40Q112 12 147 46l7 25q14 28-28 33-60 2-56-64Z"/>
+<path fill="url(#hair)" d="M74 89Q43 21 126 23l26 27q-19 5-29-6-3 12-24 19 4 17-7 26z"/>
+<path fill="url(#cap)" d="M78 91Q40 89 43 69 20 51 42 33 39 13 66 14 80-5 101 9 132 4 136 32 76 41 78 91z"/>
+<path fill="none" stroke="#efffff" stroke-width="6" d="M52 44Q46 29 68 27M78 21l7-2"/>
+<path fill="#fff4d7" d="M79 95Q53 49 118 25 145 16 147 35q-63 8-55 56z"/>
+<circle cx="75" cy="68" r="11" fill="#ff808c"/><circle cx="75" cy="68" r="4" fill="#ffea65" stroke="none"/>
+<path d="M96 78q-13-10-11 3 2 12 15 7" fill="#ffca9d" stroke-width="3"/>
+<ellipse cx="111" cy="82" rx="11" ry="5" fill="#ff8b89" stroke="none"/>
+<ellipse cx="132" cy="67" rx="6" ry="10" fill="#062733" stroke-width="2"/>
+<circle cx="134" cy="63" r="2.7" fill="white" stroke="none"/>
+<g class="hunt"><path d="M119 50l20 6m-16 30q12 3 17-5" fill="none"/><path fill="#ffdf3e" d="M154 34l7-21 10 5z"/></g>
+<g class="flee"><ellipse cx="139" cy="88" rx="8" ry="9" fill="#8f3152"/><path d="M119 55l10-7"/><path d="M16 27Q-17-7-16 19q4 14 32 8ZM14 42Q-15 34-5 51q7 8 19-9Z" fill="#7deaff"/></g>
+</g>
+<g id="frontArm"><path d="M115 114l28 9 21-27" fill="none" stroke-width="22"/><path d="M115 114l28 9 21-27" fill="none" stroke="#ffddbc" stroke-width="13"/>
+<path fill="url(#cap)" d="M114 100q20-1 21 16l-9 13q-27-1-12-29z"/>
+<g class="hunt"><path d="M148 136l37-95q11-27 29-15 17 16-5 28" fill="none" stroke-width="15"/><path d="M148 136l37-95q11-27 29-15 17 16-5 28" stroke="url(#dress)" stroke-width="7" fill="none"/><path d="M183 48l12 5-17 13z" fill="#ff776e"/></g>
+<use href="#fist" x="163" y="97"/></g></g><g id="flock">
+<use id="hoof0" href="#hoof"/><use id="hoof1" href="#hoof"/>
+<circle cx="14" cy="64" r="15" fill="var(--fur)"/>
+<path d="M25 78Q6 66 23 49 19 22 44 24 60 5 79 20 100 7 119 33 153 37 144 66 163 89 136 97 127 120 102 110 86 126 67 111 43 123 33 102 13 101 25 78Z" fill="var(--fur)"/>
+<path d="M35 51q-1-14 17-15 7-10 18-6m-41 33 1-1" stroke="#fff" stroke-opacity=".65" stroke-width="7" fill="none"/>
+<use id="hoof2" href="#hoof"/><use id="hoof3" href="#hoof"/>
+<g id="muzzle">
+<path d="M99 45q-13-22 12-28 13-24 35-7 24-8 31 16 22-1 22 20 19 14-4 32 3 25-23 25-16 20-36 3-27 8-29-16-32-6-8-45Z" fill="var(--fur)"/>
+<path d="M109 45q-30-14-35 11 1 26 32 11M187 41q26-16 29 8 0 18-17 15" fill="var(--fur)"/>
+<path d="M85 58q6-9 14-4m104-6 4 2" fill="none" stroke="#f8899c" stroke-width="8"/>
+<g class="hunt"><path d="M123 58q7-21 17-2m23-1q9-21 16-1" fill="none"/><path d="M137 68q14 9 30-1-14 34-30 1Z" fill="#fa737c"/><path d="M117 71l8-3m55 0 7 2" stroke="#ffa69b" stroke-width="9"/></g>
+<g class="flee"><path fill="#fff5d8" d="M117 38l29 18q-26 14-29-18ZM187 35l-28 20q28 12 28-20Z"/><path fill="#fff" d="M127 67q24 10 51-1-25 43-51 1Z"/><path d="M144 73v12m15-12v11" stroke-width="3"/></g>
+<path d="M113 7L99-12l11-5 9 21ZM130 0l-2-23 13 2-6 22Z" fill="#ffdf21" stroke-width="3"/>
+</g></g>
+<g id="trail"><use href="#chev"/><use href="#chev"/><use href="#chev"/></g>
+</svg></div><header></header><h1></h1><article></article>
+<footer><aside><img src="../../../Assets/_Project/Resources/RoundResults/Balance_thumb.png"></aside><b></b><small></small></footer>
+<nav><button onclick="start(!reverse)">↔ Switch direction</button><button onclick="gift()">Simulate gift</button></nav>
+</main>
+<script>
+const $=s=>document.querySelector(s),m=$('main'),put=(s,t)=>$(s).textContent=t
+let reverse=false,seconds,points,timer
+function start(r){
+ born=performance.now();reverse=r;seconds=5;points=80;m.classList.remove('done');m.classList.toggle('catch',r)
+ put('header','SWITCHING TO');put('h1',r?'CATCH SHEEP':'RUN AWAY')
+ put('b',r?'SEND BLACKEN FLOCK':'SEND PURIFY FLOCK')
+ update();tick()
+}
+function update(){
+ m.style.setProperty('--pos',(50+(reverse?-1:1)*points/5)+'%')
+ put('small',points+' PTS TO KEEP '+(reverse?'RUNNING':'CATCHING'))
+}
+function tick(){
+ clearTimeout(timer)
+ if(!seconds)return end(false)
+ put('article',seconds--);$('article').className='';void m.offsetWidth;$('article').className='pop'
+ timer=setTimeout(tick,1000)
+}
+function gift(){
+ if(m.classList.contains('done'))return
+ points-=40;update();if(!points)end(true)
+}
+function end(saved){
+ clearTimeout(timer);m.classList.add('done')
+ if(saved){reverse=!reverse;m.classList.toggle('catch',reverse)}
+ put('h1',reverse?'CATCH SHEEP':'RUN AWAY');put('header',saved?'MODE SAVED!':'MODE SWITCH!')
+ put('article',saved?'SAFE!':'GO!');put('b',reverse?'CATCH THE SHEEP!':'DODGE THE SHEEP!')
+ put('small',saved?'THANKS FOR THE GIFTS!':'')
+ timer=setTimeout(()=>start(!reverse),1800)
+}
+document.onkeydown=e=>{if(e.key.toLowerCase()==='h')m.classList.toggle('blind');else if(e.code==='Space') {e.preventDefault();if(!e.repeat)gift()}else if(e.key==='ArrowRight')start(!reverse)}
+const rig=id=>document.getElementById(id),tr=(id,t)=>rig(id).setAttribute('transform',t)
+let beat=0,prev=0,born=0
+const rays=Array.from({length:36},(_,i)=>{
+ const el=document.createElementNS('http://www.w3.org/2000/svg','path')
+ el.setAttribute('fill',i%4?'#fff9de':'#ffdb28')
+ el.setAttribute('d','M0 0l'+(40+i*73%185)+' '+(2+i%7)+'V-'+(2+i%7)+'Z')
+ $('main>svg').append(el);return el
+})
+function animate(now){
+ const dt=Math.min(50,now-prev);prev=now
+ const active=!m.classList.contains('done'), fast=active&&seconds<2
+ beat+=dt/(fast?365:490)
+ const a=beat*2*Math.PI,s=Math.sin(a),c=Math.cos(a),jump=Math.abs(s),dir=reverse?1:-1
+ const approach=active?Math.min(1,(now-born)/5000):1
+ const x=reverse?5+20*approach:194+7*approach
+ tr('runner','translate('+x+' '+(28-8*jump)+') scale('+(dir*.88)+' .88)')
+ for(let i=0;i<2;i++){
+ const z=i?1:-1
+ tr('thigh'+i,'translate('+(91+z*8)+' 141) rotate('+(-44*s*z-13)+')')
+ tr('knee'+i,'translate(0 30) rotate('+(32-27*c*z)+')')
+ }
+ tr('rearArm','rotate('+(-35*s+12)+' 92 111)')
+ tr('frontArm','rotate('+(reverse?10*s:34*s+19)+' 115 114)')
+ tr('head','rotate('+(4*c+3)+' 102 96)')
+ tr('pony','rotate('+(11*s)+' 59 62)')
+ tr('skirt','rotate('+(5*c+4)+' 95 125)')
+ const b=a*1.25,k=Math.sin(b),h=Math.cos(b)
+ tr('flock',reverse?'translate(396 '+(71-16*k)+') scale(.85)':'translate('+(625-20*approach)+' '+(44-18*k)+') scale(-1.09 1.09)')
+ for(let i=0;i<4;i++)tr('hoof'+i,'translate('+[56,99,39,121][i]+' '+[94,95,97,96][i]+') rotate('+((i%2?-1:1)*(24+42*h)+(i<2?16:-16))+')')
+ tr('muzzle','rotate('+(-7*h)+' 127 68)')
+ tr('trail','translate(300 173) scale('+dir+' 1)')
+ Array.from(rig('trail').children).forEach((e,i)=>{
+ const u=(beat*1.5-i/3+1)%1,glow=Math.pow(1-u,2)
+ e.setAttribute('transform','translate('+((i-1)*47+5*s)+' 0) scale('+(0.82+.22*glow)+')')
+ e.style.opacity=.54+.46*glow
+ })
+ rays.forEach((e,i)=>{
+ const u=(beat*(.55+i%5*.09)+i*.618)%1
+ const right=i%2, y=i%4<2?(i*317)%280:630+(i*317)%270
+ const xx=right?1600:0, yy=y-450
+ const d=(right===Number(reverse)?.78:1)
+ e.setAttribute('transform','translate('+xx+' '+y+') rotate('+(Math.atan2(yy,right?800:-800)*180/Math.PI)+') translate('+((u-1)*d*490)+' 0) scale('+d+' 1)')
+ e.style.opacity=.86*Math.sin(Math.PI*u)
+ })
+ requestAnimationFrame(animate)
+}
+requestAnimationFrame(animate)
+
+start(false)
+</script></html>
+
+
+
+
+

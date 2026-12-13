@@ -1,0 +1,55 @@
+PASS single accepted
+PASS press 1 scale 0.24 delta -1
+PASS contact 1 camera angle 2.462
+PASS warning 1 visible 0.483s until contact
+PASS wave 1 at 0.63s, before frenzy
+PASS standing hit -1
+PASS recovered 1 after 0.325s angle 0.000
+PASS press 2 scale 1.00 delta 0
+PASS contact 2 camera angle 2.462
+PASS warning 2 visible 0.504s until contact
+PASS wave 2 at 2.08s, before frenzy
+PASS second stomp reposition fixture distance 3.00, score delta 0
+PASS warning stayed locked
+PASS recovered 2 after 0.331s angle 0.000
+PASS press 3 scale 0.24 delta -1
+PASS contact 3 camera angle 2.462
+PASS warning 3 visible 0.493s until contact
+PASS wave 3 at 3.43s, before frenzy
+PASS relocked on new position
+Slope fixture Skate normal (0.51, 0.86, -0.02)
+PASS recovered 3 after 0.321s angle 0.000
+PASS press 4 scale 0.24 delta -1
+PASS contact 4 camera angle 2.462
+PASS warning 4 visible 0.501s until contact
+PASS wave 4 at 4.68s, before frenzy
+PASS recovered 4 after 0.320s angle 0.000
+PASS press 5 scale 0.24 delta -1
+PASS contact 5 camera angle 2.462
+PASS warning 5 visible 0.500s until contact
+PASS wave 5 at 5.83s, before frenzy
+PASS recovered 5 after 0.320s angle 0.000
+PASS press 6 scale 0.24 delta -1
+PASS contact 6 camera angle 2.462
+PASS warning 6 visible 0.504s until contact
+PASS wave 6 at 6.88s, before frenzy
+PASS recovered 6 after 0.322s angle 0.000
+PASS press 7 scale 0.24 delta -1
+PASS contact 7 camera angle 2.462
+PASS warning 7 visible 0.499s until contact
+PASS wave 7 at 7.83s, before frenzy
+PASS recovered 7 after 0.323s angle 0.000
+PASS press 8 scale 0.24 delta -1
+PASS contact 8 camera angle 2.462
+PASS warning 8 visible 0.505s until contact
+PASS wave 8 at 8.73s, before frenzy
+PASS recovered 8 after 0.326s angle 0.000
+PASS press 9 scale 0.24 delta -1
+PASS contact 9 camera angle 2.462
+PASS warning 9 visible 0.497s until contact
+PASS wave 9 at 9.63s, before frenzy
+PASS recovered 9 after 0.321s angle 0.000
+PASS scale restored
+PASS nine recoveries
+PASS nine impacts in 9.99s
+PASS single gift settled, frenzy active, shoe removed

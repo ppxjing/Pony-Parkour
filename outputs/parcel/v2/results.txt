@@ -1,0 +1,37 @@
+ToyDash_Playtest, 100 wild sheep, 1 gift per round
+trial=0 side=Catch flock=100 feet=(-8.32, 0.18, -0.22)
+boxes=10 occupied=10 sheep=15 unique=15 max=3
+target=(-3.92, 0.40, -3.86) cameraDist=12.03692 hint=True distance=2.101651
+trigger=True shield=0 delta=1
+frame=15 cameraDist=11.95356 delta=13 follows=12 shield=0 trapped=3 boxes=10 visible=12
+frame=48 cameraDist=11.95353 delta=16 follows=15 shield=0 trapped=0 boxes=10 visible=15
+frame=82 cameraDist=3.721442 delta=16 follows=15 shield=0 trapped=0 boxes=9 visible=15
+frame=119 cameraDist=3.721442 delta=16 follows=15 shield=0 trapped=0 boxes=0 visible=15
+trial=1 side=Chase flock=100 feet=(-8.32, 0.18, -0.22)
+boxes=10 occupied=10 sheep=30 unique=30 max=3
+target=(-11.49, 0.94, -4.59) cameraDist=11.83243 hint=True distance=2.101653
+trigger=True shield=2.933333 delta=0
+frame=15 cameraDist=11.78107 delta=0 follows=0 shield=2.433334 trapped=30 boxes=10 visible=16
+frame=48 cameraDist=11.16348 delta=0 follows=0 shield=1.333335 trapped=30 boxes=10 visible=30
+frame=82 cameraDist=3.72144 delta=0 follows=0 shield=0.2000015 trapped=11 boxes=9 visible=30
+frame=119 cameraDist=1.372089 delta=-2 follows=0 shield=0 trapped=0 boxes=0 visible=30
+trial=2 side=Catch flock=100 feet=(-11.74, 0.18, -14.03)
+boxes=10 occupied=10 sheep=18 unique=18 max=3
+target=(-11.08, 0.18, -19.45) cameraDist=1.777697 hint=True distance=2.100004
+trigger=True shield=0 delta=1
+frame=15 cameraDist=12.23214 delta=15 follows=15 shield=0 trapped=3 boxes=10 visible=15
+frame=48 cameraDist=12.27122 delta=18 follows=18 shield=0 trapped=0 boxes=10 visible=18
+frame=82 cameraDist=1.973685 delta=18 follows=18 shield=0 trapped=0 boxes=9 visible=18
+frame=119 cameraDist=1.973685 delta=18 follows=18 shield=0 trapped=0 boxes=0 visible=18
+trial=3 side=Chase flock=100 feet=(-3.91, 0.26, 14.08)
+boxes=10 occupied=10 sheep=30 unique=30 max=3
+target=(5.85, 0.20, 16.01) cameraDist=11.90719 hint=True distance=2.100056
+trigger=True shield=2.933333 delta=0
+frame=15 cameraDist=11.95352 delta=0 follows=0 shield=2.433334 trapped=30 boxes=10 visible=13
+frame=48 cameraDist=11.95353 delta=0 follows=0 shield=1.333335 trapped=30 boxes=10 visible=30
+frame=82 cameraDist=3.735362 delta=0 follows=0 shield=0.2000015 trapped=16 boxes=9 visible=30
+frame=119 cameraDist=3.4182 delta=-2 follows=0 shield=0 trapped=0 boxes=0 visible=30
+trial=4 side=Catch flock=100 feet=(-18.84, 0.18, 12.46)
+boxes=10 occupied=10 sheep=16 unique=16 max=3
+expiry boxes=0 trapped=0 visible=16
+END

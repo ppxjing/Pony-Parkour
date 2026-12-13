@@ -6,9 +6,9 @@
 
 | 礼物 | 本次交接要点 |
 | --- | --- |
-| 香蕉皮礼物 | 新增香蕉皮预制体、观众头像标记和角色踩中后的旋转处理。 |
+| 香蕉皮礼物 | 12 月 12 日更新：SheepArena.Banana 负责预警圈、落地回弹、头像和击中特效。ShepherdAnimator 负责收腿前翻与落地动作。ThirdPersonMotor 使用弹簧鞋高度，腾空锁移动，落地减速 50% 持续 1 秒。Unity 场景已验收（Logs/BananaQA）：模拟前进时空中水平位移为零，落地后速度 2.5，1 秒后恢复 5。头像以昵称首字母测试。待机高光改为 7 个表面闪点和扫光，默认镜头连续帧见 Logs/PeelGloss/sequence.png。 |
 | 点赞盲盒 | 新增独立的盲盒演出脚本，包含弹簧鞋、磁铁吸羊和范围显示。 |
-| 星星加速 | 更新角色身上的星星、拖尾和加速结束后的材质恢复。 |
+| 星星加速 | 牧羊女头顶旋转 0.5 秒，落下 0.45 秒后触发星光爆发、渐变变身和彩虹双飘带，3 倍移速持续 1 秒。Unity 分段预览与材质恢复检查通过，尚未完整试玩直播礼物触发流程。 |
 | 冠名大羊 | 更新生成位置选择、观众头像加载及名牌显示。 |
 | 弹飞泡泡、电吹风 | 两项互动均已调整，接手 UI 时保留现有弹飞和吹风表现。 |
 | 枕头遮挡 | 更新多个枕头的出现位置和计时，并调整落下预览。 |
@@ -18,3 +18,125 @@
 | 玩具老虎机 | 新增机柜模型预览、拉杆动画、三轮依次停转及点数显示。 |
 
 联动改动涉及玩家移动、礼物队列、观众效果和 SheepLab 调试入口。Standalone 编译符号中移除了 SENTIS_ANALYTICS_ENABLED。本次交接按源码差异整理，未做 Unity 实机回归。
+
+扫地机器人（299）已接入礼物面板和 RobotVacuum 命令。WASD 移动，10 秒一局，暂定胜负各 ±1，超时平局。Unity 编辑器试玩截图见 outputs/vacuum/duel.png。
+玩具火车过境现已放大至原尺寸的 2.4 倍，三路红线和方向箭头先于车体出现。编辑器菜单 Tools/Toy Dash/Preview Train Crossing 可从礼物入口预览。当前运行时代码通过 Roslyn 编译检查，待核对 Unity 画面。
+快递盒捕捉（500）接入礼物面板及 ParcelTrap。每份 3 箱、每箱最多 2 羊、落地后 8 秒，最多并行两组。Unity 试玩场景截图 outputs/parcel/gameplay.png 使用预览近景镜头；拆箱计分及十连仍待手动验收。
+主人的大脚（1000 coins，Owner Foot）：礼物面板单击或 Ctrl 连发。预警锁定牧羊女当前脚下，0.85 秒后红鞋落下，命中扣 1 分，收脚后强制狂暴。连送间隔至少 0.5 秒。Unity Roslyn 运行时程序集编译通过，画面、音效与实机试玩待验。
+快递盒每组最多 10 箱，绕牧羊女分散落下，每箱随机水平朝向，捕捉范围同步旋转。Unity 俯视截图 outputs/parcel/random-facing.png，拆箱操作待复测。
+Unity Play Mode 验收通过，静止命中 -1、D 键躲避保留 0 分、落点锁定及十连完整结算。截图与日志位于 outputs/owner-foot。红鞋朝向已转为侧面，声音听感未复核。
+2026-12-12 娃娃机 ClawMachine（Gift25）接入 ToyDash_Playtest。E 登台或返回，WASD 瞄准，空格抓取。每份一次，普通羊命中 +1。Unity 6000.3.23f1 模拟输入记录见 outputs/claw/final.txt。
+俯视操作台位于屏幕底部，最新验证见 outputs/claw/check.txt 和 bottom.png。
+
+### 2026-12-12 暗影分身视觉样板
+Shadow Clones 沿用原判定、落点和 10 秒生命周期。MirrorBurst 管理分身材质、首组破镜与光轨，ToyDashColorGrade 在渲染期间短时收窄视角并叠加蓝光。Unity 6000.3.23f1 隔离副本在 Playtest 场景验证单份结束清理和双份六分身、一次镜头。尚未测试设备性能和打包。预览不包含独立角色起手动画。
+
+### 2026-12-12 唤醒主人（3000 coins）
+单次触发 WakeOwner 或唤醒主人。12 秒共舞，开场附近羊向舞台聚集，抓羊阶段可抓，追击阶段暂停羊群攻击。Unity 6000.3.23f1 的 ToyDash_Playtest 场景通过面板按钮触发、截图和舞台清除检查。Tools/Toy Dash/Preview Wake Owner 可复测。证据见 outputs/wake-owner。未验收直播平台绑定、打包、设备性能和完整操作回归。
+2026-12-12 玩具火车过境已接入 MidnightExpress FBX、动态车轮连杆、夜色、铁路警示线和汽笛。outputs/train/train-0 至 train-5 为首轮 Unity 试玩截图，末帧仍见轨道。第二轮修改了蒸汽、信号灯与第三条路线，Unity 已编译，扫地机预览占用期间未完成二次实机验证。
+
+### 扫地机器人三阶段试玩
+RobotVacuum 进入约 1 秒后直接开打，10 秒上限，约 1 秒结算。ToyDash_Playtest 三连送用编辑器模拟方向输入，胜、负、平后回到 0 分并恢复移动。截图及记录见 outputs/vacuum/stages.jpg 和 check.txt。人工手感、直播头像及打包待验。
+快递盒捕捉（500）单次演出更新。牧羊女举杖、飞翼羊徽传送门、分批弧线投递最多 10 箱，落地后各计时 8 秒。Tools/Toy Dash/Preview Parcel Trap 可复测。Unity 编辑器实拍见 outputs/parcel/parcel-flight-2.png，10.5 秒清场见 parcel-flight-5.png。未实测按 R 后计分、设备和打包。
+
+### 扫地机器人固定场地
+卧室西侧斜坡和纸箱之间，圆心 X=-1.3、Z=8.2，镜头朝西。ToyDash_Playtest 从两个位置、三个朝向触发，胜负平均恢复原位和朝向，证据在 outputs/vacuum/fixed。
+2026-12-12 · 第 15 号老虎机使用独立相机、舞台灯光和屏幕居中的自适应布局。独立 Unity 工程关键帧见 outputs/slot-stage-20261212，完整比赛与 WebGL 待复核。
+### 2026-12-12 · 结算界面
+SheepHud.Results.cs 按 PSD 布局加载 Resources/RoundResults。沿用 OverallTopThree，头像为小羊占位。下一局返回模式选择，主菜单返回 HunterStartPage。Unity 6000.3.23f1 实际场景中模拟计分和贡献，提前结束空榜、通关前三名、按钮点击和场景跳转通过。证据见 Logs/clearResults.png、Logs/endedResults.png 和 Logs/ResultsQA.txt。未完整手玩或验证导出包。
+
+### 扫地机器人难度和超时判定
+提高橙车拦截与回防能力，双方击退系数一致。超时按车心到圈边余量，短者负，精确同距沿用最后领先方。地面虚线和 HUD 实时比较，超时定格 0.65 秒。Unity Playtest 持续向右直冲失败，另两局使用预置最后 0.48 秒的站位分别验证超时胜负，详见 outputs/vacuum/edge。
+2026-12-12 · Gift14 黑甲巨炮采用 SheepArena.RocketArt 运行时网格，按牧羊女身高缩放。Unity 隔离副本 ToyDash_Playtest 模拟六次左键，已检查六格熄灭、末炮侧翼与到期清场。截图与校验见 outputs/rocket-armor。群体命中、人工试玩、设备及打包待验。
+2026-12-12 玩具火车过境预警 0.45 秒、速度 20、间隔 1.05 秒，三路围住触发点，循环车厢和连续碰撞持续至第 10 秒。隔离 Unity Play Mode 在 9.66 秒记录 34 节追加车厢和 3 个挡路碰撞体，10.60 秒均归零。见 outputs/train/long-express。未手动测试强行穿越。
+
+### 扫地机器人判负与击飞
+越线标红定格 0.85 秒，超时对比车心到边线的距离并定格 1.55 秒，再跟拍败方翻滚和落地。Unity 试玩录屏 outputs/vacuum/knockout/duel.mp4 为无声测试，含直冲出圈和两个预设超时站位。
+
+### 扫地机器人共用距离条
+蓝橙按各自距边线的非负距离占总距离的比例共用一条，白线固定标示 50%。编辑器复测出圈及两个超时预设，见 outputs/vacuum/comparison。
+2026-12-12 · 娃娃机升级。ClawCabinet 动态生成红金机身及机械臂。每份 15 秒 5 爪，第五爪最多抓 3 只。E 登台或离开，WASD 瞄准，空格下爪。Unity 6000.3.23f1 ToyDash_Playtest 模拟键盘、预置羊群，前四爪各 1 分、末爪 3 分、第二份超时回位。横屏相机图不含 HUD。见 outputs/claw/verified。未人工试玩、未打包。
+主人的大脚（67）现为每批一次 10 秒追踩，共 6 脚。半透明红区投射到落脚面，每次预警锁定后停止追踪。Unity Play Mode 实测 9.98 秒，首脚 -1，第二脚躲避 0，第三脚重新定位，最后收脚狂暴。第四脚用测试脚本定位至倾斜滑板。证据 outputs/owner-67/ground-warning。
+2026-12-12 火车逐列预警瞄准牧羊女脚下，每列每次接触扣 1 分并击退。轨道按房间边界延伸，车尾驶过后收回碰撞和红线。隔离 Unity 试玩首撞后第三列重新定位，6 秒预置车厢侧碰，9.66 秒 43 节，10.45 秒 17 节，11.25 秒清空。证据 outputs/train/exit-verified。交叉时车体有重叠。
+2026-12-12 · 娃娃机改为鼠标移动瞄准、左键下爪、E 退出。操作机位向下 53°，活动羊群持续跑动避爪。ToyDash_Playtest 模拟面板点击和鼠标，落点、下爪、羊群移动与超时退出记录见 outputs/claw/shoulder.txt，横屏相机图 shoulder.png 不含 HUD。
+2026-12-12 · 娃娃机范围磁吸。15 秒共 5 爪，前四爪半径 2.5 各限 5 只，第五爪半径 5 限 15 只。左键即时锁定，下降 0.25 秒，普通周期 0.9 秒。ToyDash_Playtest 两轮脚本直接调用瞄准和下爪，自然跑动选密集处及每次预置 22 只均抓获 5+5+5+5+15，非手动均值。outputs/claw/magnet.txt、magnet1.png、magnet5.png、magnet-manifest.json，截图不含 HUD。
+
+### 2026-12-12 野羊漫步
+抓羊阶段，警戒圈外的野羊随机慢走，距圈边 2～7 米且周围不拥挤时有 25% 概率尝试靠近挑衅。运行时代码编译及模拟导航检查通过，待在场景中观察。见 Logs/RoamEvidence.json。
+2026-12-12 · 娃娃机瞄准改为漫画网点、双色断弧、头顶箭头和随爪计数牌。隔离 Unity Play Mode 脚本自动选密集羊群 5+5+5+5+12，见 outputs/claw/ink.txt。预置空地展示 center0.png 和 center4.png 不含 HUD。场景遮挡仍会截断地面图形。
+2026-12-13 · Gift14 改为第一人称、鼠标准星和视角相对横移。Unity 独立副本预置六只羊，模拟左键一炮 +6，发光网兜、跟随与退回第三人称通过。模拟转向 21° 后 D 横移保持朝向。后台测试关闭系统光标锁定。截图见 outputs/rocket-fps。未人工试玩或打包。
+快递盒改为 E 拆箱。靠近 3 单位内最近的有羊箱时显示金边 E 键，优先于娃娃机。Unity 测试预置受困羊和娃娃机次数，R 未开箱、E 开箱并清除提示，未进入娃娃机。证据 outputs/parcel/key-test.txt 及 key-prompt.png、key-open.png。
+2026-12-13 · 娃娃机升级为漫画猫机身及抓头，ClawPop.shader 做描边及分层着色。第 5 次下爪前自动切橙金色，退出恢复常规色。独立 Unity 预置羊群测试 5+5+5+5+12。outputs/claw/cat0.png、cat4.png、cat5.png、cat.txt。相机截图不含 HUD。
+2026-12-13 · 娃娃机猫脸重新制作。机身与抓头共用圆脸、立体尖耳、胡须和 KittenFace.shader，普通绿眼，黄金黄眼。独立 Unity 场景预置 8 只羊，五爪抓获 5+5+5+5+14，证据 outputs/claw/kitten0.png、kitten4.png、kitten5.png、kitten.txt，截图不含 HUD。
+2026-12-13 · 机身和抓头恢复方脸机械猫并去除两颗白色虎牙。将虎牙生成行临时加回内存文本后 SHA-256 与 outputs/claw/cat-manifest.json 完全一致。移除 KittenFace.shader，Unity Roslyn 编译通过，本次未重拍。
+2026-12-13 · 娃娃机按可操作时间满 10 秒后的首次下爪触发黄金爪，点击时冻结类型，含空爪，每礼物一次，提前用完 5 爪无黄金。随机三维挤压排列与晃动。独立 Unity 脚本测试第 3 爪 9.72 秒普通，跨 10 秒不变，第 4 爪 10.75 秒黄金（预置羊群抓 15），第 5 爪 13.25 秒普通。第二份 6.5 秒下完五爪均普通。outputs/claw/pile.txt、pile4.png、pile-manifest.json。
+
+## 2026-12-13 牧羊女接触反馈
+
+直接抓羊在接触点显示 0.36 秒金色星光，保留跟随羊的加分与爱心。实际被羊撞中时显示 0.26 秒红橙冲击线和 0.56 秒扣分，跟随牧羊女脚底坐标向上偏移。连续触发复用同一组 UI，暂停与重开时隐藏。未调整礼物、计分、免疫或击退。Unity 6000.3.23f1 Roslyn 编译与 SheepPolarityChecks 48 项通过，见 Logs/ContactFX。尚未在场景检查星光位置、连撞、羊王数字与暂停恢复，未做设备或打包验证。
+2026-12-13 · 15 号老虎机出队时按模式切换差额抽取盘面，50% 目标反转，逐轮计分。独立验证见 outputs/slot-review-1213，未覆盖多人同时推进与锁定期。
+2026-12-13 · 67 大脚每脚红区预警 1 秒，含下落的最后 0.2 秒。隔离 Unity 运行 6 次实测 0.987–1.002 秒，共 9.99 秒。第二脚用脚本移位，主工程同步期间有分身代码改动，大脚逻辑已比对一致。见 outputs/owner-67/one-second。
+2026-12-13 · 67 大脚红区预警改为 0.5 秒，含 0.2 秒下落。隔离 Unity 实测六次 0.485–0.501 秒，整轮 9.99 秒，第二脚用脚本移位。见 outputs/owner-67/half-second。
+
+### 12 月 13 日屏幕与镜头补充
+
+直接抓羊时金色光圈外扩 0.32 秒，连续 0.18 秒内复用首次反馈。受击时来袭方向红橙亮边内收 0.42 秒，羊王更强。镜头附加角度逐帧清零，保留原 FOV。火箭、抓机和吸尘器期间跳过新增屏幕和镜头反馈。Roslyn 编译和 48 项逻辑检查通过。Grade 使用兼容定义独立编译至 ps_5_0 通过，原水下 pow 有 X3571 警告。左右权重和峰值按公式检查。证据见 Logs/ContactFX/screen-manifest.json。Unity 场景、实机与打包未验。
+2026-12-13 · 15 号老虎机采用 Crown 透明面板与独立 3D 滚轮、黄铜拉杆组合，单台与三台同屏见 outputs/slot-crown。已验证独立 Unity 工程，比赛场景与 WebGL 待复核。
+2026-12-13 · 娃娃机取消下爪次数限制和 HUD 次数显示，15 秒内可反复下爪，满 10 秒后的第一次下爪仍为黄金爪。归零后等当前爪完成再结算。修正抓走对话羊后访问已销毁导航组件的问题。Unity 副本脚本实测 14 爪，11 爪金，14.72 秒最后一爪抓 4 只计入 43 只，另一份不操作正常超时。见 outputs/claw/timed.txt、timed-final-manifest.json。
+2026-12-13 · 黄金爪固定为本份礼物最后一爪。前 10 秒普通爪不限次，满 10 秒后的第一爪收回后立即结算，含空爪，不再恢复普通爪。不点击仍 15 秒超时。独立 Unity 脚本实测首份 10 普通 + 1 黄金，10.26 秒点击，2.15 秒后结算。第二份 10.15 秒模拟空爪，2.15 秒后结算 0。见 outputs/claw/gold-final.txt 和 gold-final-manifest.json。
+2026-12-13 · 15 号礼物使用 GrandCarousel.obj 横向三圆窗机柜。Unity 运行时组装拉杆、滚轮与舞台，独立渲染预览及同屏验证见 outputs/slot-3d。比赛场景与 WebGL 尚未复核。
+2026-12-13 快递盒现有规则验证，Unity 6000.3.23f1 隔离场景。每模式每位置 5 轮，出生点附近 Hunter 0/50 箱命中、Prey 12/50，密集区 Hunter 9/46、Prey 11/50。受控测试固定一只羊的落点并隔离其他羊，贴身 E 开箱 Hunter +1、Prey -1，距离 2.1 时开箱本身均 0 分。详见 outputs/parcel/audit。
+2026-12-13 · 15 号老虎机的滚轮、动态补分与总分使用 Jackpot 字形图集、筹码底纹和扫光材质。独立 Unity 预览见 outputs/slot-type，尚未在 WebGL 复核。
+2026-12-13 · 15 号老虎机增加圆窗裁切、拉杆冲击、停轮回弹和双层金币抛射，单机金光扩展，多机收窄。独立 Unity 预览见 outputs/slot-motion/JackpotMotion.mp4 和 ReelSlow.mp4。尚未验证完整游戏及 WebGL。
+2026-12-13 · HunterStartPage 主菜单画布和生成脚本统一使用 Expand，验收脚本增加缩放配置检查。两个编辑器脚本单独编译通过，8 种尺寸的预制体边界计算通过，见 Logs/MenuFit。未验证实际渲染和点击。
+2026-12-13 · Gift14 新增炮口闪焰、双螺旋尾迹、冲击环、烟团与分层音效。Unity 6000.3.23f1 隔离副本预置 6 只羊、模拟左键计分 0→6、横移与到期退出通过。outputs/rocket-power/RocketPower.mp4 为 40 fps 定步长实拍，按时点混入游戏音效。主工程另有并行大脚与接触反馈改动，详见清单。未人工试玩、未验负向及末炮、未打包。
+
+2026-12-13 · 直接抓羊保留全屏金色波纹，新增细亮边、双环、羊毛与星光。被撞出现锯齿环、来袭侧闪电、飞散火星和方向性屏幕速度线，羊王加大。两者共用 18 个 UI 粒子和一张图集。计分、礼物和击退不变。Unity 6000.3.23f1 独立工程 GoldPreview 提取本次粒子方法和调色 shader，纯色背景渲染三组各 38 帧，见 outputs/contact-vfx，GIF 慢放约 0.42 倍。预览中调色套用在粒子合成后，实际 HUD 在调色后绘制。脚本编译及现有 48 项逻辑回归通过。未验证完整场景、镜头同步、真机及导出。证据 Logs/ContactFX/both-manifest.json。
+2026-12-13 · 15 号老虎机滚轮数字与裁切改为每帧逐面通过 MaterialPropertyBlock 提交。独立 Unity 验证 +700、+3600、-1597，见 outputs/slot-digits/frame153.png，完整游戏待复验。
+2026-12-13 · 67 大脚红区半径 1.35 × 1.9 米，按移动方向预判 0.2 秒，最多提前 1 米，预警出现后锁定。隔离 Unity 用模拟速度及定位验证，短轴 1.15 米扣 1 分，2.25 米躲开，6 脚共 9.99 秒。见 outputs/owner-67/challenge。
+2026-12-13 · 67 大脚每次触地独立震镜 0.30 秒，俯仰 2.4°、侧倾 0.55°，踩空也触发。隔离 Unity Play Mode 9.99 秒六脚，触地偏转均 2.462°，0.320–0.324 秒采样全部回零，见 outputs/owner-67/camera/result.txt。
+2026-12-13 · 主人的大脚改为 3000 coins。提取价格表与查询方法并和队列一起编译验证，19 号单次触发通过，未重跑 Unity 场景。
+2026-12-13 · 主人的大脚恢复为 1000 coins。C# 价格表与队列测试通过，连送 3 份仍触发一次，未重跑 Unity 场景。
+2026-12-13 · 抓羊场景 SheepArena 默认跟随距离从 8.5 调至 3.3。Unity Roslyn 编译通过，牧羊女静止时预计占画高约 24%～27%，未进场景实拍。
+2026-12-13 · 抓羊镜头保持距离 3.3，基础垂直视野角从 60° 扩至 65°。Unity Roslyn 编译通过，未实拍。
+2026-12-13 · 娃娃机普通半径 5 米、黄金 7.5 米，黄金圈主边框宽为普通的 3 倍。Unity 独立场景分别验证距边界内外 0.15 米锁定和排除，单爪上限仍是 5/15，黄金爪后结算。outputs/claw/wide.txt、wide0.png、wide1.png、wide-manifest.json。相机图不含 HUD，场景物件遮挡部分边缘。
+2026-12-13 · 娃娃机新增 ClawShow 漫画计分与抓取反馈、2.35 秒结算，图集用 Tools/BakeClawShow.py 生成。专属界面临时隐藏常规 gameplay。独立 Unity Play Mode 预置羊群脚本测试 5+5+15 共 25，最佳 15，最高连抓 3，退出已恢复原 UI。截图通过相机模式采集 Canvas，未打包。见 outputs/claw/show0.png、show2.png、show3.png、show4.png、show.txt、show-manifest.json。
+
+### 2026-12-13 RobotVacuum
+- Doubled radius to 6.6 disc widths (~5.54 m). Each distance label and edge guide requires margin < 0.5 radius, including verdict. Shared bar stays visible. Nearby scenery visibility restored on exit.
+- Added animated flame ring, motion/contact sparks, cosmetic wear, VacuumRally and VacuumCrash. Unity ToyDash_Playtest rerun in outputs/vacuum/inferno. Hold right won at timeout, two final-position fixtures checked both outcomes and motor return. No balance pass. Preview audio mixed from the same clips using hit timestamps.
+
+2026-12-13 快递盒捕捉（500）新版，以此条为准。每份最多 10 箱，随机朝向，落地固定，3 秒内每箱收至多 3 只，首只范围 13、后续 7。全批落地后靠近任一有羊箱 3 单位，E 联动同批。Hunter 每只 +1 并入队，Prey 向外弹射、落地停顿 1.25 秒，按键时获得 3 秒防羊撞护盾。未触发的箱子落地 8 秒释放。保留既有投递入口，没有新增连送设计。
+Unity 6000.3.23f1 独立存档 Playtest 五轮，证据 outputs/parcel/v2。两轮 Hunter 追踪到的 15、18 只均入队，首轮总分变化 +16 包含追踪名单外的变化。两轮 Prey 各 30 只，护盾期无扣分，过期后正常扣分。超时轮 16 只全部恢复。测试脚本控制接近位置并注入 E，视频为无声相机帧，未包含 OnGUI。未做完整人工走位、设备测试和导出。道具密集时有遮挡，坡道可能穿箱。编辑器报告 Rider 路径缺失与 Search 索引异常，未中断验证。
+
+2026-12-13 局内 HUD 更新。SheepHud.HunterBoard 使用 Resources/HunterHUD 的 38 张分层图，左右实时榜改为右上两条送礼提示，保留结算统计与 6/8 指令。四项礼物图鉴只作展示。Unity 6000.3.23f1 使用隔离存档与缓存精简包验证，SheepLabChecks.Rules 20/20，通过 ToyDash_Playtest 模拟积分、点赞、礼物和身份切换。Editor Search 索引异常未中断测试。未实连直播或打包。截图位于 E:\Codex\MigratedData\DocumentsCodex\2026-12-13\k/outputs。
+
+2026-12-13 HUD 二次对图，以此条为准。恢复原图英文弹幕提示，支持 HUNTER/PREY 独立词（不区分大小写），保留旧数字兼容。首屏四项，按 SourcePublish Needle 的 6 秒节奏轮播五页 19 项，不展示 slot -1。取消常驻角色标记和开场身份条，切换保留。Unity 6000.3.23f1 独立存档精简包 20/20，实测五页回环、英文输入、身份切换，Search 索引异常不影响截图。HUD-Preview 使用模拟分数、点赞和通知。证据 E:\Codex\MigratedData\DocumentsCodex\2026-12-13\k/outputs/HUD-*.png。未实连或导出。
+
+### 2026-12-13 Vacuum crowd and repeat charges
+Viewer rebounds diagonally after each contact, brakes, locks aim and rushes. 38 cosmetic sheep with team flags, hit-synced hops and synthesized cheer. Main gameplay HUD hidden for duel. ToyDash_Playtest hold right saw contacts on frames 57,96,136,217 then ring out. Two forced timeout cases and all three return transforms passed. Preview in outputs/vacuum/cheers uses post-synced audio.
+2026-12-13 HUD 身份字号跟随确认后的 Side，当前 122%，另一侧 78%。五页 19 项，HELP/TRICK 随页独立压暗，老虎机暂归 HELP、扫地机器人归 TRICK。隔离 Unity 场景交叉验证四种组合和五页，规则 20/20，Search 索引异常未影响运行。证据 Logs/RoleGuide/review.png。
+
+### 2026-12-13 Vacuum outer stands
+38 front row GameObjects plus up to 18 staggered rows of GPU instances, drawn only for the duel camera on instancing-capable devices. Scene view shows only the front row. Verified Game view corners, knockout and return transform in outputs/vacuum/stands. Capture interrupted during subsequent timeout fixtures. Preview audio mixed from hit timestamps.
+2026-12-13 · 大脚 10 秒 9 脚，预判 0.34–0.43 秒，上限 4.1 米，预警 0.5 秒锁定。踩中压扁减速 0.25 秒、0.45 秒恢复，连踩计数踩空归零。隔离 Unity 9.99 秒 9 脚，定点移位躲第 2 脚，其他 8 脚各 -1，震镜回稳及狂暴通过。outputs/owner-67/pressure 留有测试时 HUD 源码，同文件随后有无关老虎机改动。
+2026-12-13 · 15 号礼物改为牧场音乐盒，旧 Toy Slots 指令仍有效。Tools/BakeMeadow.py 烘焙独立模型和色板，独立 Unity 预览 outputs/meadow/Meadow.mp4。完整游戏和 WebGL 未复验。
+
+### 2026-12-13 Vacuum finale
+Front row and outer stands use per-seat deterministic variations in reaction time, ballistic height, landing compression and rest. Verdict cheer followed by stronger jumps at knockout. Verified one ring out and two staged timeout verdicts with restored controls and transforms. outputs/vacuum/finale includes post-synced preview and silent half-speed ending.
+2026-12-13 · 67 大脚 1000 coins，首脚 0.5 秒跟随预警后必中，10 秒 20 脚，19 次带起，最后约每 0.1 秒触地，各扣 1 分。隔离 Unity 预警内移位 2.5 米后实测 9.99 秒，升降 2.42 至 0.49 米，释放和狂暴通过。见 outputs/owner-67/barrage，测试时的主场脚本另存，未覆盖其他并行改动。
+
+2026-12-13 HUD 宽高比适配。SheepHud 按可用安全区拉伸局内容器，HunterBoard 独立锚定六组，16:9 基准等比缩放。隔离 Unity 通过 20 项规则检查，同局切换 7 个渲染目标，按 Expand 设置目标缩放，49 组边界无裁切。见 Logs/Viewport/qa2.log、review.png。编辑器 Search 索引异常未中断。未实测异形屏、手动拖动窗口或导出。
+2026-12-13 · 大脚命中后牧羊女持续压扁，升空高度比例 28%，宽度 236%，靠鞋底近侧贴合。Unity 6000.3.23f1 隔离 Play Mode 9.99 秒 20 脚，全程压扁与释放复原通过，已检查升空截图 outputs/owner-67/flattened/lift.png。
+
+2026-12-13 腐化条以紫色占比表示腐化，净化负值指针右移，黑化正值左移。箭头移到标题两侧，老虎机给底部预留空间。未反转骰子和老虎机结算。独立 Unity 场景实测净化 -100、黑化 +20、老虎机 -600/+300/+200，规则检查 20/20。反向结算间隔短时箭头会短暂共存。Search 索引异常未中断测试。见 Logs/MeterDirection/qa4.log 和 review.png。
+
+2026-12-13 中线提示和图鉴标签更新。当前页宽亮勾选，另一页灰色小字。显示实际腐化值和等待自然切换的秒数，切换时箭头及指针短暂放大反馈。未改数值规则。隔离 Unity 规则 18/18，调用 TryCatch 11 次、Tick 快进 64 和 45 秒，实测 2000→2001，HUNTER 弹幕回到 2000，10 份 Darken 至 2400。Search 索引异常未中断。见 Logs/CenterCheck/review.png。
+
+2026-12-13 中线身份提示。金色 YOU 标记跟随实际 Side，非当前头像缩小压暗，自动倒计时改为 AUTO SWITCH IN。隔离 Unity 第二轮规则 26/26，六次身份断言通过。2000 Catch → 2001 预警 → Chase，HUNTER 弹幕触发反向预警，礼物将数值推到 2400 保持 Chase。Search 索引异常未中断。见 Logs/RoleFocus/RoleFocus.png。
+
+2026-12-13 · 模式切换预警已接入 SheepRound、SheepHud.Switch 和 RoundResults/SwitchPanels。按 2000/2001 越线，保留当前操作 5 秒，回拉立即挽回，主人之手和脚立即生效。UI 角色为插画位移动画。Unity 6000.3.23f1 隔离工程规则 26/26，ToyDash_Playtest 通过模拟 Gift06 挽回、反向超时换边及 HUD 恢复。见 Logs/SwitchTest/qa3.log、Switch2.png 至 Switch8.png 和 manifest.json。Rider 插件目录与 Search 索引异常未中断。未测试真实平台、导出、设备或完整手玩。
+2026-12-13 更新替代上一版 YOU。高亮实际身份文字与轨道内边，非当前头像缩至 72%，恶魔羊加深。隔离 Unity qa4 规则 26/26，6 次换边断言通过，Search 索引异常未中断。见 Logs/RoleFocus/RoleFocus.png。
+2026-12-13 · 移除预警礼物卡上方蓝粉条和滑块，挽回差额降低时短暂放大变色，常规腐化条保留。隔离 Unity 6000.3.23f1 规则 26/26，固定 1280×720 场景检查两方向、Gift06 差额 66→42、挽回和常规 HUD 恢复。见 Logs/SwitchClean/review.png、fixed.log 和 manifest.json。Rider 目录与 Search 索引异常未中断，未测试设备、导出和真实直播。
+2026-12-13 已移除当前模式金色内框，保留高亮字和头像对比。隔离 Unity qa5 规则 26/26，6 次无框及高亮检查通过。Search 索引异常未中断。
+2026-12-13 · SwitchPanels 逃跑阵营底图改为紫色和浅紫放射纹。Unity 隔离复测通过，见 Logs/SwitchClean/Purple/Switch2.png、purple.log 和 Purple/manifest.json。

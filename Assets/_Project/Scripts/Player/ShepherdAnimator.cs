@@ -34,6 +34,9 @@ namespace Adventure.Player
         private Vector3 previousPosition;
         private float smoothedSpeed;
         private int current = -1;
+        private Transform hips, head, leftArm, rightArm, leftLeg, rightLeg;
+        private Transform leftShin, rightShin, spine;
+        private float swimBlend, stroke;
 
         private void Awake()
         {
@@ -45,10 +48,29 @@ namespace Adventure.Player
             if (motor != null) previousPosition = motor.transform.position;
             if (animator != null)
             {
+                foreach (var bone in animator.GetComponentsInChildren<Transform>(true))
+                {
+                    switch (bone.name)
+                    {
+                        case "mixamorig_Hips": hips = bone; break;
+                        case "mixamorig_LeftForeArm": leftElbow = bone; break;
+                        case "mixamorig_RightForeArm": rightElbow = bone; break;
+                        case "mixamorig_Head": head = bone; break;
+                        case "mixamorig_LeftArm": leftArm = bone; break;
+                        case "mixamorig_RightArm": rightArm = bone; break;
+                        case "mixamorig_LeftUpLeg": leftLeg = bone; break;
+                        case "mixamorig_RightUpLeg": rightLeg = bone; break;
+                        case "mixamorig_LeftLeg": leftShin = bone; break;
+                        case "mixamorig_RightLeg": rightShin = bone; break;
+                        case "mixamorig_Spine": spine = bone; break;
+                    }
+                }
                 animator.applyRootMotion = false;
                 animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             }
         }
+
+        internal bool RidingVacuum, VacuumWin;
 
         private void Update()
         {
@@ -71,7 +93,13 @@ namespace Adventure.Player
 
             int state;
             float playSpeed = 1f;
-            if (airborneFor > airborneDelay)
+            if (RidingVacuum || motor.BananaAirborne) state = IdleState;
+            else if (motor.Swimming)
+            {
+                state = IdleState;
+                stroke += dt * (speed > .2f ? 6f : 2f);
+            }
+            else if (airborneFor > airborneDelay)
             {
                 state = JumpState;
             }
@@ -95,11 +123,107 @@ namespace Adventure.Player
             PlayMotion(state, playSpeed);
         }
 
+        private void LateUpdate()
+        {
+            if (RidingVacuum && animator && animator.enabled)
+            {
+                float angle = VacuumWin ? 135 : 46;
+                if (leftArm) leftArm.Rotate(yawSource.forward,-angle,Space.World);
+                if (rightArm) rightArm.Rotate(yawSource.forward,angle,Space.World);
+                return;
+            }
+            if (!motor || !motor.enabled || !animator || !animator.enabled || !hips || Time.deltaTime <= 0) return;
+            if (motor.BananaAirborne || motor.BananaSlowRemaining > 0f)
+            {
+                PoseBananaReaction();
+                return;
+            }
+            swimBlend = Mathf.MoveTowards(swimBlend, motor.Swimming ? 1f : 0f, Time.deltaTime * 5);
+            if (swimBlend <= 0)
+            {
+                if (motor.RocketEquipped)
+                {
+                    if (spine) spine.Rotate(yawSource.right, 6f - motor.RocketKick * 15f, Space.World);
+                    float h = body.bounds.size.y;
+                    Vector3 grip = motor.FootPosition + yawSource.forward * ((.19f-.15f*motor.RocketKick)*h);
+                    AimArm(leftArm, leftElbow, grip + yawSource.rotation * new Vector3(-.13f,.53f,.015f)*h,
+                        grip + yawSource.rotation * new Vector3(.11f,.64f,.1f)*h);
+                    AimArm(rightArm, rightElbow, grip + yawSource.rotation * new Vector3(.28f,.51f,-.12f)*h,
+                        grip + yawSource.rotation * new Vector3(.36f,.60f,-.06f)*h);
+                }
+                return;
+            }
+            Vector3 axis = yawSource.right;
+            float reach = Mathf.Clamp01(smoothedSpeed / 2f);
+            float lean = (25f + 36f * reach + 4f * Mathf.Sin(stroke)) * swimBlend;
+            hips.Rotate(axis, lean, Space.World);
+            if (head) head.Rotate(axis, -lean * .6f, Space.World);
+            float pull = (66 + 24 * Mathf.Cos(stroke)) * swimBlend;
+            if (leftArm) leftArm.Rotate(axis, -pull, Space.World);
+            if (rightArm) rightArm.Rotate(axis, -pull, Space.World);
+            float kick = Mathf.Sin(stroke * 2) * 18f * swimBlend;
+            if (leftLeg) leftLeg.Rotate(axis, kick, Space.World);
+            if (rightLeg) rightLeg.Rotate(axis, -kick, Space.World);
+        }
+
+        private void PoseBananaReaction()
+        {
+            Vector3 axis = yawSource.right;
+            float phase = motor.BananaFlip;
+            float tuck = Mathf.Sin(phase * Mathf.PI);
+            float recovery = motor.BananaSlowRemaining;
+            float crouch = Mathf.SmoothStep(0f, 1f, (recovery - .68f) / .32f);
+            float sway = recovery * Mathf.Sin(recovery * 14f);
+            // Rotate around the hips so the head and boots orbit the body centre.
+            hips.Rotate(axis, phase * 360f, Space.World);
+            hips.Rotate(yawSource.forward, sway * 10f, Space.World);
+            hips.position -= Vector3.up * (body.bounds.size.y * .065f * crouch);
+            if (spine) spine.Rotate(axis, 35f * tuck + 25f * crouch, Space.World);
+            if (head) head.Rotate(axis, 22f * tuck - 10f * crouch, Space.World);
+            float thigh = -105f * tuck - 32f * crouch;
+            float knee = 120f * tuck + 60f * crouch;
+            if (leftLeg) leftLeg.Rotate(axis, thigh, Space.World);
+            if (rightLeg) rightLeg.Rotate(axis, thigh, Space.World);
+            if (leftShin) leftShin.Rotate(axis, knee, Space.World);
+            if (rightShin) rightShin.Rotate(axis, knee, Space.World);
+            float spread = motor.BananaAirborne ? 70f * (1f - tuck) : 54f * recovery;
+            if (leftArm) leftArm.Rotate(yawSource.forward, -spread, Space.World);
+            if (rightArm) rightArm.Rotate(yawSource.forward, spread, Space.World);
+            if (leftArm) leftArm.Rotate(axis, -72f * tuck, Space.World);
+            if (rightArm) rightArm.Rotate(axis, -72f * tuck, Space.World);
+        }
+
         public void AnimateClone(float speed, bool airborne)
         {
             if (!animator) return;
             int state = airborne ? JumpState : speed < .2f ? IdleState : RunState;
             PlayMotion(state, state == RunState ? Mathf.Clamp(speed / 2f, .8f, 1.5f) : 1f);
+        }
+
+        private Transform leftElbow, rightElbow;
+
+        public void HoldSheep()
+        {
+            PoseArm(leftArm, leftElbow, -1f);
+            PoseArm(rightArm, rightElbow, 1f);
+        }
+
+        private void PoseArm(Transform arm, Transform elbow, float side)
+        {
+            if (!arm || !elbow || !transform.parent) return;
+            var body = transform.parent;
+            var bend = body.TransformPoint(new Vector3(side * .25f, .82f, .23f));
+            var palm = body.TransformPoint(new Vector3(side * .09f, .82f, .46f));
+            AimArm(arm, elbow, bend, palm);
+        }
+
+        private static void AimArm(Transform arm, Transform elbow, Vector3 bend, Vector3 palm)
+        {
+            if (!arm || !elbow) return;
+            arm.rotation = Quaternion.FromToRotation(elbow.position - arm.position, bend - arm.position) * arm.rotation;
+            if (elbow.childCount == 0) return;
+            elbow.rotation = Quaternion.FromToRotation(elbow.GetChild(0).position - elbow.position,
+                palm - elbow.position) * elbow.rotation;
         }
 
         private void PlayMotion(int state, float playSpeed)

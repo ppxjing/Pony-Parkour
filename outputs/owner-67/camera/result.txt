@@ -1,0 +1,33 @@
+PASS single accepted
+PASS contact 1 camera angle 2.462
+PASS warning 1 visible 0.489s until contact
+PASS wave 1 at 0.63s, before frenzy
+PASS standing hit -1
+PASS recovered 1 after 0.324s angle 0.000
+PASS contact 2 camera angle 2.462
+PASS warning 2 visible 0.502s until contact
+PASS wave 2 at 2.30s, before frenzy
+PASS second stomp reposition fixture distance 3.00, score delta 0
+PASS warning stayed locked
+PASS recovered 2 after 0.320s angle 0.000
+PASS contact 3 camera angle 2.462
+PASS warning 3 visible 0.501s until contact
+PASS wave 3 at 3.97s, before frenzy
+PASS relocked on new position
+Slope fixture Skate normal (0.51, 0.86, -0.02)
+PASS recovered 3 after 0.322s angle 0.000
+PASS contact 4 camera angle 2.462
+PASS warning 4 visible 0.497s until contact
+PASS wave 4 at 5.64s, before frenzy
+PASS recovered 4 after 0.323s angle 0.000
+PASS contact 5 camera angle 2.462
+PASS warning 5 visible 0.502s until contact
+PASS wave 5 at 7.30s, before frenzy
+PASS recovered 5 after 0.323s angle 0.000
+PASS contact 6 camera angle 2.462
+PASS warning 6 visible 0.501s until contact
+PASS wave 6 at 8.97s, before frenzy
+PASS recovered 6 after 0.322s angle 0.000
+PASS six recoveries
+PASS six impacts in 9.99s
+PASS single gift settled, frenzy active, shoe removed

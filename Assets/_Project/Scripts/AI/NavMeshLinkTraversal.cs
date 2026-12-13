@@ -27,6 +27,8 @@ namespace Adventure.AI
 
         public bool IsTraversing { get; private set; }
         public bool IsJumping { get; private set; }
+        public float JumpProgress => IsJumping && duration > 0f ? elapsed / duration : 0f;
+        public float JumpApex => IsJumping && duration > 0f ? verticalSpeed / (jumpGravity * duration) : .5f;
         public int CompletedJumpCount { get; private set; }
 
         private void Awake()

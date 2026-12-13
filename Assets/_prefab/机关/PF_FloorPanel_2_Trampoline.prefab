@@ -64,6 +64,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8347084898542306573}
   - component: {fileID: 6855336006821960312}
+  - component: {fileID: 7234532329123661256}
   m_Layer: 0
   m_Name: PF_FloorPanel_2_Trampoline
   m_TagString: Untagged
@@ -259,3 +260,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Adventure.Obstacles.TrampolineSurface
   bounceHeight: 4
   edgeInset: 0.02
+--- !u!114 &7234532329123661256
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1402769946631396240}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3a5ee4232174a0f93265204d311d814, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Adventure.Obstacles.JumpSurfaceHint
+  interaction: {fileID: 5788118931042451237}

@@ -17,20 +17,30 @@ internal static class SheepLabChecks
         var r=new SheepRound { ChasePercent=100 };
         r.TryStart(0);
         r.TryCatch();
-        r.Push(199,0);
-        Check(r.Side==Polarity.Catch,"2199 保持正极");
+        Check(r.Side==Polarity.Catch,"2000 抓羊");
         r.Push(1,0);
-        Check(r.Side==Polarity.Chase && r.LockSeconds==5,"2200 立即黑化");
-        r.Push(0,400);
-        r.Tick(4.9f);
-        Check(r.Pending && r.Side==Polarity.Chase,"锁定时反推仍累计");
+        Check(r.Side==Polarity.Catch && r.SwitchRemaining==5 && r.PointsToSave==1,"2001 开始五秒预警");
+        r.Tick(2);
+        r.SetPaused(true);
+        r.Tick(10);
+        r.SetPaused(false);
+        r.Push(20,0);
+        Check(r.SwitchRemaining==3 && r.PointsToSave==21,"暂停冻结，追加不重置");
+        r.Push(0,21);
+        Check(r.SwitchRemaining==0 && r.SwitchSaved && r.SwitchFeedback>0,"净化挽回");
         r.Push(1,0);
-        r.Tick(.11f);
-        Check(r.Side==Polarity.Chase && !r.Pending,"退回中间区取消反转");
+        r.Tick(5);
+        Check(r.Side==Polarity.Chase && !r.SwitchSaved,"黑化倒计时到期");
         r.Push(0,1);
-        Check(r.Side==Polarity.Catch && r.Score==1,"1800 回正保留积分");
+        Check(r.Side==Polarity.Chase && r.PointsToSave==1,"2000 反向预警");
+        r.Push(1,0);
+        Check(r.SwitchSaved && r.SwitchRemaining==0 && r.Purifications==0,"保住逃跑");
+        r.Push(0,1);
+        r.Tick(5);
+        Check(r.Side==Polarity.Catch && r.Score==1 && r.Purifications==1,"回正保留积分");
+        r.Push(1,0);
         r.Force(Polarity.Chase);
-        Check(r.King && r.Darkness==4000,"主人之脚越过锁定");
+        Check(r.King && r.Darkness==4000 && r.SwitchRemaining==0,"主人之脚跳过预警召唤羊王");
         Check(r.TryTakeHit(5) && !r.TryTakeHit() && r.Score==-4,"羊王扣五分且立即免疫");
         r.Tick(.5f);
         Check(r.TryTakeHit() && r.Combo==2,"半秒后再次命中");
@@ -53,6 +63,17 @@ internal static class SheepLabChecks
         Check(r.Darkness==-9989,"十次小额黑化累积 11 点");
         r.LabSetScore(499);
         Check(r.TryCatch() && r.Status==RoundStatus.Cleared && !r.TryCatch() && r.Wins==1,"500 分只结算一次");
+        var drift=new SheepRound();
+        drift.TryStart(0);
+        drift.Tick(64);
+        drift.Tick(4);
+        Check(drift.SwitchRemaining==1 && drift.PointsToSave==1 && drift.Side==Polarity.Catch,"自动过线留足五秒且不继续漂移");
+        drift.Force(Polarity.Catch);
+        Check(drift.SwitchRemaining==0 && drift.SwitchFeedback==0 && drift.Darkness==0,"主人之手取消预警");
+        drift.Push(2200,0);
+        drift.SetPaused(true);
+        drift.TryEnd();
+        Check(drift.TryStart(-1) && drift.SwitchRemaining==0 && drift.Side==Polarity.Chase,"结束后重开清除预警");
         var q=new ToyGiftQueue();
         q.Enqueue("Owner Foot",1);
         q.Enqueue("Gift19",100);
@@ -221,27 +242,15 @@ internal static class SheepLabChecks
         h.LabRestart();
         while (a.WildCount < 10) yield return "重开泡泡回归";
 
-        Require(h.ReceiveLiveGift("safety_bubble", 1, "Bubble Tester", null), "泡泡单送接收");
-        while (h.LabDone(3) < 1) yield return "等待保护泡泡单送生效";
-        Require(a.ProtectionSeconds > 7.5f && a.BubbleCombo == 1 && a.BubbleFlightSeconds == 0, "单送约 8 秒保护");
-        Require(GameObject.Find("ProtectionBubble(Clone)") != null, "彩虹泡泡实例出现");
-        var card = GameObject.Find("Protection Bubble Sender");
-        Require(card != null && Array.Exists(card.GetComponentsInChildren<UnityEngine.UI.Text>(),
-            label => label.text.Contains("Bubble Tester")), "送礼昵称显示在泡泡卡片");
-        r.Force(Polarity.Chase);
-        int shieldedScore = r.Score;
-        for (int i = 0; i < 12; i++)
-        {
-            a.LabApproach(false);
-            yield return "泡泡保护期间接触狂暴羊";
-        }
-        Require(r.Score == shieldedScore, "狂暴羊碰撞由泡泡抵挡");
-        h.LabRestart();
-        Require(h.ReceiveLiveGift("Magic Feather", 20, "Flight Tester", null), "泡泡 20 连接收");
-        while (h.LabDone(3) < 20) yield return "等待 20 连触发无重力";
-        Require(a.BubbleCombo == 20 && a.BubbleFlightSeconds > 4.5f, "20 连触发约 5 秒无重力");
-        while (a.BubbleFlightSeconds > 0) yield return "等待无重力结束";
-        Require(a.BubbleCombo == 0 && a.ProtectionSeconds > 0, "泡泡尺寸重置且保护仍有效");
+        Require(h.ReceiveLiveGift("bounce_bubble", 1, "Bubble Tester", null), "弹飞泡泡单送接收");
+        while (a.ActiveBubbleSender != "Bubble Tester") yield return "等待单送生效";
+        Require(a.ProtectionSeconds <= 3f && a.BubbleFlightSeconds == 0, "单送最多三秒");
+        Require(h.ReceiveLiveGift("弹飞泡泡", 10, "Flight Tester", null), "十连接收");
+        while (a.ActiveBubbleSender != "Flight Tester") yield return "等待十连合并生效";
+        Require(a.BubbleFlightSeconds > 4.5f, "十连触发主播飞行");
+        Require(h.ReceiveLiveGift("bounce_bubble", 50, "Flock Tester", null), "五十连接收");
+        while (a.ActiveBubbleSender != "Flock Tester") yield return "等待五十连合并生效";
+        Require(a.BubbleFlightSeconds > 4.5f, "五十连触发飞行");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重新生成回归测试羊群";
         while(r.Score==0)
@@ -262,8 +271,8 @@ internal static class SheepLabChecks
         Require(r.Darkness==80 && h.LabAccepted(6)==2 && h.LabDone(6)==2,"两份翅膀完整执行，黑化值 80");
         h.ReceiveLiveGift("Owner Foot",3,"测试观众",null);
         h.ReceiveLiveGift("Owner Hand",3,"测试观众",null);
-        while(h.LabDone(18)<4) yield return "检查手脚各三份的执行顺序";
-        Require(h.LabDone(19)==4 && h.LabDone(18)==4 && r.Darkness==0 && !r.King,"手脚各累计执行四次，最终净化");
+        while(h.LabDone(18)<4) yield return "等待十秒追踩结束后净化";
+        Require(h.LabDone(19)==2 && h.LabDone(18)==4 && r.Darkness==0 && !r.King,"大脚批次只执行一轮，随后三次净化");
         r.LabSetScore(499);
         while(r.Status==RoundStatus.Playing)
         {

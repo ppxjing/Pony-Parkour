@@ -68,6 +68,17 @@ namespace ToyDash
                 return;
             }
 
+            // A gift can remove a speaker or pursuit target between dialogue updates.
+            if (voice != null && !voice.Agent)
+            {
+                voice = null;
+                lines = 0;
+            }
+            if (target != null && !target.Agent)
+            {
+                target = null;
+                pursuitTime = 0;
+            }
             if (Time.time - sampleAt >= .12f)
             {
                 Vector3 travel = Vector3.ProjectOnPlane(feet - sampledFeet, Vector3.up);
@@ -149,7 +160,7 @@ namespace ToyDash
                 int seen = 0;
                 foreach (Sheep sheep in flock)
                 {
-                    if (!sheep.Follows || System.Array.IndexOf(mamaSpeakers, sheep) >= 0 || !OnScreenAny(sheep, out _))
+                    if (!sheep.Follows || sheep.NameTag || System.Array.IndexOf(mamaSpeakers, sheep) >= 0 || !OnScreenAny(sheep, out _))
                         continue;
                     if (Random.Range(0, ++seen) == 0) pick = sheep; // uniform pick among visible followers
                 }
@@ -174,7 +185,7 @@ namespace ToyDash
             {
                 if (!mamaBubbles[i]) continue;
                 Vector3 p = default;
-                bool show = Time.time < mamaExpires[i] && mamaSpeakers[i] != null && mamaSpeakers[i].Follows &&
+                bool show = !RocketViewActive && Time.time < mamaExpires[i] && mamaSpeakers[i] != null && mamaSpeakers[i].Follows && !mamaSpeakers[i].NameTag &&
                             OnScreenAny(mamaSpeakers[i], out p);
                 mamaBubbles[i].gameObject.SetActive(show);
                 if (show)

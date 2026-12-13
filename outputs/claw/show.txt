@@ -1,0 +1,8 @@
+begin
+0.6004517 queued True
+3.000372 entry 2
+6.00051 drop=1 running=100/100 warped=18 locks=5 removed=5 prizes=5 total=5
+7.996609 drop=2 running=100/100 warped=18 locks=5 removed=5 prizes=5 total=10
+14.4466 drop=3 running=100/100 warped=18 locks=15 removed=15 prizes=15 total=25
+17.45222 summary 25 best 15 combo 3
+18.98748 exit, restored gameplay=True clawUI=False

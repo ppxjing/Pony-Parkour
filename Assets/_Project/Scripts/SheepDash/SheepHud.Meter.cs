@@ -30,6 +30,18 @@ namespace ToyDash
 
         private void Schedule(int slot,string name,string avatar,string viewerId)
         {
+            if (slot == ToyGiftQueue.WakeSlot)
+            {
+                if (arena.DiscoPlaying) return;
+                arena.WakeOwner();
+#if UNITY_EDITOR
+                if (arena.DiscoPlaying) executed[slot]++;
+#endif
+                return;
+            }
+            if (slot == ToyGiftQueue.ClawSlot) { arena.QueueClaw(); return; }
+            if (slot == ToyGiftQueue.ParcelSlot) { arena.QueueParcelGroup(); return; }
+            if (slot == ToyGiftQueue.VacuumSlot) { arena.QueueVacuum(name, avatar); return; }
             if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(name, avatar); return; }
             if (slot == 2)
             {
@@ -39,16 +51,6 @@ namespace ToyDash
             if (slot == 7 || slot == 8)
             {
                 pendingDice.Enqueue((slot, name, avatar));
-                return;
-            }
-            if (slot == ToyGiftQueue.BubbleSlot)
-            {
-                arena.ReceiveProtectionBubble();
-                bubbleSender = name;
-                bubbleSenderAvatar = avatar;
-#if UNITY_EDITOR
-                executed[slot]++;
-#endif
                 return;
             }
             if (arena.QueueActionGift(slot) || arena.QueueSpectacleGift(slot, name, avatar)) return;
@@ -69,9 +71,43 @@ namespace ToyDash
             });
         }
 
+        private readonly Text[] giftArrows = new Text[2];
+        private readonly float[] giftPulse = new float[2];
+
+        private void ShowGiftDirection(long delta)
+        {
+            if (delta == 0) return;
+            int i = delta > 0 ? 1 : 0;
+            if (giftPulse[i] <= .48f) arena.SignalFlockGift(i == 1);
+            giftPulse[i] = .85f;
+        }
+
+        private void AnimateGiftDirections()
+        {
+            for (int i = 0; i < giftArrows.Length; i++)
+            {
+                float left = giftPulse[i] = Mathf.Max(0, giftPulse[i] - Time.deltaTime);
+                Text arrow = giftArrows[i];
+                arrow.enabled = left > 0;
+                if (!arrow.enabled) continue;
+                // Keep both pulses clear of the moving thumb and the active role's larger text.
+                float phase = Mathf.Repeat(Time.time * 2.6f, 1);
+                float x = Mathf.Lerp(135, 166, phase);
+                arrow.rectTransform.anchoredPosition = new Vector2(-19 + (i == 0 ? x : -x), 65);
+                Color color = i == 0 ? new Color(.48f, 1, .78f) : new Color(1, .63f, .7f);
+                color.a = Mathf.Clamp01(left * 4) * (.65f + .35f * Mathf.Sin(phase * Mathf.PI));
+                arrow.color = color;
+            }
+        }
+
         private void AdvanceMeter(SheepRound round)
         {
-            giftQueue.DispatchViewer(128, Schedule);
+            giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch);
+            bubbleSender = arena.BubbleSender;
+            bubbleSenderAvatar = arena.BubbleAvatar;
+#if UNITY_EDITOR
+            executed[ToyGiftQueue.BubbleSlot] = giftQueue.Counts[ToyGiftQueue.BubbleSlot];
+#endif
             UpdateAudienceEffects(round);
             UpdateSlotMachines(round);
             flash -= Time.deltaTime;
@@ -85,7 +121,10 @@ namespace ToyDash
                 bool dark = lane % 2 == 1;
                 var active = activeWings[lane];
                 while (active.Count < WingCapacity[tier] && streams[lane].Count > 0)
+                {
                     active.Add(streams[lane].Dequeue());
+                    arena.GiftCue(WingSlots[lane]);
+                }
                 for (int i = active.Count - 1; i >= 0; i--)
                 {
                     Wing wing = active[i];
@@ -93,6 +132,7 @@ namespace ToyDash
                     int total = wing.Elapsed >= wing.Duration ? wing.Points :
                         Mathf.FloorToInt(wing.Points * wing.Elapsed / wing.Duration);
                     int delta = total - wing.Applied;
+                    if (wing.Applied == 0 && delta > 0) ShowGiftDirection(dark ? delta : -delta);
                     wing.Applied = total;
                     points += dark ? delta : -delta;
                     if (delta != 0) arena.Gifts.RecordContribution(wing.ViewerId ?? wing.Name, wing.Name,
@@ -113,6 +153,9 @@ namespace ToyDash
             }
             arena.SetGiftWings(lightTier, darkTier);
             bool wasKing = round.King;
+            if (lightTier > 0) giftPulse[0] = .85f;
+            if (darkTier > 0) giftPulse[1] = .85f;
+            AnimateGiftDirections();
             round.ApplyExactAudiencePoints(points);
             CreditKing(wasKing, round, name, avatar);
 #if UNITY_EDITOR
@@ -149,7 +192,22 @@ namespace ToyDash
 
         private void BuildMeter()
         {
-            BuildPolarityTrack();
+            polarity.gameObject.SetActive(false);
+            for (int i = 0; i < giftArrows.Length; i++)
+            {
+                var arrow = Instantiate(sideLabel, polarity.transform);
+                Place(arrow.rectTransform, 0, 0, 48, 26);
+                arrow.text = i == 0 ? ">>>" : "<<<";
+                arrow.gameObject.AddComponent<Outline>().effectColor = BoardInk;
+                arrow.alignment = TextAnchor.MiddleCenter;
+                arrow.resizeTextForBestFit = false;
+                arrow.fontSize = 20;
+                arrow.fontStyle = FontStyle.Bold;
+                arrow.raycastTarget = false;
+                arrow.supportRichText = false;
+                arrow.enabled = false;
+                giftArrows[i] = arrow;
+            }
             meterText=Instantiate(sideLabel,gameplay.transform);
             Place(meterText.rectTransform,0,255,510,22);
             meterText.fontSize=17;
@@ -163,87 +221,25 @@ namespace ToyDash
             portrait.enabled=false;
         }
 
-        private void BuildPolarityTrack()
-        {
-            // Fixed role regions; only the gold indicator moves as darkness increases.
-            if (polarity.fillRect)
-            {
-                var oldFill = polarity.fillRect.GetComponent<Image>();
-                if (oldFill) oldFill.enabled = false;
-                polarity.fillRect = null;
-            }
-            var track = polarity.transform;
-            PolarityRegion(track, "Hunter region", 0f, .5f, new Color32(28, 104, 78, 255));
-            PolarityRegion(track, "Prey region", .5f, 1f, new Color32(125, 35, 57, 255));
-            PolarityLabel(track, "HUNTER", -125f);
-            PolarityLabel(track, "PREY", 125f);
-
-            var divider = PolarityRegion(track, "Center divider border", .5f, .5f, Plum);
-            divider.sizeDelta = new Vector2(10f, 16f);
-            var core = PolarityRegion(track, "Center divider", .5f, .5f, Color.white);
-            core.sizeDelta = new Vector2(4f, 12f);
-
-            var handle = PolarityRegion(track, "Darkness indicator", 0f, 0f, new Color32(255, 213, 65, 255));
-            handle.anchorMin = handle.anchorMax = new Vector2(0f, .5f);
-            handle.sizeDelta = new Vector2(6f, 31f);
-            var outline = handle.gameObject.AddComponent<Outline>();
-            outline.effectColor = Plum;
-            outline.effectDistance = new Vector2(2f, 2f);
-            var tip = Instantiate(sideLabel, handle);
-            tip.name = "Darkness pointer";
-            Place(tip.rectTransform, 0f, 23f, 24f, 22f);
-            tip.text = "▼";
-            tip.fontSize = 20;
-            tip.color = new Color32(255, 213, 65, 255);
-            tip.alignment = TextAnchor.MiddleCenter;
-            tip.raycastTarget = false;
-            polarity.handleRect = handle;
-            polarity.direction = Slider.Direction.LeftToRight;
-            polarity.minValue = 0f;
-            polarity.maxValue = 1f;
-            polarity.interactable = false;
-        }
-
-        private static RectTransform PolarityRegion(Transform parent, string name, float left, float right, Color color)
-        {
-            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            image.transform.SetParent(parent, false);
-            image.color = color;
-            image.raycastTarget = false;
-            var rect = image.rectTransform;
-            rect.anchorMin = new Vector2(left, 0f);
-            rect.anchorMax = new Vector2(right, 1f);
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
-            return rect;
-        }
-
-        private void PolarityLabel(Transform parent, string caption, float x)
-        {
-            var label = Instantiate(sideLabel, parent);
-            label.name = caption + " label";
-            Place(label.rectTransform, x, 0f, 210f, 25f);
-            label.text = caption;
-            label.fontSize = 16;
-            label.fontStyle = FontStyle.Bold;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.color = Color.white;
-            label.raycastTarget = false;
-        }
-
         private void DrawMeter(SheepRound r)
         {
             if (kingDisplayed!=r.King) CreditKing(kingDisplayed,r,null,null);
-            polarity.normalizedValue = Mathf.Clamp01(r.Meter);
+            DrawCorruption(Mathf.Clamp01(r.Meter));
             long extra=System.Math.Max(-r.Darkness,r.Darkness-4000);
-            string state=r.Side==Polarity.Catch ? "Catch Sheep" : r.King ? "Super Rage  "+arena.KingAction :
-                r.Enraged ? "Run Away  ·  Rage II" : "Run Away";
+            string state=r.King ? "KING -5  ·  "+arena.KingAction : r.Enraged ? "RAGE II" : "";
             warning.rectTransform.sizeDelta=new Vector2(390,90);
             sideLabel.text=state+(r.King && !string.IsNullOrEmpty(summoner) ? "  ·  "+summoner : "");
-            string value=extra>0 ? (r.Darkness<0 ? "PURIFY +" : "BLACKOUT +")+extra.ToString("N0") : "";
-            meterText.text=value+(r.LockSeconds>0 ? $"   LOCK {r.LockSeconds:0.0}s" : "")+
-                (rate!=0 ? "   "+rate.ToString("+0.#;-0.#")+"/s" : "")+(flash>0 ? "   "+change : "");
-            float eta=r.Predict(rate);
-            warning.text=eta<=1 || r.Pending ? (r.Side==Polarity.Catch ? "RUN IN " : "CATCH IN ")+eta.ToString("0.0") : arena.KingAction=="DODGE!" ? "DODGE!" : "";
+            string value=extra>0 ? (r.Darkness<0 ? "PURIFY +" : "BLACKOUT +")+extra.ToString("N0") : $"{r.Darkness} / 4000";
+            double netRate = rate + r.DriftRate;
+            float eta=r.Predict(netRate);
+            // A one-point crossover is subpixel at normal resolutions. Show the center hold explicitly.
+            if (netRate == 0 && !float.IsInfinity(eta))
+                value += "   AUTO SWITCH IN " + Mathf.CeilToInt(eta) + "s";
+            float pulse = Mathf.Clamp01(1f - (Time.time-roleChanged)/.55f);
+            marker.localScale = Vector3.one * (1f + .28f * Mathf.Sin(pulse*Mathf.PI));
+            meterText.text=value+
+                (netRate!=0 ? "   "+netRate.ToString("+0.#;-0.#")+"/s" : "")+(flash>0 ? "   "+change : "");
+            warning.text=arena.KingAction=="DODGE!" ? "DODGE!" : "";
         }
     }
 }

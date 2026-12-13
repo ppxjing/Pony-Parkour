@@ -9,9 +9,9 @@ namespace ToyDash
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
             "HayBlower", "HayVacuum", "Yeet", "HayRover", "Jail", "Tornado",
             "HarvestFlamethrower", "TralaleroTralala", "StreamerClones", "HayRain",
-            "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension", "BananaPeel"
+            "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WakeOwner"
         };
-        internal const int BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
+        internal const int WakeSlot = 25, ClawSlot = 24, ParcelSlot = 23, VacuumSlot = 22, HairDryerSlot = 21, BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
         private sealed class Batch { public int Slot, Remaining; public string Name, Avatar, ViewerId; }
         private readonly Queue<Batch> pending = new Queue<Batch>();
@@ -25,6 +25,14 @@ namespace ToyDash
                 map.Add(Commands[i], i);
                 map.Add("Gift" + (i + 1).ToString("00"), i);
             }
+            map["ToySlots"] = 14;
+            map["牧场音乐盒"] = 14;
+            map["快递盒捕捉"] = ParcelSlot;
+            map["唤醒主人"] = WakeSlot;
+            map["主人的大脚"] = 19;
+            map["娃娃机"] = ClawSlot;
+            map["扫地机器人"] = VacuumSlot;
+            map["电吹风"] = HairDryerSlot;
             map["香蕉皮"] = BananaSlot;
             map["SheepSlow"] = HammerSlot;
             map["StarBoost"] = StarSlot;
@@ -33,6 +41,7 @@ namespace ToyDash
             map["HunterDice"] = 7;
             map["PreyDice"] = 8;
             map["SafetyBubble"] = BubbleSlot;
+            map["弹飞泡泡"] = BubbleSlot;
             map["MagicFeather"] = BubbleSlot;
             map["PillowCover"] = PillowSlot;
             map["OwnerSneeze"] = TornadoSlot;
@@ -58,9 +67,10 @@ namespace ToyDash
         }
 
         public static readonly string[] Effects = {
-            "Hammer", "Star Boost", "Named Sheep", "Safety Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Hunter Dice", "Prey Dice", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Toy Slots", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Owner Foot", "Banana Peel"
+            "Hammer", "Star Boost", "Named Sheep", "Bounce Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Hunter Dice", "Prey Dice", "Shadow Clones", "Tornado",
+            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Meadow Music Box", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Owner Foot", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake Owner"
         };
+        internal int LastAcceptedSlot { get; private set; }
         public bool Enqueue(string instruction, int count, string name = null, string avatar = null, string viewerId = null)
         {
             if (count < 1 || string.IsNullOrEmpty(instruction)) return false;
@@ -71,9 +81,12 @@ namespace ToyDash
             if (!routes.TryGetValue(key, out int slot) &&
                 !(key.StartsWith("gift", StringComparison.OrdinalIgnoreCase) &&
                   routes.TryGetValue(key.Substring(4), out slot))) return false;
+            // One owner-foot notification runs one ten-second sequence, regardless of combo size.
+            if (slot == 19) count = 1;
 #if UNITY_EDITOR
             LabAccepted[slot]+=count;
 #endif
+            LastAcceptedSlot = slot;
             pending.Enqueue(new Batch { Slot = slot, Remaining = count, Name = name, Avatar = avatar, ViewerId = viewerId });
             return true;
         }
@@ -86,12 +99,30 @@ namespace ToyDash
         public int DispatchNamed(int budget, Action<int,string,string> onGift) =>
             DispatchViewer(budget, (slot, name, avatar, _) => onGift?.Invoke(slot, name, avatar));
 
-        internal int DispatchViewer(int budget, Action<int,string,string,string> onGift)
+        internal int DispatchViewer(int budget, Action<int,string,string,string> onGift, Action<int,string,string> bubble = null,
+            Action<int> pillow = null)
         {
             int processed = 0;
             while (processed < budget && pending.Count > 0)
             {
                 Batch batch = pending.Peek();
+                if (batch.Slot == PillowSlot && pillow != null && batch.Remaining >= 10 &&
+                    (!string.IsNullOrEmpty(batch.ViewerId) || !string.IsNullOrEmpty(batch.Name)))
+                {
+                    pending.Dequeue();
+                    Counts[PillowSlot] += batch.Remaining;
+                    pillow(batch.Remaining);
+                    processed++;
+                    continue;
+                }
+                if (batch.Slot == BubbleSlot && bubble != null)
+                {
+                    pending.Dequeue();
+                    Counts[BubbleSlot] += batch.Remaining;
+                    bubble(batch.Remaining, batch.Name, batch.Avatar);
+                    processed++;
+                    continue;
+                }
                 if (--batch.Remaining == 0) pending.Dequeue();
                 Counts[batch.Slot]++;
                 processed++;

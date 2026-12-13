@@ -150,8 +150,6 @@ public static class InstallToyDashPlaytest
         Label(catchRanks.transform.parent, "Catch Sheep Top 3", 0, 50, 220, 30, 22);
         var chaseRanks = Label(Box(g, "Chase Top Three", 418, 265, 245, 145, plate).transform, "", 0, -8, 220, 95, 19);
         Label(chaseRanks.transform.parent, "Run Away Top 3", 0, 50, 220, 30, 22);
-        var combo = Label(g, "", 420, 80, 240, 45, 30);
-        var comboTimer = Bar(g, "Combo Timer", 420, 40, 210, green, pill);
         var gifts = Box(g, "Gift Test", 430, -145, 290, 255, plate);
         gifts.tag = "EditorOnly";
         Label(gifts.transform, "Gift Test\nT  Close\n1  Catch Boost\n2  Run Boost\nCtrl+1  Catch Surge\nCtrl+2  Run Surge", 0, 0, 275, 240, 22);
@@ -178,8 +176,8 @@ public static class InstallToyDashPlaytest
         Wire(hud, ("arena", arena), ("setup", setup), ("gameplay", gameplay), ("pause", pause),
             ("endConfirmation", confirm), ("results", results), ("giftPanel", gifts), ("firstScore", input),
             ("setupError", error), ("score", score), ("sideLabel", side), ("warning", warning),
-            ("combo", combo), ("catchRanks", catchRanks), ("chaseRanks", chaseRanks), ("result", result),
-            ("polarity", polarity), ("comboTimer", comboTimer), ("setupSide", sideSelection), ("catchMode", catchMode), ("chaseMode", chaseMode), ("pauseScore", pauseScore));
+            ("catchRanks", catchRanks), ("chaseRanks", chaseRanks), ("result", result),
+            ("polarity", polarity), ("setupSide", sideSelection), ("catchMode", catchMode), ("chaseMode", chaseMode), ("pauseScore", pauseScore));
     }
 
     private static Sprite Cut(string name, RectInt rect)

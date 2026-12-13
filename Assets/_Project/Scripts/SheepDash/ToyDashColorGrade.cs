@@ -6,30 +6,178 @@ namespace ToyDash
     [DisallowMultipleComponent]
     public sealed class ToyDashColorGrade : MonoBehaviour
     {
-        private Material material;
+        private Material material, sky;
+        internal MirrorBurst Mirror;
+        Camera lens;
+        float originalFov;
+        bool zoomed;
+        bool addedDepth;
 
-        private void Awake()
+        private void OnPreCull()
         {
-            var shader = Resources.Load<Shader>("ToyDash/ColorGrade");
-            if (shader != null && shader.isSupported)
+            if (!lens) lens = GetComponent<Camera>();
+            float sea = arena && arena.isActiveAndEnabled ? arena.DeepSeaBlend : 0f;
+            if (material)
             {
-                material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-                material.SetFloat("_Saturation", 1.14f);
+                material.SetFloat("_DeepSea", sea);
+                if (sea > 0)
+                {
+                    addedDepth = (lens.depthTextureMode & DepthTextureMode.Depth) == 0;
+                    lens.depthTextureMode |= DepthTextureMode.Depth;
+                    float height = Mathf.Tan(lens.fieldOfView * Mathf.Deg2Rad * .5f);
+                    material.SetVector("_SeaFrustum", new Vector4(height * lens.aspect, height, 0, 0));
+                    material.SetMatrix("_SeaCamera", lens.cameraToWorldMatrix);
+                }
             }
+            float t = Mirror && Mirror.enabled ? Mirror.Age : 2f;
+            float pulse = Mathf.SmoothStep(0,1,t/.23f) * Mathf.SmoothStep(1,0,(t-.51f)/.85f);
+            if (material) material.SetFloat("_Mirror", pulse);
+            if (pulse <= 0 || zoomed) return;
+            originalFov = lens.fieldOfView;
+            lens.fieldOfView = originalFov * (1f - .56f * pulse);
+            zoomed = true;
+        }
+
+        private void OnPostRender()
+        {
+            if (addedDepth && lens) lens.depthTextureMode &= ~DepthTextureMode.Depth;
+            addedDepth = false;
+            if (zoomed && lens) lens.fieldOfView = originalFov;
+            zoomed = false;
+        }
+        private void OnDisable() => OnPostRender();
+
+        private Light sun;
+        private Color originalSun;
+        private SheepArena arena;
+        private float blend;
+        private bool started;
+
+        private static Material Load(string path)
+        {
+            var shader = Resources.Load<Shader>("ToyDash/" + path);
+            return shader && shader.isSupported
+                ? new Material(shader) { hideFlags = HideFlags.HideAndDontSave } : null;
+        }
+
+        private void Start()
+        {
+            arena = FindFirstObjectByType<SheepArena>();
+            material = Load("ColorGrade");
+            if (material) material.SetFloat("_Saturation", 1.14f);
+            if (!arena) return;
+            sky = Load("BedroomSky");
+            if (sky)
+            {
+                var background = GetComponent<Skybox>();
+                if (!background) background = gameObject.AddComponent<Skybox>();
+                background.material = sky;
+            }
+            foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (light.type == LightType.Directional && light.name == "Sun_Light")
+                {
+                    sun = light;
+                    originalSun = sun.color;
+                    break;
+                }
+            AddFaces();
+            Apply(0);
+        }
+
+        private readonly System.Collections.Generic.List<GameObject> faces = new();
+        private Material faceMaterial;
+
+        private void AddFaces()
+        {
+            faceMaterial = Load("Mischief");
+            if (!faceMaterial) return;
+            var properties = new MaterialPropertyBlock();
+            foreach (var target in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            {
+                bool pillow = target.name.Contains("Pillow_01") && target.sharedMaterial && target.sharedMaterial.name.StartsWith("CheckpointFrame");
+                if (!pillow && !target.name.Contains("Cardboard_Box_01") &&
+                    !(target.name.Contains("Cardboard_Box_02") && target.bounds.center.y < 2f)) continue;
+                Mesh mesh;
+                if (target.isPartOfStaticBatch)
+                {
+                    if (!target.TryGetComponent<MeshCollider>(out var collider)) continue;
+                    mesh = collider.sharedMesh;
+                }
+                else
+                {
+                    if (!target.TryGetComponent<MeshFilter>(out var filter)) continue;
+                    mesh = filter.sharedMesh;
+                }
+                if (!mesh) continue;
+                var bounds = mesh.bounds;
+                if (bounds.size.sqrMagnitude == 0) continue;
+                var face = new GameObject("Chase expression") { layer = target.gameObject.layer };
+                face.transform.SetParent(target.transform, false);
+                face.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var overlay = face.AddComponent<MeshRenderer>();
+                overlay.sharedMaterial = faceMaterial;
+                overlay.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                overlay.receiveShadows = false;
+                properties.SetVector("_Center", bounds.center);
+                properties.SetVector("_Size", bounds.size);
+                properties.SetFloat("_Pillow", pillow ? 1 : 0);
+                overlay.SetPropertyBlock(properties);
+                face.SetActive(false);
+                faces.Add(face);
+            }
+        }
+
+
+        private void LateUpdate()
+        {
+            if (!arena) return;
+            if (material) material.SetFloat("_Vacuum",arena.VacuumActive ? 1 : 0);
+            var round = arena.Round;
+            bool playing = round.Status != RoundStatus.Setup;
+            float target = playing && (round.Side == Polarity.Chase || arena.DiscoPlaying) ? 1 : 0;
+            float next = started ? Mathf.MoveTowards(blend, target, Time.unscaledDeltaTime / .65f) : target;
+            started = playing;
+            if (next == blend) return;
+            blend = next;
+            Apply(Mathf.SmoothStep(0, 1, blend));
+        }
+
+        private void Apply(float night)
+        {
+            if (faceMaterial) faceMaterial.SetFloat("_Night", night);
+            foreach (var face in faces)
+                if (face && face.activeSelf != (night > 0)) face.SetActive(night > 0);
+            if (sky) sky.SetFloat("_Night", night);
+            if (material) material.SetFloat("_Night", night);
+            if (sun) sun.color = Color.Lerp(originalSun, new Color(.69f,.43f,1f), night);
+        }
+
+        internal void SetDelivery(float amount)
+        {
+            if (material) material.SetFloat("_Delivery", amount);
+        }
+
+        internal void SetMidnight(float amount)
+        {
+            if (material) material.SetFloat("_Midnight", amount);
         }
 
         private void OnRenderImage(RenderTexture source, RenderTexture destination)
         {
-            if (material == null)
-                Graphics.Blit(source, destination);
-            else
-                Graphics.Blit(source, destination, material);
+            if (material) material.SetFloat("_RocketPunch",arena && arena.RocketViewActive ? arena.RocketPunch : 0);
+            if (material) material.SetVector("_SheepContact", arena && arena.isActiveAndEnabled ? arena.ContactScreen : Vector4.zero);
+            if (material) material.SetFloat("_RocketCatch", arena && arena.RocketViewActive ? arena.NetGlow : 0);
+            if (material) Graphics.Blit(source, destination, material);
+            else Graphics.Blit(source, destination);
         }
 
         private void OnDestroy()
         {
-            if (material != null)
-                Destroy(material);
+            if (sun) sun.color = originalSun;
+            foreach (var face in faces) if (face) Destroy(face);
+            if (faceMaterial) Destroy(faceMaterial);
+            if (sky) Destroy(sky);
+            if (material) Destroy(material);
         }
     }
 }

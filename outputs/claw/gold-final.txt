@@ -1,0 +1,19 @@
+begin
+0.6012955 queued True
+3.000074 entry 2
+4.24371 click=1 elapsed=0.2502394 gold=False removed=1 total=1
+5.244912 click=2 elapsed=1.251437 gold=False removed=4 total=5
+6.247413 click=3 elapsed=2.253944 gold=False removed=3 total=8
+7.246263 click=4 elapsed=3.252799 gold=False removed=1 total=9
+8.247992 click=5 elapsed=4.254522 gold=False removed=5 total=14
+9.243958 click=6 elapsed=5.250489 gold=False removed=4 total=18
+10.24825 click=7 elapsed=6.254772 gold=False removed=3 total=21
+11.24822 click=8 elapsed=7.254737 gold=False removed=5 total=26
+12.24732 click=9 elapsed=8.253844 gold=False removed=4 total=30
+13.24506 click=10 elapsed=9.251577 gold=False removed=4 total=34
+14.24912 click=11 elapsed=10.25565 gold=True removed=9 total=43
+16.39855 summary total=43 grabs=11 gold duration=2.149427 credits=1 cycle=0 ring=False
+17.54906 entry 4
+28.70079 click=1 elapsed=10.15193 gold=True removed=0 total=0
+30.85159 summary total=0 grabs=1 gold duration=2.150799 credits=0 cycle=0 ring=False
+30.85159 PASS

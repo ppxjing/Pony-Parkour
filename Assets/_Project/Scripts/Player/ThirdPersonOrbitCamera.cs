@@ -37,8 +37,21 @@ namespace Adventure.Player
         private RaceStartCountdown startCountdown;
         private bool wasCountingDown;
         public bool DirectLook { get; set; }
+        internal bool RocketView { get; set; }
+        internal bool RocketClickAllowed { get; private set; }
         public float DistanceOverride { get; set; }
-        private float FollowDistance => DistanceOverride > 0f ? DistanceOverride : distance;
+        internal float SpringFocus { get; set; }
+        internal float MagnetFocus { get; set; }
+        internal float WindFocus { get; set; }
+        private float windYaw;
+        internal float PillowFocus { get; set; }
+        internal float ParcelFocus { get; set; }
+        internal float TrainFocus { get; set; }
+        internal float FootFocus { get; set; }
+        internal float FootLift { get; set; }
+        internal float StageLift { get; set; }
+        private float FollowDistance => (DistanceOverride > 0f ? DistanceOverride : distance) * (1f - .55f * SpringFocus)
+            + FootFocus * 3.6f + WindFocus * 5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
         private void Awake()
         {
@@ -84,6 +97,30 @@ namespace Adventure.Player
             SnapToTarget();
         }
 
+        private float stompShakeUntil;
+        internal Vector2 ContactTilt { get; set; }
+        internal void ShakeForStomp() => stompShakeUntil = Time.time + .18f;
+
+        private const float OwnerImpactDuration = .3f;
+        private float ownerImpactStart = float.NegativeInfinity;
+
+        private float footKick;
+        internal void ShakeForOwnerFoot(float strength)
+        {
+            if (!isActiveAndEnabled || RocketView) return;
+            footKick = strength;
+            ownerImpactStart = Time.time;
+            // The arena resolves contact after this camera's LateUpdate.
+            transform.localRotation *= OwnerImpactRotation(0f);
+        }
+
+        private Quaternion OwnerImpactRotation(float age)
+        {
+            float fade = 1f - age / OwnerImpactDuration;
+            float kick = footKick * fade * fade * Mathf.Cos(age * 49f);
+            return Quaternion.Euler(2.4f * kick, 0f, .55f * kick);
+        }
+
         private void LateUpdate()
         {
             if (target == null || input == null) return;
@@ -114,14 +151,28 @@ namespace Adventure.Player
                 yaw += delta.x;
                 pitch = Mathf.Clamp(pitch - delta.y, minPitch, maxPitch);
             }
-            pivot = Vector3.Lerp(pivot, target.position, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
-            Quaternion aim = Quaternion.Euler(pitch, yaw, 0);
+            RocketClickAllowed = !capturedThisFrame && !inputBlocked && (!lockCursor || Cursor.lockState == CursorLockMode.Locked);
+            if (RocketView)
+            {
+                transform.rotation = Quaternion.Euler(pitch, yaw, 0);
+                return;
+            }
+            pivot = Vector3.Lerp(pivot, target.position + Vector3.up * (StageLift + FootFocus * .75f - FootLift), 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+            float framingPitch = Mathf.Lerp(pitch, Mathf.Max(pitch, 60f), PillowFocus);
+            framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 59f), TrainFocus);
+            framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
+            Quaternion aim = Quaternion.Euler(framingPitch, yaw, 0);
+            if (WindFocus <= 0)
+                windYaw = Mathf.Cos(yaw * Mathf.Deg2Rad) >= 0 ? 0 : 180;
+            else
+                aim = Quaternion.Slerp(aim, Quaternion.Euler(16, windYaw, 0), WindFocus);
             smoothedRotation = DirectLook ? aim :
                 Quaternion.Slerp(smoothedRotation, aim, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
             PlaceCamera(false);
         }
         public void SnapToTarget()
         {
+            ownerImpactStart = float.NegativeInfinity;
             if (target == null) return;
             pivot = target.position;
             smoothedRotation = Quaternion.Euler(pitch, yaw, 0);
@@ -155,9 +206,8 @@ namespace Adventure.Player
             SnapToTarget();
             if (lockCursor) CaptureCursor();
         }
-        private void PlaceCamera(bool snap)
+        private float ClearCameraDistance(Vector3 backward)
         {
-            Vector3 backward = smoothedRotation * Vector3.back;
             float safeDistance = FollowDistance;
             int count;
             // Ignored mechanisms still occupy query results. Grow the reusable buffer
@@ -175,9 +225,46 @@ namespace Adventure.Player
                 if (ignored != null && ignored.isActiveAndEnabled) continue;
                 safeDistance = Mathf.Min(safeDistance, Mathf.Max(0f, hits[i].distance - collisionPadding));
             }
+            return safeDistance;
+        }
+
+        private float parcelOverhead;
+        private void PlaceCamera(bool snap)
+        {
+            Quaternion pose = smoothedRotation;
+            Vector3 backward = pose * Vector3.back;
+            float safeDistance = ClearCameraDistance(backward);
+            // In a corner, try looking down over the prop instead of zooming into the flock.
+            if (ParcelFocus > .05f && !snap)
+            {
+                float raise = Mathf.InverseLerp(7f, 3f, safeDistance) * Mathf.Clamp01(ParcelFocus * 2);
+                parcelOverhead = Mathf.MoveTowards(parcelOverhead, raise,
+                    Time.deltaTime * (raise > parcelOverhead ? 5f : 1.8f));
+                if (parcelOverhead > 0)
+                {
+                    Quaternion high = Quaternion.Slerp(pose, Quaternion.Euler(82f, yaw, 0), parcelOverhead);
+                    float clearance = ClearCameraDistance(high * Vector3.back);
+                    if (clearance >= safeDistance)
+                    {
+                        pose = high;
+                        backward = pose * Vector3.back;
+                        safeDistance = clearance;
+                    }
+                }
+            }
+            else parcelOverhead = 0;
             // Move inward immediately to avoid clipping; ease outward when an obstruction clears.
             currentDistance = snap || safeDistance < currentDistance ? safeDistance : Mathf.Lerp(currentDistance, safeDistance, 1f - Mathf.Exp(-distanceSharpness * Time.deltaTime));
-            transform.SetPositionAndRotation(pivot + backward * currentDistance, smoothedRotation);
+            float remaining = Mathf.Max(0f, stompShakeUntil - Time.time);
+            Vector3 shake = Vector3.up * (remaining * Mathf.Sin(remaining * 95f));
+            // Apply only to the rendered pose, leaving aim and collision smoothing untouched.
+            float impactAge = Time.time - ownerImpactStart;
+            if (impactAge < OwnerImpactDuration)
+                pose *= OwnerImpactRotation(impactAge);
+            if (!snap && ContactTilt != Vector2.zero)
+                pose *= Quaternion.Euler(ContactTilt.x, 0, ContactTilt.y);
+            ContactTilt = Vector2.zero;
+            transform.SetPositionAndRotation(pivot + backward * currentDistance + shake, pose);
         }
         private void CaptureCursor()
         { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; ownsCursor = true; }

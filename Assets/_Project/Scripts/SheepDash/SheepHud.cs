@@ -12,23 +12,18 @@ namespace ToyDash
         [SerializeField] private GameObject giftPanel;
 #endif
         [SerializeField] private InputField firstScore;
-        [SerializeField] private Text setupError, score, sideLabel, warning, combo, catchRanks, chaseRanks, result;
-        [SerializeField] private Slider polarity, comboTimer;
+        [SerializeField] private Text setupError, score, sideLabel, warning, catchRanks, chaseRanks, result;
+        [SerializeField] private Slider polarity;
         [SerializeField] private Text setupSide, pauseScore;
         [SerializeField] private Button catchMode, chaseMode;
         private static readonly Color Plum = new Color32(77, 29, 62, 255);
         private RawImage startArt;
         private RawImage catchSelection, chaseSelection;
-        private Text movementHint;
-        private RawImage movementPlate;
-        private Texture2D chaseTutorial, catchTutorial;
+        private Texture2D catchActive, catchIdle, runActive, runIdle;
         private bool starting;
         
-        private Polarity startSide = Polarity.Catch;
         private bool ending, configuring = true;
         private int displayedGiftVersion = -1;
-        private Color scoreColor;
-        private Vector3 scoreScale;
         private Slider startPosition;
 
         private void Awake()
@@ -41,14 +36,15 @@ namespace ToyDash
             BuildBubbleHud();
             BuildAudienceEffects();
             BuildSlotMachines();
-            var hudRect = (RectTransform)gameplay.transform;
+            hudRect = (RectTransform)gameplay.transform;
             var scaler = hudRect.GetComponentInParent<CanvasScaler>(true);
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280,720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            hudRect.anchorMin = hudRect.anchorMax = new Vector2(.5f, 1f);
-            hudRect.anchoredPosition = new Vector2(0f, -hudRect.rect.height * (1f - hudRect.pivot.y));
+            FitGameplayViewport();
 
-            scoreColor = score.color;
-            scoreScale = score.rectTransform.localScale;
+            BuildRoleHud();
+            BuildSwitchHud();
             catchMode ??= (setup.transform.Find("Catch") ?? setup.transform.Find("Catch Sheep"))?.GetComponent<Button>();
             chaseMode ??= (setup.transform.Find("Chase") ?? setup.transform.Find("Run Away"))?.GetComponent<Button>();
             if (catchMode == null || chaseMode == null)
@@ -58,71 +54,91 @@ namespace ToyDash
             RefreshModeSelection();
         }
 
-        private void BuildRoundBriefing()
+        private static Texture2D RoundTexture(string id) => Resources.Load<Texture2D>("RoundResults/" + id);
+
+        // Coordinates are in the same 1672 x 941 artboard as the results screen.
+        private static RectTransform MenuBoard(GameObject panel, string background, float x, float y)
         {
-            var panel = (RectTransform)setup.transform;
-            Place(panel, 0, 0, 1280, 720);
-            panel.localScale = Vector3.one * .72f;
-            foreach (Transform child in panel)
-                child.gameObject.SetActive(false);
-            setup.GetComponent<Image>().enabled = false;
-            var texture = Resources.Load<Texture2D>("RoundMenu");
-            var background = Artwork(panel, texture, "Opening artwork");
-            Place(background.rectTransform, 0, 0, 1280, 720);
-            background.transform.SetAsFirstSibling();
-            ActivateButton(chaseMode, 201, 257, 626, 323);
-            ActivateButton(catchMode, 846, 257, 626, 323);
-            catchSelection = SelectedCard(catchMode, texture, 846);
-            chaseSelection = SelectedCard(chaseMode, texture, 201);
-            chaseSelection.material.SetColor("_BorderColor", new Color(.88f,.15f,.19f));
-            var startButton = panel.Find("Start Round").GetComponent<Button>();
-            ActivateButton(startButton, 526, 790, 619, 113);
-            startArt = Artwork(startButton.transform, Resources.Load<Texture2D>("RoundStartButton"), "Start button face");
-            startArt.rectTransform.anchorMin = Vector2.zero;
-            startArt.rectTransform.anchorMax = Vector2.one;
-            startArt.rectTransform.offsetMin = startArt.rectTransform.offsetMax = Vector2.zero;
-            startButton.targetGraphic = startArt;
+            var root = (RectTransform)panel.transform;
+            foreach (Transform child in root) child.gameObject.SetActive(false);
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
+            root.offsetMin = root.offsetMax = Vector2.zero;
+            root.localScale = Vector3.one;
+            var shade = panel.GetComponent<Image>();
+            shade.enabled = true;
+            shade.sprite = null;
+            shade.color = new Color32(19, 13, 29, 105);
+            shade.raycastTarget = true;
+            var board = new GameObject(background, typeof(RectTransform)).GetComponent<RectTransform>();
+            board.SetParent(root, false);
+            Place(board, 0, 0, 1672, 941);
+            board.localScale = Vector3.one * .765f;
+            var texture = RoundTexture(background);
+            Place(Artwork(board, texture, "Panel").rectTransform, x, y, texture.width, texture.height);
+            return board;
+        }
+
+        private static RawImage MenuButton(RectTransform board, Button button, Texture2D face, float x, float y)
+        {
+            foreach (Transform child in button.transform) child.gameObject.SetActive(false);
+            button.transform.SetParent(board, false);
+            button.image.color = Color.clear;
+            Place(button.image.rectTransform, x, y, face.width, face.height);
+            var art = Artwork(button.transform, face, "Face");
+            Place(art.rectTransform, 0, 0, face.width, face.height);
+            button.targetGraphic = art;
             var colors = ColorBlock.defaultColorBlock;
             colors.highlightedColor = colors.selectedColor = Color.white;
-            colors.pressedColor = new Color(.67f, .74f, .62f);
-            colors.fadeDuration = 0;
-            startButton.colors = colors;
-            startButton.transition = Selectable.Transition.ColorTint;
+            colors.pressedColor = new Color(.78f, .78f, .78f);
+            button.colors = colors;
+            button.transition = Selectable.Transition.ColorTint;
+            button.gameObject.SetActive(true);
+            return art;
+        }
 
-            var track = new GameObject("Starting polarity", typeof(RectTransform), typeof(Image), typeof(Slider));
-            track.transform.SetParent(panel, false);
+        private void BuildRoundBriefing()
+        {
+            var start = setup.transform.Find("Start Round").GetComponent<Button>();
+            var board = MenuBoard(setup, "Mode_panel", 0, 9.5f);
+            catchActive = RoundTexture("Catch_active");
+            catchIdle = RoundTexture("Catch_idle");
+            runActive = RoundTexture("Run_active");
+            runIdle = RoundTexture("Run_idle");
+            chaseSelection = MenuButton(board, chaseMode, runIdle, -239, 115.5f);
+            catchSelection = MenuButton(board, catchMode, catchActive, 239, 115.5f);
+            startArt = MenuButton(board, start, RoundTexture("Start_face"), .5f, -220);
+
+            var track = new GameObject("Starting balance", typeof(RectTransform), typeof(Image), typeof(Slider));
+            track.transform.SetParent(board, false);
             track.GetComponent<Image>().color = Color.clear;
-            Place((RectTransform)track.transform, 0, -173, 871, 58);
+            Place((RectTransform)track.transform, 0, -86.5f, 840, 66);
             startPosition = track.GetComponent<Slider>();
-            var thumb = Artwork(track.transform, Resources.Load<Texture2D>("RoundThumb"), "Drag handle");
-            thumb.rectTransform.sizeDelta = new Vector2(64, 0);
+            var thumb = Artwork(track.transform, RoundTexture("Balance_thumb"), "Drag handle");
+            thumb.raycastTarget = true;
+            thumb.rectTransform.sizeDelta = new Vector2(66, 0);
             startPosition.handleRect = thumb.rectTransform;
             startPosition.targetGraphic = thumb;
-            // The opening artwork uses a signed -500 to +500 scale, with green on the right.
             startPosition.minValue = -500;
             startPosition.maxValue = 500;
             startPosition.wholeNumbers = true;
-            startPosition.direction = Slider.Direction.LeftToRight;
-            setupSide.gameObject.SetActive(true);
-            setupSide.transform.SetAsLastSibling();
-            Place(setupSide.rectTransform, 0, -231, 220, 32);
-            setupSide.fontSize = 24;
-            setupSide.color = Plum;
-            setupSide.raycastTarget = false;
-            chaseTutorial = Resources.Load<Texture2D>("RoundChaseTutorial");
-            catchTutorial = Resources.Load<Texture2D>("RoundCatchTutorial");
-            movementPlate = Artwork(panel, catchTutorial, "Mode and movement tutorial");
-            movementHint = Instantiate(setupSide, movementPlate.transform);
-            movementHint.alignment = TextAnchor.MiddleCenter;
-            movementHint.horizontalOverflow = HorizontalWrapMode.Overflow;
-            movementHint.fontSize = 23;
-            movementHint.fontStyle = FontStyle.Bold;
             startPosition.value = 0;
-            startPosition.onValueChanged.AddListener(value =>
-            {
-                startSide = value < 0 ? Polarity.Chase : Polarity.Catch;
-                RefreshModeSelection();
-            });
+            setupSide.transform.SetParent(board, false);
+            setupSide.gameObject.SetActive(true);
+            Place(setupSide.rectTransform, 0, -136, 120, 40);
+            setupSide.alignment = TextAnchor.MiddleCenter;
+            setupSide.fontStyle = FontStyle.BoldAndItalic;
+            setupSide.resizeTextForBestFit = false;
+            setupSide.fontSize = 28;
+            setupSide.color = new Color32(4, 35, 40, 255);
+            setupSide.raycastTarget = false;
+            startPosition.onValueChanged.AddListener(_ => RefreshModeSelection());
+
+            var cancel = endConfirmation.transform.Find("Cancel").GetComponent<Button>();
+            var end = endConfirmation.transform.Find("End Round").GetComponent<Button>();
+            var confirm = MenuBoard(endConfirmation, "End_panel", 0, 20.5f);
+            MenuButton(confirm, cancel, RoundTexture("Cancel_face"), -149, -110.5f);
+            MenuButton(confirm, end, RoundTexture("End_face"), 149, -110.5f);
         }
 
         private static void Place(RectTransform rect, float x, float y, float width, float height)
@@ -141,46 +157,20 @@ namespace ToyDash
             return art;
         }
 
-        // Pixel bounds in the generated 1672 x 941 opening artwork.
-        private static void ActivateButton(Button button, float x, float y, float w, float h)
-        {
-            button.gameObject.SetActive(true);
-            foreach (Transform child in button.transform)
-                child.gameObject.SetActive(false);
-            button.image.color = Color.clear;
-            button.transition = Selectable.Transition.None;
-            Place(button.image.rectTransform, ((x + w / 2) / 1672 - .5f) * 1280,
-                (.5f - (y + h / 2) / 941) * 720, w / 1672 * 1280, h / 941 * 720);
-        }
-
-        private static RawImage SelectedCard(Button card, Texture2D atlas, int x)
-        {
-            var art = Artwork(card.transform, atlas, "Selected card outline");
-            var rect = art.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
-            rect.localScale = Vector3.one * 1.04f;
-            art.uvRect = new Rect(x / 1672f, 1f - 580f / 941f, 626f / 1672f, 323f / 941f);
-            art.material = new Material(Resources.Load<Shader>("RoundCardOutline"));
-            art.material.SetVector("_AtlasRect", new Vector4(art.uvRect.x, art.uvRect.y,
-                art.uvRect.width, art.uvRect.height));
-            return art;
-        }
-
         private void OnDestroy()
         {
+            if (switchPanels) Destroy(switchPanels);
+            if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
             ClearBubbleAvatar();
             DestroyDiceRenderer();
             if (arena)
             {
+                arena.OwnerFootImpact -= OnOwnerFootImpact;
                 arena.GiantGiftLanded -= OnGiantGiftLanded;
                 arena.SpectacleStarted -= ShowSpectacleToast;
             }
             if (portrait && portrait.texture) Destroy(portrait.texture);
-            if (catchSelection != null) Destroy(catchSelection.material);
-            if (chaseSelection != null) Destroy(chaseSelection.material);
         }
         public void ChooseCatch() => SelectMode(Polarity.Catch);
         public void ChooseChase() => SelectMode(Polarity.Chase);
@@ -192,14 +182,12 @@ namespace ToyDash
 
         private void RefreshModeSelection()
         {
-            catchSelection.gameObject.SetActive(startSide == Polarity.Catch);
-            chaseSelection.gameObject.SetActive(startSide == Polarity.Chase);
-            bool catching = startSide == Polarity.Catch;
-            movementPlate.texture = catching ? catchTutorial : chaseTutorial;
-            Place(movementPlate.rectTransform, catching ? 678 : -678, 20, 408, 272);
-            Place(movementHint.rectTransform, catching ? 8 : -8, 88, 338, 42);
-            movementHint.text = catching ? "Catch sheep (+1 per catch)" : "Dodge sheep (-1 per hit)";
-            setupSide.text = $"{startPosition.value:+0;-0;0}   ·   {(startSide == Polarity.Catch ? "Catch Sheep" : "Run Away")}";
+            float value = startPosition.value;
+            catchSelection.texture = value >= 0 ? catchActive : catchIdle;
+            chaseSelection.texture = value < 0 ? runActive : runIdle;
+            setupSide.text = value.ToString("+0;-0;0");
+            // Leave room for the fixed endpoint labels.
+            setupSide.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(value * .84f, -327, 327), -136);
         }
 
         public void PressStartRound()
@@ -224,9 +212,13 @@ namespace ToyDash
             if (!arena.StartRound(balance))
                 return;
 
+            shownRole = null;
+            foreach (var card in receipts) card.until = 0;
             pendingName=pendingAvatar=null;
             CreditKing(!arena.Round.King,arena.Round,null,null);
             flash = 0;
+            System.Array.Clear(giftPulse, 0, giftPulse.Length);
+            foreach (var arrow in giftArrows) arrow.enabled = false;
             ResetSlotMachines(keepWaiting: true);
             catchRanks.text = "";
             chaseRanks.text = "";
@@ -257,6 +249,7 @@ namespace ToyDash
 
         private void Update()
         {
+            FitGameplayViewport();
             SheepRound round = arena.Round;
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null)
@@ -293,12 +286,12 @@ namespace ToyDash
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.Status == RoundStatus.Cleared || round.Status == RoundStatus.Ended;
             setup.SetActive(configuring);
-            gameplay.SetActive(!configuring && !complete);
+            gameplay.SetActive(!configuring && !complete && !arena.ClawActive && !arena.VacuumActive);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
             arena.SetPillowVisible(round.Status == RoundStatus.Playing);
-            pause.SetActive(paused && !ending);
+            UpdatePausePanel(paused && !ending, round);
             endConfirmation.SetActive(paused && ending);
-            results.SetActive(complete && !configuring);
+            UpdateResults(complete && !configuring, round);
 #if UNITY_EDITOR
             if (round.Status != RoundStatus.Playing && giftPanel.activeSelf)
                 ShowGiftPanel(false);
@@ -311,30 +304,9 @@ namespace ToyDash
                 chaseRanks.text = FormatRanks(Polarity.Chase);
             }
 
-            string scoreText = $"{round.Score} / {SheepRound.TargetScore}";
-            pauseScore.text = scoreText;
-            float pulse = round.Status == RoundStatus.Playing
-                ? Mathf.Clamp01(1f - (Time.time - arena.FeedbackTime) / .38f)
-                : 0f;
-            bool caught = arena.LastContactWasCatch;
-            score.text = pulse > .35f ? scoreText + (caught ? "  +1" : $"  −{arena.LastDamage}") : scoreText;
-            score.color = Color.Lerp(scoreColor, caught ? new Color(.58f, 1f, .45f) :
-                new Color(1f, .39f, .27f), pulse);
-            score.rectTransform.localScale = scoreScale * (1f + pulse * .15f);
+            if (gameplay.activeSelf) DrawRoleHud(round);
             DrawMeter(round);
-            combo.text = round.Combo > 0 ? $"COMBO ×{round.Combo}" : "";
-            comboTimer.gameObject.SetActive(round.Combo > 0);
-            comboTimer.value = round.ComboRemaining / SheepRound.ComboWindowSeconds;
-            if (complete)
-            {
-                string title = round.Status == RoundStatus.Cleared ? "Round Cleared" : "Round Ended";
-                double rate = 100d * round.Wins / round.FinishedRounds;
-                GiftRank[] leaders = arena.Gifts.OverallTopThree();
-                string supporters = leaders.Length == 0 ? "" : $"\nMVP: {leaders[0].Name}";
-                for (int i = 0; i < leaders.Length; i++)
-                    supporters += $"\n{i + 1}. {leaders[i].Name}  {leaders[i].Contribution}";
-                result.text = $"{title}\n{round.Score} / {SheepRound.TargetScore}\nSession Win Rate\n{round.Wins} / {round.FinishedRounds}  ({rate:0.#}%){supporters}";
-            }
+            DrawSwitchHud(round);
         }
 
         private string FormatRanks(Polarity side)

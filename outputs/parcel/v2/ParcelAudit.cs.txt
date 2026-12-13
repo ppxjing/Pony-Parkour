@@ -1,0 +1,109 @@
+#if UNITY_EDITOR
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using System.Collections;
+using System.IO;
+using UnityEditor.Media;
+using UnityEngine.Rendering;
+using System.Linq;
+namespace ToyDash
+{
+ public sealed partial class SheepArena
+ {
+    public IEnumerator AuditBoxes(SheepHud hud)
+    {
+        string dir=Path.GetFullPath("../../outputs/parcel/v2/");
+        string path=dir+"results.txt";
+        File.WriteAllText(path,"ToyDash_Playtest, 100 wild sheep, 1 gift per round\n");
+        void Log(string s)=>File.AppendAllText(path,s+"\n");
+        MediaEncoder movie=null;
+        void Shot(string name){
+            var rt=RenderTexture.GetTemporary(1280,720,24);
+            var prev=RenderTexture.active;
+            var cam=Camera.main;
+            var old=cam.targetTexture;
+            cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+            var tex=new Texture2D(1280,720,TextureFormat.RGBA32,false);
+            tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();
+            if(name!=null)File.WriteAllBytes(dir+name+".png",tex.EncodeToPNG()); if(movie!=null)movie.AddFrame(tex);Destroy(tex);
+            cam.targetTexture=old;RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);
+        }
+        InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        var kb=InputSystem.AddDevice<Keyboard>();
+        Time.captureDeltaTime=1f/30;
+        hud.StartRound();
+                for(int i=0;i<5;i++)
+        {
+            bool prey=i%2==1;
+            if(i>0){ SetPaused(true);EndRound();if(!StartRound(prey?-400:400))throw new System.Exception("start failed"); }
+            Random.InitState(61310+i/2);
+            for(int n=0;n<68;n++)yield return null;
+            void Go(Vector3 feet) => player.TeleportAndReset(feet+(player.transform.position-player.FootPosition),player.transform.rotation);
+            if(i>=2){
+                var spot=flock.OrderByDescending(s=>flock.Count(other=>(other.Agent.transform.position-s.Agent.transform.position).sqrMagnitude<64)).First().Agent.transform.position;
+                Go(i==3 ? new Vector3(-3.91f,.29f,14.08f) : spot-ViewForward()*2);
+                yield return null;
+            }
+            Log($"trial={i} side={Round.Side} flock={flock.Count} feet={player.FootPosition}");
+            if(i==0||i==1){
+                var track=new VideoTrackAttributes {width=1280,height=720,frameRate=new MediaRational(30),includeAlpha=false};
+                movie=new MediaEncoder(dir+(prey?"Prey":"Hunter")+".mp4",track);
+            }
+            hud.ReceiveLiveGift("ParcelTrap",1,"QA",null);
+            for(int n=0;n<90 && parcels.Count==0;n++)yield return null;
+            if(parcels.Count==0){Log("no boxes");continue;}
+            for(int j=0;j<105;j++){
+                if(j==53||j==65||j==77)Shot("trial"+i+"-pull"+j);else if(movie!=null)Shot(null);
+                yield return null;
+            }
+            var occupied=parcels.Where(b=>b.Flights.Count>0).ToList();
+            var animals=occupied.SelectMany(b=>b.Flights.Select(f=>f.Animal)).ToList();
+            Log($"boxes={parcels.Count} occupied={occupied.Count} sheep={animals.Count} unique={animals.Distinct().Count()} max={parcels.Max(b=>b.Flights.Count)}");
+            if(occupied.Count==0)continue;
+            var target=occupied.OrderBy(b=>(b.Floor-player.FootPosition-ViewForward()*5).sqrMagnitude).First();
+            if(i==4){
+                for(int j=0;j<230;j++)yield return null;
+                Log($"expiry boxes={parcels.Count} trapped={animals.Count(s=>s.Trap!=null)} visible={animals.Count(s=>s.Visual.gameObject.activeSelf)}");
+                continue;
+            }
+            var destination=target.Floor-ViewForward()*2.1f;
+            if(movie!=null || i==3){
+                var from=player.FootPosition;
+                for(int n=1;n<=18;n++){
+                    Go(Vector3.Lerp(from,destination,Mathf.SmoothStep(0,1,n/18f)));
+                    yield return null;
+                    if(movie!=null) Shot(null);
+                }
+            }
+            Go(destination);
+            yield return null;yield return null;
+            Log($"target={target.Floor} cameraDist={Vector3.Distance(player.FootPosition,Camera.main.transform.position)} hint={closestParcel!=null} distance={Vector3.Distance(player.FootPosition,target.Floor)}");
+            Shot("trial"+i+"-near");
+            int score=Round.Score;
+            kb.MakeCurrent();
+            InputSystem.QueueStateEvent(kb,new KeyboardState());
+            InputSystem.Update();
+            InputSystem.QueueStateEvent(kb,new KeyboardState(Key.E));
+            InputSystem.Update();
+            yield return null;yield return null;
+            InputSystem.QueueStateEvent(kb,new KeyboardState());
+            Log($"trigger={!float.IsInfinity(target.Trigger)} shield={shieldSeconds} delta={Round.Score-score}");
+            for(int j=0;j<125;j++){
+                if(j==6||j==15||j==24||j==35)Shot("trial"+i+"-open"+j);else if(movie!=null)Shot(null);
+                if(j==15||j==48||j==82||j==119)Log($"frame={j} cameraDist={Vector3.Distance(player.FootPosition,Camera.main.transform.position)} delta={Round.Score-score} follows={animals.Count(s=>s.Follows)} shield={shieldSeconds} trapped={animals.Count(s=>s.Trap!=null)} boxes={parcels.Count} visible={animals.Count(s=>s.Visual.gameObject.activeSelf)}");
+                yield return null;
+            }
+            movie?.Dispose();movie=null;
+        }
+        Log("END");
+        UnityEditor.EditorApplication.Exit(0);
+    }
+ }
+}
+#endif
+
+
+
+

@@ -34,6 +34,268 @@ namespace ToyDash
         private Vector3 scorePlateScale = Vector3.one;
         private float scorePulseStart = float.NegativeInfinity;
         private static Texture2D heartTexture;
+        private RawImage contactFlash;
+        private Text damageLabel;
+        private Texture2D catchRing, hitRays;
+        private float flashStart = float.NegativeInfinity;
+        private Vector2 contactSide;
+        private float contactStrength;
+
+        // xy points toward the sheep, z is normalized age, w is signed intensity.
+        internal Vector4 ContactScreen
+        {
+            get
+            {
+                if (!contactFlash || !contactFlash.gameObject.activeSelf || RocketViewActive ||
+                    usingClaw || vacuumRoot || Round.Status != RoundStatus.Playing) return Vector4.zero;
+                float age = (Time.time - flashStart) / (flashDamage > 0 ? .42f : .32f);
+                return age >= 1 ? Vector4.zero : new Vector4(contactSide.x, contactSide.y, age, contactStrength);
+            }
+        }
+        private Vector3 flashOrigin;
+        private int flashDamage;
+
+        // Reuse one accent even if several sheep touch the shepherd in the same frame.
+        private void ShowContactFlash(Vector3 origin, int damage)
+        {
+            if (!view) return;
+            if (!contactFlash)
+            {
+                var canvas = GameObject.Find("Toy Dash Canvas");
+                if (!canvas) return;
+                contactFlash = new GameObject("Sheep contact", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+                contactFlash.transform.SetParent(canvas.transform, false);
+                contactFlash.raycastTarget = false;
+                damageLabel = new GameObject("Sheep damage", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
+                damageLabel.transform.SetParent(contactFlash.transform, false);
+                damageLabel.rectTransform.sizeDelta = new Vector2(150, 80);
+                damageLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                damageLabel.fontStyle = FontStyle.Bold;
+                damageLabel.alignment = TextAnchor.MiddleCenter;
+                damageLabel.raycastTarget = false;
+                var outline = damageLabel.GetComponent<Outline>();
+                outline.effectColor = new Color(.46f, .04f, .09f);
+                outline.effectDistance = new Vector2(3, -3);
+            }
+            // Keep the first sweep continuous when running through a tight flock.
+            if (damage == 0 && flashDamage == 0 && contactFlash.gameObject.activeSelf &&
+                Time.time - flashStart < .18f) return;
+            Vector3 toward = Vector3.ProjectOnPlane(origin - player.FootPosition, Vector3.up).normalized;
+            Vector3 forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
+            contactSide = new Vector2(Vector3.Dot(toward, Vector3.Cross(Vector3.up, forward)), Vector3.Dot(toward, forward));
+            contactStrength = damage == 0 ? .78f : damage > 1 ? -1.25f : -.88f;
+            flashStart = Time.time;
+            flashOrigin = origin;
+            flashDamage = damage;
+            if (damage > 0)
+            {
+                contactFlash.texture = hitRays;
+                damageLabel.text = "-" + damage;
+                damageLabel.fontSize = damage > 1 ? 54 : 42;
+            }
+            else
+            {
+                contactFlash.texture = catchRing;
+            }
+            if (!contactMotes[0]) CreateContactMotes();
+            SelectContactMotes(damage > 0);
+            damageLabel.transform.SetAsLastSibling();
+            contactFlash.gameObject.SetActive(true);
+            damageLabel.gameObject.SetActive(damage > 0);
+        }
+
+        private void UpdateContactFlash()
+        {
+            if (orbit)
+            {
+                Vector4 pulse = ContactScreen;
+                float phase = Mathf.Clamp01(pulse.z * 1.55f);
+                float kick = Mathf.Sin(phase * Mathf.PI * 2) * (1 - phase) * (1 - phase);
+                orbit.ContactTilt = pulse.w < 0
+                    ? new Vector2(-1.05f, 1.85f * pulse.x) * (-pulse.w * kick)
+                    : new Vector2(.52f * pulse.w * kick, 0);
+            }
+            if (!contactFlash || !contactFlash.gameObject.activeSelf) return;
+            bool hit = flashDamage > 0;
+            float age = Time.time - flashStart;
+            if (!view || age >= (hit ? .56f : .62f))
+            {
+                contactFlash.gameObject.SetActive(false);
+                return;
+            }
+            Vector3 center = hit ? player.FootPosition + Vector3.up * .95f : flashOrigin + Vector3.up * .55f;
+            Vector3 p = view.WorldToViewportPoint(center);
+            if (p.z <= 0)
+            {
+                contactFlash.gameObject.SetActive(false);
+                return;
+            }
+            var rect = contactFlash.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(p.x, p.y);
+            float t = Mathf.Clamp01(age / (hit ? .26f : .36f));
+            float expand = 1 - (1 - t) * (1 - t);
+            rect.sizeDelta = Vector2.one * Mathf.Lerp(86, hit ? 320 : 222, expand);
+            contactFlash.color = new Color(1, 1, 1, 1 - t * t);
+            if (!hit)
+            {
+                AnimateCatchMotes(age);
+                return;
+            }
+            AnimateHitMotes(age, contactSide, flashDamage > 1);
+            float u = age / .56f;
+            damageLabel.rectTransform.anchoredPosition = new Vector2(52 + 32 * u, 76 + 120 * u - 54 * u * u);
+            damageLabel.rectTransform.localScale = Vector3.one * (1 + .38f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u * 3)));
+            damageLabel.color = new Color(1, .77f, .36f, 1 - Mathf.SmoothStep(0, 1, (u - .6f) / .4f));
+        }
+
+        private readonly RawImage[] contactMotes = new RawImage[18];
+        private Texture2D moteAtlas;
+
+        private void CreateContactMotes()
+        {
+            // Both sets of shapes share one atlas and the same UI material.
+            moteAtlas = new Texture2D(128, 128, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[128 * 128];
+            for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++)
+            {
+                float u = (x - 31.5f) / 32, v = (y - 31.5f) / 32;
+                float r = Mathf.Sqrt(u*u + v*v);
+                float star = .94f - Mathf.Abs(u) * 1.28f - Mathf.Abs(v) - 7 * Mathf.Abs(u*v);
+                Color gold = Color.Lerp(new Color(1,.57f,.04f), new Color(1,1,.91f), Mathf.Clamp01(star * 4));
+                gold.a = Mathf.Max(Mathf.Clamp01(star * 16), .58f * Mathf.Exp(-5*r*r));
+                pixels[y*128+x] = gold;
+
+                float angle = Mathf.Atan2(v,u);
+                float fluff = .76f + .068f * Mathf.Cos(6*angle) + .032f * Mathf.Sin(3*angle);
+                float shade = Mathf.Clamp01(.98f + .48f*v - .28f*u - .46f*r*r);
+                Color wool = Color.Lerp(new Color(1,.68f,.36f), new Color(1,1,.96f), shade);
+                wool.a = Mathf.Clamp01((fluff-r)*24);
+                pixels[y*128+x+64] = wool;
+
+                // A two-piece lightning bolt with a hot centre, and a narrow ember.
+                float upper = Mathf.Min(Mathf.Min(.88f-v, v+.13f), .24f - Mathf.Abs(u-.49f*v+.15f));
+                float lower = Mathf.Min(Mathf.Min(.13f-v, v+.94f), .23f+.17f*v - Mathf.Abs(u-.54f*v-.15f));
+                float bolt = Mathf.Max(upper, lower);
+                Color fire = Color.Lerp(new Color(.93f,.08f,.04f), new Color(1,.93f,.42f), Mathf.Clamp01((bolt+.04f)*13));
+                fire.a = Mathf.Clamp01((bolt+.085f)*28);
+                pixels[(y+64)*128+x] = fire;
+                float shard = .93f - Mathf.Abs(v) - Mathf.Abs(u)*2.3f;
+                Color ember = Color.Lerp(new Color(1,.15f,.03f), new Color(1,1,.74f), Mathf.Clamp01(shard*2));
+                ember.a = Mathf.Clamp01(shard*12);
+                pixels[(y+64)*128+x+64] = ember;
+            }
+            moteAtlas.SetPixels32(pixels);
+            moteAtlas.Apply(false, true);
+            for (int i = 0; i < contactMotes.Length; i++)
+            {
+                var mote = new GameObject("Contact spark", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+                mote.transform.SetParent(contactFlash.transform, false);
+                mote.raycastTarget = false;
+                mote.texture = moteAtlas;
+
+                contactMotes[i] = mote;
+            }
+        }
+
+        private void SelectContactMotes(bool hit)
+        {
+            for (int i = 0; i < contactMotes.Length; i++)
+                contactMotes[i].uvRect = new Rect((hit ? i < 4 : i >= 6) ? 0 : .5f, hit ? .5f : 0, .5f, .5f);
+        }
+
+        private void AnimateHitMotes(float age, Vector2 side, bool heavy)
+        {
+            float heading = Mathf.Atan2(side.y,side.x);
+            for (int i = 0; i < contactMotes.Length; i++)
+            {
+                bool bolt = i < 4;
+                float seed = (i * 11 % 19) / 19f;
+                float t = Mathf.Clamp01((age - seed*.042f) / (bolt ? .31f : .29f + seed*.19f));
+                var mote = contactMotes[i];
+                mote.enabled = t > 0 && t < 1;
+                if (!mote.enabled) continue;
+                float travel = 1 - (1-t)*(1-t)*(1-t);
+                float a = heading + (bolt ? (i-1.5f)*.92f : i*2.39996f);
+                Vector2 axis = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                float range = bolt ? 92 + seed*32 : 71 + seed*84;
+                Vector2 point = axis * (32 + range * travel * (heavy ? 1.19f : 1));
+                if (!bolt) point.y += t*33 - t*t*85;
+                float scale = (heavy ? 1.2f : 1) * (1 - Mathf.SmoothStep(0,1,(t-.4f)/.6f));
+                var rect = mote.rectTransform;
+                rect.anchoredPosition = point;
+                rect.sizeDelta = (bolt ? new Vector2(43,58) : new Vector2(11+seed*10,42-23*t)) * scale;
+                rect.localRotation = Quaternion.Euler(0,0,a*Mathf.Rad2Deg - 90 + (bolt ? -25+22*t : seed*t*105));
+                mote.color = new Color(1,1,1,1 - t*t);
+            }
+        }
+
+        private void AnimateCatchMotes(float age)
+        {
+            for (int i = 0; i < contactMotes.Length; i++)
+            {
+                bool wool = i < 6;
+                float seed = (i * 7 % 17) / 17f;
+                float delay = wool ? 0 : .015f + seed * .095f;
+                float t = Mathf.Clamp01((age - delay) / (wool ? .42f : .36f + seed * .15f));
+                RawImage mote = contactMotes[i];
+                mote.enabled = t > 0 && t < 1;
+                if (!mote.enabled) continue;
+                float travel = 1 - (1-t)*(1-t)*(1-t);
+                float angle = i * 2.39996f + .34f + (wool ? -.32f : .28f) * travel;
+                float radius = 23 + travel * (wool ? 47 + seed*35 : 66 + seed*60);
+                Vector2 point = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)*.83f) * radius;
+                point.y += wool ? 82*t - 112*t*t : 32*t;
+                float size = wool ? 20 + 15*seed : i % 3 == 0 ? 52 : 17 + 16*seed;
+                float twinkle = wool ? 1 : .84f + .16f*Mathf.Cos(14*t + i);
+                float scale = Mathf.SmoothStep(.25f,1,t*6) * (1 - Mathf.SmoothStep(0,1,(t-.44f)/.56f));
+                var rect = mote.rectTransform;
+                rect.anchoredPosition = point;
+                rect.sizeDelta = Vector2.one * (size * scale * twinkle);
+                rect.localRotation = Quaternion.Euler(0,0, i*29 + (wool ? 115 : -76)*t);
+                mote.color = new Color(1,1,1,1 - t*t);
+            }
+        }
+
+        private static Texture2D ContactTexture(bool hit)
+        {
+            const int size = 192;
+            var pixels = new Color32[size * size];
+            float step = 2 * Mathf.PI / 14;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + .5f - size / 2, dy = y + .5f - size / 2;
+                if (!hit)
+                {
+                    float distance = Mathf.Sqrt(dx*dx + dy*dy) - 73;
+                    float core = Mathf.Clamp01(1 - Mathf.Abs(distance)/3);
+                    float halo = Mathf.Exp(-distance*distance/122);
+                    float echo = Mathf.Clamp01(1 - Mathf.Abs(distance+10)/1.6f);
+                    Color ring = Color.Lerp(new Color(1,.6f,.04f), new Color(1,1,.82f), core);
+                    ring.a = Mathf.Clamp01(core + .38f*halo + .44f*echo);
+                    pixels[y * size + x] = ring;
+                    continue;
+                }
+                float angle = Mathf.Atan2(dy,dx) / step;
+                float tooth = 1 - 2*Mathf.Abs(angle - Mathf.Round(angle));
+                float peak = 24 + 9*Mathf.Cos(Mathf.Round(angle)*step*5);
+                float radius = Mathf.Sqrt(dx*dx + dy*dy);
+                float outer = 55 + tooth*peak;
+                float inner = 39 + tooth*peak*.76f;
+                float edge = Mathf.Min(outer-radius, radius-inner);
+                if (edge < -1) continue;
+                Color color = Color.Lerp(new Color(.93f,.055f,.07f), new Color(1,.64f,.05f), Mathf.Clamp01(edge*.27f));
+                float highlight = Mathf.Clamp01(1 - Mathf.Abs(radius-inner-5)/3.5f);
+                color = Color.Lerp(color,new Color(1,1,.78f),highlight);
+                color.a = Mathf.Clamp01((edge+1)*.5f);
+                pixels[y * size + x] = color;
+            }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
 
         private void UpdateFollowerFeedback()
         {
@@ -53,8 +315,9 @@ namespace ToyDash
             knownFollowers.RemoveWhere(s => !s.Follows || !flock.Contains(s));
 
             UpdateCatchPops();
+            UpdateContactFlash();
             UpdateScorePulse();
-            UpdateRope(active);
+            UpdateRope(active && !RocketViewActive);
         }
 
         private void HideFollowerFeedback()
@@ -236,11 +499,11 @@ namespace ToyDash
                         if (t.name == "mixamorig_RightHand") { ropeHand = t; break; }
                 Vector3 previous = ropeHand != null ? ropeHand.position : player.FootPosition + Vector3.up * .8f;
                 ropePoints.Add(previous);
-                // Followers are kept in line order (each new catch joins the end).
+                // Trace the same ranked chain as the movement targets.
                 foreach (Sheep sheep in flock)
                 {
                     if (!sheep.Follows || !sheep.Agent) continue;
-                    Vector3 neck = sheep.Agent.transform.position + Vector3.up * .42f;
+                    Vector3 neck = sheep.Agent.transform.position + Vector3.up * (.42f * NamedSheepScale(sheep));
                     if ((neck - previous).sqrMagnitude > 7f * 7f) break; // a sheep still catching up: end the rope here
                     AddSaggingSegment(previous, neck);
                     previous = neck;

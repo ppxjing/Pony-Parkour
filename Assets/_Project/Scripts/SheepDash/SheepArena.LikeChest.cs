@@ -4,16 +4,28 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        private Transform likeChest, likeLid, revealedPrize, magnetRange;
-        private Material magnetRangeMaterial;
+        private Transform likeChest, closedParcel, openParcel, revealedPrize, magnetRange;
+        private Material magnetRangeMaterial, magnetPaint, fluxPaint;
+        private Mesh horseshoe;
+        private Texture2D fluxTexture;
+        private float magnetStarted, magnetHit = float.NegativeInfinity;
         private float MagnetRadius => playerCapsule.bounds.extents.x + 2f;
         private readonly Transform[] equippedPrizes = new Transform[2];
         private readonly float[] prizeUntil = new float[2];
         private Vector3 chestLanding;
         private float chestAge;
-        private readonly LineRenderer[] springSpeedLines = new LineRenderer[8];
+        private readonly LineRenderer[] springSpeedLines = new LineRenderer[14];
+        private float springTrailSide;
         private readonly Transform[] shoeFeet = new Transform[2];
         private readonly Transform[] shoeToes = new Transform[2];
+        private Material springOrange, springSteel, springWhite, springRainbow;
+        private Texture2D rainbowBands;
+        private Mesh springSneaker, springCoil;
+        private Material springPulse;
+        private Transform springWave;
+        private readonly TrailRenderer[] springTrails = new TrailRenderer[2];
+        private float springWaveStart, springLift, springFallSpeed;
+        private bool springInFlight;
         private int chestPrize;
         private int nextPairedPrize = -1;
 
@@ -21,10 +33,12 @@ namespace ToyDash
         internal string LikeChestMessage => chestAge < .85f ? "Like Mystery Box" :
             chestPrize == 0 ? "Magnet!" : "Spring Shoes!";
 
-        internal void StartLikeChest()
+        internal void StartLikeChest(bool previewShoes = false, bool previewMagnet = false)
         {
             EnsureGiftMaterials();
-            if (nextPairedPrize < 0)
+            if (previewMagnet) chestPrize = 0;
+            else if (previewShoes) chestPrize = 1;
+            else if (nextPairedPrize < 0)
             {
                 chestPrize = Random.Range(0, 2);
                 nextPairedPrize = 1 - chestPrize;
@@ -41,41 +55,59 @@ namespace ToyDash
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? floor.point : feet;
             likeChest = GiftRoot("Like Mystery Chest");
             likeChest.position = chestLanding + Vector3.up * 3.5f;
-            Mark(likeChest, PrimitiveType.Cube, Vector3.up * .28f, new Vector3(1f, .53f, .72f), giftViolet);
-            likeLid = new GameObject("Chest Lid").transform;
-            likeLid.SetParent(likeChest, false);
-            likeLid.localPosition = new Vector3(0, .54f, .35f);
-            Mark(likeLid, PrimitiveType.Cube, new Vector3(0, .075f, -.35f), new Vector3(1.08f, .16f, .78f), giftPink);
-            foreach (float x in new[] { -.32f, .32f })
+            closedParcel = MakeLikeParcel("LikeParcelClosed", "Cardboard_Box_02");
+            openParcel = MakeLikeParcel("LikeParcelOpen", "Cardboard_Box_01");
+            openParcel.gameObject.SetActive(false);
+        }
+
+        private Transform MakeLikeParcel(string resourceName, string modelName)
+        {
+            var prefab = Resources.Load<GameObject>("ToyDash/" + resourceName);
+            var source = prefab ? prefab.GetComponent<MeshFilter>() : null;
+            if (!source || !source.sharedMesh)
             {
-                Mark(likeChest, PrimitiveType.Cube, new Vector3(x, .28f, -.365f), new Vector3(.11f, .52f, .04f), giftGold);
-                Mark(likeLid, PrimitiveType.Cube, new Vector3(x, .16f, -.35f), new Vector3(.11f, .03f, .77f), giftGold);
+                foreach (var candidate in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+                {
+                    if (!candidate.sharedMesh || candidate.sharedMesh.name != modelName ||
+                        !candidate.TryGetComponent<MeshRenderer>(out var renderer) || renderer.isPartOfStaticBatch) continue;
+                    source = candidate;
+                    break;
+                }
             }
-            Mark(likeChest, PrimitiveType.Cube, new Vector3(0, .45f, -.39f), new Vector3(.19f, .2f, .08f), giftGold);
+            if (!source || !source.sharedMesh || !source.TryGetComponent<MeshRenderer>(out var paint) || !paint.sharedMaterial)
+                return Mark(likeChest, PrimitiveType.Cube, Vector3.up * .45f, new Vector3(1f, .9f, 1f), giftGold);
+
+            var parcel = new GameObject(resourceName).transform;
+            parcel.SetParent(likeChest, false);
+            parcel.gameObject.AddComponent<MeshFilter>().sharedMesh = source.sharedMesh;
+            parcel.gameObject.AddComponent<MeshRenderer>().sharedMaterial = paint.sharedMaterial;
+            Bounds bounds = source.sharedMesh.bounds;
+            float scale = 1f / Mathf.Max(bounds.size.x, bounds.size.z);
+            parcel.localScale = Vector3.one * scale;
+            parcel.localPosition = -new Vector3(bounds.center.x, bounds.min.y, bounds.center.z) * scale;
+            return parcel;
         }
 
         internal void TickLikeChest()
         {
             UpdateMagnetRange();
-            UpdateSpringSpeedLines();
             Vector3 head = playerCapsule.bounds.center + Vector3.up * (playerCapsule.bounds.extents.y + .46f);
             for (int i = 0; i < equippedPrizes.Length; i++)
             {
                 var item = equippedPrizes[i];
                 if (!item) continue;
-                if (Time.time >= prizeUntil[i])
+                if (Time.time >= prizeUntil[i] && !(i == 1 && (player.SpringJumpActive || springInFlight)))
                 {
                     Destroy(item.gameObject);
                     equippedPrizes[i] = null;
                     continue;
                 }
-                if (i == 1)
-                {
-                    FitSpringShoes(item, 1f);
-                    continue;
-                }
-                item.position = head + Vector3.up * (.045f * Mathf.Sin(Time.time * 5f + i));
-                item.rotation = Quaternion.LookRotation(ViewForward()) * Quaternion.Euler(0, 15f * Mathf.Sin(Time.time * 3f), 0);
+                if (i == 1) continue;
+                float pulse = Mathf.Clamp01(1f - (Time.time - magnetHit) * 4f);
+                item.position = head + Vector3.up * (.04f * Mathf.Sin(Time.time * 5f) + .08f * pulse);
+                item.rotation = Quaternion.LookRotation(ViewForward()) * Quaternion.Euler(-12, 18f * Mathf.Sin(Time.time * 3f), 9f);
+                item.localScale = Vector3.one * ((.78f + pulse * .1f) * Mathf.SmoothStep(0,1,(magnetUntil-Time.time)*5));
+                UpdatePoleArc(item);
             }
 
             if (!likeChest) return;
@@ -84,9 +116,10 @@ namespace ToyDash
             likeChest.position = chestLanding + Vector3.up * (3.5f * (1f - fall * fall));
             likeChest.rotation = Quaternion.LookRotation(-ViewForward());
             if (chestAge < .85f) return;
-            likeLid.localRotation = Quaternion.Euler(Mathf.SmoothStep(0f, 110f, (chestAge - .85f) / .32f), 0, 0);
             if (!revealedPrize)
             {
+                if (closedParcel) closedParcel.gameObject.SetActive(false);
+                if (openParcel) openParcel.gameObject.SetActive(true);
                 revealedPrize = MakeLikePrize(chestPrize);
                 if (chestPrize == 1) FindShoeBones();
                 EmitActionBurst(chestLanding + Vector3.up * .7f, new Color(1f, .79f, .26f), 23, Vector3.up * 3f);
@@ -96,20 +129,35 @@ namespace ToyDash
             float travel = Mathf.SmoothStep(0f, 1f, (chestAge - 2f) / .48f);
             Vector3 destination = chestPrize == 0 ? head : player.FootPosition;
             revealedPrize.position = Vector3.Lerp(showcase, destination, travel) + Vector3.up * Mathf.Sin(travel * Mathf.PI) * .58f;
-            revealedPrize.rotation = Quaternion.LookRotation(ViewForward()) * Quaternion.Euler(0, (chestAge - .85f) * 105f, 0);
+            float turn = chestPrize == 1 ? 147f + 13f * Mathf.Sin((chestAge - .85f) * 4f) : 32f * Mathf.Sin((chestAge - .85f) * 4f);
+            if (chestPrize == 0) UpdatePoleArc(revealedPrize);
+            revealedPrize.rotation = Quaternion.LookRotation(ViewForward()) * Quaternion.Euler(0, turn, 0);
             revealedPrize.localScale = Vector3.one * Mathf.Lerp(.52f, 1f, Mathf.Clamp01((chestAge - .85f) / .25f)) *
                 Mathf.Lerp(1f, .7f, travel);
-            if (chestPrize == 1) FitSpringShoes(revealedPrize, travel);
+            if (chestPrize == 1)
+            {
+                revealedPrize.localScale *= Mathf.Lerp(1.48f, 1.12f, travel);
+                revealedPrize.position += Vector3.up * (.14f * (1f - travel));
+                FitSpringShoes(revealedPrize, travel);
+            }
             if (chestAge < 2.48f) return;
 
             if (equippedPrizes[chestPrize]) Destroy(equippedPrizes[chestPrize].gameObject);
             equippedPrizes[chestPrize] = revealedPrize;
             revealedPrize = null;
             if (chestPrize == 0)
+            {
+                magnetStarted = Time.time;
                 prizeUntil[0] = magnetUntil = Mathf.Max(Time.time, magnetUntil) + 6f;
+            }
             else
+            {
                 prizeUntil[1] = player.ExtendSpringShoes(8f);
-            EmitActionBurst(destination, Color.cyan, 10, Vector3.up);
+                for (int index = 0; index < springTrails.Length; index++)
+                    springTrails[index] = equippedPrizes[1].GetChild(index).GetComponentInChildren<TrailRenderer>();
+            }
+            if (chestPrize == 0) magnetHit = Time.time;
+            else PlaySpringPulse(.24f);
             Destroy(likeChest.gameObject);
             likeChest = null;
         }
@@ -119,41 +167,96 @@ namespace ToyDash
             var model = GiftRoot(prize == 0 ? "Like Prize Magnet" : "Like Prize Spring Shoes");
             if (prize == 0)
             {
-                for (int i = 0; i <= 8; i++)
-                {
-                    float angle = Mathf.PI * i / 8;
-                    Mark(model, PrimitiveType.Sphere, new Vector3(.25f * Mathf.Cos(angle), -.25f * Mathf.Sin(angle), 0),
-                        Vector3.one * .20f, giftPink);
-                }
-                foreach (float x in new[] { -.25f, .25f })
-                {
-                    Mark(model, PrimitiveType.Cube, new Vector3(x, .09f, 0), new Vector3(.2f, .25f, .2f), giftPink);
-                    Mark(model, PrimitiveType.Cube, new Vector3(x, .23f, 0), new Vector3(.21f, .12f, .21f), giftCyan);
-                }
+                BuildMagnet(model);
             }
             else
             {
+                EnsureSpringAssets();
                 foreach (float x in new[] { -.16f, .16f })
                 {
                     var shoe = new GameObject(x < 0 ? "Left Spring Shoe" : "Right Spring Shoe").transform;
                     shoe.SetParent(model, false);
                     shoe.localPosition = Vector3.right * x;
-                    Mark(shoe, PrimitiveType.Sphere, new Vector3(0, .12f, .06f), new Vector3(.28f, .24f, .57f), giftCyan);
-                    Mark(shoe, PrimitiveType.Sphere, new Vector3(0, .22f, -.08f), new Vector3(.24f, .31f, .32f), giftViolet);
-                    Mark(shoe, PrimitiveType.Cube, new Vector3(0, .035f, .055f), new Vector3(.26f, .07f, .49f), giftGold);
-                    Vector3 last = new(.08f, .01f, 0);
-                    for (int i = 1; i <= 16; i++)
-                    {
-                        float angle = i * Mathf.PI / 4f;
-                        Vector3 next = new(.08f * Mathf.Cos(angle), .01f - i * .016f, .08f * Mathf.Sin(angle));
-                        var wire = Mark(shoe, PrimitiveType.Cylinder, (last + next) * .5f,
-                            new Vector3(.037f, Vector3.Distance(last, next) * .5f, .037f), giftGold);
-                        wire.localRotation = Quaternion.FromToRotation(Vector3.up, next - last);
-                        last = next;
-                    }
+                    BuildSpringShoe(shoe);
                 }
             }
             return model;
+        }
+
+        private void EnsureSpringAssets()
+        {
+            if (springSneaker) return;
+            springSneaker = MakeSneakerMesh(true);
+            springCoil = BuildSpringCoil();
+            springPulse = new Material(Resources.Load<Shader>("ToyDash/SpringPulse"));
+            springOrange = GiftPaint(new Color(1f, .24f, .025f));
+            springSteel = GiftPaint(new Color(.78f, .85f, .96f));
+            springSteel.SetFloat("_Metallic", .72f);
+            springWhite = new Material(lightImpact) { color = Color.white };
+            rainbowBands = new Texture2D(1, 8, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            rainbowBands.SetPixels(new[] { new Color(.9f,.7f,1f,0f), new Color(.8f,.46f,1f), new Color(.32f,.62f,1f), Color.cyan,
+                new Color(.48f,1f,.52f), new Color(1f,.93f,.35f), new Color(1f,.38f,.46f), new Color(1f,.78f,.78f,0f) });
+            rainbowBands.Apply(false, true);
+            springRainbow = new Material(springWhite) { mainTexture = rainbowBands };
+        }
+
+        private static Mesh BuildSpringCoil()
+        {
+            const int steps = 72, sides = 10;
+            var vertices = new Vector3[(steps + 1) * sides];
+            var triangles = new int[steps * sides * 6];
+            int cursor = 0;
+            for (int step = 0; step <= steps; step++)
+            {
+                float fraction = step / (float)steps;
+                float angle = fraction * 6f * Mathf.PI;
+                Vector3 radial = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                for (int side = 0; side < sides; side++)
+                {
+                    float around = side * 2f * Mathf.PI / sides;
+                    int current = step * sides + side;
+                    vertices[current] = radial * (.129f + .026f * Mathf.Cos(around)) +
+                        Vector3.up * (.026f * Mathf.Sin(around) - .4f * fraction);
+                    if (step == steps) continue;
+                    int next = step * sides + (side + 1) % sides;
+                    triangles[cursor++] = current;
+                    triangles[cursor++] = next;
+                    triangles[cursor++] = current + sides;
+                    triangles[cursor++] = next;
+                    triangles[cursor++] = next + sides;
+                    triangles[cursor++] = current + sides;
+                }
+            }
+            var mesh = new Mesh { name = "Spring helix", vertices = vertices, triangles = triangles };
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        private void BuildSpringShoe(Transform shoe)
+        {
+            var coil = new GameObject("Coil").transform;
+            coil.SetParent(shoe, false);
+            coil.gameObject.AddComponent<MeshFilter>().sharedMesh = springCoil;
+            coil.gameObject.AddComponent<MeshRenderer>().sharedMaterial = springSteel;
+            var plate = Mark(coil, PrimitiveType.Cylinder, Vector3.down * .4f,
+                new Vector3(.315f, .019f, .315f), springSteel);
+            var trail = new GameObject("Rainbow").AddComponent<TrailRenderer>();
+            trail.transform.SetParent(plate, false);
+            trail.emitting = false;
+            trail.sharedMaterial = springRainbow;
+            trail.minVertexDistance = .065f;
+            trail.numCornerVertices = 5;
+            trail.startColor = Color.white;
+            trail.endColor = new Color(1f, 1f, 1f, 0f);
+            trail.endWidth = .025f;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var upper = new GameObject("Star sneaker").transform;
+            upper.SetParent(shoe, false);
+            upper.localScale = Vector3.one * .16f;
+            upper.localPosition = Vector3.forward * .03f;
+            upper.gameObject.AddComponent<MeshFilter>().sharedMesh = springSneaker;
+            upper.gameObject.AddComponent<MeshRenderer>().sharedMaterials =
+                new[] { springOrange, springWhite, giftInk, giftGold };
         }
 
         private void FindShoeBones()
@@ -169,12 +272,102 @@ namespace ToyDash
             }
         }
 
+        private void SetSpringLift(float lift)
+        {
+            if (springLift != lift && player && player.GiftVisuals)
+                player.GiftVisuals.position += Vector3.up * (lift - springLift);
+            springLift = lift;
+        }
+
+        private void PlaySpringPulse(float scale)
+        {
+            if (!springWave)
+            {
+                springWave = Mark(transform, PrimitiveType.Quad, Vector3.zero, Vector3.one, springPulse);
+                springWave.rotation = Quaternion.Euler(90f, 0f, 0f);
+                springWave.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            springWave.position = player.FootPosition + Vector3.up * .055f;
+            springWaveStart = Time.time;
+            springWave.localScale = Vector3.one * (scale * 13f);
+            springWave.gameObject.SetActive(true);
+            springPulse.SetFloat("_Phase", 0f);
+        }
+
+        private void TickSpringShoes()
+        {
+            var pair = equippedPrizes[1];
+            if (orbit)
+            {
+                float focus = pair ? (player.SpringJumpActive ? .64f : .85f) : likeChest && chestPrize == 1 ? .95f : 0f;
+                orbit.SpringFocus = Mathf.MoveTowards(orbit.SpringFocus, focus, Time.deltaTime * 2.6f);
+            }
+            if (!pair && !springInFlight && springLift == 0f && (!springWave || !springWave.gameObject.activeSelf)) return;
+            bool flying = pair && player.SpringJumpActive;
+            float speed = player.SpringJumpSpeed;
+            bool landed = springInFlight && !flying && player.IsGrounded;
+            if ((flying && !springInFlight) || landed)
+            {
+                PlaySpringPulse(landed ? Mathf.Lerp(.32f, .62f, springFallSpeed / 18f) : .27f);
+                if (!landed)
+                {
+                    springTrailSide = Mathf.Sign(Vector3.Dot(player.GiftFacing * Vector3.right, ViewRightForShoes()));
+                    foreach (var ribbon in springTrails) ribbon.Clear();
+                }
+                springFallSpeed = 0f;
+            }
+            springInFlight = flying;
+            if (flying) springFallSpeed = Mathf.Max(springFallSpeed, -speed);
+            float elapsed = Time.time - springWaveStart;
+            if (springWave && springWave.gameObject.activeSelf)
+            {
+                if (elapsed >= .5f) springWave.gameObject.SetActive(false);
+                else springPulse.SetFloat("_Phase", elapsed * 2f);
+            }
+            UpdateSpringSpeedLines();
+            if (!pair)
+            {
+                if (springLift != 0f) SetSpringLift(0f);
+                return;
+            }
+
+            float stretch = flying ? 1.22f : .68f;
+            if (springWave && elapsed < .28f)
+            {
+                float phase = elapsed / .28f;
+                stretch = Mathf.Lerp(.32f, stretch, Mathf.SmoothStep(0f, 1f, phase * 2.5f))
+                    + .23f * Mathf.Sin(phase * Mathf.PI);
+            }
+            SetSpringLift(.33f * stretch);
+            FitSpringShoes(pair, 1f);
+            for (int index = 0; index < 2; index++)
+            {
+                var coil = pair.GetChild(index).GetChild(0);
+                float stride = player.IsGrounded ? Mathf.Clamp01((coil.position.y - player.FootPosition.y - springLift) * 5f) : 0f;
+                coil.localScale = new Vector3(1f, stretch + stride * .32f, 1f);
+                var trail = springTrails[index];
+                bool rising = flying && speed > 0f;
+                Vector3 nozzle = trail.transform.parent.position;
+                if (rising)
+                {
+                    Vector3 right = ViewRightForShoes();
+                    float side = index == 0 ? -springTrailSide : springTrailSide;
+                    float separation = Vector3.Dot(nozzle - player.FootPosition, right) * side;
+                    nozzle += right * (side * Mathf.Clamp(.265f - separation, 0f, .19f));
+                }
+                trail.transform.position = nozzle;
+                trail.emitting = rising || player.IsGrounded;
+                trail.time = flying ? .52f : .12f;
+                trail.startWidth = flying ? .29f : .125f;
+            }
+        }
+
         private void FitSpringShoes(Transform pair, float blend)
         {
             for (int i = 0; i < 2; i++)
             {
                 var shoe = pair.GetChild(i);
-                Vector3 spread = Vector3.right * (i == 0 ? -.16f : .16f);
+                Vector3 spread = Vector3.right * (i == 0 ? -.215f : .215f);
                 Quaternion facing = player.GiftFacing;
                 Vector3 fallback = player.FootPosition + facing * spread;
                 Vector3 foot = shoeFeet[i] ? shoeFeet[i].position : fallback;
@@ -183,21 +376,150 @@ namespace ToyDash
                 Vector3 right = Vector3.Cross(Vector3.up, forward);
                 Quaternion pose = right.sqrMagnitude > .00001f
                     ? Quaternion.LookRotation(forward, Vector3.Cross(forward, right)) : facing;
-                Vector3 fitted = foot + pose * new Vector3(0f, -.09f, .035f);
+                pose = Quaternion.Slerp(facing, pose, .35f);
+                Vector3 fitted = foot + pose * new Vector3(0f, -.09f, .045f) + facing * spread * .31f;
                 shoe.SetPositionAndRotation(Vector3.Lerp(pair.TransformPoint(spread), fitted, blend),
                     Quaternion.Slerp(pair.rotation, pose, blend));
             }
         }
 
+        private void BuildMagnet(Transform model)
+        {
+            if (!horseshoe)
+            {
+                horseshoe = MakeHorseshoe();
+                magnetPaint = new Material(Resources.Load<Shader>("ToyDash/MagnetEnamel"));
+                fluxTexture = new Texture2D(1, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int row = 0; row < 32; row++)
+                {
+                    float edge = Mathf.Abs(row / 15.5f - 1f);
+                    Color tint = Color.Lerp(Color.white, new Color(.035f,.51f,1f), Mathf.SmoothStep(0,1,edge*3));
+                    tint.a = Mathf.Pow(1-edge, 2);
+                    fluxTexture.SetPixel(0, row, tint);
+                }
+                fluxTexture.Apply(false, true);
+                fluxPaint = new Material(lightImpact) { color = Color.white, mainTexture = fluxTexture };
+            }
+            model.gameObject.AddComponent<MeshFilter>().sharedMesh = horseshoe;
+            model.gameObject.AddComponent<MeshRenderer>().sharedMaterial = magnetPaint;
+            var bolt = new GameObject("Pole arc").AddComponent<LineRenderer>();
+            bolt.transform.SetParent(model, false);
+            bolt.useWorldSpace = false;
+            bolt.sharedMaterial = fluxPaint;
+            bolt.widthCurve = new AnimationCurve(new Keyframe(0,.21f), new Keyframe(.2f,.083f),
+                new Keyframe(.8f,.083f), new Keyframe(1,.21f));
+            bolt.positionCount = 13;
+            bolt.numCornerVertices = 3;
+        }
+
+        private static Mesh MakeHorseshoe()
+        {
+            const int sides = 24;
+            var vertices = new System.Collections.Generic.List<Vector3>();
+            var triangles = new System.Collections.Generic.List<int>();
+            var uv = new System.Collections.Generic.List<Vector2>();
+            void Ring(float angle, float height, float size, float metal)
+            {
+                Vector3 radial = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0);
+                Vector3 center = radial * .27f + Vector3.up * height;
+                int first = vertices.Count;
+                for (int side = 0; side < sides; side++)
+                {
+                    float phase = side * 2f * Mathf.PI / sides;
+                    float Rounded(float value) => Mathf.Sign(value) * Mathf.Pow(Mathf.Abs(value), .45f);
+                    vertices.Add(center + size * (.105f * Rounded(Mathf.Cos(phase)) * radial +
+                        .095f * Rounded(Mathf.Sin(phase)) * Vector3.forward));
+                    uv.Add(new Vector2(metal,0));
+                    if (first == 0) continue;
+                    int current = first + side, next = first + (side + 1) % sides;
+                    triangles.Add(current - sides); triangles.Add(current); triangles.Add(next);
+                    triangles.Add(current - sides); triangles.Add(next); triangles.Add(next - sides);
+                }
+            }
+            void Tip(float angle, bool reverse)
+            {
+                var rings = new (float height, float width, float metal)[] {
+                    (-.34f,0,1),(-.34f,.88f,1),(-.329f,1.02f,1),(-.19f,1.02f,1),
+                    (-.18f,.97f,1),(-.177f,.97f,0),(-.17f,1,0) };
+                for (int index = 0; index < rings.Length; index++)
+                {
+                    var ring = rings[reverse ? rings.Length-1-index : index];
+                    Ring(angle, ring.height, ring.width, ring.metal);
+                }
+            }
+            Tip(0,false);
+            for (int step = 0; step <= 40; step++) Ring(Mathf.PI * step / 40f, 0, 1, 0);
+            Tip(Mathf.PI,true);
+            var mesh = new Mesh { name = "Enamel horseshoe" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0,uv);
+            mesh.SetTriangles(triangles,0);
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        private static void UpdatePoleArc(Transform magnet)
+        {
+            var bolt = magnet.GetComponentInChildren<LineRenderer>();
+            float tick = Mathf.Floor(Time.time * 24);
+            for (int point = 0; point < bolt.positionCount; point++)
+            {
+                float progress = point / (bolt.positionCount - 1f);
+                float sag = Mathf.Sin(progress * Mathf.PI) * (.085f + .05f * Mathf.Sin(tick * 3 + point * 16.7f));
+                bolt.SetPosition(point, new Vector3(.54f * progress - .27f, -.335f - sag, 0));
+            }
+        }
+
         private void BeginMagnetPull(Sheep sheep, Vector3 start, Vector3 feet)
         {
-            sheep.MagnetPull = true;
+            magnetHit = Time.time;
             sheep.JumpStart = start;
+            if (fluxPaint)
+            {
+                var trail = GiftRoot("Magnetic wake").gameObject.AddComponent<TrailRenderer>();
+                trail.transform.position = start + Vector3.up * (.35f * sheep.Size);
+                trail.sharedMaterial = fluxPaint;
+                trail.time = .24f;
+                trail.minVertexDistance = .025f;
+                trail.numCornerVertices = 4;
+                trail.startWidth = .46f;
+                trail.endWidth = .1f;
+                trail.endColor = new Color(.2f,.7f,1f,0f);
+                sheep.MagnetWake = trail;
+                var link = new GameObject("Pole connection").AddComponent<LineRenderer>();
+                link.transform.SetParent(trail.transform, false);
+                link.sharedMaterial = fluxPaint;
+                link.positionCount = 17;
+                link.startWidth = .19f;
+                link.endWidth = .09f;
+                sheep.MagnetLink = link;
+                UpdateMagnetLink(sheep);
+                Destroy(trail.gameObject, .55f);
+            }
+            sheep.MagnetPull = true;
             sheep.JumpEnd = sheep.Agent.nextPosition;
             sheep.JumpElapsed = 0f;
-            sheep.JumpDuration = Mathf.Clamp(Vector3.Distance(start, feet) / 15f, .075f, .22f);
+            sheep.JumpDuration = Mathf.Clamp(Vector3.Distance(start, feet) / 9f, .14f, .24f);
             sheep.Agent.isStopped = true;
             sheep.Agent.updatePosition = false;
+        }
+
+        private void UpdateMagnetLink(Sheep sheep)
+        {
+            var magnet = equippedPrizes[0];
+            var line = sheep.MagnetLink;
+            if (!line) return;
+            if (!magnet) { line.enabled = false; return; }
+            Vector3 origin = sheep.MagnetWake.transform.position;
+            float side = Mathf.Sign(magnet.InverseTransformPoint(sheep.JumpStart).x);
+            Vector3 pole = magnet.TransformPoint(.27f * side, -.34f, 0f);
+            Vector3 bend = magnet.right * (.38f * side) + Vector3.up * .25f;
+            for (int point = 0; point < line.positionCount; point++)
+            {
+                float progress = point / (line.positionCount - 1f);
+                float flicker = .045f * Mathf.Sin(point * 8f + Time.time * 85f);
+                line.SetPosition(point, JumpPosition(origin, pole, progress, bend + Vector3.up * flicker));
+            }
         }
 
         private void UpdateMagnetPull(Sheep sheep)
@@ -209,8 +531,19 @@ namespace ToyDash
             Vector3 feet = player.FootPosition;
             if (!cancelled && progress < 1f)
             {
-                agent.transform.position = JumpPosition(sheep.JumpStart, feet, progress, Vector3.up * .23f);
+                Vector3 bend = Vector3.Cross(Vector3.up, feet - sheep.JumpStart) * .14f;
+                agent.transform.position = JumpPosition(sheep.JumpStart, feet, progress, Vector3.up * .78f + bend);
+                if (sheep.MagnetWake) sheep.MagnetWake.transform.position = agent.transform.position + Vector3.up * (.35f * sheep.Size);
+                UpdateMagnetLink(sheep);
                 return;
+            }
+            if (sheep.MagnetWake)
+            {
+                if (!cancelled) sheep.MagnetWake.AddPosition(feet + Vector3.up * .35f);
+                sheep.MagnetWake.emitting = false;
+                sheep.MagnetLink.enabled = false;
+                sheep.MagnetLink = null;
+                sheep.MagnetWake = null;
             }
 
             var filter = new UnityEngine.AI.NavMeshQueryFilter
@@ -248,6 +581,7 @@ namespace ToyDash
         private void UpdateMagnetRange()
         {
             bool active = Round.Side == Polarity.Catch && Time.time < magnetUntil;
+            if (orbit) orbit.MagnetFocus = Mathf.MoveTowards(orbit.MagnetFocus, active ? 1f : 0f, Time.deltaTime * 3f);
             if (active && !magnetRange)
             {
                 var shader = Resources.Load<Shader>("ToyDash/MagnetRange");
@@ -261,16 +595,22 @@ namespace ToyDash
             magnetRange.gameObject.SetActive(active);
             if (!active) return;
             magnetRange.position = playerCapsule.bounds.center;
-            magnetRange.localScale = Vector3.one * (MagnetRadius * 2f);
+            float expansion = Mathf.SmoothStep(.12f, 1f, (Time.time - magnetStarted) * 4f);
+            magnetRange.localScale = Vector3.one * (MagnetRadius * 2f * expansion);
+            magnetRangeMaterial.SetFloat("_Pulse", Mathf.Clamp01((Time.time - magnetHit) * 2.4f));
+            magnetRangeMaterial.SetFloat("_Fade", Mathf.Clamp01((magnetUntil - Time.time) * 4f));
         }
+
+        private Vector3 ViewRightForShoes() => view ? view.transform.right : player.GiftFacing * Vector3.right;
 
         private void UpdateSpringSpeedLines()
         {
             float speed = player.SpringJumpSpeed;
-            bool visible = Mathf.Abs(speed) > 2.8f;
+            bool visible = springInFlight && Mathf.Abs(speed) > 2.8f;
             Vector3 center = playerCapsule.bounds.center;
-            float direction = Mathf.Sign(speed);
-            float length = Mathf.Clamp(Mathf.Abs(speed) * .065f, .25f, 1.6f);
+            Vector3 direction = (player.PlanarVelocity + Vector3.up * speed).normalized;
+            Vector3 lateral = Vector3.Cross(direction, ViewForward()).normalized;
+            float length = Mathf.Clamp(Mathf.Abs(speed) * .18f, .6f, 3.1f);
             for (int i = 0; i < springSpeedLines.Length; i++)
             {
                 var line = springSpeedLines[i];
@@ -278,8 +618,8 @@ namespace ToyDash
                 {
                     EnsureGiftMaterials();
                     line = GiftRoot("Spring Jump Speed Line").gameObject.AddComponent<LineRenderer>();
-                    line.sharedMaterial = lightImpact;
-                    line.startWidth = .055f;
+                    line.sharedMaterial = springWhite;
+                    line.startWidth = .014f + .005f * (i % 3);
                     line.endWidth = 0f;
                     line.positionCount = 2;
                     springSpeedLines[i] = line;
@@ -287,18 +627,26 @@ namespace ToyDash
                 if (!line) continue;
                 line.enabled = visible;
                 if (!visible) continue;
-                float angle = i * Mathf.PI * 2f / springSpeedLines.Length;
+                line.startColor = speed > 0f ? new Color(1f, .95f, .68f) : new Color(.55f, .84f, 1f);
+                line.endColor = new Color(1f, 1f, 1f, 0f);
                 float phase = Mathf.Repeat(Time.time * (3.5f + i % 3) + i * .39f, 1f);
-                float radius = playerCapsule.bounds.extents.x + .24f + phase * .18f;
-                Vector3 start = center + new Vector3(Mathf.Cos(angle) * radius,
-                    direction * (.75f - 1.35f * phase), Mathf.Sin(angle) * radius);
+                float radius = .5f + (i / 2) * .155f + phase * .14f;
+                Vector3 start = center + lateral * (i % 2 == 0 ? radius : -radius)
+                    + direction * (1.1f - 2.3f * phase);
                 line.SetPosition(0, start);
-                line.SetPosition(1, start - Vector3.up * (direction * length));
+                line.SetPosition(1, start - direction * (length * (.72f + .15f * (i % 4))));
             }
         }
 
         internal void ResetLikeChest()
         {
+            if (springLift != 0f) SetSpringLift(0f);
+            springInFlight = false;
+            springFallSpeed = 0f;
+            springWaveStart = float.NegativeInfinity;
+            if (orbit) orbit.SpringFocus = 0f;
+            if (orbit) orbit.MagnetFocus = 0f;
+            if (springWave) springWave.gameObject.SetActive(false);
             if (likeChest) Destroy(likeChest.gameObject);
             if (revealedPrize) Destroy(revealedPrize.gameObject);
             likeChest = revealedPrize = null;

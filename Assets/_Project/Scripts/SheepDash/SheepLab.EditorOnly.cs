@@ -8,12 +8,11 @@ namespace ToyDash
     {
         public void LabSetScore(int score) => Score = Math.Min(TargetScore - 1, score);
 
-        public void LabSetDarkness(int value, bool ignoreLock)
+        public void LabSetDarkness(int value)
         {
             tenths = value * 10L;
             remainder = 0;
-            if (ignoreLock) LockSeconds = 0;
-            Resolve(false);
+            Resolve(force: true);
         }
     }
 
@@ -47,6 +46,7 @@ namespace ToyDash
         public void LabClear()
         {
             giftQueue.LabClear();
+            arena.StopDisco();
             arena.ResetActionGifts();
             arena.ResetProtectionBubble();
             arena.ResetNamedSheep();
@@ -75,6 +75,7 @@ namespace ToyDash
 
     public sealed partial class SheepArena
     {
+        public int LabFootScoreDelta { get; private set; }
         public int LabFollowers => followers;
         public int LabTotal => flock.Count;
         public int LabMultiplier { get => chasePercent; set { chasePercent=Mathf.Clamp(value,100,150); Round.ChasePercent=chasePercent; } }

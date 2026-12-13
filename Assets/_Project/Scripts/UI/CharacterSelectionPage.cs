@@ -163,6 +163,7 @@ public sealed class CharacterSelectionPage : MonoBehaviour
 
 public sealed class SelectedPlayerCharacter : MonoBehaviour
 {
+    internal const float ShepherdHeight = 1.52f;
     // Per-character tuning.
     private static (float height, float yOffset) GetTuning(string id)
     {
@@ -173,7 +174,7 @@ public sealed class SelectedPlayerCharacter : MonoBehaviour
                 return (1.1f, 0f);
             case "shepherd":
                 // Toy Dash sheep game: the shepherdess (Arsart, CC BY 4.0).
-                return (1.52f, 0f);
+                return (ShepherdHeight, 0f);
             default:
                 // flowerhorse and flowerhorse_b keep the current look.
                 return (1.5f, -0.5f);

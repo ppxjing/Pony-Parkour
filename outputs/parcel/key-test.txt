@@ -1,0 +1,6 @@
+Parcel interaction
+Seeded captive for interaction test
+Target=True
+R opened=False
+Input=False current=True time=7.754338
+E opened=True hint cleared=True usingClaw=False

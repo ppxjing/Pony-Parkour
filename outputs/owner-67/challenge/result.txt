@@ -1,0 +1,22 @@
+PASS single accepted
+PASS warning 1 visible 0.493s until contact
+PASS wave 1 at 0.64s, before frenzy
+PASS standing hit -1
+PASS warning 2 visible 0.496s until contact
+PASS wave 2 at 2.30s, before frenzy
+PASS second stomp reposition fixture distance 2.25, score delta 0
+PASS warning stayed locked
+PASS 5 m/s simulated velocity, lead 1.00m
+PASS warning 3 visible 0.497s until contact
+PASS wave 3 at 3.97s, before frenzy
+PASS relocked on new position
+PASS short-axis offset 1.15m hit -1
+Slope fixture Skate normal (0.51, 0.86, -0.02)
+PASS warning 4 visible 0.501s until contact
+PASS wave 4 at 5.64s, before frenzy
+PASS warning 5 visible 0.500s until contact
+PASS wave 5 at 7.30s, before frenzy
+PASS warning 6 visible 0.501s until contact
+PASS wave 6 at 8.97s, before frenzy
+PASS six impacts in 9.99s
+PASS single gift settled, frenzy active, shoe removed

@@ -1,0 +1,6 @@
+0.27s cars=0 lanes=0 wagons=0 barriers=0 gifts=0
+1.17s cars=0 lanes=0 wagons=0 barriers=0 gifts=0
+2.33s cars=0 lanes=0 wagons=0 barriers=0 gifts=0
+3.47s cars=0 lanes=0 wagons=0 barriers=0 gifts=0
+9.67s cars=0 lanes=0 wagons=0 barriers=0 gifts=0
+10.63s cars=0 lanes=0 wagons=0 barriers=0 gifts=0
