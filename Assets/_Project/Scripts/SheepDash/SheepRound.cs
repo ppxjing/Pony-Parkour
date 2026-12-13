@@ -199,6 +199,13 @@ namespace ToyDash
 
         internal void PenalizeGiftHit() { if (Status == RoundStatus.Playing && Score > int.MinValue) Score--; }
 
+        internal void ApplyVacuumScore(int delta)
+        {
+            if (Status != RoundStatus.Playing) return;
+            Score = (int)Math.Max(int.MinValue, Math.Min(TargetScore, (long)Score + delta));
+            CompleteIfAtTarget();
+        }
+
         internal bool TryScoreGiftDefeat()
         {
             if (Status != RoundStatus.Playing) return false;

@@ -1,0 +1,38 @@
+ToyDash_Playtest, 100 wild sheep, 1 gift per round
+trial=0 side=Catch flock=100 feet=(-8.32, 0.18, -0.22)
+boxes=10 occupied=10 sheep=21 unique=21 max=3
+press=1 open=True heldOtherOpen=0 locked=20/20 original=1 points=5 totalDelta=5 shield=0 remaining=9
+press=2 open=True heldOtherOpen=0 locked=19/19 original=1 points=5 totalDelta=5 shield=0 remaining=8
+press=3 open=True heldOtherOpen=0 locked=16/16 original=3 points=7 totalDelta=7 shield=0 remaining=7
+expiry boxes=0 trapped=0 shield=0
+trial=1 side=Chase flock=100 feet=(-8.32, 0.18, -0.22)
+boxes=10 occupied=10 sheep=30 unique=30 max=3
+launched=3 airborne=49 shieldStart=2.933333
+press=1 open=True heldOtherOpen=0 locked=27/27 original=3 points=0 totalDelta=0 shield=1.466668 remaining=9
+launched=3 airborne=53 shieldStart=2.966667
+press=2 open=True heldOtherOpen=0 locked=24/24 original=3 points=0 totalDelta=0 shield=1.500001 remaining=8
+launched=3 airborne=16 shieldStart=2.966667
+press=3 open=True heldOtherOpen=0 locked=21/21 original=3 points=0 totalDelta=0 shield=1.500001 remaining=7
+expiry boxes=0 trapped=0 shield=0
+trial=2 side=Catch flock=100 feet=(-12.96, 0.51, -12.51)
+boxes=10 occupied=10 sheep=20 unique=20 max=3
+heldOverNext=True keyHeld=True
+press=1 open=True heldOtherOpen=0 locked=20/20 original=1 points=4 totalDelta=4 shield=0 remaining=9
+heldOverNext=True keyHeld=True
+press=2 open=True heldOtherOpen=0 locked=18/18 original=2 points=3 totalDelta=3 shield=0 remaining=8
+heldOverNext=True keyHeld=True
+press=3 open=True heldOtherOpen=0 locked=16/16 original=2 points=4 totalDelta=4 shield=0 remaining=7
+expiry boxes=0 trapped=0 shield=0
+trial=3 side=Chase flock=100 feet=(-3.68, 0.41, 14.11)
+boxes=10 occupied=10 sheep=28 unique=28 max=3
+launched=3 airborne=45 shieldStart=2.933333
+heldOverNext=True keyHeld=True
+press=1 open=True heldOtherOpen=0 locked=26/26 original=3 points=0 totalDelta=0 shield=1.400002 remaining=9
+launched=3 airborne=59 shieldStart=2.966667
+heldOverNext=True keyHeld=True
+press=2 open=True heldOtherOpen=0 locked=23/23 original=3 points=0 totalDelta=0 shield=1.433335 remaining=8
+launched=3 airborne=20 shieldStart=2.966667
+heldOverNext=True keyHeld=True
+press=3 open=True heldOtherOpen=0 locked=20/20 original=3 points=0 totalDelta=0 shield=1.433335 remaining=7
+expiry boxes=0 trapped=0 shield=0
+END

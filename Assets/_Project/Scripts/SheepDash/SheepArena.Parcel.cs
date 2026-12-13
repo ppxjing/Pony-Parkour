@@ -10,7 +10,6 @@ namespace ToyDash
         {
             public Transform Root;
             public readonly Transform[] Flaps = new Transform[4];
-            public object Batch;
             public float NextPull, Trigger = float.PositiveInfinity, LastPull = -10;
             public float GroundAge => Age - Launch - FlightTime;
             public float SinceTrigger => Age - Trigger;
@@ -19,7 +18,9 @@ namespace ToyDash
             public float Age, Launch;
             public Vector3 Origin, Bend;
             public LineRenderer Ribbon;
-            public Transform Impact, Spark;
+            public Transform Impact, Spark, Wave;
+            public bool Eject;
+            public float ScoreTime;
             public int Points;
             public bool Landed, Open;
             public readonly List<ParcelFlight> Flights = new();
@@ -29,18 +30,37 @@ namespace ToyDash
         {
             public Sheep Animal;
             public Vector3 From, To;
-            public float Start;
+            public float Start, ArcOffset;
             public LineRenderer Trail;
             public bool Settled;
         }
 
         private readonly List<Parcel> parcels = new();
+        private const float ParcelLifetime = 20f;
         private const int ParcelsPerGroup = 10;
         private readonly Queue<float> parcelGroupTimers = new();
         private int pendingParcelGroups;
         private Parcel closestParcel;
 
         internal void QueueParcelGroup() => pendingParcelGroups++;
+
+        private readonly Collider[] parcelObstacles = new Collider[24];
+
+        private bool ParcelFits(Vector3 floor, Quaternion facing)
+        {
+            // Check the walls and the space swept by the flaps separately.
+            bool Clear(float height, float halfHeight, float width)
+            {
+                int count = Physics.OverlapBoxNonAlloc(floor + Vector3.up*height,
+                    new Vector3(width,halfHeight,width),parcelObstacles,facing,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if (count == parcelObstacles.Length) return false;
+                for (int i=0;i<count;i++)
+                    if (!parcelObstacles[i].GetComponentInParent<NavMeshAgent>()) return false;
+                return true;
+            }
+            return Clear(.65f,.53f,.79f) && Clear(1.46f,.42f,1.25f);
+        }
 
         private void DropParcelGroup()
         {
@@ -50,22 +70,25 @@ namespace ToyDash
             Vector3 origin = BeginDelivery(feet);
             Vector3 forward = ViewForward();
             Vector3 right = Vector3.Cross(Vector3.up,forward);
-            var batch = new object();
             int placed = 0;
-            for (int attempt = 0; placed < ParcelsPerGroup && attempt < 120; attempt++)
+            for (int attempt = 0; placed < ParcelsPerGroup && attempt < 320; attempt++)
             {
                 float angle = rotation + attempt * 137.508f;
-                float radius = Random.Range(4.2f, 10f);
+                // Fill gaps around large props only after trying the near ring.
+                float radius = attempt < 120 ? Random.Range(4.2f,10f) : Random.Range(3.5f,14f);
+                float separation = attempt < 120 ? 4f : 3.45f;
                 Vector3 probe = feet + Quaternion.Euler(0, angle, 0) * Vector3.forward * radius;
                 if (!NavMesh.SamplePosition(probe, out var hit, 2f, filter)) continue;
                 Vector3 floor = hit.position;
                 if (Vector3.ProjectOnPlane(floor-feet, Vector3.up).sqrMagnitude < 12f ||
-                    parcels.Exists(other => Vector3.ProjectOnPlane(other.Floor-floor, Vector3.up).sqrMagnitude < 16f)) continue;
+                    parcels.Exists(other => Vector3.ProjectOnPlane(other.Floor-floor, Vector3.up).sqrMagnitude < separation*separation)) continue;
                 float lateral = Vector3.Dot(right, floor-feet);
                 if (Vector3.Dot(forward,floor-feet) < 0 && Mathf.Abs(lateral) < 2.2f) continue;
+                var facing = Quaternion.Euler(0f, Random.Range(0f,360f), 0f);
+                if (Mathf.Abs(floor.y-feet.y)>1.25f || !ParcelFits(floor,facing)) continue;
                 placed++;
-                var box = new Parcel { Batch = batch, Floor = floor, Root = GiftRoot("Parcel Trap") };
-                box.Facing = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+                var box = new Parcel { Floor = floor, Root = GiftRoot("Parcel Trap") };
+                box.Facing = facing;
                 box.Origin = origin;
                 box.Bend = right * Mathf.Sign(lateral) * 1.6f;
                 box.Launch = .38f + (placed - 1) * .088f;
@@ -176,7 +199,7 @@ namespace ToyDash
             while (parcelGroupTimers.Count > 0 && parcelGroupTimers.Peek() <= parcelClock) parcelGroupTimers.Dequeue();
             while (pendingParcelGroups > 0 && parcelGroupTimers.Count < 2)
             {
-                parcelGroupTimers.Enqueue(parcelClock + 8f + LastArrival);
+                parcelGroupTimers.Enqueue(parcelClock + ParcelLifetime + LastArrival);
                 pendingParcelGroups--;
                 GiftCue(ToyGiftQueue.ParcelSlot);
                 DropParcelGroup();
@@ -189,9 +212,11 @@ namespace ToyDash
                 var box = parcels[i];
                 box.Age += Time.deltaTime;
                 float intro = Mathf.SmoothStep(0,1,(box.Age-.64f)/.95f);
+                // Show the delivery wide, then leave room for a close-up at each stop.
+                float overview = Mathf.SmoothStep(1,.52f,(box.GroundAge-1.6f)/1.15f);
                 float outro = box.Open ? Mathf.SmoothStep(1,0,(box.SinceTrigger-1.12f)/.85f) :
-                    Mathf.SmoothStep(1,0,(box.GroundAge-6.8f)/1.15f);
-                focus = Mathf.Max(focus,intro*outro);
+                    Mathf.SmoothStep(1,0,(box.GroundAge-ParcelLifetime+1.2f)/1.15f);
+                focus = Mathf.Max(focus,intro*overview*outro);
                 float drop = Mathf.Clamp01((box.Age - box.Launch) / FlightTime);
                 AnimateDelivery(box, drop);
                 if (!box.Landed && drop >= 1)
@@ -200,18 +225,18 @@ namespace ToyDash
                     LandingBurst(box);
                 }
                 if (!box.Landed) continue;
-                if (box.Open ? box.SinceTrigger >= 2.65f : box.GroundAge >= 8f && float.IsInfinity(box.Trigger))
+                if (box.Open ? box.SinceTrigger >= 2.65f : box.GroundAge >= ParcelLifetime)
                 {
                     RemoveParcel(box);
                     parcels.RemoveAt(i);
                     continue;
                 }
                 if (box.GroundAge < 3 && box.GroundAge >= box.NextPull && box.Flights.Count < 3 &&
-                    float.IsInfinity(box.Trigger)) PullIntoParcel(box);
-                if (!box.Open && box.SinceTrigger >= 0) DispatchParcel(box);
+                    !box.Open) PullIntoParcel(box);
                 TickParcelFlights(box);
                 AnimateFolds(box);
-                if (usingClaw || !float.IsInfinity(box.Trigger) || box.Age < LastArrival || box.Flights.Count == 0) continue;
+                if (usingClaw || box.Open || box.Flights.Count == 0 ||
+                    box.Age < box.LastPull + PullSeconds || box.GroundAge >= ParcelLifetime-.32f) continue;
                 float distance = (player.FootPosition-box.Floor).sqrMagnitude;
                 if (distance < nearest) { closestParcel = box; nearest = distance; }
             }
@@ -224,8 +249,8 @@ namespace ToyDash
         {
             foreach(var box in parcels)
             {
-                if(box.Points==0 || box.SinceTrigger>1.05f) continue;
-                float t=box.SinceTrigger/1.05f;
+                if(box.Points==0 || box.Age-box.ScoreTime>1.05f) continue;
+                float t=(box.Age-box.ScoreTime)/1.05f;
                 var pos=view.WorldToScreenPoint(box.Floor+Vector3.up*(1.75f+1.3f*t));
                 if(pos.z<=0) continue;
                 parcelScoreStyle ??= new GUIStyle(GUI.skin.label) {
@@ -235,7 +260,7 @@ namespace ToyDash
                 parcelScoreStyle.fontSize=Mathf.RoundToInt(size);
                 float alpha=Mathf.SmoothStep(1,0,(t-.65f)/.35f);
                 var rect=new Rect(pos.x-size*1.5f,Screen.height-pos.y-size,3*size,2*size);
-                string label=box.Points==3?"+3":box.Points==2?"+2":"+1";
+                string label="+"+box.Points;
                 parcelScoreStyle.normal.textColor=new Color(.025f,.13f,.22f,alpha);
                 for(int j=0;j<4;j++)
                 {
@@ -307,6 +332,7 @@ namespace ToyDash
         {
             while (box.Flights.Count > 0) ReleaseParcelSheep(box.Flights[0].Animal);
             if(box.Spark) Destroy(box.Spark.gameObject);
+            if(box.Wave) Destroy(box.Wave.gameObject);
             Destroy(box.Root.gameObject);
         }
 

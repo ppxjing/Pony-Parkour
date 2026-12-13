@@ -9,7 +9,7 @@ internal static class VacuumPreviewCapture
 {
     const string Request = "Temp/vacuum-preview-request";
     static bool testHandling;
-    static string Folder => testHandling ? "outputs/vacuum/handling/" : "outputs/vacuum/dash/";
+    static string Folder => testHandling ? "outputs/vacuum/handling/" : "outputs/vacuum/survival/";
     static bool entry, hit, result, landing;
     static int battle, captureFrame, lastFrame, lastCount;
     static bool record, dashSent, dashSeen, dashReady;
@@ -19,17 +19,17 @@ internal static class VacuumPreviewCapture
     static bool tracking, placed, verdict;
     static VacuumPreviewCapture() { EditorApplication.update += Check; }
 
-    // Place each side at a known disadvantage for the final half-second.
-    static void PreviewFinalPositions(SheepArena arena, bool hostLeads)
+    // Survive nearer the edge, then verify both ring-outs after six full seconds.
+    static void PreviewFinalPositions(SheepArena arena, int fixture)
     {
         var host = GameObject.Find("Shepherd Vacuum").transform;
         var rival = GameObject.Find("Viewer Vacuum").transform;
-        host.localPosition = Vector3.left*(hostLeads ? .55f : 4.7f);
-        rival.localPosition = Vector3.right*(hostLeads ? 4.7f : .55f);
-        typeof(SheepArena).GetField("vacuumSeconds",System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-            .SetValue(arena,.48f);
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        float radius = (float)typeof(SheepArena).GetField("arenaRadius",flags).GetValue(arena);
+        host.localPosition = Vector3.left*radius*(fixture == 3 ? 1.05f : fixture == 1 ? .83f : .4f);
+        rival.localPosition = Vector3.right*radius*(fixture == 2 ? 1.05f : .1f);
+        typeof(SheepArena).GetField("vacuumSeconds",flags).SetValue(arena,fixture == 1 ? .48f : 3.5f);
     }
-
     static void Check()
     {
         if (!File.Exists(Request)) return;
@@ -83,7 +83,7 @@ internal static class VacuumPreviewCapture
             if (record)
             {
                 File.WriteAllText(Folder+"hits.txt","");
-                Directory.CreateDirectory("Temp/VacuumDashShots");
+                Directory.CreateDirectory("Temp/VacuumSurvivalShots");
                 Time.captureFramerate = 30;
                 captureFrame = 0;
             }
@@ -102,7 +102,7 @@ internal static class VacuumPreviewCapture
             }
             File.AppendAllText(Folder+"check.txt",$"Return {motor.transform.position:F3} distance={Vector3.Distance(origin,motor.transform.position):F4} angle={Quaternion.Angle(facing,motor.transform.rotation):F2} motor={motor.enabled} score={arena.Round.Score}\n");
             tracking = false;
-            if (++battle == 3)
+            if (++battle == 4)
             {
                 if (record)
                 {
@@ -139,17 +139,17 @@ internal static class VacuumPreviewCapture
             var host = stage.transform.Find("Shepherd Vacuum");
             var viewer = stage.transform.Find("Viewer Vacuum");
             File.AppendAllText(Folder+"check.txt",$"count={count} age={age:F3} clock={arena.DuelSecondsLeft:F3} host={host.localPosition:F3} viewer={viewer.localPosition:F3}\n");
-            ScreenCapture.CaptureScreenshot(Folder+"count"+count+".png");
+            ScreenCapture.CaptureScreenshot(Folder+"count"+count+".png",count==0 ? 3 : 1);
         }
         if (record && battle == 0 && lastFrame != Time.frameCount)
         {
             lastFrame = Time.frameCount;
             if (arena.DuelHit > 0) File.AppendAllText(Folder+"hits.txt",$"{captureFrame} {arena.DuelHit}\n");
-            ScreenCapture.CaptureScreenshot($"Temp/VacuumDashShots/shot{captureFrame++:D4}.png");
+            ScreenCapture.CaptureScreenshot($"Temp/VacuumSurvivalShots/shot{captureFrame++:D4}.png");
         }
         if (battle > 0 && !placed && driving >= 0)
         {
-            PreviewFinalPositions(arena,battle==1);
+            PreviewFinalPositions(arena,battle);
             placed = true;
         }
 
@@ -195,7 +195,7 @@ internal static class VacuumPreviewCapture
         if (!result && arena.DuelResult!=null && arena.ResultTime < 1.46f)
         {
             result=true;
-            File.AppendAllText(Folder+"check.txt",(battle==0 ? (testHandling ? "Handling " : "Hold right ") : "Timeout fixture ")+battle+" "+arena.DuelResult+" time="+age+" margins="+arena.DuelMargins+" score before="+arena.Round.Score+"\n");
+            File.AppendAllText(Folder+"check.txt",(battle==0 ? (testHandling ? "Handling " : "Hold right ") : "Survival fixture ")+battle+" "+arena.DuelResult+" time="+age+" margins="+arena.DuelMargins+" score before="+arena.Round.Score+"\n");
             ScreenCapture.CaptureScreenshot(Folder+"finish"+battle+".png");
         }
     }

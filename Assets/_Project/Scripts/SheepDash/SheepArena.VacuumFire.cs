@@ -143,12 +143,12 @@ namespace ToyDash
             for (int i=0;i<7;i++)
             {
                 float zig = (i%2==0 ? 1 : -1)*.033f;
-                var point = new Vector3(zig,.311f,.48f-i*(.044f+.004f*dents));
+                var point = new Vector3(zig,car == viewerDisc ? .365f : .311f,.48f-i*(.044f+.004f*dents));
                 crack.SetPosition(i,heading*point*discSize);
             }
             if (dents < 2) return;
             var chip = VacuumPart(car,PrimitiveType.Cube,new Vector3(.14f,.065f,.12f)*discSize,
-                heading*new Vector3(.07f,.284f,.36f)*discSize,new Color(.08f,.06f,.05f));
+                heading*new Vector3(.07f,car == viewerDisc ? .35f : .284f,.36f)*discSize,new Color(.08f,.06f,.05f));
             chip.localRotation = heading*Quaternion.Euler(-16,25,0);
             if (dents >= 3)
             {

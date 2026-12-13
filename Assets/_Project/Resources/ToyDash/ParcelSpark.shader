@@ -1,6 +1,6 @@
 Shader "ToyDash/ParcelSpark"
 {
-    Properties { _Phase("Time", Float)=0 _Tint("Tint", Color)=(1,1,1,1) }
+    Properties { _Pulse("Pulse", Float)=0  _Phase("Time", Float)=0 _Tint("Tint", Color)=(1,1,1,1) }
     SubShader
     {
         Tags { "Queue"="Transparent+2" "RenderType"="Transparent" }
@@ -11,7 +11,7 @@ Shader "ToyDash/ParcelSpark"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            float _Phase;
+            float _Phase, _Pulse;
             half4 _Tint;
             struct Spark { float4 pos:SV_POSITION; float2 p:TEXCOORD0; };
             Spark vert(appdata_base v)
@@ -27,6 +27,14 @@ Shader "ToyDash/ParcelSpark"
                 float r=length(p);
                 float a=atan2(p.y,p.x+.00001);
                 float t=saturate(_Phase);
+                if (_Pulse>.5)
+                {
+                    float band=exp(-32*abs(r-.86));
+                    float dash=smoothstep(.16,.28,cos(32*a+8*t))*exp(-90*abs(r-.76));
+                    float glint=pow(saturate(cos(8*a-6*t)),24)*exp(-10*abs(r-.84));
+                    float fade=smoothstep(0,.08,t)*(1-smoothstep(.65,1,t));
+                    return half4(_Tint.rgb*1.55+band*.55,fade*(band+dash*.76+glint*.7));
+                }
                 float bloom=exp(-7*r)*(1-t);
                 float spoke=pow(saturate(cos(a*13+sin(a*5))),22);
                 float reach=(.79+.17*sin(7*a))*(1-(1-t)*(1-t));

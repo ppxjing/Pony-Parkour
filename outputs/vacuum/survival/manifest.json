@@ -1,0 +1,77 @@
+{
+  "captured_utc": "2026-12-13T15:58:24.394237+00:00",
+  "root": "E:\\TT Gaming\\Pony-Parkour",
+  "head": {
+    "exit_code": 0,
+    "output": "deeb7d2fb13f71ef60f81027b4e3fe16264ce154",
+    "error": ""
+  },
+  "working_tree": {
+    "exit_code": 0,
+    "output": "M Assets/_Project/Editor/VacuumPreviewCapture.cs\n M Assets/_Project/Resources/ToyDash/ParcelSpark.shader\n M Assets/_Project/Scripts/SheepDash/SheepArena.Parcel.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.ParcelEffects.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumFire.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumStage.cs\n M Assets/_Project/Scripts/SheepDash/SheepRound.cs\n M Docs/AI-Handoff.md\n?? Assets/_Project/Resources/ToyDash/VacuumArmor.shader\n?? Assets/_Project/Resources/ToyDash/VacuumArmor.shader.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.VacuumArmor.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.VacuumArmor.cs.meta\n?? outputs/parcel/solo/\n?? outputs/vacuum/survival/",
+    "error": ""
+  },
+  "files": [
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.Vacuum.cs",
+      "sha256": "624cab010b8fe2fe4e90646747eabecec08300b4b8716385c7ba8136fc5a02eb",
+      "bytes": 29510,
+      "modified_utc": "2026-12-13T15:57:16.046833+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.VacuumStage.cs",
+      "sha256": "85e632f77309df83f290d8f59cf9fcb4f07e4ff7ed469ba8f612b930595128e8",
+      "bytes": 16549,
+      "modified_utc": "2026-12-13T15:51:39.385013+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.VacuumArmor.cs",
+      "sha256": "32301e0b5b9da9f93d3cf153bd0a7972a9d47446cb0a5f4f267f5e2f000b7d63",
+      "bytes": 4431,
+      "modified_utc": "2026-12-13T15:56:20.881367+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Resources\\ToyDash\\VacuumArmor.shader",
+      "sha256": "6fb41b8969c038f287c50205679865816e5de5844b2f019fd20335df5a59f6b0",
+      "bytes": 823,
+      "modified_utc": "2026-12-13T15:54:10.225376+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.VacuumFire.cs",
+      "sha256": "b9c7b4868099bbbd3da11f341f5f74891e77504c144be2d99ad6db84565e5e47",
+      "bytes": 7500,
+      "modified_utc": "2026-12-13T15:54:10.280329+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepRound.cs",
+      "sha256": "f4267d2d75dcf8138a466f7036f6e480bf2ccf996b941f7fe638ec38e8e31227",
+      "bytes": 10754,
+      "modified_utc": "2026-12-13T15:51:39.386518+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Editor\\VacuumPreviewCapture.cs",
+      "sha256": "bf652f2cd700d826319747643d5e1f4c1363e36a090adf199fed1ad7cffea246",
+      "bytes": 9850,
+      "modified_utc": "2026-12-13T15:54:23.649886+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\vacuum\\survival\\check.txt",
+      "sha256": "52ec211267c10e3325de13b1784e76de7dda6ada5571baf91cc6f03a33a0f5bc",
+      "bytes": 1596,
+      "modified_utc": "2026-12-13T15:56:21.813421+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\vacuum\\survival\\rules.txt",
+      "sha256": "5fb2223723a475b9f8dc9ce4609c34e470abf13af3f5237a716231c563c34d30",
+      "bytes": 343,
+      "modified_utc": "2026-12-13T15:58:24.091143+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\vacuum\\survival\\armor.png",
+      "sha256": "6dedf26861bbe444ebcef6b0d7993cccae848d82cb23926a7be0dc1810dbe4be",
+      "bytes": 676597,
+      "modified_utc": "2026-12-13T15:56:07.218082+00:00"
+    }
+  ],
+  "test_result": "not evaluated by this script"
+}

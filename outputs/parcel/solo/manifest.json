@@ -1,0 +1,353 @@
+{
+  "captured_utc": "2026-12-13T16:01:57.499293+00:00",
+  "root": "E:\\TT Gaming\\Pony-Parkour",
+  "head": {
+    "exit_code": 0,
+    "output": "deeb7d2fb13f71ef60f81027b4e3fe16264ce154",
+    "error": ""
+  },
+  "working_tree": {
+    "exit_code": 0,
+    "output": "M Assets/_Project/Editor/VacuumPreviewCapture.cs\n M Assets/_Project/Resources/ToyDash/ParcelSpark.shader\n M Assets/_Project/Scripts/SheepDash/SheepArena.Parcel.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.ParcelEffects.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumFire.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.VacuumStage.cs\n M Assets/_Project/Scripts/SheepDash/SheepRound.cs\n M Docs/AI-Handoff.md\n?? Assets/_Project/Resources/ToyDash/VacuumArmor.shader\n?? Assets/_Project/Resources/ToyDash/VacuumArmor.shader.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.VacuumArmor.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.VacuumArmor.cs.meta\n?? outputs/parcel/solo/\n?? outputs/vacuum/survival/",
+    "error": ""
+  },
+  "files": [
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.Parcel.cs",
+      "sha256": "88ed3d5e860cd102de2c61b7d8f1b133126255d9c371c388d7d5213fcb9f4096",
+      "bytes": 16896,
+      "modified_utc": "2026-12-13T16:00:12.379969+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.ParcelEffects.cs",
+      "sha256": "6ff81bfa2e5ff93ec956af86e1da221230c753589a68f465568f1f005cbcd1e4",
+      "bytes": 13735,
+      "modified_utc": "2026-12-13T15:57:10.256225+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Resources\\ToyDash\\ParcelSpark.shader",
+      "sha256": "fc557d9bcf06a670d5a0d6c5f4a085c510a4860b97f504a238f6ecda59d183f6",
+      "bytes": 2323,
+      "modified_utc": "2026-12-13T15:54:33.195589+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\Hunter.mp4",
+      "sha256": "9973b38411fd36153645e615412949a06d539ebb10a3d5c1d60617721de7dfb6",
+      "bytes": 2099492,
+      "modified_utc": "2026-12-13T16:00:58.121978+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\ParcelAudit.cs.txt",
+      "sha256": "5b58bbebc6f3b0578fce5218352a5eaabc03f454165236583bcea3d9edb9c8c2",
+      "bytes": 6299,
+      "modified_utc": "2026-12-13T16:00:13.665053+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\Prey.mp4",
+      "sha256": "5d5add36d3add8762ea85d980086b0bf22c8f4988ae6f71c523b6676724daf5e",
+      "bytes": 3264876,
+      "modified_utc": "2026-12-13T16:01:15.872954+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\results.txt",
+      "sha256": "bd878f2615654a3acbcaadba8756fe55099750b460665af8275a1b442c965d2d",
+      "bytes": 2301,
+      "modified_utc": "2026-12-13T16:01:45.916374+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box0-15.png",
+      "sha256": "5ea370dd7fd0d669fcf2bed547d8b6a0ed885a466777a17227f00f50eb9ff54b",
+      "bytes": 1345719,
+      "modified_utc": "2026-12-13T16:00:54.329738+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box0-28.png",
+      "sha256": "ae2b11f0ecead32308511d71cbdd3f139761488dfa6f6b9757e797bdfd7e7908",
+      "bytes": 1315951,
+      "modified_utc": "2026-12-13T16:00:54.702579+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box0-7.png",
+      "sha256": "f086d3f103ad231c48cf1c6de0e1343523f5a51ddbe03ba2255df12dcbbc4b4c",
+      "bytes": 1348231,
+      "modified_utc": "2026-12-13T16:00:54.016746+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box1-15.png",
+      "sha256": "dd76e71dc749792cb89b69bb74106dbf43a3594cf2fee86e6ec8d27a2be59f2b",
+      "bytes": 1349776,
+      "modified_utc": "2026-12-13T16:00:56.025213+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box1-28.png",
+      "sha256": "7e2ce8f6220c00c850e5650ee369a728df6c05bc5ad3fdb910806c7bbff93bb9",
+      "bytes": 1297057,
+      "modified_utc": "2026-12-13T16:00:56.373510+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box1-7.png",
+      "sha256": "eaa107afbe6a0fc65be5ab1fd27f4c71e9d870dd4b9e7d254d43791a9c931438",
+      "bytes": 1311879,
+      "modified_utc": "2026-12-13T16:00:55.785542+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box2-15.png",
+      "sha256": "e55d4c0b18bb52576933411b634d6cb955bbb483f8727fdc6a989b695cbbbd00",
+      "bytes": 1296560,
+      "modified_utc": "2026-12-13T16:00:57.525123+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box2-28.png",
+      "sha256": "9a83c0fb09e28c91a2ee5041f47ae3e4e665092192d7a76598ac10764c2fe7e9",
+      "bytes": 1229701,
+      "modified_utc": "2026-12-13T16:00:57.814193+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-box2-7.png",
+      "sha256": "badcbcd81a0bc04358fd04c85138f2ead5aa675fe0781769f4f47cbff38d099d",
+      "bytes": 1266370,
+      "modified_utc": "2026-12-13T16:00:57.280953+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-pull53.png",
+      "sha256": "e6130f03cdef673492d32dbf48d7ab6bb4e4e5ae38345d68acc42fabbeee963a",
+      "bytes": 1425480,
+      "modified_utc": "2026-12-13T16:00:51.484479+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-pull65.png",
+      "sha256": "32129dca03290de729eeb0fbf7aec5b1c2d4205b8ddb7f6427fb84b40ea0d189",
+      "bytes": 1460955,
+      "modified_utc": "2026-12-13T16:00:51.802962+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial0-pull77.png",
+      "sha256": "523f447aa358f260b6f95f64b3fb77b88464b7766e06dafcb5f25ae0c417d1d0",
+      "bytes": 1456918,
+      "modified_utc": "2026-12-13T16:00:52.113306+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box0-15.png",
+      "sha256": "006d70a7a991155a2d9f532b09c6ee5fe599a38a5f40643b3cfdd4b28577bd29",
+      "bytes": 1358762,
+      "modified_utc": "2026-12-13T16:01:09.054742+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box0-28.png",
+      "sha256": "cd6f19614ad64e954966075f7c56772b3c2bbefd17fe1ee8f5e7e80b472a21a2",
+      "bytes": 1380101,
+      "modified_utc": "2026-12-13T16:01:09.694459+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box0-7.png",
+      "sha256": "635cfcb580db926374d9e4ce5ca5157cec5dbb152dc99028bfa732295580b54f",
+      "bytes": 1424657,
+      "modified_utc": "2026-12-13T16:01:08.564802+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box1-15.png",
+      "sha256": "cc344dbb612021563fa555a5bf2e7bd4f745747677eedc7ef3598fab2273ffe6",
+      "bytes": 1385389,
+      "modified_utc": "2026-12-13T16:01:11.818582+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box1-28.png",
+      "sha256": "39d7c4edb0a02e839a5e02dae2e7773e8c5a285b784638c91826aa1a8b6032d9",
+      "bytes": 1353866,
+      "modified_utc": "2026-12-13T16:01:12.366201+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box1-7.png",
+      "sha256": "d2a6f648522986b30a4a61aec658a918dbe23e9a816f36d0e86c02d45f8bd8e1",
+      "bytes": 1381378,
+      "modified_utc": "2026-12-13T16:01:11.471266+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box2-15.png",
+      "sha256": "db515b838c304cc126a309469d39b3de1eb98644f7d069b4997d34ec95ad1914",
+      "bytes": 1274877,
+      "modified_utc": "2026-12-13T16:01:14.593729+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box2-28.png",
+      "sha256": "a32f51231061ccb1beed24679ade9822c41b939eb1d54c4376b6cc84582b5663",
+      "bytes": 1231486,
+      "modified_utc": "2026-12-13T16:01:15.231655+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-box2-7.png",
+      "sha256": "e7e6d21fa279dd754ba499bb8444f120a9dd4cee4f4bbee444e4d9c2ff6353af",
+      "bytes": 1270366,
+      "modified_utc": "2026-12-13T16:01:14.172540+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-pull53.png",
+      "sha256": "2dddabcfe771b7cb6064b5e2e81a36115b7cf898165eb5c2ca17107a2f0712ac",
+      "bytes": 1419981,
+      "modified_utc": "2026-12-13T16:01:04.106483+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-pull65.png",
+      "sha256": "2d821fdd27f6cb623c23bee618c056ecc23f6358ea991cd631fd2c90385d2110",
+      "bytes": 1539864,
+      "modified_utc": "2026-12-13T16:01:04.626193+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial1-pull77.png",
+      "sha256": "bbc569a5f0b9dc6a4316836c45ae503eaf8a9674aa036e5390e3c5e7acca12a1",
+      "bytes": 1514383,
+      "modified_utc": "2026-12-13T16:01:05.118971+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box0-15.png",
+      "sha256": "b2002d94d69ecf0c874f1f0039c56f430ae62d269cdb04d0bd8d2fd0e4afd7ea",
+      "bytes": 1056986,
+      "modified_utc": "2026-12-13T16:01:25.660543+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box0-28.png",
+      "sha256": "cc883c57f27da111231463417acba944ae6028ccd89ee0bb63c90dd95584a33f",
+      "bytes": 1056295,
+      "modified_utc": "2026-12-13T16:01:26.054702+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box0-7.png",
+      "sha256": "bef9281af2db75d8b30f5afdd22f663bfafec64dbda742cdb99662accfed6c78",
+      "bytes": 1060213,
+      "modified_utc": "2026-12-13T16:01:25.324685+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box1-15.png",
+      "sha256": "028e4c1ea4440de8c20ef7878312f79dd1ecd16b4ede6353c5b42f37c48ea87c",
+      "bytes": 1340149,
+      "modified_utc": "2026-12-13T16:01:27.169649+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box1-28.png",
+      "sha256": "bf0165d3eb3462d30ab92e1b0ad425c7ea4287a1f4722711cae70ecbc84a00ad",
+      "bytes": 1209667,
+      "modified_utc": "2026-12-13T16:01:27.506633+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box1-7.png",
+      "sha256": "254919ce39d4d21a33ac24776e1b72ffc5c2b230c6b53cdfdc3512d2917d8e5f",
+      "bytes": 1322098,
+      "modified_utc": "2026-12-13T16:01:26.886937+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box2-15.png",
+      "sha256": "6c675b8cf6edaa57f82430067b3d688ac5e287ec0c7544e04719f757dddf7fba",
+      "bytes": 1417813,
+      "modified_utc": "2026-12-13T16:01:28.854326+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box2-28.png",
+      "sha256": "16caa83c33d2d64bec77d87cc7794d58b305e693a814917748dd66a8393c943e",
+      "bytes": 1342812,
+      "modified_utc": "2026-12-13T16:01:29.210137+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-box2-7.png",
+      "sha256": "226bccbe6a234848ab513e1bb435a7f60f3afe5a8438e037e7621caa126167a3",
+      "bytes": 1391709,
+      "modified_utc": "2026-12-13T16:01:28.578052+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-pull53.png",
+      "sha256": "b44b238603e64b2cad592838676cba37cfb3f2d0f0c1fecbcb491ad24c8f9704",
+      "bytes": 445100,
+      "modified_utc": "2026-12-13T16:01:23.430102+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-pull65.png",
+      "sha256": "d73efe58b25cc772bdb4b733b14bea4fc99c25cfcd25a9e1823c9323af2f7322",
+      "bytes": 463267,
+      "modified_utc": "2026-12-13T16:01:23.660949+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial2-pull77.png",
+      "sha256": "e46413c420762d6e070167160a50a2677156c6052259760c212237aaee01bed3",
+      "bytes": 468692,
+      "modified_utc": "2026-12-13T16:01:23.904089+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box0-15.png",
+      "sha256": "be8413131889dd11f423d4311c7dc8ccf595d8cfd106e0f4396786fb7258461d",
+      "bytes": 1541552,
+      "modified_utc": "2026-12-13T16:01:38.022856+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box0-28.png",
+      "sha256": "81168cd2d4f389a12da6e1b988e0892a4e21d707926784f54bbf213cc6e6e166",
+      "bytes": 1517785,
+      "modified_utc": "2026-12-13T16:01:38.227512+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box0-7.png",
+      "sha256": "d57f732d53416dfffd76e0b8d8778084a24fe62c8748eb0c6ffc1d5bda90fa12",
+      "bytes": 1514679,
+      "modified_utc": "2026-12-13T16:01:37.823548+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box1-15.png",
+      "sha256": "4814956625108e147bb4b9521a4655de7edac9f6487a335eda8c4d57b9c69b30",
+      "bytes": 1541425,
+      "modified_utc": "2026-12-13T16:01:38.967729+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box1-28.png",
+      "sha256": "c6d5f4291c662a4a57ad781c70927ef16257d9a3ac7912ccaff414332be67c06",
+      "bytes": 1547003,
+      "modified_utc": "2026-12-13T16:01:39.249604+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box1-7.png",
+      "sha256": "8b4d66b3cd7e924595369714e7bc65523c734c8e69d679a1fb1330d8144c8c55",
+      "bytes": 1543324,
+      "modified_utc": "2026-12-13T16:01:38.735446+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box2-15.png",
+      "sha256": "47415baddc2b7f24ecc00a2d6ec77fe697e824aef44498b3f26e039f855114c6",
+      "bytes": 1553921,
+      "modified_utc": "2026-12-13T16:01:40.380863+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box2-28.png",
+      "sha256": "8cfb2b1c2164990c79f81a4b37b6d3774ab1996425fd67dd26db658f32dad9f0",
+      "bytes": 1521306,
+      "modified_utc": "2026-12-13T16:01:40.673836+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-box2-7.png",
+      "sha256": "d33ea418807be70578a4c78ddbe164520b8ba10674b597e8e399bb1229c4b9a1",
+      "bytes": 1568904,
+      "modified_utc": "2026-12-13T16:01:40.099151+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-pull53.png",
+      "sha256": "20329d74bceb287fa59c8dee5404ce3fcc5efc95252f0f763093814c7f95ed80",
+      "bytes": 1192828,
+      "modified_utc": "2026-12-13T16:01:35.894047+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-pull65.png",
+      "sha256": "51f2518a2f19017169cb0bd0b983ac3c106091913ac66589064f26a961bad05a",
+      "bytes": 1278508,
+      "modified_utc": "2026-12-13T16:01:36.180614+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\parcel\\solo\\trial3-pull77.png",
+      "sha256": "32675a4d61cdf7e5d08d15d545d15736da739a71347caf86b19a1a6c088ae4cc",
+      "bytes": 1341211,
+      "modified_utc": "2026-12-13T16:01:36.520471+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Docs\\AI-Handoff.md",
+      "sha256": "98c2148cc1855c3263e47057ccfdc5a081145f3b066ebb691d9388633c91d650",
+      "bytes": 32838,
+      "modified_utc": "2026-12-13T16:01:56.988546+00:00"
+    }
+  ],
+  "test_result": "not evaluated by this script"
+}

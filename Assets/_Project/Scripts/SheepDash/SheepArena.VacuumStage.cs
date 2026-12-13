@@ -6,7 +6,6 @@ namespace ToyDash
     {
         Material arenaInk;
         Transform arenaDial;
-        LineRenderer dashGuide;
         readonly Transform[] sweepers = new Transform[4];
         ParticleSystem sparks;
         Light flashLamp;
@@ -19,14 +18,6 @@ namespace ToyDash
             arenaDial = VacuumPart(vacuumRoot, PrimitiveType.Quad, Vector3.one, Vector3.zero, Color.white);
             arenaDial.localRotation = Quaternion.Euler(90,0,0);
             arenaDial.GetComponent<Renderer>().sharedMaterial = arenaInk;
-            dashGuide = vacuumRoot.gameObject.AddComponent<LineRenderer>();
-            dashGuide.sharedMaterial = vacuumLineMaterial;
-            dashGuide.positionCount = 2;
-            dashGuide.startWidth = discSize*.11f;
-            dashGuide.endWidth = discSize*.025f;
-            dashGuide.startColor = Color.red;
-            dashGuide.endColor = new Color(1,.35f,.05f,.45f);
-            dashGuide.enabled = false;
 
             var burst = new GameObject("Contact sparks");
             burst.transform.SetParent(vacuumRoot,false);
@@ -258,8 +249,8 @@ namespace ToyDash
         void CheerForDuel(float dt)
         {
             cheerAge += dt;
-            float launch = VerdictHold;
-            float celebration = loser ? launch+KnockoutDuration-vacuumResultTime : -1;
+            float launch = timedOut ? 0 : VerdictHold;
+            float celebration = vacuumResult == null ? -1 : VerdictHold+(timedOut ? 0 : KnockoutDuration)-vacuumResultTime;
             if (vacuumRoot.TryGetComponent<VacuumStands>(out var stands))
                 stands.SetBeat(duelAge,cheerAge,celebration,launch);
             float entry = Mathf.SmoothStep(0,1,(duelAge-.27f)/.42f);
@@ -290,8 +281,8 @@ namespace ToyDash
             arenaInk.SetFloat("_Power",Mathf.Clamp01(duelAge*4)*Mathf.Clamp01(vacuumResultTime*4));
             arenaInk.SetFloat("_Age",duelAge);
             arenaInk.SetVector("_Guides",new Vector4(
-                duelAge>=VacuumStart && !loser && ShowEdgeDistance(hostMargin) ? 1 : 0,
-                duelAge>=VacuumStart && !loser && ShowEdgeDistance(viewerMargin) ? 1 : 0));
+                duelAge>=VacuumStart && vacuumResult == null && ShowEdgeDistance(hostMargin) ? 1 : 0,
+                duelAge>=VacuumStart && vacuumResult == null && ShowEdgeDistance(viewerMargin) ? 1 : 0));
             arenaInk.SetVector("_Host",new Vector4(hostDisc.localPosition.x,hostDisc.localPosition.z)/arenaRadius);
             arenaInk.SetVector("_Viewer",new Vector4(viewerDisc.localPosition.x,viewerDisc.localPosition.z)/arenaRadius);
             foreach (var brush in sweepers) brush.Rotate(0,dt*880,0);

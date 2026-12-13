@@ -154,3 +154,10 @@ Host speed 4.5 disc widths/s, acceleration 15, braking 18, countersteering 20. K
 
 ### 2026-12-13 Vacuum Shift dash and adaptive opponent
 Shift edge during play locks WASD or forward for 0.20 s at 10 disc widths/s, cancelled by contact. Two-second cooldown. Countdown keycaps and cooldown HUD verified via Unity editor preview in outputs/vacuum/dash. Difficulty starts at 0.50 and updates only between completed non-preview duels in the scene. It integrates win/loss differences and weights the latest ten outcomes. Timing, prediction and speed change with difficulty. Synthetic result sequences verified in difficulty.txt. Real player win rates have not been measured.
+
+### 2026-12-13 Vacuum survival scoring, armor and draw
+Host banks +1 per full second, KO pays bank +15, host ring-out forfeits the bank and costs 5 total. Timeout with both inside is DRAW +10, excluded from difficulty updates. No edge comparison panel. In-play edge labels only within half a radius, both at verdict. Only player can dash. Orange diameter and contact geometry scaled by 1.35, segmented armor is a single mesh. See outputs/vacuum/survival/armor.png for the in-game crop before the tiny eye depth adjustment. Unity captures and check.txt precede the final panel removal and DRAW wording. Final scripts compiled separately and extracted scoring branches tested in rules.txt. Leave active Play session undisturbed.
+
+### 2026-12-14 快递盒 500，逐箱拆取
+取消同批联动。最多 10 箱，检查箱身、翻盖净空，近处不足再找外围。落地后 3 秒收羊，每箱初始上限 3 只，20 秒超时放羊。靠近 3 单位内最近且收羊动作完成的有羊箱，按 E 只开该箱。Hunter 开箱另吸 14 单位内最多 4 只未占用羊，逐只入账。Prey 弹出该箱黑羊，在牧羊女身边触发击退，刷新 3 秒护盾。视角先宽后近，蓝圈内收、金圈外扩。
+Unity 6000.3.23f1 隔离测试在 outputs/parcel/solo，测试脚本移动牧羊女并注入 E。两模式各 2 轮，逐次拆取、持键跨箱、剩余羊归属和超时释放见 results.txt。录像为无声相机画面，不含 OnGUI。未验证人工全程走位、直播端、设备和导出包。不同场地箱数和额外抓取量会变化。编辑器 Rider 路径与 Search 索引异常未中断场景测试。
