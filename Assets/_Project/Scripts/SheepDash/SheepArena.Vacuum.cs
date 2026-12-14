@@ -83,6 +83,7 @@ namespace ToyDash
 
         private void BeginVacuum()
         {
+            LeaveToyStation();
             var gift = vacuumQueue.Dequeue();
             vacuumName = string.IsNullOrWhiteSpace(gift.name) ? "Viewer" : gift.name;
             vacuumReturn = player.transform.position;

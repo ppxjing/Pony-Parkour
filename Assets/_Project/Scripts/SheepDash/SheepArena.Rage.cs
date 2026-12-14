@@ -5,9 +5,6 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        [SerializeField, Range(100,150)] private int chasePercent = 110;
-        [SerializeField, Min(0)] private float driftDelay = 30f;
-        [SerializeField, Min(0)] private float driftPerSecond = 6f;
         public int LastDamage { get; private set; }
         private int seenPurifications;
         private Sheep king;

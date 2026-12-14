@@ -753,9 +753,7 @@ namespace ToyDash
             Vector2 center = gameplay.transform.InverseTransformPoint(slotCanvas.transform.TransformPoint(((RectTransform)slotCanvas.transform).rect.center));
             slotShade.rectTransform.sizeDelta = screen;
             slotShade.rectTransform.anchoredPosition = center;
-            long points = 0;
-            string name = null, avatar = null;
-            bool wasKing = round.King;
+            round.NotifyGift();
             for (int i = 0; i < machines.Length; i++)
             {
                 var machine = machines[i];
@@ -776,8 +774,7 @@ namespace ToyDash
                     machine.Revealed++;
                     int delta = next;
                     ShowGiftDirection(delta);
-                    points += delta;
-                    if (delta > 0) { name = machine.Name; avatar = machine.Avatar; }
+                    QueuePressure(delta, machine.Name, machine.Avatar);
                 }
                 if (!machine.Paid && machine.Revealed == 3 && revealTime >= 0)
                 {
@@ -785,9 +782,8 @@ namespace ToyDash
                     // Pay only the additional copy of the subtotal when the stamp lands.
                     if (machine.Triple)
                     {
-                        points += machine.Subtotal;
+                        QueuePressure(machine.Subtotal, machine.Name, machine.Avatar);
                         ShowGiftDirection(machine.Subtotal);
-                        if (machine.Subtotal > 0) { name = machine.Name; avatar = machine.Avatar; }
                     }
 
                     if (machine.Points != 0) arena.Gifts.RecordContribution(machine.ViewerId ?? machine.Name, machine.Name,
@@ -910,8 +906,6 @@ namespace ToyDash
                 machines[i] = null;
             }
             slotShade.color = new Color(.07f,.025f,.12f,.33f * shade);
-            round.ApplyExactAudiencePoints(points);
-            if (points != 0) CreditKing(wasKing, round, name, avatar);
         }
     }
 }

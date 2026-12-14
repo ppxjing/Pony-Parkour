@@ -95,9 +95,9 @@ public static class ToyDashRageSmoke
                     step++;break;
                 case 7:
                     if(!r.King || a.KingAction=="")return;
-                    Assert(r.Darkness==4480,"Breakthrough");
+                    Assert(r.Darkness==4000,"Clamped at endpoint");
                     ToyDashSmoke.Capture("breakthrough");
-                    Debug.Log("RAGE PASS hand=1 foot=1 wings=2 wingDelta=80 breakthrough=480 release=true");
+                    Debug.Log("RAGE PASS hand=1 foot=1 wings=2 wingDelta=80 endpoint=4000 release=true");
                     EditorApplication.update-=Check;
                     EditorApplication.Exit(0);break;
             }

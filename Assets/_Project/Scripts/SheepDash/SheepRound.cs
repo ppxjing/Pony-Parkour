@@ -14,11 +14,27 @@ namespace ToyDash
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
         public const int WildSheepCount = 300;
-        public const float WarningSeconds = 5f;
+        public const int ChaseSheepCount = 100;
+        public int ChaseCapacity { get; private set; } = ChaseSheepCount;
+        public int ToyAmmo { get; private set; }
+        public double ToyReload { get; private set; }
+        public bool UseToyShot()
+        {
+            if (Status != RoundStatus.Playing || Side != Polarity.Chase || ToyAmmo <= 0) return false;
+            if (--ToyAmmo == 0) ToyReload = 600;
+            return true;
+        }
+
+        public void ClearDarkSheep(int count)
+        {
+            if (Status != RoundStatus.Playing || Side != Polarity.Chase || count <= 0) return;
+            count = Math.Min(count, ChaseCapacity);
+            ChaseCapacity -= count;
+            ApplyPressure(0, 5L * count);
+        }
+        public const float WarningSeconds = 2f;
         public float SwitchRemaining { get; private set; }
         public float SwitchFeedback { get; private set; }
-        public bool SwitchSaved { get; private set; }
-        public long PointsToSave => SwitchRemaining > 0 ? 1 - PointsToSwitch : 0;
         public const float ImmunitySeconds = 1.2f;
         public const float ComboWindowSeconds = 2f;
 
@@ -33,32 +49,28 @@ namespace ToyDash
         public int FinishedRounds { get; private set; }
 
         public const int StartingBalanceLimit = 2000;
-        // Keep the existing signed setup API. One tenth of a point is retained across gifts.
-        private long tenths;
-        public long Darkness => tenths / 10;
-        public float Meter => tenths / 40000f;
-        public int ChasePercent = 110;
-        public float DriftDelay = 30f;
-        public float DriftPerSecond = 6f;
-        private double sideSeconds, fractionalTenths;
-        private bool opening;
-        // Preserve slow pacing near center without delaying audience gifts.
-        private double NaturalDeadline => DriftPerSecond > 0
-            ? DriftDelay + (opening ? 200d : 400d) / DriftPerSecond : double.PositiveInfinity;
-        private bool WaitingAtCenter => sideSeconds < NaturalDeadline && DistanceToSwitch <= 10;
-        internal bool ShowDrift => Status == RoundStatus.Playing && DriftPerSecond > 0 &&
-            !Pending && SwitchRemaining <= 0 && SwitchFeedback <= 0;
-        internal double DriftRate => Pending || sideSeconds < DriftDelay || WaitingAtCenter ? 0 :
-            (Side == Polarity.Catch ? DriftPerSecond : -DriftPerSecond);
-        private int remainder;
+        public const int MeterMax = 4000;
+        public const int CatchThreshold = 1980, RunThreshold = 2020;
+        public long Darkness { get; private set; }
+        public float Meter => Darkness / (float)MeterMax;
+        public long CatchTotal { get; private set; }
+        public long RunTotal { get; private set; }
+        public const double DriftPerSecond = 3;
+        private double fractionalPoints, driftHold;
+        private int driftDirection;
+        internal bool ShowDrift => Status == RoundStatus.Playing && SwitchRemaining <= 0 && SwitchFeedback <= 0;
+        internal double DriftRate => driftHold > 0 ? 0 : driftDirection * DriftPerSecond;
+
+        public void NotifyGift()
+        {
+            if (Status == RoundStatus.Playing) driftHold = Math.Max(driftHold, 5);
+        }
+
         public bool King { get; private set; }
-        public bool Enraged => Side == Polarity.Chase && tenths >= 32000;
+        public bool Enraged => Side == Polarity.Chase && Darkness >= 3200;
         public int Purifications { get; private set; }
-        // Darkness displays whole points. 2000.9 still displays 2000.
-        private long SwitchThreshold => Side == Polarity.Catch ? 20010 : 20009;
-        private long DistanceToSwitch => Side == Polarity.Catch ? SwitchThreshold - tenths : tenths - SwitchThreshold;
-        private bool Pending => DistanceToSwitch <= 0;
-        internal long PointsToSwitch => (long)Math.Ceiling(DistanceToSwitch / 10m);
+        private int SwitchThreshold => Side == Polarity.Catch ? RunThreshold : CatchThreshold;
+        internal long PointsToSwitch => Side == Polarity.Catch ? RunThreshold - Darkness : Darkness - CatchThreshold;
 
         public void Force(Polarity side) => SetModeMeter(side, true);
 
@@ -68,41 +80,51 @@ namespace ToyDash
         private void SetModeMeter(Polarity side, bool immediate)
         {
             if (Status != RoundStatus.Playing) return;
-            tenths = side == Polarity.Chase ? 40000 : 0;
-            remainder = 0;
+            if (!immediate)
+            {
+                if (side == Polarity.Chase) RunTotal += MeterMax;
+                else CatchTotal += MeterMax;
+            }
+            Darkness = side == Polarity.Chase ? MeterMax : 0;
+            fractionalPoints = 0;
+            driftHold = immediate ? 0 : 30;
             Resolve(force: immediate);
         }
 
         private void Resolve(bool force = false, float elapsed = 0)
         {
             GiftBalance = 2000 - Darkness;
-            bool crossing = Pending;
-            bool flip = force && crossing;
+            if (Darkness == MeterMax) driftDirection = -1;
+            if (Darkness == 0) driftDirection = 1;
+            bool flip = force && PointsToSwitch <= 0;
             if (force)
                 SwitchRemaining = SwitchFeedback = 0;
-            else if (crossing && SwitchRemaining <= 0)
-            {
-                SwitchRemaining = WarningSeconds;
-                SwitchFeedback = 0;
-            }
             else if (SwitchRemaining > 0)
             {
-                SwitchRemaining = crossing ? Math.Max(0, SwitchRemaining - elapsed) : 0;
-                if (SwitchRemaining == 0)
+                // Incoming points still count, but cannot cancel or restart a locked switch.
+                SwitchRemaining -= elapsed;
+                if (SwitchRemaining < .00001f)
                 {
-                    SwitchFeedback = 1.15f;
-                    SwitchSaved = !crossing;
-                    flip = crossing;
+                    SwitchRemaining = 0;
+                    SwitchFeedback = .2f;
+                    flip = true;
                 }
+            }
+            else if (PointsToSwitch <= 0)
+            {
+                // Keep the previous zero visible briefly even if the next timer starts immediately.
+                SwitchRemaining = WarningSeconds;
             }
             if (flip)
             {
                 Side = Side == Polarity.Catch ? Polarity.Chase : Polarity.Catch;
-                if (Side == Polarity.Catch) Purifications++;
-                opening = false;
-                sideSeconds = fractionalTenths = 0;
+                if (Side == Polarity.Catch)
+                {
+                    Purifications++;
+                    ChaseCapacity = ChaseSheepCount;
+                }
             }
-            King = Side == Polarity.Chase && tenths >= (King ? 36000 : 40000);
+            King = Side == Polarity.Chase && Darkness >= (King ? 3600 : MeterMax);
         }
 
         public bool TryStart(int startingBalance)
@@ -112,12 +134,17 @@ namespace ToyDash
                 return false;
 
             Score = 0;
+            ChaseCapacity = ChaseSheepCount;
+            ToyAmmo = 5;
+            ToyReload = 0;
             Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
-            tenths = (2000L - startingBalance) * 10;
+            Darkness = 2000L - startingBalance;
+            CatchTotal = RunTotal = 0;
             King = false;
-            opening = true;
-            sideSeconds = fractionalTenths = 0;
-            remainder = Purifications = 0;
+            driftDirection = Side == Polarity.Catch ? 1 : -1;
+            driftHold = 0;
+            fractionalPoints = 0;
+            Purifications = 0;
             Resolve(force: true);
             ImmunityRemaining = 0;
             ComboRemaining = 0;
@@ -140,25 +167,26 @@ namespace ToyDash
         public void Push(long dark, long light)
         {
             if (Status != RoundStatus.Playing) return;
-            long scaled = dark * ChasePercent + remainder;
-            remainder = (int)(scaled % 10);
-            tenths += scaled / 10 - light * 10;
-            Resolve();
+            if (dark < 0 || light < 0 || (dark == 0 && light == 0)) return;
+            NotifyGift();
+            ApplyPressure(dark, light);
         }
 
-        internal void ApplyExactAudiencePoints(long points)
+        // Record both sides before clamping. Comments and player actions do not pause drift.
+        internal void ApplyPressure(long dark, long light)
         {
-            if (Status != RoundStatus.Playing || points == 0) return;
-            tenths += points * 10;
+            if (Status != RoundStatus.Playing || dark < 0 || light < 0 || (dark == 0 && light == 0)) return;
+            RunTotal += dark;
+            CatchTotal += light;
+            Darkness = Math.Clamp(Darkness + Math.Clamp(dark - light, -MeterMax, MeterMax), 0, MeterMax);
             Resolve();
         }
 
         public float Predict(double rate)
         {
-            if (Pending) return SwitchRemaining;
-            if (rate == 0 && WaitingAtCenter) return (float)(NaturalDeadline - sideSeconds) + WarningSeconds;
+            if (SwitchRemaining > 0) return SwitchRemaining;
             if (Side == Polarity.Catch ? rate <= 0 : rate >= 0) return float.PositiveInfinity;
-            return (float)((SwitchThreshold - tenths) / (10 * rate)) + WarningSeconds;
+            return (float)((SwitchThreshold - Darkness) / rate) + WarningSeconds;
         }
 
         public void Tick(float elapsed)
@@ -166,20 +194,27 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || elapsed <= 0)
                 return;
 
-            double waiting = Math.Max(0, DriftDelay - sideSeconds);
-            sideSeconds += elapsed;
-            SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
-            if (!Pending && elapsed > waiting && DriftPerSecond > 0)
+            if (ToyReload > 0)
             {
-                // Keep sub-frame fractions separate from the audience gift multiplier.
-                fractionalTenths += (elapsed - waiting) * DriftPerSecond * 10;
-                long step = (long)fractionalTenths;
-                fractionalTenths -= step;
-                long target = Side == Polarity.Catch ? 20010 : 20000;
-                long distance = Math.Abs(target - tenths);
-                if (sideSeconds < NaturalDeadline) distance = Math.Max(0L, distance - 10);
-                step = sideSeconds >= NaturalDeadline && sideSeconds - elapsed < NaturalDeadline && distance <= 10 ? distance : Math.Min(step, distance);
-                tenths += Side == Polarity.Catch ? step : -step;
+                ToyReload = Math.Max(0, ToyReload - elapsed);
+                if (ToyReload < .00001) { ToyReload = 0; ToyAmmo = 5; }
+            }
+            SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
+            double travelTime = Math.Max(0, elapsed - driftHold);
+            driftHold = Math.Max(0, driftHold - elapsed);
+            fractionalPoints += travelTime * DriftPerSecond;
+            long step = (long)(fractionalPoints + 1e-8);
+            fractionalPoints -= step;
+            // Only complete points are credited. Reflect any remaining steps at the endpoint.
+            while (step > 0)
+            {
+                long distance = driftDirection > 0 ? MeterMax - Darkness : Darkness;
+                long moved = Math.Min(distance, step);
+                if (driftDirection > 0) RunTotal += moved;
+                else CatchTotal += moved;
+                Darkness += driftDirection * moved;
+                step -= moved;
+                if (moved == distance) driftDirection = -driftDirection;
             }
             Resolve(elapsed: elapsed);
             ImmunityRemaining = Math.Max(0, ImmunityRemaining - elapsed);
@@ -208,6 +243,10 @@ namespace ToyDash
 
         internal int PreviewSheepDelta(long delta) =>
             (int)Math.Max(-SheepCount, Math.Min(MaxSheep - SheepCount, delta));
+
+#if UNITY_EDITOR
+        internal void PreviewEnding(bool win) => ChangeSheep((win ? MaxSheep : 0) - SheepCount);
+#endif
 
         private bool ChangeSheep(long delta)
         {

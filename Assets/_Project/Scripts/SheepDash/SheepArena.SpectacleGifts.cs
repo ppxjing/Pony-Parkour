@@ -300,6 +300,7 @@ namespace ToyDash
                 {
                     case 9: TickClones(gift, feet, dt); duration = 10f; break;
                     case 13:
+                        if (toySeated) LeaveToyStation();
                         if (usingClaw || vacuumRoot || !orbit || !orbit.enabled)
                         {
                             gift.Age -= dt;
@@ -693,8 +694,18 @@ namespace ToyDash
             var rocket = Mark(gift.Root, PrimitiveType.Sphere, Vector3.zero, Vector3.one, giftGold);
             rocket.gameObject.SetActive(false);
             gift.Actors = new[] { tube, rocket };
-            gift.Shockwave = RocketLine(gift.Root, 40, true);
             gift.AimRing = RocketLine(gift.Root, 40, true);
+            BuildRocketImpact(gift);
+        }
+
+        private void BuildRocketImpact(GiftEffect gift)
+        {
+            gift.Flash = new GameObject("Amber pulse").AddComponent<Light>();
+            gift.Flash.transform.SetParent(gift.Root,false);
+            gift.Flash.color = new Color(1,.35f,.06f);
+            gift.Flash.range = 4;
+            gift.Flash.intensity = 0;
+            gift.Shockwave = RocketLine(gift.Root, 40, true);
             gift.RocketTrail = RocketLine(gift.Root, 12, false);
             BuildRocketBurst(gift);
             gift.HitCount = new GameObject("Rocket hits").AddComponent<TextMesh>();
@@ -780,11 +791,28 @@ namespace ToyDash
                 gift.RocketLanded = true;
                 gift.Applied = catchMode;
                 int hits = ResolveRocket(gift, catchMode);
-                gift.HitCount.text = hits > 0 && !catchMode ? "+" + hits : "";
-                if (hits > 0) { LastContactWasCatch = catchMode; FeedbackTime = Time.time; }
-                if (feedbackAudio != null) feedbackAudio.PlayOneShot(rocketBoom,finale ? .46f : hits > 0 ? .4f : .3f, 2);
+                PlayRocketImpact(gift, hits, catchMode, finale);
             }
-            DrawRocketBurst(gift,elapsed,finale);
+            DrawRocketImpact(gift, elapsed, finale, kick, RocketRadius);
+            gift.AimRing.enabled = armed && gift.Age >= gift.NextTick;
+            gift.AimRing.sharedMaterial = catchMode ? lightImpact : darkImpact;
+            for (int i = 0; i < gift.AimRing.positionCount; i++)
+            {
+                Vector3 radial = Quaternion.Euler(0,360f*i/gift.AimRing.positionCount,0) * Vector3.forward;
+                gift.AimRing.SetPosition(i, aim + radial * RocketRadius);
+            }
+        }
+
+        private void PlayRocketImpact(GiftEffect gift, int hits, bool catchMode, bool finale)
+        {
+            gift.HitCount.text = hits > 0 && !catchMode ? "+" + hits : "";
+            if (hits > 0) { LastContactWasCatch = catchMode; FeedbackTime = Time.time; }
+            if (feedbackAudio != null) feedbackAudio.PlayOneShot(rocketBoom,finale ? .46f : hits > 0 ? .4f : .3f, 2);
+        }
+
+        private void DrawRocketImpact(GiftEffect gift, float elapsed, bool finale, float kick, float radius)
+        {
+            DrawRocketBurst(gift,elapsed,finale,radius);
             float pulse = Mathf.Clamp01((elapsed - .18f) / .35f);
             bool impact = gift.RocketLanded && pulse < 1;
             gift.Flash.transform.position = impact ? gift.Landing + Vector3.up*.6f : gift.Muzzle;
@@ -794,13 +822,10 @@ namespace ToyDash
             ring.enabled = impact;
             ring.widthMultiplier = (1-pulse) * (finale ? .38f : .18f);
             ring.sharedMaterial = finale ? rocketPaint[ArmorMesh.Amber] : gift.Applied ? lightImpact : darkImpact;
-            gift.AimRing.enabled = armed && gift.Age >= gift.NextTick;
-            gift.AimRing.sharedMaterial = catchMode ? lightImpact : darkImpact;
             for (int i = 0; i < ring.positionCount; i++)
             {
                 Vector3 radial = Quaternion.Euler(0,360f*i/ring.positionCount,0) * Vector3.forward;
-                gift.AimRing.SetPosition(i, aim + radial * RocketRadius);
-                if (impact) ring.SetPosition(i, gift.Landing + radial * RocketRadius * Mathf.Lerp(.12f,1f,pulse));
+                if (impact) ring.SetPosition(i, gift.Landing + radial * radius * Mathf.Lerp(.12f,1f,pulse));
             }
             gift.HitCount.gameObject.SetActive(impact);
             gift.HitCount.transform.position = gift.Landing + Vector3.up * (1.1f + pulse);
@@ -822,10 +847,7 @@ namespace ToyDash
                 hits++;
                 if (!catchMode)
                 {
-                    var visual = sheep.Visual;
-                    visual.SetParent(gift.Root.parent, true);
-                    StartCoroutine(FlyRocketSheep(visual, (pos - gift.Landing).normalized));
-                    RemoveGiftSheep(sheep);
+                    LaunchDefeatedSheep(sheep, gift.Landing);
                     continue;
                 }
                 net.Members.Add((sheep,sheep.Visual.position));
@@ -836,6 +858,14 @@ namespace ToyDash
             }
             if (catchMode && hits > 0) LaunchNet(net,hits);
             return hits;
+        }
+
+        private void LaunchDefeatedSheep(Sheep sheep, Vector3 landing)
+        {
+            var visual = sheep.Visual;
+            visual.SetParent(transform, true);
+            StartCoroutine(FlyRocketSheep(visual, (sheep.Agent.transform.position - landing).normalized));
+            RemoveGiftSheep(sheep);
         }
 
         private System.Collections.IEnumerator FlyRocketSheep(Transform visual, Vector3 outward)

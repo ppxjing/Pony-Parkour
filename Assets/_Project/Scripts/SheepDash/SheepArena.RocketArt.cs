@@ -169,11 +169,6 @@ namespace ToyDash
                 Mark(fin, PrimitiveType.Cube, Vector3.up*.5f,new Vector3(.6f,.14f,.84f),rocketPaint[ArmorMesh.Heat]);
                 gift.Fins[i] = fin;
             }
-            gift.Flash = new GameObject("Amber pulse").AddComponent<Light>();
-            gift.Flash.transform.SetParent(gift.Root,false);
-            gift.Flash.color = new Color(1,.35f,.06f);
-            gift.Flash.range = 4;
-            gift.Flash.intensity = 0;
             return body;
         }
     }

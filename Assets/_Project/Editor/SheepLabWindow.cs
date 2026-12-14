@@ -21,7 +21,7 @@ public sealed class SheepLabWindow : EditorWindow
     private SheepArena arena;
     private SheepHud hud;
     private Vector2 scroll;
-    private int tab,sheepCount=SheepRound.MaxSheep - 1,dark=2000,amount=100,slot=19,count=1,frame,oldMultiplier;
+    private int tab,sheepCount=SheepRound.MaxSheep - 1,dark=2000,amount=100,slot=19,count=1,frame;
     private string viewer="测试观众",stage="",lastIssue="",lastState="",verdict="";
     private readonly List<string> entries=new();
     private IEnumerator<string> run;
@@ -55,7 +55,6 @@ public sealed class SheepLabWindow : EditorWindow
         if(run==null)return;
         run.Dispose();
         run=null;
-        if(arena) arena.LabMultiplier=oldMultiplier;
         verdict=result;
         Record(result);
         stage="";
@@ -163,13 +162,11 @@ public sealed class SheepLabWindow : EditorWindow
             dark=EditorGUILayout.IntField(dark);
             if(Button("设置黑化值"))SetDark(dark);
         }
-        foreach(var row in new[]{new[]{-1000,0,1999,2000},new[]{2001,2002,3199,3200},new[]{3599,3600,4000,12000}})
+        foreach(var row in new[]{new[]{0,1980,1981,2000},new[]{2019,2020,3199,3200},new[]{3599,3600,3999,4000}})
             using(new EditorGUILayout.HorizontalScope())
                 foreach(int v in row)if(Button(v.ToString()))SetDark(v);
         EditorGUILayout.HelpBox("中间区保留身份。先点 4000，再点 3600、3599 可检查羊王退出。直接设置不清除持续礼物。",MessageType.None);
-        Header("按真实倍率推条");
-        int factor=EditorGUILayout.IntSlider("黑化倍率 %",arena.LabMultiplier,100,150);
-        if(factor!=arena.LabMultiplier)arena.LabMultiplier=factor;
+        Header("等额推条");
         amount=Mathf.Clamp(EditorGUILayout.IntField("基础点数",amount),1,1000000);
         using(new EditorGUILayout.HorizontalScope())
         {
@@ -233,7 +230,7 @@ public sealed class SheepLabWindow : EditorWindow
         using(new EditorGUI.DisabledScope(run!=null))
         {
             Header("独立规则检查");
-            EditorGUILayout.LabelField("检查翻转边界、羊王、突破、无敌、胜负和连送。不会改变当前对局。",EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("检查翻转边界、羊王、端点、无敌、胜负和连送。不会改变当前对局。",EditorStyles.wordWrappedLabel);
             if(Button("运行规则自检"))
             {
                 int failed=SheepLabChecks.Rules(Record);
@@ -245,7 +242,6 @@ public sealed class SheepLabWindow : EditorWindow
                 if(Button("重开并运行场景检查") && ConfirmReset())
                 {
                     EditorApplication.isPaused=false;
-                    oldMultiplier=arena.LabMultiplier;
                     initialErrors=errors;
                     deadline=EditorApplication.timeSinceStartup+90;
                     stage="准备测试";

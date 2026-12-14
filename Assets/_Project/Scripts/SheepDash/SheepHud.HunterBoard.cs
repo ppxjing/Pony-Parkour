@@ -153,10 +153,10 @@ namespace ToyDash
                 if (gameObject.activeSelf != active) gameObject.SetActive(active);
                 if (!active) return;
 
-                direction = round.Side == Polarity.Catch ? -1 : 1;
+                direction = round.DriftRate > 0 ? -1 : 1;
                 rectTransform.anchoredPosition = new Vector2(x,0);
                 room = 215 - Mathf.Abs(x); // Leave clearance for both sheep portraits.
-                float seconds = round.PointsToSwitch / round.DriftPerSecond;
+                float seconds = round.Predict(round.DriftRate);
                 float speed = Mathf.Lerp(2.5f, 1.05f, Mathf.Clamp01(seconds / 12f));
                 phase = Mathf.Repeat(phase + Time.deltaTime * speed, 1);
                 SetVerticesDirty();

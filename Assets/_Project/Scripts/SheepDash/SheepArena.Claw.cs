@@ -332,7 +332,7 @@ namespace ToyDash
                 BuildClaw();
             }
             var keys=Keyboard.current;
-            bool interact=!DiscoPlaying && keys!=null && keys.eKey.wasPressedThisFrame;
+            bool interact=!toySeated && !DiscoPlaying && keys!=null && keys.eKey.wasPressedThisFrame;
             if(!usingClaw)
             {
                 interact |= autoEnterClaw;

@@ -66,6 +66,8 @@ namespace ToyDash
             public Transform Mask;
             public float NextPathUpdate, RecoverUntil;
             public bool CloseAttacker;
+            public Vector3 ChaseSample;
+            public float ChaseSampleTime, BlockedUntil;
             public int PerimeterSlot = -1;
             public Vector3 LastFleePosition;
             public float FleeStallTime;
@@ -117,9 +119,11 @@ namespace ToyDash
         private int jumpChecksRemaining;
         private int spawnSector;
         private const float FrontReinforcementInterval = 1.5f;
-        private const int MaxCloseAttackers = 5;
-        private readonly Sheep[] attackers = new Sheep[MaxCloseAttackers];
-        private readonly float[] attackDistances = new float[MaxCloseAttackers];
+        private const int MaxCloseAttackers = 10;
+        private const int CandidateLimit = MaxCloseAttackers * 3;
+        private readonly Sheep[] attackers = new Sheep[CandidateLimit];
+        private readonly float[] attackDistances = new float[CandidateLimit];
+        private NavMeshPath pursuitPath;
         private float nextAttackSelection, rescueUntil, starGuardUntil;
         private bool crowded, rescueWasActive;
         private bool reinforceSides;
@@ -194,6 +198,7 @@ namespace ToyDash
                 view.gameObject.AddComponent<ToyDashColorGrade>();
             }
             SealFloorGaps();
+            BuildToyStation();
             // Sprint trail: colourful glow from the feet instead of behind the waist.
             player.SprintEffectOffset = new Vector3(0f, .06f, -.15f);
 
@@ -311,6 +316,7 @@ namespace ToyDash
             }
 
             ResetKing();
+            ResetToyStation();
             ResetActionGifts(resetCounts: false);
             ResetProtectionBubble();
             ResetSpectacleGifts(clearQueue: false);
@@ -343,6 +349,15 @@ namespace ToyDash
             RefreshMovement();
         }
 
+#if UNITY_EDITOR
+        internal void PreviewEnding(bool win)
+        {
+            if (Round.Status != RoundStatus.Playing) return;
+            Round.PreviewEnding(win);
+            RefreshMovement();
+        }
+#endif
+
         public void EndRound()
         {
             if (Round.TryEnd())
@@ -368,9 +383,8 @@ namespace ToyDash
             if (Round.Status != RoundStatus.Playing)
                 return;
 
-            Round.ChasePercent = chasePercent;
-            Round.DriftDelay = driftDelay;
-            Round.DriftPerSecond = driftPerSecond;
+            if (toySeated && (autoEnterClaw || disco || dryerModel || TryGetBlasterState(out _, out _)))
+                LeaveToyStation();
             TickSpringShoes();
             if (!dryerModel && !usingClaw && TickVacuum())
             {
@@ -384,6 +398,7 @@ namespace ToyDash
             TickDisco();
             Round.Tick(Time.deltaTime);
             TickSpectacleGifts(player.FootPosition);
+            TickToyStation();
             if (seenPurifications != Round.Purifications)
             {
                 seenPurifications = Round.Purifications;
@@ -406,7 +421,10 @@ namespace ToyDash
             preyScaleWeight = Mathf.SmoothStep(0f, 1f, preyScaleProgress);
             if (!view) view = Camera.main;
             if (view) GeometryUtility.CalculateFrustumPlanes(view, spawnViewPlanes);
-            int needed = SheepRound.WildSheepCount - (flock.Count - followers);
+            bool hunting = Round.Side == Polarity.Chase;
+            if (hunting && flock.Count > Round.ChaseCapacity)
+                TrimChaseFlock(Round.ChaseCapacity);
+            int needed = hunting ? Round.ChaseCapacity - flock.Count : SheepRound.WildSheepCount - WildCount;
             for (int i = 0; i < Mathf.Min(needed, 8); i++)
                 SpawnSheep();
 
@@ -448,8 +466,10 @@ namespace ToyDash
                 {
                     animal.RecoverUntil = 0;
                     animal.CloseAttacker = false;
+                    animal.BlockedUntil = 0;
                 }
             }
+            bool protectedByStation = OnStationTop(feet);
             bool rescueActive = RescueActive();
             if (rescueWasActive && !rescueActive) rescueUntil = actionTime + 2f;
             rescueWasActive = rescueActive;
@@ -512,7 +532,7 @@ namespace ToyDash
                     continue;
                 }
                 bool eligible = chasing
-                    ? actionTime >= starGuardUntil && preyClonePositions.Count == 0 && !disco && shieldSeconds <= 0 && shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep == king ? phase == Ram.Dash : sheep.CloseAttacker && actionTime >= sheep.RecoverUntil)
+                    ? !protectedByStation && actionTime >= starGuardUntil && preyClonePositions.Count == 0 && !disco && shieldSeconds <= 0 && shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep == king ? phase == Ram.Dash : sheep.CloseAttacker && actionTime >= sheep.RecoverUntil)
                     : !follows && !sheep.MustSeparate;
                 bool touching = eligible && IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius);
                 bool magnetCatch = eligible && !touching && !chasing && Time.time < magnetUntil &&
@@ -533,6 +553,7 @@ namespace ToyDash
                         else
                         {
                             sheep.RecoverUntil = actionTime + 1.5f;
+                            nextAttackSelection = 0;
                             sheep.NextPathUpdate = 0;
                             if (Round.Enraged) force *= 1.3f;
                         }
@@ -576,7 +597,7 @@ namespace ToyDash
                 }
                 if ((sheep != king || phase == Ram.Follow) && (flipped || cloneTargetsChanged || Time.time >= sheep.NextPathUpdate))
                 {
-                    sheep.NextPathUpdate = Time.time + (follows && !chasing ? 0.12f : 0.25f);
+                    sheep.NextPathUpdate = Time.time + ((chasing ? sheep.CloseAttacker : follows) ? .12f : .25f);
                     UpdateSheepPath(sheep, sheepPosition, feet, followTarget, chasing, leaderPadding);
                 }
 
@@ -697,6 +718,29 @@ namespace ToyDash
                 if (spacingOffsets[i].sqrMagnitude > .000001f)
                     flock[i].Agent.Move(Vector3.ClampMagnitude(spacingOffsets[i], .2f));
             }
+        }
+
+        private readonly List<(Sheep animal, float distance)> chaseSurplus = new();
+
+        private void TrimChaseFlock(int limit)
+        {
+            // Retain nearby sheep and active gifts. Retry protected sheep after the effect ends.
+            var feet = player.FootPosition;
+            foreach (var sheep in flock)
+            {
+                if (sheep == king || sheep.NameTag || sheep.Trap != null || sheep.HammerReserved ||
+                    sheep.StarReserved || sheep.MagnetPull || sheep.BubbleBouncing ||
+                    !sheep.Visual.gameObject.activeSelf || driftingFlock.ContainsKey(sheep) ||
+                    clawLocks.Contains(sheep)) continue;
+                chaseSurplus.Add((sheep, (sheep.Agent.transform.position - feet).sqrMagnitude));
+            }
+            chaseSurplus.Sort((a,b) => b.distance.CompareTo(a.distance));
+            foreach (var entry in chaseSurplus)
+            {
+                if (flock.Count <= limit) break;
+                RemoveGiftSheep(entry.animal);
+            }
+            chaseSurplus.Clear();
         }
 
         private void SpawnSheep()
@@ -907,7 +951,7 @@ namespace ToyDash
             if (best >= 0) occupancy[best]++;
         }
 
-        // Keep the closest five with a small preference for current attackers to avoid thrashing.
+        // Keep a stable group of ten, rotating out blocked agents.
         private void SelectAttackers(Vector3 feet)
         {
             nextAttackSelection = actionTime + .25f;
@@ -920,29 +964,69 @@ namespace ToyDash
                 Vector3 delta = sheep.Agent.transform.position - feet;
                 float distance = delta.sqrMagnitude;
                 if (distance <= 25f) nearby++;
-                // Keep attackers outside the opening even as the player turns.
-                if (preyClonePositions.Count == 0 && InExit(delta)) continue;
-                if (sheep.CloseAttacker) distance *= .8f;
+                // Only the perimeter leaves an opening. Turning must not cancel a pursuit.
+                if (sheep.CloseAttacker && actionTime - sheep.ChaseSampleTime >= 1f)
+                {
+                    var point = sheep.Agent.transform.position;
+                    if (distance > 1f && (point - sheep.ChaseSample).sqrMagnitude < .09f &&
+                        sheep.JumpDuration <= 0 && !sheep.Agent.isOnOffMeshLink)
+                        sheep.BlockedUntil = actionTime + 1.5f;
+                    sheep.ChaseSampleTime = actionTime;
+                    sheep.ChaseSample = point;
+                }
+                if (actionTime < sheep.BlockedUntil) distance += 10000f;
+                else if (sheep.CloseAttacker) distance *= .8f;
                 int slot = count;
                 while (slot > 0 && distance < attackDistances[slot - 1])
                 {
-                    if (slot < MaxCloseAttackers)
+                    if (slot < CandidateLimit)
                     {
                         attackers[slot] = attackers[slot - 1];
                         attackDistances[slot] = attackDistances[slot - 1];
                     }
                     slot--;
                 }
-                if (slot == MaxCloseAttackers) continue;
+                if (slot == CandidateLimit) continue;
                 attackers[slot] = sheep;
                 attackDistances[slot] = distance;
-                if (count < MaxCloseAttackers) count++;
+                if (count < CandidateLimit) count++;
             }
+            // Straight-line distance alone favors sheep on the wrong floor. Test only
+            // the nearest candidates, retaining jumpers as fallback on isolated platforms.
+            if (preyClonePositions.Count == 0 && count > MaxCloseAttackers)
+            {
+                var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
+                if (NavMesh.SamplePosition(feet, out var goal, 2f, filter))
+                {
+                    pursuitPath ??= new NavMeshPath();
+                    int reachable = 0;
+                    for (int i = 0; i < count && reachable < MaxCloseAttackers; i++)
+                    {
+                        var sheep = attackers[i];
+                        var agent = sheep.Agent;
+                        if (sheep.JumpDuration > 0 || agent.isOnOffMeshLink)
+                        {
+                            if (!sheep.CloseAttacker) continue;
+                        }
+                        else if (!agent.CalculatePath(goal.position, pursuitPath) ||
+                            pursuitPath.status != NavMeshPathStatus.PathComplete) continue;
+                        // Stable insertion preserves the nearest fallback when fewer than ten can walk there.
+                        for (int j = i; j > reachable; j--) attackers[j] = attackers[j - 1];
+                        attackers[reachable++] = sheep;
+                    }
+                }
+            }
+            count = Mathf.Min(count, MaxCloseAttackers);
             crowded = nearby >= 8;
             foreach (var sheep in flock)
             {
                 bool selected = System.Array.IndexOf(attackers, sheep, 0, count) >= 0;
-                if (selected != sheep.CloseAttacker) sheep.NextPathUpdate = 0;
+                if (selected != sheep.CloseAttacker)
+                {
+                    sheep.NextPathUpdate = 0;
+                    sheep.ChaseSampleTime = actionTime;
+                    sheep.ChaseSample = sheep.Agent.transform.position;
+                }
                 sheep.CloseAttacker = selected;
                 if (!selected && sheep != king && sheep.Trap == null && preyClonePositions.Count == 0)
                     AssignPerimeter(sheep, feet);
@@ -971,7 +1055,7 @@ namespace ToyDash
                 float farthestDistance = 13f * 13f;
                 foreach (Sheep sheep in flock)
                 {
-                    if (sheep.Trap != null || sheep == king || sheep.NameTag || sheep.Follows || sheep.JumpDuration > 0f || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink)
+                    if (sheep.Trap != null || sheep == king || sheep.CloseAttacker || sheep.NameTag || sheep.Follows || sheep.JumpDuration > 0f || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink)
                         continue;
 
                     Vector3 position = sheep.Agent.transform.position;
@@ -1028,7 +1112,7 @@ namespace ToyDash
                     return false;
                 spawnPosition = hit.position;
             }
-            if (!IsHiddenSpawn(spawnPosition))
+            if (OnStationTop(spawnPosition) || !IsHiddenSpawn(spawnPosition))
                 return false;
             if (recycled != null)
             {
@@ -1215,6 +1299,13 @@ namespace ToyDash
             }
 
             // A missing projection is common while the target is airborne. Keep the previous route.
+            if (chasing && sheep.CloseAttacker && NavMesh.SamplePosition(feet, out var anchor, 2f, filter))
+            {
+                // An approach offset can project onto another floor at the edge of a ramp.
+                if (!NavMesh.SamplePosition(target, out var approach, .65f, filter) ||
+                    NavMesh.Raycast(anchor.position, approach.position, out _, filter))
+                    target = anchor.position;
+            }
             if (NavMesh.SamplePosition(target, out NavMeshHit hit, following || chasing ? 4f : .6f, filter) &&
                 (following || !sheep.NameTag || Mathf.Abs(hit.position.y - position.y) < .6f) &&
                 (!agent.hasPath || (agent.destination - hit.position).sqrMagnitude > .04f))
@@ -1710,6 +1801,7 @@ namespace ToyDash
         }
         private bool HasLandingSpace(Sheep jumper, Vector3 landing)
         {
+            if (OnStationTop(landing)) return false;
             foreach (Sheep other in flock)
             {
                 if (other == jumper)
@@ -2008,6 +2100,7 @@ namespace ToyDash
         private void RefreshMovement()
         {
             bool playing = Round.Status == RoundStatus.Playing;
+            if (!playing) LeaveToyStation();
             if (!playing && Round.Status != RoundStatus.Paused) { feedbackAudio.Reset(); ReleaseOwnerFoot(); EndRocketView(); }
             if (contactFlash) contactFlash.gameObject.SetActive(false);
             if (orbit) orbit.ContactTilt = Vector2.zero;
@@ -2109,6 +2202,7 @@ namespace ToyDash
                 UnityEditor.EditorApplication.UnlockReloadAssemblies();
             }
 #endif
+            DisposeToyStation();
             if(clawShow) Destroy(clawShow.transform.parent.gameObject);
             Destroy(clawMotor);
             Destroy(clawJackpot);

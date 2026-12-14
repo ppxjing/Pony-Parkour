@@ -160,6 +160,12 @@ namespace ToyDash
             }
             while (namingQueue.Count > 0 && view && TryFindNamedSpawn(out var position))
             {
+                if (Round.Side == Polarity.Chase && flock.Count >= Round.ChaseCapacity)
+                {
+                    if (Round.ChaseCapacity == 0) break;
+                    TrimChaseFlock(Round.ChaseCapacity - 1);
+                    if (flock.Count >= Round.ChaseCapacity) break;
+                }
                 var sheep = CreateSheep(position);
                 var request = namingQueue.Dequeue();
                 GiftCue(2);
@@ -192,7 +198,7 @@ namespace ToyDash
                 var direction = Quaternion.AngleAxis(Random.Range(-43f, 43f), Vector3.up) * forward;
                 var candidate = feet + direction * Random.Range(5f, 9f);
                 if (!NavMesh.SamplePosition(candidate, out var hit, 1.5f, filter) ||
-                    SpawnClearance(hit.position, feet) < .8f || !VisibleNamingSite(hit.position)) continue;
+                    OnStationTop(hit.position) || SpawnClearance(hit.position, feet) < .8f || !VisibleNamingSite(hit.position)) continue;
                 position = hit.position;
                 return true;
             }
@@ -261,6 +267,7 @@ namespace ToyDash
         private void OnGUI()
         {
             if (SheepHud.CinematicPlaying) return;
+            DrawToyStation();
             DrawDanceHint();
             DrawClawHud();
             DrawVacuumHud();

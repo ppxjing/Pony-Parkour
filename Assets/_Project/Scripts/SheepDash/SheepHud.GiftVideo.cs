@@ -11,6 +11,8 @@ namespace ToyDash
         private VideoPlayer giftVideo;
         private RawImage videoFrame, videoImage;
         private string currentVideo;
+        private bool endingShown, playingEnding;
+        private Text endingCaption;
         private float previousScale, stalledSeconds;
         private long lastVideoFrame;
         private bool videoFinished, previousAudioPause;
@@ -44,6 +46,22 @@ namespace ToyDash
             videoFrame.color = Color.black;
             videoFrame.raycastTarget = true;
             videoImage = Artwork(videoFrame.transform, null, "Movie");
+            endingCaption = new GameObject("Ending caption", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
+            var rect = endingCaption.rectTransform;
+            rect.SetParent(videoFrame.transform, false);
+            rect.anchorMin = new Vector2(.05f, .07f);
+            rect.anchorMax = new Vector2(.95f, .18f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            endingCaption.font = Font.CreateDynamicFontFromOSFont(
+                new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial" }, 48);
+            endingCaption.fontStyle = FontStyle.Bold;
+            endingCaption.alignment = TextAnchor.MiddleCenter;
+            endingCaption.resizeTextForBestFit = true;
+            endingCaption.resizeTextMinSize = 10;
+            endingCaption.raycastTarget = false;
+            var outline = endingCaption.GetComponent<Outline>();
+            outline.effectColor = new Color(.12f, .06f, .1f, 1);
+            outline.effectDistance = new Vector2(3, -3);
             giftVideo = videoFrame.gameObject.AddComponent<VideoPlayer>();
             giftVideo.playOnAwake = false;
             giftVideo.isLooping = false;
@@ -60,13 +78,27 @@ namespace ToyDash
 
         private bool BeginCinematic(SheepRound round)
         {
-            if (cinematicGifts.Count == 0 || round.Status != RoundStatus.Playing ||
+            bool won = round.Status == RoundStatus.Cleared;
+            bool isEnding = won || round.Status == RoundStatus.Failed;
+            if (isEnding)
+            {
+                if (endingShown || configuring) return false;
+                endingShown = true;
+            }
+            else if (cinematicGifts.Count == 0 || round.Status != RoundStatus.Playing ||
                 Time.timeScale <= 0 || arena.CinematicEffectBusy) return false;
 
             if (!giftVideo) BuildVideoOverlay();
             videoImage.enabled = false;
             videoFrame.transform.parent.gameObject.SetActive(true);
-            currentVideo = CinematicFile(cinematicGifts.Peek().slot);
+            playingEnding = isEnding;
+            endingCaption.enabled = false;
+            if (playingEnding)
+            {
+                currentVideo = won ? "Victory.mp4" : "Defeat.mp4";
+                endingCaption.text = won ? "终于下班了" : "欠了我1000只羊，你还需要给我打131年的工";
+            }
+            else currentVideo = CinematicFile(cinematicGifts.Peek().slot);
             previousScale = Time.timeScale;
             previousAudioPause = AudioListener.pause;
             CinematicPlaying = true;
@@ -96,7 +128,7 @@ namespace ToyDash
 
         private void UpdateGiftVideo(SheepRound round)
         {
-            if (round.Status != RoundStatus.Playing)
+            if (playingEnding ? !round.IsComplete : round.Status != RoundStatus.Playing)
             {
                 StopGiftVideo();
                 return;
@@ -114,6 +146,13 @@ namespace ToyDash
                 videoImage.texture = giftVideo.texture;
                 videoImage.enabled = true;
                 var viewport = videoFrame.rectTransform.rect;
+                if (playingEnding)
+                {
+                    int size = Mathf.Clamp(Mathf.RoundToInt(viewport.height * .055f), 18, 112);
+                    endingCaption.resizeTextMaxSize = size;
+                    endingCaption.fontSize = size;
+                    endingCaption.enabled = giftVideo.time >= .4;
+                }
                 float aspect = (float)giftVideo.texture.width / giftVideo.texture.height;
                 // Cover the entire viewport, cropping symmetrically instead of stretching.
                 float width = Mathf.Max(viewport.width, viewport.height * aspect);
@@ -123,6 +162,7 @@ namespace ToyDash
             if (!videoFinished) Debug.LogWarning($"Gift video stalled: {currentVideo}");
             StopGiftVideo();
 
+            if (playingEnding) return;
             // One introduction per contiguous combo, retaining each credit and sender.
             int slot = cinematicGifts.Peek().slot;
             do

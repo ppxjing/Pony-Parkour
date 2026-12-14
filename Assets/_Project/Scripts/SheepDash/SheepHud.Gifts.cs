@@ -13,6 +13,7 @@ namespace ToyDash
             if (!string.Equals(command, "web_like", System.StringComparison.OrdinalIgnoreCase))
             {
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
+                if (arena) arena.Round.NotifyGift();
                 ShowReceipt(giftQueue.LastAcceptedSlot, count, name);
                 return true;
             }

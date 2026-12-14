@@ -16,6 +16,7 @@ namespace ToyDash
 
         private void OnDisable()
         {
+            LeaveToyStation();
             feedbackAudio?.Reset();
             ReleaseOwnerFoot();
             EndRocketView();

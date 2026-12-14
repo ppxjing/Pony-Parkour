@@ -95,9 +95,24 @@ namespace ToyDash
             }
         }
 
+        // A single settlement prevents opposing gifts from triggering an intermediate switch.
+        private long frameRun, frameCatch;
+        private string frameName, frameAvatar;
+
+        private void QueuePressure(long delta, string name, string avatar)
+        {
+            if (delta < 0) frameCatch -= delta;
+            if (delta <= 0) return;
+            frameRun += delta;
+            if (name != null) { frameName = name; frameAvatar = avatar; }
+        }
+
         private void AdvanceMeter(SheepRound round)
         {
-            giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch);
+            frameRun = frameCatch = 0;
+            frameName = frameAvatar = null;
+            if (giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch) > 0)
+                round.NotifyGift();
             bubbleSender = arena.BubbleSender;
             bubbleSenderAvatar = arena.BubbleAvatar;
 #if UNITY_EDITOR
@@ -106,9 +121,7 @@ namespace ToyDash
             UpdateAudienceEffects(round);
             UpdateSlotMachines(round);
             flash -= Time.deltaTime;
-            long points = 0;
             int lightTier = 0, darkTier = 0;
-            string name = null, avatar = null;
             for (int lane = 0; lane < streams.Length; lane++)
             {
                 int tier = lane / 2;
@@ -119,6 +132,7 @@ namespace ToyDash
                     active.Add(streams[lane].Dequeue());
                     arena.GiftCue(WingSlots[lane]);
                 }
+                if (active.Count > 0) round.NotifyGift();
                 for (int i = active.Count - 1; i >= 0; i--)
                 {
                     Wing wing = active[i];
@@ -128,10 +142,9 @@ namespace ToyDash
                     int delta = total - wing.Applied;
                     if (wing.Applied == 0 && delta > 0) ShowGiftDirection(dark ? delta : -delta);
                     wing.Applied = total;
-                    points += dark ? delta : -delta;
+                    QueuePressure(dark ? delta : -delta, wing.Name, wing.Avatar);
                     if (delta != 0) arena.Gifts.RecordContribution(wing.ViewerId ?? wing.Name, wing.Name,
                         dark ? Polarity.Chase : Polarity.Catch, delta);
-                    if (dark && delta > 0) { name = wing.Name; avatar = wing.Avatar; }
                     if (wing.Elapsed < wing.Duration)
                     {
                         if (dark) darkTier = tier + 1;
@@ -149,8 +162,8 @@ namespace ToyDash
             if (lightTier > 0) giftPulse[0] = .85f;
             if (darkTier > 0) giftPulse[1] = .85f;
             AnimateGiftDirections();
-            round.ApplyExactAudiencePoints(points);
-            CreditKing(wasKing, round, name, avatar);
+            round.ApplyPressure(frameRun, frameCatch);
+            CreditKing(wasKing, round, frameName, frameAvatar);
 #if UNITY_EDITOR
             if (giftPanel.activeSelf) RefreshGiftLabels();
 #endif
@@ -218,11 +231,10 @@ namespace ToyDash
         {
             if (kingDisplayed!=r.King) CreditKing(kingDisplayed,r,null,null);
             DrawCorruption(Mathf.Clamp01(r.Meter));
-            long extra=System.Math.Max(-r.Darkness,r.Darkness-4000);
             string state=r.King ? "KING -5  ·  "+arena.KingAction : r.Enraged ? "RAGE II" : "";
             warning.rectTransform.sizeDelta=new Vector2(390,90);
             sideLabel.text=state+(r.King && !string.IsNullOrEmpty(summoner) ? "  ·  "+summoner : "");
-            string value=extra>0 ? (r.Darkness<0 ? "PURIFY +" : "DARKNESS +")+extra.ToString("N0") : $"DARKNESS  {r.Darkness}";
+            string value=$"DARKNESS  {r.Darkness}";
             driftFlow.Refresh(r, marker.anchoredPosition.x);
             float pulse = Mathf.Clamp01(1f - (Time.time-roleChanged)/.55f);
             // Keep the top of the thumb clear of the fixed switch pointer.

@@ -38,7 +38,7 @@ namespace ToyDash
             gift.RocketTrail.loop = false;
         }
 
-        private void DrawRocketBurst(GiftEffect gift, float elapsed, bool finale)
+        private void DrawRocketBurst(GiftEffect gift, float elapsed, bool finale, float radius)
         {
             float hitAge = elapsed-.18f;
             float power = finale ? 1.3f : 1;
@@ -62,7 +62,7 @@ namespace ToyDash
                 float diameter;
                 if (ground)
                 {
-                    diameter = RocketRadius*2.4f;
+                    diameter = radius*2.4f;
                     position.y += .055f;
                 }
                 else

@@ -10,8 +10,8 @@ namespace ToyDash
 
         public void LabSetDarkness(int value)
         {
-            tenths = value * 10L;
-            remainder = 0;
+            Darkness = Math.Clamp(value, 0, MeterMax);
+            fractionalPoints = 0;
             Resolve(force: true);
         }
     }
@@ -76,7 +76,7 @@ namespace ToyDash
         public int LabFootScoreDelta { get; private set; }
         public int LabFollowers => followers;
         public int LabTotal => flock.Count;
-        public int LabMultiplier { get => chasePercent; set { chasePercent=Mathf.Clamp(value,100,150); Round.ChasePercent=chasePercent; } }
+        public int LabAttackers => flock.FindAll(s => s.CloseAttacker).Count;
         public bool LabApproach(bool royal)
         {
             if (royal && king==null) return false;

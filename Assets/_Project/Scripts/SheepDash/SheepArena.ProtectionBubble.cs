@@ -313,9 +313,10 @@ namespace ToyDash
                 return Mathf.Max(Mathf.Min(capsule.size.y, maxDiameter), scaled);
             }
             float diameter = Diameter(BubbleCombo);
+            bool protectedByStation = OnStationTop(player.FootPosition);
             foreach (var sheep in flock)
             {
-                if (!CanBubbleHit(sheep))
+                if (protectedByStation || !CanBubbleHit(sheep))
                 {
                     bubbleContacts.Remove(sheep);
                     continue;

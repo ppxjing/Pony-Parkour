@@ -202,7 +202,8 @@ namespace ToyDash
                 if (commentSeconds == 0f) displayedPurify = displayedRage = 0;
                 displayedPurify += pendingPurifyComments;
                 displayedRage += pendingRageComments;
-                round.ApplyExactAudiencePoints(pendingRageComments - pendingPurifyComments);
+                frameRun += pendingRageComments;
+                frameCatch += pendingPurifyComments;
                 pendingPurifyComments = pendingRageComments = 0;
                 commentSeconds = 2.5f;
                 commentNotice.text = $"Comments  ·  CATCH +{displayedPurify}  ·  RUN +{displayedRage}";
@@ -210,6 +211,7 @@ namespace ToyDash
             commentNotice.gameObject.SetActive(commentSeconds > 0f);
 
             if (diceHands[0].Count == 0 && diceHands[1].Count == 0 && pendingDice.Count == 0) return;
+            round.NotifyGift();
             UpdateDice(round, dt);
         }
 
@@ -352,11 +354,9 @@ namespace ToyDash
         {
             var result = diceRolls[i];
             bool dark = result.slot == 8;
-            bool wasKing = round.King;
             int delta = (dark ? 1 : -1) * (result.face + 1) * PointsPerPip * tenths / 10;
             ShowGiftDirection(delta);
-            round.ApplyExactAudiencePoints(delta);
-            CreditKing(wasKing, round, dark ? result.name : null, dark ? result.avatar : null);
+            QueuePressure(delta, result.name, result.avatar);
 #if UNITY_EDITOR
             executed[result.slot]++;
 #endif

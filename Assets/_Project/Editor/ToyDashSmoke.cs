@@ -178,6 +178,8 @@ public static class ToyDashSmoke
             if (now - chaseStarted < 8)
                 return;
 
+            Require(arena.LabTotal == SheepRound.ChaseSheepCount, "Chase flock must total 100");
+            Require(arena.LabAttackers == 10, "Expected ten close attackers");
             Capture("chase");
             samples.Sort();
             float p95 = samples[(int)Math.Min(samples.Count - 1, Math.Ceiling(samples.Count * .95) - 1)];

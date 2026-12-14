@@ -168,6 +168,7 @@ namespace ToyDash
             if (!arena.StartRound(balance))
                 return;
 
+            endingShown = false;
             shownRole = null;
             foreach (var card in receipts) card.until = 0;
             pendingName=pendingAvatar=null;
@@ -203,7 +204,12 @@ namespace ToyDash
         {
             FitGameplayViewport();
             SheepRound round = arena.Round;
-            if (currentVideo != null) { UpdateGiftVideo(round); return; }
+            if (currentVideo != null)
+            {
+                UpdateGiftVideo(round);
+                // Show results on the same frame that the ending overlay closes.
+                if (currentVideo != null || !playingEnding) return;
+            }
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null)
             {
@@ -223,7 +229,11 @@ namespace ToyDash
                 }
 
 #if UNITY_EDITOR
-                UpdateGiftInput(keyboard, round.Status);
+                if (!configuring && round.Status == RoundStatus.Playing && !GiftPanelOpen &&
+                    (keyboard.f2Key.wasPressedThisFrame || keyboard.f3Key.wasPressedThisFrame))
+                    arena.PreviewEnding(keyboard.f2Key.wasPressedThisFrame);
+                else
+                    UpdateGiftInput(keyboard, round.Status);
 #endif
             }
 #if UNITY_EDITOR
