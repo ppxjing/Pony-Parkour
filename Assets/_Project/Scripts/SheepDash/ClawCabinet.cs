@@ -230,11 +230,6 @@ namespace ToyDash
             badge.SetFloat("_Badge",1);
             ring=Part(transform,PrimitiveType.Quad,ink,Vector3.zero,Vector3.one).GetComponent<Renderer>();
             ring.transform.rotation=Quaternion.Euler(90,0,0);
-            for(int i=0;i<marks.Length;i++)
-            {
-                marks[i]=Part(transform,PrimitiveType.Quad,badge,Vector3.zero,Vector3.one*.42f).GetComponent<Renderer>();
-                marks[i].enabled=false;
-            }
             var ribbon=Own(new Material(Shader.Find("Sprites/Default")));
             for(int i=0;i<trails.Length;i++)
             {
@@ -289,7 +284,7 @@ namespace ToyDash
             }
         }
 
-        [SerializeField] Renderer[] marks=new Renderer[SheepArena.GoldenCapacity];
+        [SerializeField] List<Renderer> marks=new();
         [SerializeField] LineRenderer[] trails=new LineRenderer[3];
         int marked;
 
@@ -300,7 +295,9 @@ namespace ToyDash
 
         public void Highlight(Renderer model,Quaternion facing)
         {
-            if(!model || marked>=marks.Length) return;
+            if(!model) return;
+            if(marked==marks.Count)
+                marks.Add(Part(transform,PrimitiveType.Quad,badge,Vector3.zero,Vector3.one*.42f).GetComponent<Renderer>());
             var mark=marks[marked++];
             mark.enabled=true;
             var bounds=model.bounds;

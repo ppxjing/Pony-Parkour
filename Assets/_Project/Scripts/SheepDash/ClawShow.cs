@@ -10,7 +10,7 @@ namespace ToyDash
         public struct Frame
         {
             public Vector2 grip;
-            public int total, combo, best, streak, caught, locked, capacity;
+            public int total, combo, best, streak, caught, locked;
             public float seconds, untilGold, impact, summary, entry;
             public bool golden, aiming;
         }
@@ -184,7 +184,7 @@ namespace ToyDash
             float kick=hit ? Mathf.Sin(flight*Mathf.PI):0;
             Vector2 tally=new(190,58);
             Stamp(new(0,260,500,144),new(139,60),246,71,-3);
-            Type(state.total.ToString(),tally,58+kick*8);
+            Type(state.total.ToString(),tally,(state.total>=100?40:58)+kick*6);
             Stamp(new(500,260,500,144),new(width-139,60),246,71,3);
             Type(Mathf.CeilToInt(state.seconds).ToString(),new(width-95,57),57);
             if(state.golden)
@@ -198,7 +198,7 @@ namespace ToyDash
             {
                 Vector2 pos=new(Mathf.Clamp(grip.x+79,60,width-60),Mathf.Clamp(grip.y-29,150,height-64));
                 Stamp(new(1700,260,342,118),pos,111,39,-4);
-                Type(state.locked+"/"+state.capacity,pos+Vector2.down*2,25,true);
+                Type("+"+state.locked,pos+Vector2.down*2,25,true);
                 Stamp(new(1248,690,790,115),new(mid.x,height-43),438,64);
             }
             if(t<0)return;
@@ -218,10 +218,10 @@ namespace ToyDash
             float scale=Pop(t/.145f)*(state.golden?1.18f:.92f);
             float fade=1-flight;
             Stamp(new(state.golden?620:0,422,620,460),start,282*scale,212*scale,-6,fade);
-            Stamp(new(1290,state.golden?1150:state.caught==state.capacity?1280:1410,742,126),
+            Stamp(new(1290,state.golden?1150:1410,742,126),
                 start+Vector2.down*63*scale,188*scale,32*scale,-6,fade);
             var point=Vector2.Lerp(start,tally,flight)+Vector2.down*(kick*70);
-            Type("+"+state.caught,point,Mathf.Lerp(95*scale,38,flight),false,Mathf.Clamp01(fade*5));
+            Type("+"+state.caught,point,Mathf.Lerp((state.caught>=100?75:95)*scale,38,flight),false,Mathf.Clamp01(fade*5));
             if(state.combo>=2)
             {
                 var pos=start+Vector2.up*63*scale;

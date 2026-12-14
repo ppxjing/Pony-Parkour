@@ -7,6 +7,7 @@ namespace ToyDash
         const float FollowerScale = .70f;
         const float WildRadius = .39f;
         Mesh followerMesh, mintHalo;
+        Vector3 bonnetTopInBody;
         Material followerFabric, haloMaterial;
 
         private sealed partial class Sheep
@@ -25,6 +26,11 @@ namespace ToyDash
                 Debug.LogError("Missing follower resources. Run Tools/Toy Dash/Bake follower outfit.");
                 return;
             }
+            // FollowerBake uses Z up and binds the bonnet crown to bone 0 (body/root).
+            Vector3 crown = Vector3.negativeInfinity;
+            foreach (Vector3 vertex in followerMesh.vertices)
+                if (vertex.z > crown.z) crown = vertex;
+            bonnetTopInBody = followerMesh.bindposes[0].MultiplyPoint3x4(crown);
             haloMaterial = new Material(Shader.Find("Sprites/Default")) { enableInstancing = true };
             // Soft rim on a single horizontal strip, shared by all followers.
             const int n = 40;

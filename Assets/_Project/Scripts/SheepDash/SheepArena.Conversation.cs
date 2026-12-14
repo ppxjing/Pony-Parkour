@@ -198,13 +198,16 @@ namespace ToyDash
         private bool OnScreenAny(Sheep sheep, out Vector3 point)
         {
             point = default;
-            if (sheep == null || !sheep.Agent) return false;
-            Vector3 head = sheep.Agent.transform.position + Vector3.up * .85f;
-            point = view.WorldToViewportPoint(head);
+            if (sheep == null || !sheep.Agent || !sheep.Visual.gameObject.activeInHierarchy) return false;
+            Vector3 head = sheep.Dressed && sheep.Model is SkinnedMeshRenderer skin && skin.rootBone
+                ? skin.rootBone.TransformPoint(bonnetTopInBody)
+                : sheep.Model ? new Vector3(sheep.Model.bounds.center.x, sheep.Model.bounds.max.y, sheep.Model.bounds.center.z)
+                : sheep.Visual.TransformPoint(Vector3.up * .85f);
+            point = view.WorldToViewportPoint(head + view.transform.up * .035f);
             if (point.z <= 0 || point.z > 38 || point.x <= .05f || point.x >= .95f || point.y <= .07f || point.y >= .82f)
                 return false;
             // Same rule as the emoji bubbles: no bubble for a sheep hidden behind furniture.
-            Vector3 body = sheep.Agent.transform.position + Vector3.up * .42f;
+            Vector3 body = Vector3.Lerp(sheep.Visual.position, head, .5f);
             Vector3 ray = body - view.transform.position;
             return !Physics.Raycast(view.transform.position, ray.normalized, out var hit, ray.magnitude - .45f,
                 view.cullingMask, QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(sheep.Agent.transform) ||

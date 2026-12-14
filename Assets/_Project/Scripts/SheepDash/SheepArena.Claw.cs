@@ -11,16 +11,15 @@ namespace ToyDash
         const float PlaySeconds = 15;
         const float GoldenAfter = 10f;
         const float Descent = .25f;
-        internal const int GoldenCapacity = 15;
+        static readonly float[] ClawEscapeAngles = { 0, 32, -32, 68, -68, 105, -105, 145, -145 };
         struct PrizePose
         {
             public Vector3 start, center;
             public Quaternion initial, tilt;
             public float size, phase;
         }
-        readonly PrizePose[] prizePoses = new PrizePose[GoldenCapacity];
+        PrizePose[] prizePoses = System.Array.Empty<PrizePose>();
         readonly System.Random pileRandom = new();
-        int Capacity => Golden ? GoldenCapacity : 5;
         float GrabRadius => Golden ? 7.5f : 5f;
         float GrabDuration => Golden ? 2.15f : .9f;
         ClawCabinet cabinet;
@@ -28,6 +27,7 @@ namespace ToyDash
         Quaternion returnRotation;
         readonly List<Transform> clawPrizes = new();
         readonly List<Sheep> clawLocks = new();
+        readonly Dictionary<NavMeshAgent,float> clawAcceleration = new();
         int credits, clawTotal, clawCombo;
         bool usingClaw, closed, oldProjection;
         float cycle, oldFov, clawSeconds, entry, summary;
@@ -113,6 +113,9 @@ namespace ToyDash
             ParkClaw();
             view.orthographic=oldProjection;
             view.fieldOfView=oldFov;
+            foreach(var pair in clawAcceleration)
+                if(pair.Key) pair.Key.acceleration=pair.Value;
+            clawAcceleration.Clear();
             foreach(var sheep in flock) sheep.NextPathUpdate=0;
             player.TeleportAndReset(returnPoint,returnRotation);
             player.enabled=Round.Status==RoundStatus.Playing;
@@ -130,16 +133,22 @@ namespace ToyDash
         void RunFromClaw(Sheep sheep, Vector3 position)
         {
             var agent=sheep.Agent;
-            if(sheep.JumpDuration>0 || !agent.isOnNavMesh || agent.isOnOffMeshLink ||
-                Time.time<sheep.NextPathUpdate) return;
+            if(sheep.JumpDuration>0 || !agent.isOnNavMesh || agent.isOnOffMeshLink) return;
 
             var away=Vector3.ProjectOnPlane(position-aimPoint,Vector3.up);
-            bool nearby=away.sqrMagnitude<25;
-            sheep.NextPathUpdate=Time.time+(nearby ? .14f : .36f);
+            float warning=GrabRadius+1.5f;
+            bool nearby=away.sqrMagnitude<warning*warning;
+            // Interrupt a distant patrol when the claw sweeps over it.
+            float pending=sheep.NextPathUpdate-Time.time;
+            if(pending>0 && (!nearby || pending<=.12f)) return;
+            sheep.NextPathUpdate=Time.time+(nearby ? .10f : .30f);
             agent.isStopped=false;
             agent.autoBraking=false;
             agent.stoppingDistance=.05f;
-            agent.speed=SheepRunSpeed*(nearby ? 1 : .72f)*ActionGiftSpeed(sheep);
+            if(!clawAcceleration.TryGetValue(agent,out float normalAcceleration))
+                clawAcceleration.Add(agent,normalAcceleration=agent.acceleration);
+            agent.acceleration=nearby ? normalAcceleration*2.2f : normalAcceleration;
+            agent.speed=SheepRunSpeed*(nearby ? 1.38f : .87f)*ActionGiftSpeed(sheep);
             if(!nearby && (agent.pathPending || (agent.hasPath && agent.remainingDistance>2 &&
                 agent.velocity.sqrMagnitude>.25f))) return;
 
@@ -154,11 +163,15 @@ namespace ToyDash
             }
             Vector3 best=position;
             float longest=.2f;
-            foreach(float angle in CornerEscapeAngles)
+            // Scatter along different escape lines, then try the nearest open flank at a wall.
+            if(nearby) heading=Quaternion.AngleAxis(((agent.GetInstanceID() & 31)-15.5f)*.75f,Vector3.up)*heading;
+            foreach(float angle in ClawEscapeAngles)
             {
                 var end=position+Quaternion.AngleAxis(angle,Vector3.up)*heading*6;
                 if(NavMesh.Raycast(position,end,out var edge,filter)) end=edge.position;
-                float value=Vector3.Distance(end,position)+Vector3.Dot(end-position,heading)*.7f;
+                float length=Vector3.Distance(end,position);
+                float value=length+Vector3.Dot(end-position,heading)*.7f;
+                if(nearby && length<2.5f) value*=.35f;
                 if(value<=longest) continue;
                 longest=value;
                 best=end;
@@ -194,11 +207,7 @@ namespace ToyDash
                 if(!EligibleForClaw(sheep)) continue;
                 float distance=(sheep.Agent.transform.position-aimPoint).sqrMagnitude;
                 if(distance>radius*radius) continue;
-                int index=0;
-                while(index<clawLocks.Count && (clawLocks[index].Agent.transform.position-aimPoint).sqrMagnitude<distance)
-                    index++;
-                clawLocks.Insert(index,sheep);
-                if(clawLocks.Count>Capacity) clawLocks.RemoveAt(clawLocks.Count-1);
+                clawLocks.Add(sheep);
             }
             cabinet.ClearHighlights();
             foreach(var sheep in clawLocks) cabinet.Highlight(sheep.Model,view.transform.rotation);
@@ -213,6 +222,8 @@ namespace ToyDash
             cycle=.001f;
             cabinet.ClearHighlights();
             feedbackAudio.PlayOneShot(clawMotor,.33f);
+            if(prizePoses.Length<clawLocks.Count)
+                System.Array.Resize(ref prizePoses,Mathf.NextPowerOfTwo(clawLocks.Count));
             foreach(var sheep in clawLocks)
             {
                 if(!Round.TryScoreGiftDefeat()) break;
@@ -236,7 +247,9 @@ namespace ToyDash
             int count=clawPrizes.Count;
             if(count==0) return;
             float Signed() => (float)pileRandom.NextDouble()*2-1;
-            float size=Mathf.Lerp(.99f,.76f,Mathf.InverseLerp(4,15,count));
+            // Keep the volume of the bundle roughly constant for very dense grabs.
+            float size=Mathf.Lerp(.99f,.76f,Mathf.InverseLerp(4,15,count))
+                *Mathf.Pow(Mathf.Min(1f,15f/count),1f/3f);
             for(int i=0;i<count;i++)
             {
                 ref var p=ref prizePoses[i];
@@ -375,7 +388,7 @@ namespace ToyDash
             float squeeze=Mathf.SmoothStep(0,1,(cycle-.2f)/.13f);
             bool settling=cycle==0 && clawSeconds<=0;
             cabinet.Pose(aimPoint,drop,squeeze,!settling,Golden || (settling && goldenSpent),
-                clawLocks.Count/(float)Capacity,move,GrabRadius,cycle);
+                clawLocks.Count>0 ? 1f : 0f,move,GrabRadius,cycle);
             cabinet.Vortex(aimPoint,GrabRadius,cycle/.44f,Golden);
             float reveal=0;
             if(clawPrizes.Count>0)
@@ -402,7 +415,7 @@ namespace ToyDash
             clawShow.Present(new ClawShow.Frame {
                 grip=view.WorldToViewportPoint(cabinet.Grip.position),
                 total=clawTotal, combo=clawCombo, best=clawBest, streak=clawStreak,
-                caught=clawPrizes.Count, locked=clawLocks.Count, capacity=Capacity,
+                caught=clawPrizes.Count, locked=clawLocks.Count,
                 seconds=clawSeconds, untilGold=clawSeconds-(PlaySeconds-GoldenAfter),
                 impact=cycle-Descent, summary=summary, entry=entry,
                 golden=Golden, aiming=cycle==0 && entry>=1
