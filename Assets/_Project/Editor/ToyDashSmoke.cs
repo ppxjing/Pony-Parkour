@@ -61,7 +61,12 @@ public static class ToyDashSmoke
             UnityEngine.Object.FindFirstObjectByType<SheepHud>().StartRound();
             Require(arena.Round.Status == RoundStatus.Playing, "Scene failed to start through HUD");
             var round = arena.Round;
-            Require(round.Score == 0 && round.GiftBalance == SheepRound.StartingBalanceLimit / 2, "Catch opening");
+            Require(round.Score == 0 && round.Side == Polarity.Chase &&
+                round.GiftBalance == -SheepRound.StartingBalanceLimit / 2, "Prey opening");
+            // Set up the original catch-to-chase gift scenario.
+            round.Push(0, SheepRound.StartingBalanceLimit);
+            round.Tick(SheepRound.WarningSeconds);
+            Require(round.Side == Polarity.Catch, "Purified opening");
             Require(arena.Gifts.Apply(round, "a", "viewer", "Milo", Polarity.Chase, 1100), "Chase gift");
             round.Tick(SheepRound.WarningSeconds);
             Require(round.Side == Polarity.Chase, "Countdown flip");

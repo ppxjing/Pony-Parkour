@@ -41,7 +41,6 @@ namespace ToyDash
         {
             if (shownRole != round.Side)
             {
-                if (!shownRole.HasValue) guideStart = Time.time;
                 roleChanged = shownRole.HasValue ? Time.time : float.NegativeInfinity;
                 shownRole = round.Side;
                 bool catching = round.Side == Polarity.Catch;
