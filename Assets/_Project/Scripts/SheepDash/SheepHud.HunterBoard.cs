@@ -237,6 +237,71 @@ namespace ToyDash
             marker.anchoredPosition = new Vector2(x,0);
         }
 
+        private float guideStart;
+        private int guideTurn = -1;
+        private readonly Texture2D[] guideIcons = new Texture2D[ToyGiftQueue.Commands.Length];
+        private readonly RectTransform[] guidePages = new RectTransform[5];
+
+        private void ShowGuidePage(int index)
+        {
+            if (index == guideTurn) return;
+            if (guideTurn >= 0) guidePages[guideTurn].gameObject.SetActive(false);
+            guideTurn = index;
+            guidePages[index].gameObject.SetActive(true);
+        }
+
+        private void BuildGuide(RectTransform guide)
+        {
+            var pages = new (bool help, (int slot,string title)[] items)[] {
+                (true, new[]{(5,"Purify"),(3,"Bubble"),(1,"Star Boost"),(7,"Light Dice")}),
+                (false,new[]{(6,"Darken"),(4,"Pillow"),(20,"Banana"),(8,"Dark Dice")}),
+                (true, new[]{(9,"Clones"),(13,"Rocket"),(23,"Parcel"),(24,"Claw")}),
+                (false,new[]{(21,"Dryer"),(22,"Vacuum"),(17,"Train"),(19,"Big Foot")}),
+                (true, new[]{(2,"Name Sheep"),(14,"Slots"),(25,"Wake Up")})
+            };
+            var helpTab = Resources.Load<Texture2D>("HunterHUD/HelpActive");
+            var trickTab = Resources.Load<Texture2D>("HunterHUD/TrickActive");
+            for(int page=0;page<pages.Length;page++)
+            {
+                var root = guidePages[page] = Group(guide,"Guide page "+(page+1),0,0,288,490);
+                var (help, items) = pages[page];
+                // Cover the baked-in labels with a wider checked tab and a recessed inactive tab.
+                var tabs = Artwork(root,help ? helpTab : trickTab,"Gift category");
+                Place(tabs.rectTransform,0,127,250,52);
+                BoardLabel(root,help ? "HELP" : "TRICK",help ? -36 : 62,127,99,40,27);
+                BoardLabel(root,help ? "TRICK" : "HELP",help ? 72 : -72,127,84,32,17)
+                    .color = new Color32(188,199,209,255);
+                for (int i=0;i<items.Length;i++)
+                {
+                    var (slot,title) = items[i];
+                    int price = System.Array.Find(panelGifts,g => g.Slot == slot).Price;
+                    float y = (items.Length==3 ? 60-100*i : 75-79*i);
+                    int layer = slot switch { 5=>8, 6=>12, 3=>16, 4=>20, _=>0 };
+                    if (layer!=0)
+                    {
+                        guideIcons[slot] = Sticker(root,layer,-67,y).texture as Texture2D;
+                        Sticker(root,layer+1,63,y+19);
+                    }
+                    else
+                    {
+                        guideIcons[slot] = Resources.Load<Texture2D>("HunterHUD/g"+slot);
+                        Place(Artwork(root,guideIcons[slot],title).rectTransform,-67,y,87.5f,70);
+                        BoardLabel(root,title,61,y+19,139,36,24);
+                    }
+                    Sticker(root,10+4*i,66,y-17);
+                    if (price==10) Sticker(root,11+4*i,66,y-16);
+                    else BoardLabel(root,price+(price==1?" coin":" coins"),66,y-16,98,28,18);
+                }
+                for(int j=0;j<pages.Length;j++)
+                {
+                    var dot = Sticker(root,24,(j-2)*29,-211,23,25);
+                    dot.uvRect = new Rect((j==page?2f:36f)/113,0,23f/113,1);
+                }
+                root.gameObject.SetActive(false);
+            }
+            ShowGuidePage(0);
+        }
+
         private RectTransform hudRect;
         private Rect lastSafeArea;
         private Vector2Int lastScreen;
@@ -308,6 +373,9 @@ namespace ToyDash
             score.resizeTextMaxSize = score.fontSize = 88;
             score.fontStyle = FontStyle.BoldAndItalic;
 
+            var guide = Group(left,"Gift guide",-672,105,288,490);
+            Sticker(guide,7,0,0);
+            BuildGuide(guide);
             likePanel = Group(left,"Like box",-672,-228,286,155);
             Sticker(likePanel,25,0,0);
             Sticker(likePanel,26,-85,4);
@@ -430,8 +498,7 @@ namespace ToyDash
             if (!receipts[0].root) return;
             var card = receipts[0].until <= receipts[1].until ? receipts[0] : receipts[1];
             var icon = slot switch {5 or 11 or 15=>8,6 or 12 or 16=>12,3=>16,4=>20,_=>26};
-            card.icon.texture = Resources.Load<Texture2D>("HunterHUD/g" + slot)
-                ?? (stickers[icon] ??= Resources.Load<Texture2D>("HunterHUD/" + icon));
+            card.icon.texture = guideIcons[slot] ?? stickers[icon];
             card.sender.text = AudienceName(viewer)+" sent";
             string title = slot switch {5=>"Purify",6=>"Darken",3=>"Bubble",4=>"Pillow",_=>ToyGiftQueue.Effects[slot]};
             card.gift.text = title+" x"+count;
@@ -441,7 +508,7 @@ namespace ToyDash
 
         private void RefreshHunterBoard(SheepRound round)
         {
-
+            ShowGuidePage(Mathf.FloorToInt((Time.time-guideStart)/6f) % guidePages.Length);
             // Count only frames where the switch overlay left the identity visible.
             if (identity.gameObject.activeSelf) identityAge += Time.deltaTime;
             identity.gameObject.SetActive(identityAge < IdentityDuration && round.Status == RoundStatus.Playing

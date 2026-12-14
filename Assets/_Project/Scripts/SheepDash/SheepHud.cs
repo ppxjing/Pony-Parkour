@@ -11,12 +11,20 @@ namespace ToyDash
 #if UNITY_EDITOR
         [SerializeField] private GameObject giftPanel;
 #endif
-        [SerializeField] private Text score, sideLabel, warning, catchRanks, chaseRanks, result;
+        [SerializeField] private InputField firstScore;
+        [SerializeField] private Text setupError, score, sideLabel, warning, catchRanks, chaseRanks, result;
         [SerializeField] private Slider polarity;
-        [SerializeField] private Text pauseScore;
+        [SerializeField] private Text setupSide, pauseScore;
+        [SerializeField] private Button catchMode, chaseMode;
         private static readonly Color Plum = new Color32(77, 29, 62, 255);
+        private RawImage startArt;
+        private RawImage catchSelection, chaseSelection;
+        private Texture2D catchActive, catchIdle, runActive, runIdle;
+        private bool starting;
+        
         private bool ending, configuring = true;
         private int displayedGiftVersion = -1;
+        private Polarity openingMode = Polarity.Catch;
 
         private void Awake()
         {
@@ -37,9 +45,13 @@ namespace ToyDash
 
             BuildRoleHud();
             BuildSwitchHud();
-            setup.SetActive(false);
-            BuildEndConfirmation();
-            BuildIntro();
+            catchMode ??= (setup.transform.Find("Catch") ?? setup.transform.Find("Catch Sheep"))?.GetComponent<Button>();
+            chaseMode ??= (setup.transform.Find("Chase") ?? setup.transform.Find("Run Away"))?.GetComponent<Button>();
+            if (catchMode == null || chaseMode == null)
+                return;
+
+            BuildRoundBriefing();
+            SelectMode(openingMode);
         }
 
         private static Texture2D RoundTexture(string id) => Resources.Load<Texture2D>("RoundResults/" + id);
@@ -85,8 +97,31 @@ namespace ToyDash
             return art;
         }
 
-        private void BuildEndConfirmation()
+        private void BuildRoundBriefing()
         {
+            var start = setup.transform.Find("Start Round").GetComponent<Button>();
+            var board = MenuBoard(setup, "Mode_panel", 0, 9.5f);
+            catchActive = RoundTexture("Catch_active");
+            catchIdle = RoundTexture("Catch_idle");
+            runActive = RoundTexture("Run_active");
+            runIdle = RoundTexture("Run_idle");
+            chaseSelection = MenuButton(board, chaseMode, runIdle, -239, 115.5f);
+            catchSelection = MenuButton(board, catchMode, catchActive, 239, 115.5f);
+            startArt = MenuButton(board, start, RoundTexture("Start_face"), .5f, -220);
+
+            setupSide.transform.SetParent(board, false);
+            setupSide.gameObject.SetActive(true);
+            // Rasterize the caption at twice its display size for the scaled menu.
+            Place(setupSide.rectTransform, 0, -134, 1680, 88);
+            setupSide.rectTransform.localScale = Vector3.one * .5f;
+            setupSide.text = "Gifts change the sheep's mood!";
+            setupSide.alignment = TextAnchor.MiddleCenter;
+            setupSide.fontStyle = FontStyle.BoldAndItalic;
+            setupSide.resizeTextForBestFit = false;
+            setupSide.fontSize = 64;
+            setupSide.color = new Color32(4, 35, 40, 255);
+            setupSide.raycastTarget = false;
+
             var cancel = endConfirmation.transform.Find("Cancel").GetComponent<Button>();
             var end = endConfirmation.transform.Find("End Round").GetComponent<Button>();
             var confirm = MenuBoard(endConfirmation, "End_panel", 0, 20.5f);
@@ -112,7 +147,6 @@ namespace ToyDash
 
         private void OnDestroy()
         {
-            DisposeIntro();
             if (switchPanels) Destroy(switchPanels);
             if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
@@ -126,14 +160,38 @@ namespace ToyDash
             }
             if (portrait && portrait.texture) Destroy(portrait.texture);
         }
-        public void StartRound() => BeginRound(-SheepRound.StartingBalanceLimit / 2);
+        public void ChooseCatch() => SelectMode(Polarity.Catch);
+        public void ChooseChase() => SelectMode(Polarity.Chase);
+
+        private void SelectMode(Polarity mode)
+        {
+            openingMode = mode;
+            catchSelection.texture = mode == Polarity.Catch ? catchActive : catchIdle;
+            chaseSelection.texture = mode == Polarity.Chase ? runActive : runIdle;
+        }
+
+        public void PressStartRound()
+        {
+            if (!starting)
+                StartCoroutine(ShowStartFeedback());
+        }
+
+        private System.Collections.IEnumerator ShowStartFeedback()
+        {
+            starting = true;
+            startArt.color = new Color(.67f, .74f, .62f);
+            yield return new WaitForSecondsRealtime(.12f);
+            StartRound();
+            startArt.color = Color.white;
+            starting = false;
+        }
+        public void StartRound() => BeginRound((int)openingMode * (SheepRound.StartingBalanceLimit / 2));
 
         private void BeginRound(int balance)
         {
             if (!arena.StartRound(balance))
                 return;
 
-            CloseCall();
             shownRole = null;
             foreach (var card in receipts) card.until = 0;
             pendingName=pendingAvatar=null;
@@ -163,7 +221,11 @@ namespace ToyDash
             arena.EndRound();
         }
 
-        public void NextRound() => StartRound();
+        public void NextRound()
+        {
+            SelectMode(Polarity.Catch);
+            configuring = true;
+        }
 
         private void Update()
         {
@@ -203,7 +265,7 @@ namespace ToyDash
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.Status == RoundStatus.Cleared || round.Status == RoundStatus.Ended;
-            UpdateIntro(round);
+            setup.SetActive(configuring);
             gameplay.SetActive(!configuring && !complete && !arena.ClawActive && !arena.VacuumActive);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
             arena.SetPillowVisible(round.Status == RoundStatus.Playing);

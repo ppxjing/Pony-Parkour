@@ -125,7 +125,18 @@ public static class InstallToyDashPlaytest
         var hud = root.AddComponent<SheepHud>();
         var canvas = canvasObject.transform;
         var setup = Box(canvas, "Round Setup", 0, 0, 540, 390, plate);
-        setup.SetActive(false);
+        Label(setup.transform, "Round Setup", 0, 128, 480, 60, 38);
+        Label(setup.transform, "Starting Score", -110, 52, 220, 45, 25);
+        var scoreField = Box(setup.transform, "Starting score", 110, 52, 155, 48, pill);
+        var input = scoreField.AddComponent<InputField>();
+        input.textComponent = Label(scoreField.transform, "0", 0, 0, 150, 45, 26);
+        input.contentType = InputField.ContentType.IntegerNumber;
+        input.text = "0";
+        var sideSelection = Label(setup.transform, "Starting role: Catch Sheep", 0, 8, 420, 30, 20);
+        var catchMode = Click(setup.transform, "Catch Sheep", -105, -40, 180, green, hud.ChooseCatch);
+        var chaseMode = Click(setup.transform, "Run Away", 105, -40, 180, red, hud.ChooseChase);
+        Click(setup.transform, "Start Round", 0, -123, 250, green, hud.PressStartRound);
+        var error = Label(setup.transform, "", 0, -79, 480, 32, 19);
 
         var gameplay = Box(canvas, "Gameplay HUD", 0, 0, 1280, 720);
         var g = (RectTransform)gameplay.transform;
@@ -163,9 +174,10 @@ public static class InstallToyDashPlaytest
         results.SetActive(false);
 
         Wire(hud, ("arena", arena), ("setup", setup), ("gameplay", gameplay), ("pause", pause),
-            ("endConfirmation", confirm), ("results", results), ("giftPanel", gifts), ("score", score), ("sideLabel", side), ("warning", warning),
+            ("endConfirmation", confirm), ("results", results), ("giftPanel", gifts), ("firstScore", input),
+            ("setupError", error), ("score", score), ("sideLabel", side), ("warning", warning),
             ("catchRanks", catchRanks), ("chaseRanks", chaseRanks), ("result", result),
-            ("polarity", polarity), ("pauseScore", pauseScore));
+            ("polarity", polarity), ("setupSide", sideSelection), ("catchMode", catchMode), ("chaseMode", chaseMode), ("pauseScore", pauseScore));
     }
 
     private static Sprite Cut(string name, RectInt rect)

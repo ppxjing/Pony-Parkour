@@ -45,7 +45,7 @@ public static class ToyDashRageSmoke
             var agents=a.GetComponentsInChildren<NavMeshAgent>();
             switch(step)
             {
-                case 0: h.StartRound();r.Force(Polarity.Catch);step++;break;
+                case 0: h.StartRound();step++;break;
                 case 1:
                     if(agents.Length<50)return;
                     var player=UnityEngine.Object.FindFirstObjectByType<Adventure.Player.ThirdPersonMotor>();
