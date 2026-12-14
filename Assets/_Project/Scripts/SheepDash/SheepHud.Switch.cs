@@ -8,11 +8,14 @@ namespace ToyDash
         private Material switchPanels;
         private RectTransform switchRoot, switchStage;
         private CanvasGroup switchGameplay;
-        private RawImage runnerArt, sheepArt, switchLeft, switchRight, rescueIcon;
-        private Text switchTitle, switchNumber, switchGift, switchGoal;
+        private RawImage runnerArt, sheepArt, switchLeft, switchRight;
+        private RectTransform rescueGuide, switchResult;
+        private RawImage guideFlock, guideDie;
+        private readonly RawImage[] guideGlows = new RawImage[3];
+        private Texture2D purifyDie, darkenDie;
+        private Text switchTitle, switchNumber, switchGift, switchGoal, guideLeft, guideRight;
         private readonly Text[] switchArrows = new Text[3];
-        private float switchPhase, switchPower, gapPulse;
-        private long shownGap = -1;
+        private float switchPhase, switchPower;
         private int switchState = -1;
         private static readonly Color SwitchGold = new Color32(255,217,36,255);
 
@@ -46,10 +49,40 @@ namespace ToyDash
                 switchArrows[i]=BoardLabel(switchStage,">",(i-1)*38,85,55,64,55);
                 OutlineSwitch(switchArrows[i],4);
             }
-            Place(Artwork(switchStage,RoundTexture("MVP_card"),"Rescue").rectTransform,0,-265,625,128);
-            rescueIcon = Sticker(switchStage,8,-224,-270,104,84);
-            switchGift = BoardLabel(switchStage,"",0,-250,460,49,33);
-            switchGoal = BoardLabel(switchStage,"",0,-296,570,39,22);
+            rescueGuide = Group(switchStage,"Gift choices",0,0,560,440);
+            Sticker(rescueGuide,43,-217,0,122,98);
+            Sticker(rescueGuide,44,217,0,110,98);
+            const float row = 130;
+            for(int i=0;i<guideGlows.Length;i++)
+            {
+                guideGlows[i] = Artwork(rescueGuide,burstTexture,"Gift rays");
+                Place(guideGlows[i].rectTransform,0,(1-i)*row,176,176);
+            }
+            guideFlock = Sticker(rescueGuide,8,0,row,138,96);
+            purifyDie = Resources.Load<Texture2D>("HunterHUD/LightDice");
+            darkenDie = Resources.Load<Texture2D>("HunterHUD/DarkDice");
+            guideDie = Artwork(rescueGuide,purifyDie,"Dice");
+            Place(guideDie.rectTransform,0,0,124,124);
+            var send = BoardLabel(rescueGuide,"SEND ANY",0,220,264,55,44);
+            send.color = SwitchGold;
+            OutlineSwitch(send,6);
+            guideLeft = BoardLabel(rescueGuide,"",-123,0,63,64,42);
+            guideRight = BoardLabel(rescueGuide,"",123,0,63,64,42);
+            guideLeft.color = guideRight.color = SwitchGold;
+            OutlineSwitch(guideLeft,4);
+            OutlineSwitch(guideRight,4);
+
+            // The slot machine can move the meter either way.
+            var slot = Artwork(rescueGuide,Resources.Load<Texture2D>("HunterHUD/MeadowMusicBox"),"Random spin");
+            Place(slot.rectTransform,0,-row,124,124);
+            var random = BoardLabel(rescueGuide,"RANDOM",142,-row,142,40,28);
+            random.color = Color.white;
+            OutlineSwitch(random,5);
+
+            switchResult = Group(switchStage,"Mode result",0,-265,625,128);
+            Place(Artwork(switchResult,RoundTexture("MVP_card"),"Rescue").rectTransform,0,0,625,128);
+            switchGift = BoardLabel(switchResult,"",0,15,460,49,33);
+            switchGoal = BoardLabel(switchResult,"",0,-29,570,39,22);
         }
 
         private static Rect CastCell(bool sheep,bool hunt) =>
@@ -75,7 +108,6 @@ namespace ToyDash
                 switchRoot.gameObject.SetActive(visible);
                 switchGameplay.alpha=visible?0:1;
                 switchState=-1;
-                shownGap=-1;
                 if(visible) switchRoot.SetAsLastSibling();
             }
             if(!visible)return;
@@ -100,32 +132,39 @@ namespace ToyDash
                 switchTitle.text=hunt?"CATCH SHEEP":"RUN AWAY";
                 runnerArt.uvRect=CastCell(false,hunt);
                 sheepArt.uvRect=CastCell(true,hunt);
-                rescueIcon.gameObject.SetActive(!feedback);
-                rescueIcon.texture=stickers[hunt?12:8];
-                switchGift.rectTransform.anchoredPosition=new Vector2(feedback?0:44,-248);
-                switchGoal.rectTransform.anchoredPosition=new Vector2(feedback?0:44,-292);
-                switchGift.text=feedback?(saved?"MODE SAVED!":"MODE SWITCH!") :
-                    (hunt?"SEND DARKEN":"SEND PURIFY");
-                gapPulse=0;
+                rescueGuide.gameObject.SetActive(!feedback);
+                switchResult.gameObject.SetActive(feedback);
+                if(feedback)
+                {
+                    switchGift.text=saved?"MODE SAVED!":"MODE SWITCH!";
+                    switchGoal.text=hunt?"CATCH THE SHEEP!":"DODGE THE SHEEP!";
+                    switchGoal.color=hunt?new Color32(154,24,73,255):new Color32(2,97,80,255);
+                }
+                else
+                {
+                    guideFlock.texture=StickerTexture(hunt?12:8);
+                    guideDie.texture=hunt?darkenDie:purifyDie;
+                    guideLeft.text=guideRight.text=hunt?">>":"<<";
+                }
                 foreach(var arrow in switchArrows) arrow.text=hunt?">":"<";
-                shownGap=-1;
-            }
-            if(shownGap!=gap)
-            {
-                // Group consecutive ticks from a sustained gift into one readable beat.
-                if(gap<shownGap && gapPulse<=0) gapPulse=.42f;
-                shownGap=gap;
-                switchGoal.text=feedback?(hunt?"CATCH THE SHEEP!":"DODGE THE SHEEP!") :
-                    gap.ToString("N0")+(hunt?" PTS TO KEEP RUNNING":" PTS TO KEEP CATCHING");
             }
             float dt=Time.deltaTime;
-            gapPulse=Mathf.Max(0,gapPulse-dt);
-            float accent=Mathf.Sin(Mathf.PI*gapPulse/.42f);
-            switchGoal.rectTransform.localScale=Vector3.one*(.5f+.055f*accent);
-            switchGoal.color=Color.Lerp(hunt?new Color32(154,24,73,255):new Color32(2,97,80,255),BoardInk,accent);
             switchPower=Mathf.Lerp(switchPower,power,1-Mathf.Exp(-dt*9));
             switchPhase+=dt*(progress>.6f?2.75f:2.05f);
             float t=switchPhase*Mathf.PI;
+            if(!feedback)
+            {
+                float beat=.5f+.5f*Mathf.Sin(t*1.5f);
+                // Keep all three alternatives together and inside the lower half on wide screens.
+                float fit=scale>0?Mathf.Min(1.12f,size.y/(scale*900f)):.8f;
+                rescueGuide.anchoredPosition=new Vector2(0,-244*fit);
+                rescueGuide.localScale=Vector3.one*fit;
+                foreach(var glow in guideGlows)
+                    glow.color=new Color(1,1,1,.34f+.24f*beat);
+                float slide=(hunt?1:-1)*Mathf.Lerp(-9,9,Mathf.Repeat(switchPhase,1));
+                guideLeft.rectTransform.anchoredPosition=new Vector2(-123+slide,2);
+                guideRight.rectTransform.anchoredPosition=new Vector2(123+slide,2);
+            }
             float left=.5f+.5f*switchPower;
             switchPanels.SetVector("_Flow",new Vector4(switchPhase,left,size.x,size.y));
             float Width(float weight,float phase) => .53f+.52f*weight+(.008f+.028f*weight)*Mathf.Sin(phase);

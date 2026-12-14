@@ -731,13 +731,14 @@ namespace ToyDash
         private void UpdateSlotMachines(SheepRound round)
         {
             if (spectacleToastUntil <= Time.time) spectacleToast.gameObject.SetActive(false);
-            bool armed = arena.TryGetBlasterState(out int ammo, out float seconds);
+            bool armed = arena.TryGetBlasterState(out float seconds, out bool super);
             blasterReadout.gameObject.SetActive(armed);
-            blasterReticle.gameObject.SetActive(armed && arena.RocketViewActive && ammo > 0);
+            blasterReticle.gameObject.SetActive(armed && arena.RocketViewActive);
             if (armed)
             {
-                string prompt = ammo == 0 ? "EMPTY" : ammo == 1 ? "FINAL SHOT  ·  LMB" : "Click LMB";
-                blasterReadout.text = $"ROCKET SUPPORT  ·  {ammo} / 6  ·  {seconds:0.0}s  ·  {prompt}";
+                string mode = super ? "SUPER" : "ROCKET";
+                blasterReadout.color = super ? new Color(1f, .78f, .24f) : new Color(.76f, .98f, 1f);
+                blasterReadout.text = $"{mode}  ·  UNLIMITED  ·  {Mathf.Ceil(seconds * 10f) / 10f:0.0}s  ·  LMB";
             }
             Vector2 screen = slotCanvas.pixelRect.size / slotCanvas.scaleFactor;
             int active = waitingMachines.Count;

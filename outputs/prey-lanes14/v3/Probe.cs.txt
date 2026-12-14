@@ -1,0 +1,108 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using System.Collections;
+using System.Linq;
+using System.IO;
+namespace ToyDash {
+public sealed partial class SheepArena {
+public IEnumerator AuditBoxes(SheepHud hud){
+string dir=Path.GetFullPath("../../outputs/prey-lanes14/v3/");
+string file=dir+"verified.txt";
+File.WriteAllText(file,Application.unityVersion+" "+Application.persistentDataPath+"\n");
+void Log(string s)=>File.AppendAllText(file,s+"\n");
+if(Application.productName!="PreyVerify14"){UnityEditor.EditorApplication.Exit(2);yield break;}
+void Shot(string tag){
+var cam=Camera.main;var old=cam.targetTexture;var prev=RenderTexture.active;
+var rt=RenderTexture.GetTemporary(800,450,24);cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+var tex=new Texture2D(800,450,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,800,450),0,0);tex.Apply();
+File.WriteAllBytes(dir+"control-"+tag+".png",tex.EncodeToPNG());Destroy(tex);cam.targetTexture=old;RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);}
+Time.captureDeltaTime=1f/30;
+var kb=InputSystem.AddDevice<Keyboard>();
+Key direction=Key.W;
+bool held=false;
+void Move(bool on){held=on;}
+void Inject(){InputState.Change(kb,held?new KeyboardState(direction):new KeyboardState());}
+InputSystem.onAfterUpdate+=Inject;
+hud.StartRound();
+for(int i=0;i<55;i++)yield return null;
+Log($"Hunter {Round.Side} flock={flock.Count} score={Round.Score}");
+var target=flock.First(s=>s.Agent.isOnNavMesh&&!s.Follows);
+player.TeleportAndReset(target.Agent.transform.position,player.transform.rotation);
+for(int i=0;i<5;i++)yield return null;
+Log($"Hunter catch={target.Follows} score={Round.Score}");
+for(int run=0;run<6;run++){
+SetPaused(true);EndRound();Random.InitState(1214+run);if(!StartRound(-400))throw new System.Exception("start");
+if(run>=4)player.TeleportAndReset(run==4?new Vector3(-4.15f,.2f,-5.66f):new Vector3(-12.38f,.73f,2.32f),player.transform.rotation);
+int lane=0,checks=0,open=0;int maxA=0,peak=0,hits=0,blockedErrors=0,refresh=0,lastScore=Round.Score;
+float lastHit=-100,minGap=999,oldNext=nextPursuitReposition;
+Sheep struck=null;float stopStart=0,drift=0;Vector3 stopPos=default;
+int Near()=>flock.Count(s=>(s.Agent.transform.position-player.FootPosition).sqrMagnitude<=25);
+void Sample(){
+if(actionTime>3){checks++;int inLane=flock.Count(s=>InExit(s.Agent.transform.position-player.FootPosition)&&(s.Agent.transform.position-player.FootPosition).sqrMagnitude<25);if(inLane==0)open++;lane=Mathf.Max(lane,inLane);}
+maxA=Mathf.Max(maxA,flock.Count(s=>s.CloseAttacker));peak=Mathf.Max(peak,Near());
+if(nextPursuitReposition!=oldNext){refresh++;if(crowded||RescueActive()||actionTime<rescueUntil)blockedErrors++;oldNext=nextPursuitReposition;}
+if(Round.Score<lastScore){hits++;minGap=Mathf.Min(minGap,actionTime-lastHit);lastHit=actionTime;}
+lastScore=Round.Score;
+if(struck==null){struck=flock.FirstOrDefault(s=>s.RecoverUntil>actionTime+1.4f&&s.JumpDuration<=0);if(struck!=null){stopStart=actionTime;stopPos=struck.Agent.transform.position;Log($"hit pause={struck.RecoverUntil-actionTime:F3}");}}
+if(struck!=null&&actionTime-stopStart<1.45f&&!struck.BubbleBouncing)drift=Mathf.Max(drift,Vector3.Distance(stopPos,struck.Agent.transform.position));
+}
+float sum=0;int frames=0;
+for(int f=0;f<(run==1?42:270);f++){yield return null;Sample();
+if(f>=90){sum+=Near();frames++;}
+if(f==210)Shot("idle"+run);
+}
+Log($"idle peak={peak} open={open}/{checks} laneMax={lane} mean={sum/Mathf.Max(1,frames):F1}");
+Log($"run={run} {Round.Side} flock={flock.Count} near={Near()} feet={player.FootPosition} hits={hits} minGap={minGap:F3} stopDrift={drift:F3}");
+int wait=0;
+if(run==1)hud.ReceiveLiveGift("StarBoost",1,"QA",null);
+while(wait<75&&(run!=1?wait<31:!player.StarBoostActive)){yield return null;Sample();wait++;}
+if(run>=4){
+player.TeleportAndReset(run==4?new Vector3(-4.15f,.2f,-5.66f):new Vector3(-12.38f,.73f,2.32f),player.transform.rotation);
+yield return null;Sample();
+}
+var center=player.FootPosition;
+var forward=Vector3.ProjectOnPlane(Camera.main.transform.forward,Vector3.up).normalized;
+float best=-1;
+foreach(var key in new[]{Key.W,Key.D,Key.S,Key.A}){
+var ray=Quaternion.AngleAxis(key==Key.W?0:key==Key.D?90:key==Key.S?180:270,Vector3.up)*forward;
+float len=Physics.SphereCastAll(center+Vector3.up*.68f,.29f,ray,25,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore).Where(h=>!h.collider.transform.IsChildOf(player.transform)&&!h.collider.GetComponentInParent<UnityEngine.AI.NavMeshAgent>()).Select(h=>h.distance).DefaultIfEmpty(25).Min();
+if(len>best){best=len;direction=key;}
+}
+if(run==4){direction=Key.S;Log("explicit reverse input at corner");}
+int placed=0;if(run==1||run>=4){
+foreach(var s in flock.Where(s=>s.Agent.isOnNavMesh&&!s.Agent.isOnOffMeshLink&&s.JumpDuration==0).Take(16)){
+var point=center+Quaternion.AngleAxis(placed*22.5f,Vector3.up)*forward*2.5f;
+if(s.Agent.Warp(point)){s.PreviousPosition=s.Agent.transform.position;s.NextPathUpdate=0;placed++;}
+}
+SelectAttackers(center); if(run>=4){if(orbit)orbit.SnapToTarget();Shot("corner"+run);}}
+Log($"direction={direction} clear={best:F2} placed={placed} forward={forward}");
+int inputFrames=0;
+var origin=player.FootPosition;int before=Round.Score;float start=actionTime;
+Log($"start wait={wait} near={Near()} active={player.StarBoostActive} guard={starGuardUntil-start:F2} origin={origin}");
+var bounced=new System.Collections.Generic.HashSet<Sheep>();int damage=0;float guardEnd=0,resume=0,firstRefresh=0;
+Move(true);
+for(int f=0;f<150;f++){
+yield return null;Sample();
+float t=actionTime-start;
+foreach(var s in flock)if(s.BubbleBouncing)bounced.Add(s);
+if(t<1.5f)damage=before-Round.Score;
+if(run==1&&guardEnd==0&&actionTime>=starGuardUntil)guardEnd=t;
+if(run==1&&resume==0&&!RescueActive()&&actionTime>=rescueUntil)resume=t;
+if(run==1&&nextPursuitReposition>Time.time+1.43f&&firstRefresh==0&&t>1.5f)firstRefresh=t;
+if(f<30&&player.GetComponent<Adventure.Player.PlayerInputReader>().Move.sqrMagnitude>.5f)inputFrames++;
+if(f==2)Log($"escape={escapeHeading} player={player.FootPosition}");
+if(f==2)Log($"stick={player.GetComponent<Adventure.Player.PlayerInputReader>().Move}");
+if(f==10&&run==1)Shot("star");
+if(f==10&&run==4)Shot("turn");if(f==44&&run!=1)Shot("move"+run);
+if(f==29||f==44||f==59||f==119)Log($"t={t:F2} distance={Vector3.Distance(origin,player.FootPosition):F2} near={Near()} bounced={bounced.Count} loss={before-Round.Score} boost={player.StarBoostActive}");
+if(f==29&&run==1)Shot("escape");
+}
+Move(false);
+Log($"run={run} inputFrames={inputFrames} peak={peak} maxAttackers={maxA} refresh={refresh} blockedErrors={blockedErrors} guardLoss={damage} guardEnd={guardEnd:F2} unlocked={resume:F2} nextRefresh={firstRefresh:F2} minGap={minGap:F2}");
+yield return null;
+}
+InputSystem.onAfterUpdate-=Inject;Log("END");UnityEditor.EditorApplication.Exit(0);
+}
+}
+}

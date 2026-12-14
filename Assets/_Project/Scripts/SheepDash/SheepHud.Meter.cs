@@ -99,22 +99,9 @@ namespace ToyDash
             }
         }
 
-        private bool HasGiftPlayback()
-        {
-            if (giftQueue.HasPending || pendingLikeBoxes > 0 || pendingDice.Count > 0 || diceHands[0].Count > 0 ||
-                diceHands[1].Count > 0 || waitingMachines.Count > 0) return true;
-            foreach (var machine in machines)
-                if (machine != null) return true;
-            for (int lane = 0; lane < streams.Length; lane++)
-                if (streams[lane].Count > 0 || activeWings[lane].Count > 0) return true;
-            return arena.HasGiftPlayback();
-        }
-
         private void AdvanceMeter(SheepRound round)
         {
             giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch);
-            // Sample before any payout, including the last frame of dice, reels and wings.
-            round.GiftPlaybackActive = HasGiftPlayback();
             bubbleSender = arena.BubbleSender;
             bubbleSenderAvatar = arena.BubbleAvatar;
 #if UNITY_EDITOR
@@ -239,7 +226,7 @@ namespace ToyDash
             string state=r.King ? "KING -5  ·  "+arena.KingAction : r.Enraged ? "RAGE II" : "";
             warning.rectTransform.sizeDelta=new Vector2(390,90);
             sideLabel.text=state+(r.King && !string.IsNullOrEmpty(summoner) ? "  ·  "+summoner : "");
-            string value=extra>0 ? (r.Darkness<0 ? "PURIFY +" : "BLACKOUT +")+extra.ToString("N0") : string.Empty;
+            string value=extra>0 ? (r.Darkness<0 ? "PURIFY +" : "DARKNESS +")+extra.ToString("N0") : $"DARKNESS  {r.Darkness}";
             driftFlow.Refresh(r, marker.anchoredPosition.x);
             float pulse = Mathf.Clamp01(1f - (Time.time-roleChanged)/.55f);
             // Keep the top of the thumb clear of the fixed switch pointer.

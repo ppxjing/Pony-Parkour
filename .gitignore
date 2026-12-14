@@ -105,3 +105,7 @@ InitTestScene*.unity*
 
 # Local Windows player distribution
 /游戏运行包_Windows/
+
+# Local media archives over GitHub's 100 MiB limit
+/outputs/TT-Materials/v3/CineSource/Capture.zip
+/outputs/TT-Materials/v3/Hunter-Prey-Media.zip

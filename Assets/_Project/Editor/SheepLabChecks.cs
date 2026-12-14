@@ -37,19 +37,15 @@ internal static class SheepLabChecks
         Check(r.SwitchSaved && r.SwitchRemaining==0 && r.Purifications==0,"保住逃跑");
         r.Push(0,1);
         r.Tick(5);
-        Check(r.Side==Polarity.Catch && r.Score==1 && r.Purifications==1,"回正保留积分");
-        r.GiftPlaybackActive=true;
+        Check(r.Side==Polarity.Catch && r.Score==1 && r.Purifications==1,"净化保留羊数");
+
         r.ApplyModeGift(Polarity.Chase);
-        r.Tick(1);
-        Check(r.Side==Polarity.Catch && !r.King && r.SwitchRemaining==0,"大脚播放期间暂缓预警");
-        r.GiftPlaybackActive=false;
-        r.Tick(.01f);
-        Check(r.SwitchRemaining==5 && r.Darkness==4000,"大脚收脚后预警五秒");
+        Check(r.Side==Polarity.Catch && !r.King && r.SwitchRemaining==5 && r.Darkness==4000,"大脚结算立即预警");
         r.Tick(5);
         Check(r.Side==Polarity.Chase && r.King && r.SwitchRemaining==0,"大脚预警结束召唤羊王");
-        Check(r.TryTakeHit(5) && !r.TryTakeHit() && r.Score==-4,"羊王扣五分且立即免疫");
-        r.Tick(.5f);
-        Check(r.TryTakeHit() && r.Combo==2,"半秒后再次命中");
+        Check(r.TryTakeHit(5) && !r.TryTakeHit() && r.Score==-4,"羊王撞掉五只羊且立即免疫");
+        r.Tick(SheepRound.ImmunitySeconds);
+        Check(r.TryTakeHit() && r.Combo==2,"无敌结束后再次命中");
         r.Push(0,400);
         Check(r.King,"3600 保留羊王");
         r.Push(0,1);
@@ -71,8 +67,8 @@ internal static class SheepLabChecks
         r.ChasePercent=110;
         for(int i=0;i<10;i++) r.Push(1,0);
         Check(r.Darkness==-9989,"十次小额黑化累积 11 点");
-        r.LabSetScore(SheepRound.TargetScore - 1);
-        Check(r.TryCatch() && r.Status==RoundStatus.Cleared && !r.TryCatch() && r.Wins==1,$"{SheepRound.TargetScore} 分只结算一次");
+        r.LabSetSheep(SheepRound.MaxSheep - 1);
+        Check(r.TryCatch() && r.Status==RoundStatus.Cleared && !r.TryCatch() && r.Wins==1,$"{SheepRound.MaxSheep} 只羊只结算一次");
         var drift=new SheepRound();
         drift.TryStart(0);
         drift.Tick(64);
@@ -85,29 +81,20 @@ internal static class SheepLabChecks
         drift.TryEnd();
         Check(drift.TryStart(-1) && drift.SwitchRemaining==0 && drift.Side==Polarity.Chase,"结束后重开清除预警");
         var gifts = new SheepRound { ChasePercent = 100 };
-        gifts.TryStart(0);
-        gifts.GiftPlaybackActive = true;
-        gifts.Push(2, 0);
-        gifts.Tick(15);
-        Check(gifts.Side == Polarity.Catch && gifts.SwitchRemaining == 0 &&
-            float.IsInfinity(gifts.Predict(0)), "礼物播放中过线不显示倒计时也不换边");
-        gifts.Push(0, 2);
-        gifts.GiftPlaybackActive = false;
-        gifts.Tick(.1f);
-        Check(gifts.SwitchRemaining == 0 && gifts.SwitchFeedback == 0, "播放结束前回线不弹挽回画面");
-        gifts.GiftPlaybackActive = true;
-        gifts.Tick(64);
-        Check(gifts.Darkness == 2001 && gifts.SwitchRemaining == 0, "自然过线也等待礼物");
-        gifts.GiftPlaybackActive = false;
-        gifts.Tick(.1f);
-        Check(gifts.SwitchRemaining == SheepRound.WarningSeconds, "播完后完整倒计时");
-        gifts.GiftPlaybackActive = true;
+        gifts.TryStart(-1);
+        gifts.Push(0, 604);
+        Check(gifts.Darkness == 1397 && gifts.Side == Polarity.Chase && gifts.Predict(0) == 5,
+            "1397 立即预警，仍保持逃跑");
+        gifts.Tick(3);
+        gifts.Push(0, 20);
+        Check(gifts.SwitchRemaining == 2, "追加净化不重置倒计时");
+        gifts.Tick(2);
+        Check(gifts.Side == Polarity.Catch && gifts.Purifications == 1, "满五秒切换抓羊");
+        gifts.Push(624, 0);
+        gifts.Tick(4);
+        gifts.Push(0, 1);
+        Check(gifts.SwitchSaved && gifts.SwitchRemaining == 0, "反向礼物及时挽回");
         gifts.Push(1, 0);
-        gifts.Tick(SheepRound.WarningSeconds);
-        Check(gifts.Side == Polarity.Chase, "预警期间追加礼物不重置倒计时");
-        gifts.Push(0, 2);
-        gifts.Tick(6);
-        Check(gifts.Side == Polarity.Chase && gifts.SwitchRemaining == 0, "反向过线等待礼物");
         gifts.Force(Polarity.Catch);
         Check(gifts.Side == Polarity.Catch && gifts.SwitchFeedback == 0, "强制换边仍立即生效");
         var q=new ToyGiftQueue();
@@ -218,6 +205,27 @@ internal static class SheepLabChecks
         while (hud.LabDone(8) < 10) yield return "等待超出十颗的骰子结算";
         if (hud.LabDone(7) != 1 || hud.LabDone(8) != 10 || !hud.LabDiceLanded())
             throw new InvalidOperationException("骰子单送和十连验证失败");
+        hud.LabRestart();
+        var round = arena.Round;
+        round.LabSetDarkness(2001);
+        if (!hud.ReceiveLiveGift("named_sheep", 27, "Viewer", null, "viewer") ||
+            !hud.ReceiveLiveGift("hunter_dice", 1, "Viewer", null))
+            throw new InvalidOperationException("冠名和净化骰子入队失败");
+        while (hud.LabDone(7) == 0) yield return "等待冠名期间净化骰子结算";
+        if (hud.LabDone(2) != 27 || round.Darkness > 2000 || round.Side != Polarity.Chase ||
+            round.SwitchRemaining < 4f)
+            throw new InvalidOperationException("冠名期间骰子越线未立即预警");
+        var sky = Camera.main.GetComponent<Skybox>();
+        if (!sky || sky.material.GetFloat("_Night") < .99f)
+            throw new InvalidOperationException("预警期间应保持夜景");
+        while (round.SwitchRemaining > 0) yield return "等待净化预警结束";
+        if (round.Side != Polarity.Catch || round.Purifications != 1)
+            throw new InvalidOperationException("冠名期间未切换抓羊");
+        float until = Time.time + .8f;
+        while (Time.time < until) yield return "等待天空渐变";
+        if (sky.material.GetFloat("_Night") > .01f)
+            throw new InvalidOperationException("抓羊后未恢复白天");
+        Debug.Log("DICE SWITCH PASS");
         Debug.Log("DICE MODEL PASS: twelve faces detected, matching top faces, and 11 results");
     }
 
@@ -309,13 +317,13 @@ internal static class SheepLabChecks
         h.ReceiveLiveGift("Owner Hand",3,"测试观众",null);
         while(h.LabDone(18)<4) yield return "等待十秒追踩结束后净化";
         Require(h.LabDone(19)==2 && h.LabDone(18)==4 && r.Darkness==0 && !r.King,"大脚批次只执行一轮，随后三次净化");
-        r.LabSetScore(SheepRound.TargetScore - 1);
+        r.LabSetSheep(SheepRound.MaxSheep - 1);
         while(r.Status==RoundStatus.Playing)
         {
             a.LabApproach(false);
-            yield return $"{SheepRound.TargetScore - 1} 分实抓最后一只羊";
+            yield return $"{SheepRound.MaxSheep - 1} 只羊实抓最后一只羊";
         }
-        Require(r.Score==SheepRound.TargetScore && r.Status==RoundStatus.Cleared,$"{SheepRound.TargetScore} 分胜利结算");
+        Require(r.Score==SheepRound.TargetScore && r.Status==RoundStatus.Cleared,$"{SheepRound.MaxSheep} 只羊胜利结算");
         h.LabRestart();
         while (a.WildCount < 10) yield return "等待礼物目标生成";
         string[] actions = { "SheepSlow", "star_boost", "pillow_cover", "owner_sneeze" };

@@ -46,6 +46,7 @@ namespace Adventure.Player
         private float windYaw;
         internal float PillowFocus { get; set; }
         internal float ParcelFocus { get; set; }
+        internal Vector3 ParcelOffset { get; set; }
         internal float TrainFocus { get; set; }
         internal float FootFocus { get; set; }
         internal float FootLift { get; set; }
@@ -157,7 +158,7 @@ namespace Adventure.Player
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0);
                 return;
             }
-            pivot = Vector3.Lerp(pivot, target.position + Vector3.up * (StageLift + FootFocus * .75f - FootLift), 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+            pivot = Vector3.Lerp(pivot, target.position + ParcelOffset * Mathf.Clamp01(ParcelFocus * 1.8f) + Vector3.up * (StageLift + FootFocus * .75f - FootLift), 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
             float framingPitch = Mathf.Lerp(pitch, Mathf.Max(pitch, 60f), PillowFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 59f), TrainFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);

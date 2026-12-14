@@ -21,7 +21,7 @@ public sealed class SheepLabWindow : EditorWindow
     private SheepArena arena;
     private SheepHud hud;
     private Vector2 scroll;
-    private int tab,score=SheepRound.TargetScore - 1,dark=2000,amount=100,slot=19,count=1,frame,oldMultiplier;
+    private int tab,sheepCount=SheepRound.MaxSheep - 1,dark=2000,amount=100,slot=19,count=1,frame,oldMultiplier;
     private string viewer="测试观众",stage="",lastIssue="",lastState="",verdict="";
     private readonly List<string> entries=new();
     private IEnumerator<string> run;
@@ -63,7 +63,7 @@ public sealed class SheepLabWindow : EditorWindow
     private string Snapshot()
     {
         var r=arena.Round;
-        return $"{r.Status}  {(r.Side==Polarity.Catch?"抓羊":"逃跑")}  黑化 {r.Darkness}  得分 {r.Score}  跟随 {arena.LabFollowers}  野羊 {arena.WildCount}  {arena.KingAction}";
+        return $"{r.Status}  {(r.Side==Polarity.Catch?"抓羊":"逃跑")}  黑化 {r.Darkness}  羊数 {r.FlockText}  跟随 {arena.LabFollowers}  野羊 {arena.WildCount}  {arena.KingAction}";
     }
     private void Poll()
     {
@@ -177,13 +177,13 @@ public sealed class SheepLabWindow : EditorWindow
             if(Button("黑化推条"))r.Push(amount,0);
             if(Button("双方同时推"))r.Push(amount,amount);
         }
-        Header("分数和实际碰撞");
+        Header("羊数和实际碰撞");
         using(new EditorGUILayout.HorizontalScope())
         {
-            score=EditorGUILayout.IntField(score);
-            if(Button("设置分数"))r.LabSetScore(score);
-            if(Button("负 2000"))r.LabSetScore(-2000);
-            if(Button("差 1 分"))r.LabSetScore(SheepRound.TargetScore - 1);
+            sheepCount=EditorGUILayout.IntField(sheepCount);
+            if(Button("设置羊数"))r.LabSetSheep(sheepCount);
+            if(Button("剩 1 只"))r.LabSetSheep(1);
+            if(Button("差 1 只"))r.LabSetSheep(SheepRound.MaxSheep - 1);
         }
         using(new EditorGUILayout.HorizontalScope())
         {
@@ -225,7 +225,7 @@ public sealed class SheepLabWindow : EditorWindow
             long done=hud.LabDone(i),skip=hud.LabSkipped(i),total=hud.LabAccepted(i);
             EditorGUILayout.LabelField($"接收 {total}    已执行 {done}    待完成 {total-done-skip}    未接入 {skip}");
         }
-        if(Button("清空待执行礼物和计数") && EditorUtility.DisplayDialog("清空队列","会取消持续效果和未执行的礼物，保留当前分数和黑化值。","清空","取消"))
+        if(Button("清空待执行礼物和计数") && EditorUtility.DisplayDialog("清空队列","会取消持续效果和未执行的礼物，保留当前羊数和黑化值。","清空","取消"))
         {hud.LabClear();Record("已清空队列及计数");}
     }
     private void Checks(bool ready)
@@ -240,7 +240,7 @@ public sealed class SheepLabWindow : EditorWindow
                 verdict=failed==0?"规则自检通过，详情见记录":$"规则失败 {failed} 项，详情见记录";
             }
             Header("实机场景检查");
-            EditorGUILayout.LabelField("会重开一局。自动抓羊、召唤羊王、净化散队、测试连送并实抓最后一分。运行期间请勿操作游戏。",EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("会重开一局。自动抓羊、召唤羊王、净化散队、测试连送并实抓最后一只羊。运行期间请勿操作游戏。",EditorStyles.wordWrappedLabel);
             using(new EditorGUI.DisabledScope(!ready))
                 if(Button("重开并运行场景检查") && ConfirmReset())
                 {

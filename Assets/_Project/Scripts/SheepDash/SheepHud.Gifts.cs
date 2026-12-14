@@ -63,8 +63,8 @@ namespace ToyDash
                     }
 
         private static readonly (string Name, int Price, int Slot)[] panelGifts = {
-            ("香蕉皮", 1, ToyGiftQueue.BananaSlot), ("星星加速", 1, 1), ("冠名大羊", 1, 2),
-            ("弹飞泡泡", 10, ToyGiftQueue.BubbleSlot), ("枕头遮挡", 10, 4), ("净化羊群", 10, 5), ("黑化羊群", 10, 6),
+            ("香蕉皮", 1, ToyGiftQueue.BananaSlot), ("星星加速", 1, 1), ("枕头遮挡", 1, ToyGiftQueue.PillowSlot),
+            ("弹飞泡泡", 10, ToyGiftQueue.BubbleSlot), ("冠名大羊", 10, 2), ("净化羊群", 10, 5), ("黑化羊群", 10, 6),
             ("净化骰子", 20, 7), ("黑化骰子", 20, 8), ("影分身", 30, 9),
             ("电吹风", 100, ToyGiftQueue.HairDryerSlot), ("火箭炮支援", 100, 13), ("牧场音乐盒", 199, 14),
             ("扫地机器人", 299, ToyGiftQueue.VacuumSlot), ("玩具火车过境", 500, 17), ("快递盒捕捉", 500, ToyGiftQueue.ParcelSlot),
@@ -218,12 +218,16 @@ namespace ToyDash
         {
             var gift = panelGifts[selectedGift];
             bool single = gift.Slot == ToyGiftQueue.WakeSlot;
+            bool bubble = gift.Slot == ToyGiftQueue.BubbleSlot;
             if (single) selectedMultiplier = 0;
+            while (bubble && giftMultipliers[selectedMultiplier] > SheepArena.MaxBubbleCombo)
+                selectedMultiplier--;
             for (int i = 0; i < giftFrames.Length; i++)
                 giftFrames[i].enabled = i == selectedGift;
             for (int i = 0; i < multiplierButtons.Length; i++)
             {
                 var b = multiplierButtons[i];
+                b.gameObject.SetActive(!bubble || giftMultipliers[i] <= SheepArena.MaxBubbleCombo);
                 b.interactable = !single || i == 0;
                 bool active = i == selectedMultiplier;
                 b.image.color = active ? GiftMint : new Color32(240, 216, 180, 255);
@@ -272,6 +276,7 @@ namespace ToyDash
         {
             int slot = panelGifts[index].Slot;
             if (slot < 0) return;
+            if (slot == ToyGiftQueue.BubbleSlot) count = Mathf.Min(count, SheepArena.MaxBubbleCombo);
             ShowGiftPanel(false);
             if (slot == ToyGiftQueue.WakeSlot)
                 ReceiveGift("WakeOwner", 1);

@@ -1,0 +1,20 @@
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using ToyDash;
+[InitializeOnLoad]
+public static class GiantAudit {
+ static GiantAudit(){ EditorApplication.update+=Tick; }
+ public static void Run(){
+ EditorSceneManager.OpenScene("Assets/_Project/Scenes/ToyDash_Playtest.unity");
+ SessionState.SetBool("giant",true);
+ EditorApplication.EnterPlaymode();
+ }
+ static void Tick(){
+ if(!SessionState.GetBool("giant",false)||!Application.isPlaying||Time.timeSinceLevelLoad<1)return;
+ var arena=Object.FindFirstObjectByType<SheepArena>();
+ if(!arena || arena.Round==null)return;
+ SessionState.SetBool("giant",false);
+ arena.StartCoroutine(arena.AuditBoxes(Object.FindFirstObjectByType<SheepHud>()));
+ }
+}

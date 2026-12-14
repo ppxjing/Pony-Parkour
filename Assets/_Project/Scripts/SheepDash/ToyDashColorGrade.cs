@@ -7,6 +7,7 @@ namespace ToyDash
     public sealed class ToyDashColorGrade : MonoBehaviour
     {
         private Material material, sky;
+        private Skybox background;
         internal MirrorBurst Mirror;
         Camera lens;
         float originalFov;
@@ -70,7 +71,7 @@ namespace ToyDash
             sky = Load("BedroomSky");
             if (sky)
             {
-                var background = GetComponent<Skybox>();
+                background = GetComponent<Skybox>();
                 if (!background) background = gameObject.AddComponent<Skybox>();
                 background.material = sky;
             }
@@ -140,17 +141,20 @@ namespace ToyDash
             float target = playing && (round.Side == Polarity.Chase || arena.DiscoPlaying) ? 1 : 0;
             float next = started ? Mathf.MoveTowards(blend, target, Time.unscaledDeltaTime / .65f) : target;
             started = playing;
-            if (next == blend) return;
+            float night = Mathf.SmoothStep(0, 1, next);
+            // Restore the camera sky even if the role hasn't changed since a material reset.
+            if (sky && background && background.material != sky) background.material = sky;
+            if (next == blend && (!sky || sky.GetFloat("_Night") == night)) return;
             blend = next;
-            Apply(Mathf.SmoothStep(0, 1, blend));
+            Apply(night);
         }
 
         private void Apply(float night)
         {
+            if (sky) sky.SetFloat("_Night", night);
             if (faceMaterial) faceMaterial.SetFloat("_Night", night);
             foreach (var face in faces)
                 if (face && face.activeSelf != (night > 0)) face.SetActive(night > 0);
-            if (sky) sky.SetFloat("_Night", night);
             if (material) material.SetFloat("_Night", night);
             if (sun) sun.color = Color.Lerp(originalSun, new Color(.69f,.43f,1f), night);
         }

@@ -1,0 +1,14 @@
+﻿PASS opening delay
+PASS pause freezes drift and first switch waits
+﻿
+Unhandled Exception:
+System.Exception: first switch at 63.34s
+
+  at Check.Test (System.Boolean pass, System.String label) [0x00009] in <a364992676d84c63b6c6ecc972c63e5c>:0 
+
+  at Check.Main () [0x000ac] in <a364992676d84c63b6c6ecc972c63e5c>:0 
+[ERROR] FATAL UNHANDLED EXCEPTION: System.Exception: first switch at 63.34s
+
+  at Check.Test (System.Boolean pass, System.String label) [0x00009] in <a364992676d84c63b6c6ecc972c63e5c>:0 
+
+  at Check.Main () [0x000ac] in <a364992676d84c63b6c6ecc972c63e5c>:0 

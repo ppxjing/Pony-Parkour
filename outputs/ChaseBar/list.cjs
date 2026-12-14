@@ -1,0 +1,3 @@
+const {createCanvas,loadImage}=require('@napi-rs/canvas'),fs=require('fs')
+;(async()=>{let a=createCanvas(940,780),c=a.getContext('2d');c.fillStyle='#8893a2';c.fillRect(0,0,940,780)
+let j=0;for(let folder of ['HunterHUD','RoundResults']){let path='../../Assets/_Project/Resources/'+folder+'/';for(let f of fs.readdirSync(path).filter(f=>folder==='HunterHUD'?/^\d+\.png$/.test(f):/Avatar|Header_plate|MVP_card|Balance_|Mode_panel|Catch_|sheep/.test(f)&&f.endsWith('.png'))){let b=await loadImage(path+f),k=Math.min(122/b.width,65/b.height),x=j%7*134,y=Math.floor(j/7)*96;c.drawImage(b,x,y,b.width*k,b.height*k);c.fillStyle='white';c.font='14px Arial';c.fillText(f.slice(0,-4),x,y+82);j++}}fs.writeFileSync('sheet.png',a.toBuffer('image/png'))})()

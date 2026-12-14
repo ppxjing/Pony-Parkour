@@ -6,7 +6,7 @@ namespace ToyDash
 {
     public sealed partial class SheepRound
     {
-        public void LabSetScore(int score) => Score = Math.Min(TargetScore - 1, score);
+        public void LabSetSheep(int count) => ChangeSheep((long)count - SheepCount);
 
         public void LabSetDarkness(int value)
         {
@@ -105,7 +105,7 @@ namespace ToyDash
             }
             if(line!=followers) return "跟随数量与队伍记录不一致";
             if(giants>1) return "场上出现多只羊王";
-            if(Round.Status==RoundStatus.Playing && Round.Score>=SheepRound.TargetScore) return "达到目标后仍未结算";
+            if(Round.Status==RoundStatus.Playing && (Round.SheepCount<=0 || Round.SheepCount>=SheepRound.MaxSheep)) return "达到目标后仍未结算";
             return null;
         }
     }

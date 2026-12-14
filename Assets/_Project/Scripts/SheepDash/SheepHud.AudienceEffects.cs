@@ -205,7 +205,7 @@ namespace ToyDash
                 round.ApplyExactAudiencePoints(pendingRageComments - pendingPurifyComments);
                 pendingPurifyComments = pendingRageComments = 0;
                 commentSeconds = 2.5f;
-                commentNotice.text = $"Comments  ·  Purify +{displayedPurify}  ·  Blacken +{displayedRage}";
+                commentNotice.text = $"Comments  ·  CATCH +{displayedPurify}  ·  RUN +{displayedRage}";
             }
             commentNotice.gameObject.SetActive(commentSeconds > 0f);
 

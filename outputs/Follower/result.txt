@@ -1,0 +1,11 @@
+2026-12-14T14:33:50 Unity 6000.3.23f1
+PASS SheepLab rules
+PASS ToyDash_Playtest
+Started
+PASS outfits 4
+PASS fabric
+PASS halo and radius
+PASS 70 percent
+PASS chase restores mesh and removes halo
+PASS purified, team released
+DONE

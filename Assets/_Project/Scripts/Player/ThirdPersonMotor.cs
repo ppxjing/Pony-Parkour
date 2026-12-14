@@ -452,13 +452,13 @@ if (!isActiveAndEnabled) return;
             return true;
         }
 
-        internal bool TryReceiveSheepImpact(Vector3 velocity, float controlLockTime, float cooldown)
+        internal bool TryReceiveSheepImpact(Vector3 velocity, float controlLockTime, float cooldown, float swimRecoil = 1f)
         {
             if (!bubbleFlight) return TryReceiveRacerImpact(velocity, controlLockTime, cooldown);
             if (!CanReceiveRacerImpact) return false;
             ClearSupport();
-            externalHorizontalVelocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(velocity, Vector3.up), 4f);
-            verticalVelocity = Mathf.Max(9f, velocity.y);
+            externalHorizontalVelocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(velocity, Vector3.up), 4f) * swimRecoil;
+            verticalVelocity = Mathf.Max(9f, velocity.y) * swimRecoil;
             racerImpactCooldownUntil = Time.time + Mathf.Max(0f, cooldown);
             return true;
         }

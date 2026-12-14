@@ -1,0 +1,62 @@
+6000.3.23f1 C:/Users/30491/AppData/LocalLow/ToyDashQA14/PreyVerify14
+Hunter Catch flock=100 score=0
+Hunter catch=True score=1
+idle peak=6 open=109/180 laneMax=3 mean=5.2
+run=0 Chase flock=100 near=5 feet=(-7.43, 0.18, 7.07) hits=3 minGap=1.300 stopDrift=0.000
+direction=W clear=11.73 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=5 active=False guard=-10.03 origin=(-10.17, 0.90, 4.63)
+stick=(0.00, 1.00)
+t=1.00 distance=4.48 near=6 bounced=0 loss=0 boost=False
+t=1.50 distance=6.44 near=6 bounced=0 loss=0 boost=False
+t=4.00 distance=11.82 near=8 bounced=0 loss=0 boost=False
+run=0 inputFrames=30 peak=11 maxAttackers=5 refresh=8 blockedErrors=0 guardLoss=0 guardEnd=0.00 unlocked=0.00 nextRefresh=0.00 minGap=1.30
+idle peak=1 open=0/0 laneMax=0 mean=0.0
+run=1 Chase flock=100 near=1 feet=(-8.32, 0.18, -0.22) hits=0 minGap=999.000 stopDrift=0.000
+direction=A clear=25.00 placed=16 forward=(0.81, 0.00, -0.59)
+start wait=31 near=19 active=True guard=1.50 origin=(-7.40, 0.48, -0.90)
+stick=(-1.00, 0.00)
+t=1.00 distance=14.09 near=4 bounced=3 loss=0 boost=True
+t=1.50 distance=16.41 near=5 bounced=3 loss=0 boost=False
+t=4.00 distance=28.56 near=0 bounced=3 loss=0 boost=False
+run=1 inputFrames=30 peak=19 maxAttackers=5 refresh=2 blockedErrors=0 guardLoss=0 guardEnd=1.53 unlocked=3.57 nextRefresh=3.57 minGap=102.47
+hit pause=1.500
+idle peak=7 open=143/180 laneMax=2 mean=4.8
+run=2 Chase flock=100 near=7 feet=(-9.85, 0.18, -0.86) hits=3 minGap=1.767 stopDrift=0.108
+direction=A clear=18.66 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=7 active=False guard=-10.03 origin=(-9.85, 0.18, -0.86)
+stick=(-1.00, 0.00)
+t=1.00 distance=5.00 near=7 bounced=0 loss=0 boost=False
+t=1.50 distance=7.50 near=14 bounced=0 loss=0 boost=False
+t=4.00 distance=12.30 near=11 bounced=0 loss=2 boost=False
+run=2 inputFrames=30 peak=15 maxAttackers=5 refresh=8 blockedErrors=0 guardLoss=0 guardEnd=0.00 unlocked=0.00 nextRefresh=0.00 minGap=1.20
+hit pause=1.500
+idle peak=6 open=0/180 laneMax=2 mean=4.6
+run=3 Chase flock=100 near=6 feet=(-6.56, 0.18, 2.27) hits=1 minGap=101.900 stopDrift=0.416
+direction=D clear=9.41 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=6 active=False guard=-10.03 origin=(-3.56, 0.37, 2.76)
+stick=(1.00, 0.00)
+t=1.00 distance=7.95 near=5 bounced=0 loss=1 boost=False
+t=1.50 distance=10.84 near=3 bounced=0 loss=1 boost=False
+t=4.00 distance=20.19 near=0 bounced=0 loss=1 boost=False
+run=3 inputFrames=30 peak=13 maxAttackers=5 refresh=10 blockedErrors=0 guardLoss=1 guardEnd=0.00 unlocked=0.00 nextRefresh=0.00 minGap=0.20
+hit pause=1.500
+idle peak=5 open=140/180 laneMax=1 mean=3.4
+run=4 Chase flock=100 near=2 feet=(-13.69, 4.80, -14.95) hits=5 minGap=1.200 stopDrift=0.282
+direction=W clear=0.00 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=4 active=False guard=-10.03 origin=(-16.66, 3.31, -19.54)
+stick=(0.00, 1.00)
+t=1.00 distance=2.85 near=5 bounced=0 loss=0 boost=False
+t=1.50 distance=5.76 near=4 bounced=0 loss=0 boost=False
+t=4.00 distance=15.28 near=1 bounced=0 loss=0 boost=False
+run=4 inputFrames=30 peak=6 maxAttackers=5 refresh=10 blockedErrors=0 guardLoss=0 guardEnd=0.00 unlocked=0.00 nextRefresh=0.00 minGap=1.20
+hit pause=1.500
+idle peak=8 open=0/180 laneMax=4 mean=6.6
+run=5 Chase flock=100 near=7 feet=(-7.67, 0.18, -0.81) hits=3 minGap=1.367 stopDrift=0.360
+direction=D clear=7.69 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=10 active=False guard=-10.03 origin=(-4.53, 0.18, 2.12)
+stick=(1.00, 0.00)
+t=1.00 distance=3.80 near=12 bounced=0 loss=1 boost=False
+t=1.50 distance=4.51 near=12 bounced=0 loss=1 boost=False
+t=4.00 distance=6.15 near=9 bounced=0 loss=2 boost=False
+run=5 inputFrames=30 peak=13 maxAttackers=5 refresh=7 blockedErrors=1 guardLoss=1 guardEnd=0.00 unlocked=0.00 nextRefresh=0.00 minGap=0.90
+END

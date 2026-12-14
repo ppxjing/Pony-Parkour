@@ -1,0 +1,87 @@
+#if UNITY_EDITOR
+using UnityEngine;
+using System.Collections;
+using System.IO;
+using UnityEditor.Media;
+using UnityEngine.Rendering;
+using System.Linq;
+namespace ToyDash
+{
+ public sealed partial class SheepArena
+ {
+    public IEnumerator AuditBoxes(SheepHud hud)
+    {
+        string dir=Path.GetFullPath("../../outputs/parcel/auto/");
+        string path=dir+"results.txt";
+        File.WriteAllText(path,"ToyDash_Playtest, 100 wild sheep, 1 gift per round\n");
+        void Log(string s)=>File.AppendAllText(path,s+"\n");
+        MediaEncoder movie=null;
+        void Shot(string name){
+            var rt=RenderTexture.GetTemporary(1280,720,24);
+            var prev=RenderTexture.active;
+            var cam=Camera.main;
+            var old=cam.targetTexture;
+            cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+            var tex=new Texture2D(1280,720,TextureFormat.RGBA32,false);
+            tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();
+            if(name!=null)File.WriteAllBytes(dir+name+".png",tex.EncodeToPNG()); if(movie!=null)movie.AddFrame(tex);Destroy(tex);
+            cam.targetTexture=old;RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);
+        }
+        Time.captureDeltaTime=1f/30;
+        hud.StartRound();
+        for(int i=0;i<2;i++)
+        {
+            bool prey=i==1;
+            if(i>0){ SetPaused(true);EndRound();if(!StartRound(prey?-400:400))throw new System.Exception("start failed"); }
+            Random.InitState(61310+i);
+            for(int n=0;n<68;n++)yield return null;
+            string mode=prey?"Prey":"Hunter";
+            Log($"{mode} side={Round.Side} flock={flock.Count} feet={player.FootPosition}");
+            hud.ReceiveLiveGift("ParcelTrap",1,"QA",null);
+            for(int n=0;n<120 && parcels.Count==0;n++)yield return null;
+            if(parcels.Count!=1){Log("FAIL missing parcel");continue;}
+            var box=parcels[0];
+            Log($"floor={box.Floor}");
+            movie=new MediaEncoder(dir+mode+".mp4",new VideoTrackAttributes {width=1280,height=720,frameRate=new MediaRational(30),includeAlpha=false});
+            void Frame(string tag=null){if(movie!=null)Shot(tag==null?null:mode+tag);}
+            var start=flock.ToDictionary(a=>a,a=>a.Agent.transform.position);
+            float maxMove=0;
+            int initialCount=Round.SheepCount;
+            void CheckFreeze(){
+                if(!prey||parcels.Count==0)return;
+                foreach(var a in flock)if(start.ContainsKey(a))
+                    maxMove=Mathf.Max(maxMove,Vector3.Distance(start[a],a.Agent.transform.position));
+            }
+            while(box.GroundAge<3.92f){ CheckFreeze();Frame();yield return null; }
+            Frame("-packed");
+            var animals=box.Flights.Select(f=>f.Animal).ToList();
+            Log($"packed={box.Packed} unique={animals.Distinct().Count()} points={box.Points} distance={Vector3.Distance(player.FootPosition,box.Floor)}");
+            if(box.Packed<1||box.Packed!=animals.Count||box.Points!=0)Log("FAIL pack");
+            if(!prey && Vector3.Distance(player.FootPosition,box.Floor)<=4.5f)Log("FAIL too close for distance test");
+            int delta=0,prev=0;
+            for(int j=0;j<110;j++){
+                yield return null;
+                CheckFreeze();
+                Frame(j==15&&prey?"-escape":j==31?"-action":null);
+                if(box.Points!=prev){delta++;prev=box.Points;}
+                if(parcels.Count==0)break;
+            }
+            movie?.Dispose();movie=null;
+            if(prey){
+                int resumed=flock.Count(a=>a.Agent.isOnNavMesh&&!a.Agent.isStopped);
+                Log($"maxMove={maxMove} sheepCountDelta={Round.SheepCount-initialCount} resumed={resumed} shield={shieldSeconds}");
+                if(maxMove>.01f||Round.SheepCount!=initialCount||resumed==0||flock.Any(a=>a.ParcelFrozen))Log("FAIL freeze");
+            }
+            int following=animals.Count(s=>s.Follows);
+            int far=animals.Count(s=>Vector3.Distance(s.Agent.transform.position,player.FootPosition)>16);
+            Log($"open={box.Open} gate={box.ReturnToGate} points={box.Points} scoringFrames={delta} followers={following} far={far} trapped={flock.Count(s=>s.Trap!=null)} active={parcels.Count}");
+            if(parcels.Count!=0||flock.Any(s=>s.Trap!=null)||box.ReturnToGate!=prey||
+               (i==0?(following!=animals.Count||box.Points!=animals.Count||delta<2):box.Points!=0)||
+               (prey&&far!=animals.Count))Log("FAIL dispatch");
+        }
+        Log("END");
+        UnityEditor.EditorApplication.Exit(0);
+    }
+ }
+}
+#endif

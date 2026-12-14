@@ -291,7 +291,8 @@ namespace ToyDash
 
             // Provisional points stay out of the main round until the player survives.
             duelPayout = lost ? -RingOutPenalty : SurvivalPoints + (timedOut ? 0 : KnockoutBonus);
-            vacuumResult = lost ? $"OUT  {duelPayout}" : timedOut ? $"DRAW  +{duelPayout}" : $"KO  +{duelPayout}";
+            int displayed = Round.PreviewSheepDelta(duelPayout);
+            vacuumResult = lost ? $"OUT  {displayed}" : timedOut ? $"DRAW  +{displayed}" : $"KO  +{displayed}";
             vacuumResultTime = VerdictHold + (timedOut ? 0 : KnockoutDuration);
             if (crowdCheer && cheerAge>.18f) feedbackAudio.PlayOneShot(crowdCheer,.43f,2);
             if (timedOut) return;
@@ -589,7 +590,7 @@ namespace ToyDash
         {
             var style = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter,
                 fontSize = Mathf.Clamp(Screen.height/28,22,55) };
-            string label = vacuumResult ?? $"{Mathf.CeilToInt(vacuumSeconds):00}s   +{SurvivalPoints}";
+            string label = vacuumResult ?? $"{Mathf.CeilToInt(vacuumSeconds):00}s   +{Round.PreviewSheepDelta(SurvivalPoints)}";
             var box = new Rect(0,Screen.height*.035f,Screen.width,style.fontSize*1.6f);
             style.normal.textColor = new Color(.18f,.06f,.02f);
             GUI.Label(box,label,style);

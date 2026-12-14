@@ -1,0 +1,21 @@
+6000.3.23f1 C:/Users/30491/AppData/LocalLow/ToyDashQA14/PreyVerify14
+Hunter Catch flock=100 score=0
+Hunter catch=True score=1
+run=0 Chase flock=100 near=4 feet=(-8.32, 0.18, -0.22) hits=0 minGap=999.000 stopDrift=0.000
+direction=A clear=25.00 placed=16 forward=(0.81, 0.00, -0.59)
+start wait=31 near=19 active=False guard=-2.43 origin=(-9.44, 0.18, -3.05)
+stick=(-1.00, 0.00)
+t=1.00 distance=5.00 near=10 bounced=0 loss=0 boost=False
+t=1.50 distance=7.50 near=9 bounced=0 loss=0 boost=False
+hit pause=1.500
+t=4.00 distance=12.56 near=21 bounced=0 loss=2 boost=False
+run=0 inputFrames=30 peak=23 maxAttackers=5 refresh=1 blockedErrors=0 guardLoss=0 guardEnd=0.00 unlocked=0.00 nextRefresh=0.00 minGap=1.87
+run=1 Chase flock=100 near=4 feet=(-8.32, 0.18, -0.22) hits=0 minGap=999.000 stopDrift=0.000
+direction=A clear=24.04 placed=16 forward=(0.81, 0.00, -0.59)
+start wait=31 near=19 active=True guard=1.50 origin=(-5.80, 0.18, 1.50)
+stick=(-1.00, 0.00)
+t=1.00 distance=15.00 near=9 bounced=3 loss=0 boost=True
+t=1.50 distance=17.50 near=10 bounced=3 loss=0 boost=False
+t=4.00 distance=28.65 near=0 bounced=3 loss=0 boost=False
+run=1 inputFrames=30 peak=20 maxAttackers=5 refresh=2 blockedErrors=0 guardLoss=0 guardEnd=1.53 unlocked=3.57 nextRefresh=3.57 minGap=102.47
+END

@@ -74,9 +74,9 @@ public static class ToyDashSmoke
             var rules = new SheepRound();
             Require(rules.TryStart(-10), "Chase start");
             Require(rules.TryTakeHit() && !rules.TryTakeHit() && rules.Score == -1, "Immunity");
-            rules.Tick(.25f);
-            Require(!rules.TryTakeHit(), "Still immune before half a second");
-            rules.Tick(.25f);
+            rules.Tick(1.19f);
+            Require(!rules.TryTakeHit(), "Still immune at 1.19 seconds");
+            rules.Tick(.02f);
             Require(rules.TryTakeHit() && rules.Combo == 2, "Combo");
             rules.SetPaused(true);
             Require(rules.TryEnd() && rules.FinishedRounds == 1 && rules.Wins == 0, "Ended result");
