@@ -31,9 +31,11 @@ namespace ToyDash
         }
 
         // Coordinates use the 1678 x 937 source canvas, centered on the gameplay viewport.
+        private Texture2D StickerTexture(int id) => stickers[id] ??= Resources.Load<Texture2D>("HunterHUD/" + id);
+
         private RawImage Sticker(Transform parent, int id, float x, float y, float w=0, float h=0)
         {
-            var tex = stickers[id] ??= Resources.Load<Texture2D>("HunterHUD/" + id);
+            var tex = StickerTexture(id);
             var art = Artwork(parent,tex,"Layer " + id);
             Place(art.rectTransform,x,y,w>0?w:tex.width,h>0?h:tex.height);
             return art;
@@ -237,69 +239,18 @@ namespace ToyDash
             marker.anchoredPosition = new Vector2(x,0);
         }
 
-        private float guideStart;
-        private int guideTurn = -1;
-        private readonly Texture2D[] guideIcons = new Texture2D[ToyGiftQueue.Commands.Length];
-        private readonly RectTransform[] guidePages = new RectTransform[5];
+        private RectTransform chatGuide;
 
-        private void ShowGuidePage(int index)
+        private void BuildChatGuide(RectTransform bar)
         {
-            if (index == guideTurn) return;
-            if (guideTurn >= 0) guidePages[guideTurn].gameObject.SetActive(false);
-            guideTurn = index;
-            guidePages[index].gameObject.SetActive(true);
-        }
-
-        private void BuildGuide(RectTransform guide)
-        {
-            var pages = new (bool help, (int slot,string title)[] items)[] {
-                (true, new[]{(5,"Purify"),(3,"Bubble"),(1,"Star Boost"),(7,"Light Dice")}),
-                (false,new[]{(6,"Darken"),(4,"Pillow"),(20,"Banana"),(8,"Dark Dice")}),
-                (true, new[]{(9,"Clones"),(13,"Rocket"),(23,"Parcel"),(24,"Claw")}),
-                (false,new[]{(21,"Dryer"),(22,"Vacuum"),(17,"Train"),(19,"Big Foot")}),
-                (true, new[]{(2,"Name Sheep"),(14,"Slots"),(25,"Wake Up")})
-            };
-            var helpTab = Resources.Load<Texture2D>("HunterHUD/HelpActive");
-            var trickTab = Resources.Load<Texture2D>("HunterHUD/TrickActive");
-            for(int page=0;page<pages.Length;page++)
+            chatGuide = Group(bar,"Chat commands",0,-84,704,64);
+            void Command(float x, string caption, Color ink)
             {
-                var root = guidePages[page] = Group(guide,"Guide page "+(page+1),0,0,288,490);
-                var (help, items) = pages[page];
-                // Cover the baked-in labels with a wider checked tab and a recessed inactive tab.
-                var tabs = Artwork(root,help ? helpTab : trickTab,"Gift category");
-                Place(tabs.rectTransform,0,127,250,52);
-                BoardLabel(root,help ? "HELP" : "TRICK",help ? -36 : 62,127,99,40,27);
-                BoardLabel(root,help ? "TRICK" : "HELP",help ? 72 : -72,127,84,32,17)
-                    .color = new Color32(188,199,209,255);
-                for (int i=0;i<items.Length;i++)
-                {
-                    var (slot,title) = items[i];
-                    int price = System.Array.Find(panelGifts,g => g.Slot == slot).Price;
-                    float y = (items.Length==3 ? 60-100*i : 75-79*i);
-                    int layer = slot switch { 5=>8, 6=>12, 3=>16, 4=>20, _=>0 };
-                    if (layer!=0)
-                    {
-                        guideIcons[slot] = Sticker(root,layer,-67,y).texture as Texture2D;
-                        Sticker(root,layer+1,63,y+19);
-                    }
-                    else
-                    {
-                        guideIcons[slot] = Resources.Load<Texture2D>("HunterHUD/g"+slot);
-                        Place(Artwork(root,guideIcons[slot],title).rectTransform,-67,y,87.5f,70);
-                        BoardLabel(root,title,61,y+19,139,36,24);
-                    }
-                    Sticker(root,10+4*i,66,y-17);
-                    if (price==10) Sticker(root,11+4*i,66,y-16);
-                    else BoardLabel(root,price+(price==1?" coin":" coins"),66,y-16,98,28,18);
-                }
-                for(int j=0;j<pages.Length;j++)
-                {
-                    var dot = Sticker(root,24,(j-2)*29,-211,23,25);
-                    dot.uvRect = new Rect((j==page?2f:36f)/113,0,23f/113,1);
-                }
-                root.gameObject.SetActive(false);
+                Sticker(chatGuide,30,x,0,346,60);
+                BoardLabel(chatGuide,caption,x,1,317,43,25).color = ink;
             }
-            ShowGuidePage(0);
+            Command(-177,"Type CATCH to calm sheep",new Color32(0,86,68,255));
+            Command(177,"Type RUN to anger sheep",new Color32(130,22,72,255));
         }
 
         private RectTransform hudRect;
@@ -355,17 +306,15 @@ namespace ToyDash
             var top = Dock(board,"Top",.5f,1);
             var left = Dock(board,"Left",0,.5f);
             var right = Dock(board,"Top right",1,1);
-            var bottomLeft = Dock(board,"Bottom left",0,0);
-            var bottomRight = Dock(board,"Bottom right",1,0);
             var bottom = Dock(board,"Bottom",.5f,0);
             var plate = (RectTransform)score.transform.parent;
-            plate.SetParent(top,false);
+            plate.SetParent(bottom,false);
             plate.GetComponent<Image>().enabled = false;
-            Place(plate,0,373,488,153);
+            Place(plate,0,-377,488,153);
             goalFace = Sticker(plate,4,0,0);
-            Sticker(plate,5,4,25);
+            Place(Artwork(plate, RoundTexture("Happy_sheep"), "Sheep").rectTransform, -137, 0, 70, 63);
             score.transform.SetAsLastSibling();
-            Place(score.rectTransform,4,-9,632,112);
+            Place(score.rectTransform,36,0,522,112);
             score.rectTransform.localScale = Vector3.one*.5f;
             score.alignment = TextAnchor.MiddleCenter;
             score.resizeTextForBestFit = true;
@@ -373,9 +322,6 @@ namespace ToyDash
             score.resizeTextMaxSize = score.fontSize = 88;
             score.fontStyle = FontStyle.BoldAndItalic;
 
-            var guide = Group(left,"Gift guide",-672,105,288,490);
-            Sticker(guide,7,0,0);
-            BuildGuide(guide);
             likePanel = Group(left,"Like box",-672,-228,286,155);
             Sticker(likePanel,25,0,0);
             Sticker(likePanel,26,-85,4);
@@ -390,22 +336,15 @@ namespace ToyDash
             fill.uvRect = new Rect(.12f,.18f,.25f,.64f);
             likeFill = fill.rectTransform;
             likeFill.pivot = new Vector2(0,.5f);
-            Sticker(bottomLeft,30,-636,-418);
-            Sticker(bottomLeft,32,-775,-418);
-            BoardLabel(bottomLeft,"Comment CATCH or RUN",-603,-405,268,26,20);
-            BoardLabel(bottomLeft,"to push the bar",-603,-429,268,26,20);
-            Sticker(bottomRight,30,636,-418);
-            Sticker(bottomRight,35,497,-418);
-            Sticker(bottomRight,36,672,-400);
-            Sticker(bottomRight,37,672,-431);
 
-            var bar = Group(bottom,"Corruption",0,-411,496,48);
+            var bar = Group(top,"Corruption",0,377,496,48);
             var fillRoot = Group(bar,"Corruption fill",0,0,510,56).gameObject;
             fillRoot.AddComponent<CanvasRenderer>();
             corruptionFill = fillRoot.AddComponent<CorruptionFill>();
             corruptionFill.raycastTarget = false;
             Sticker(bar,39,0,-5);
             BuildSwitchPoint(bar);
+            BuildChatGuide(bar);
             hunterWord = ModeLabel(bar,"CATCH",-120);
             preyWord = ModeLabel(bar,"RUN",116);
             hunterFace = Sticker(bar,43,-290,9);
@@ -441,13 +380,14 @@ namespace ToyDash
                 label.gameObject.AddComponent<Outline>().effectColor = Plum;
             }
             Place(likeBoxLabel.rectTransform,-460,-261,335,36);
-            Place(meterText.rectTransform,0,-226,530,24);
+            meterText.rectTransform.SetParent(bar, false);
+            Place(meterText.rectTransform,-136,58,232,30);
+            meterText.resizeTextMaxSize = meterText.fontSize = 21;
             Place(commentNotice.rectTransform,0,-208,550,30);
-            Place(sideLabel.rectTransform,-320,309,228,46);
-            Place(portrait.rectTransform,-456,309,38,38);
+            Place(sideLabel.rectTransform,-440,309,228,46);
+            Place(portrait.rectTransform,-576,309,38,38);
             Place(bubbleCard,427,-166,366,100);
             Pin(likeBoxLabel.rectTransform,0,.5f);
-            Pin(meterText.rectTransform,.5f,0);
             Pin(commentNotice.rectTransform,.5f,0);
             Pin(sideLabel.rectTransform,.5f,1);
             Pin(portrait.rectTransform,.5f,1);
@@ -487,7 +427,7 @@ namespace ToyDash
             hunterWord.enabled = hunter;
             preyWord.enabled = !hunter;
             identityTitle.text = hunter ? "CATCH!" : "RUN!";
-            identityGoal.text = hunter ? "CATCH THE SHEEP!" : "RUN FROM THE SHEEP!";
+            identityGoal.text = hunter ? "BRING ALL 2000 HOME!" : "DODGE ANGRY SHEEP!";
             identityIcon.texture = stickers[hunter ? 43 : 44];
             if (gameplay.activeInHierarchy && !float.IsNegativeInfinity(roleChanged))
                 giftPulse[hunter ? 0 : 1] = .85f;
@@ -498,7 +438,7 @@ namespace ToyDash
             if (!receipts[0].root) return;
             var card = receipts[0].until <= receipts[1].until ? receipts[0] : receipts[1];
             var icon = slot switch {5 or 11 or 15=>8,6 or 12 or 16=>12,3=>16,4=>20,_=>26};
-            card.icon.texture = guideIcons[slot] ?? stickers[icon];
+            card.icon.texture = Resources.Load<Texture2D>("HunterHUD/g"+slot) ?? StickerTexture(icon);
             card.sender.text = AudienceName(viewer)+" sent";
             string title = slot switch {5=>"Purify",6=>"Darken",3=>"Bubble",4=>"Pillow",_=>ToyGiftQueue.Effects[slot]};
             card.gift.text = title+" x"+count;
@@ -508,11 +448,11 @@ namespace ToyDash
 
         private void RefreshHunterBoard(SheepRound round)
         {
-            ShowGuidePage(Mathf.FloorToInt((Time.time-guideStart)/6f) % guidePages.Length);
             // Count only frames where the switch overlay left the identity visible.
             if (identity.gameObject.activeSelf) identityAge += Time.deltaTime;
             identity.gameObject.SetActive(identityAge < IdentityDuration && round.Status == RoundStatus.Playing
                 && round.SwitchRemaining <= 0 && round.SwitchFeedback <= 0);
+            chatGuide.gameObject.SetActive(!identity.gameObject.activeSelf && round.SwitchRemaining <= 0 && round.SwitchFeedback <= 0);
             identity.localScale = Vector3.one * (1+.14f*Mathf.Pow(Mathf.Clamp01(1-identityAge/.3f),2));
             if(previousLikes!=likeRemainder)
             {

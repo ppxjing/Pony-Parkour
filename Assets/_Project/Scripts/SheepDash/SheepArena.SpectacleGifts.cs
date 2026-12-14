@@ -11,7 +11,8 @@ namespace ToyDash
     {
         private sealed class GiftEffect
         {
-            internal int Slot, Captures, StompIndex;
+            internal int Slot, StompIndex;
+            internal bool SuperActive;
             internal float FootSide;
             internal MirrorBurst Mirror;
             internal float FiredAt = -1f;
@@ -82,16 +83,19 @@ namespace ToyDash
         internal bool IsSpectacleGift(int slot) => slot is 9 or 13 or 17 or 18 or 19;
         internal long SpectacleDone(int slot) => spectacleDone[slot];
 
-        internal bool TryGetBlasterState(out int ammo, out float seconds)
+        private const float RocketDuration = 10f;
+        private const float RocketSuperStart = RocketDuration - 1f;
+
+        internal bool TryGetBlasterState(out float seconds, out bool super)
         {
             foreach (var gift in spectacle)
             {
-                if (gift.Slot != 13) continue;
-                ammo = 6 - gift.Captures;
-                seconds = Mathf.Max(0f, 10f - gift.Age);
+                if (gift.Slot != 13 || gift.Age >= RocketDuration) continue;
+                seconds = RocketDuration - gift.Age;
+                super = gift.SuperActive;
                 return true;
             }
-            ammo = 0;
+            super = false;
             seconds = 0f;
             return false;
         }
@@ -305,7 +309,7 @@ namespace ToyDash
                         }
                         gift.Root.gameObject.SetActive(true);
                         TickBlaster(gift, feet);
-                        duration = Mathf.Max(10f, gift.FiredAt + .55f);
+                        duration = Mathf.Max(RocketDuration, gift.FiredAt + .55f);
                         if (gift.Age >= duration) EndRocketView();
                         break;
                     case 17:
@@ -721,15 +725,18 @@ namespace ToyDash
             armor.localScale = Vector3.one * height;
             Vector3 grip = cameraPose.TransformPoint(.275f,-.235f,.4f);
             gift.Root.SetPositionAndRotation(grip, Quaternion.LookRotation(cameraPose.TransformPoint(0,0,2.3f)-grip));
-            bool armed = gift.Age < 10f && gift.Captures < 6;
+            bool armed = gift.Age < RocketDuration;
+            if (!gift.SuperActive && gift.Age >= RocketSuperStart)
+            {
+                gift.SuperActive = true;
+                foreach (var lamp in gift.Charges) lamp.sharedMaterial = rocketPaint[ArmorMesh.Heat];
+            }
             bool pressed = orbit.RocketClickAllowed && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 #if UNITY_EDITOR
             pressed &= !SheepHud.GiftPanelOpen;
 #endif
             if (armed && pressed && gift.Age >= gift.NextTick && (gift.FiredAt < 0 || gift.RocketLanded))
             {
-                gift.Captures++;
-                gift.Charges[6-gift.Captures].sharedMaterial = rocketPaint[ArmorMesh.Black];
                 gift.FiredAt = gift.Age;
                 gift.NextTick = gift.Age + .4f;
                 gift.Muzzle = grip + gift.Root.forward * (RocketTip * height);
@@ -739,12 +746,12 @@ namespace ToyDash
                 if (feedbackAudio != null) feedbackAudio.PlayOneShot(rocketThump,.78f);
             }
             float elapsed = gift.Age - gift.FiredAt;
-            bool finale = gift.Captures == 6;
+            bool finale = gift.FiredAt >= RocketSuperStart;
             float kick = Mathf.Pow(Mathf.Clamp01(1f - elapsed / .21f), 2);
             armor.localPosition = Vector3.back * (height * kick * (finale ? .55f : .39f));
             armor.localRotation = Quaternion.Euler(-kick * (finale ? 14 : 9),0,-kick*5);
             player.RocketKick = kick;
-            float spread = finale ? 1 : gift.Captures == 5 ? Mathf.SmoothStep(0,1,elapsed/.32f) : 0;
+            float spread = Mathf.SmoothStep(0, 1, (gift.Age - RocketSuperStart + .2f) / .2f);
             for (int i = 0; i < gift.Fins.Length; i++)
             {
                 int side = i == 0 ? -1 : 1;
@@ -787,7 +794,7 @@ namespace ToyDash
             ring.enabled = impact;
             ring.widthMultiplier = (1-pulse) * (finale ? .38f : .18f);
             ring.sharedMaterial = finale ? rocketPaint[ArmorMesh.Amber] : gift.Applied ? lightImpact : darkImpact;
-            gift.AimRing.enabled = gift.Age < 10 && gift.Captures < 6 && elapsed >= .4f;
+            gift.AimRing.enabled = armed && gift.Age >= gift.NextTick;
             gift.AimRing.sharedMaterial = catchMode ? lightImpact : darkImpact;
             for (int i = 0; i < ring.positionCount; i++)
             {

@@ -4,9 +4,8 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        private const float CartonSize = 1.55f;
+        private const float CartonSize = 3.8f;
         private const float FlightTime = .84f;
-        private const float LastArrival = .38f + (ParcelsPerGroup - 1) * .088f + FlightTime;
         private Transform gate, crook, castingArm, castingHand;
         private Light deliveryLight;
         private Material gatePaint, burstPaint, ribbonPaint, woolPaint;

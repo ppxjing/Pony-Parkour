@@ -6,7 +6,7 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        private Text roundTitle, finalScore, winRate, mvpName;
+        private Text roundTitle, outcome, finalScore, winRate, mvpName;
         private readonly Text[] supporterNames = new Text[3], contributions = new Text[3];
         private readonly GameObject[] supporterRows = new GameObject[3];
         private GameObject mvpDetails;
@@ -24,8 +24,12 @@ namespace ToyDash
             if (results.activeSelf && resultVersion == arena.Gifts.Version) return;
             resultVersion = arena.Gifts.Version;
             results.SetActive(true);
-            roundTitle.text = round.Status == RoundStatus.Cleared ? "ROUND CLEAR!" : "ROUND ENDED";
-            finalScore.text = $"{round.Score} / {SheepRound.TargetScore}";
+            bool won = round.Status == RoundStatus.Cleared;
+            bool lost = round.Status == RoundStatus.Failed;
+            roundTitle.text = won ? "MISSION COMPLETE!" : lost ? "ALL SHEEP LOST!" : "ROUND ENDED";
+            outcome.text = won ? "All 2000 sheep are home!" :
+                lost ? "Lifetime ranch job unlocked!" : "Sheep at the ranch";
+            finalScore.text = round.FlockText;
             double rate = 100d * round.Wins / round.FinishedRounds;
             winRate.text = $"Session Win Rate   {round.Wins} / {round.FinishedRounds}   ({rate:0.#}%)";
 
@@ -58,8 +62,8 @@ namespace ToyDash
             var area = ((RectTransform)pause.transform).rect;
             float scale = Mathf.Min(.765f, Mathf.Min(area.width / 750f, area.height / 680f));
             pauseBoard.localScale = Vector3.one * scale;
-            pauseScore.text = $"{round.Score} / {SheepRound.TargetScore}";
-            float progress = Mathf.Clamp01((float)round.Score / SheepRound.TargetScore);
+            pauseScore.text = round.FlockText;
+            float progress = Mathf.Clamp01((float)round.SheepCount / SheepRound.MaxSheep);
             pauseProgress.sizeDelta = new Vector2(432 * progress, 16);
         }
 
@@ -147,8 +151,8 @@ namespace ToyDash
                 Art("Evil_sheep", 1048, 140);
                 Art("Paused_label", 636, 221);
                 Art("Trophy", 607, 340);
-                Art("Current_score_label", 748, 334);
-                pauseScore = Label("Paused score", 900, 406, 358, 78, 66);
+                Label("Flock", 900, 344, 358, 40, 30).text = "SHEEP AT HOME";
+                pauseScore = Label("Paused flock", 900, 406, 358, 78, 66);
                 Art("Progress_track", 616, 455);
                 // Slice the caps so a short fill does not squash the rounded ends.
                 var fill = new GameObject("Progress fill", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
@@ -175,8 +179,8 @@ namespace ToyDash
             Art("Evil_sheep", 1041, 12);
             roundTitle = Label("Title", 839, 119, 393, 64, 50);
             Art("Trophy", 596, 188);
-            Art("Score_label", 729, 171);
-            finalScore = Label("Final score", 896, 232, 364, 69, 57);
+            outcome = Label("Outcome", 897, 195, 422, 33, 27);
+            finalScore = Label("Final flock", 896, 232, 364, 69, 57);
             Art("Separator_297", 557, 297);
             Art("MVP_card", 592, 336);
             Art("MVP_badge", 714, 306);

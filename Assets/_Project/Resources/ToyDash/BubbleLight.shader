@@ -12,6 +12,7 @@ Shader "ToyDash/Bubble Light"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float _Ocean;
+            float4 _Surge;
             struct Input { float4 vertex:POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
             struct Varying { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 world:TEXCOORD1; float4 color:COLOR; };
             Varying vert(Input v)
@@ -25,6 +26,22 @@ Shader "ToyDash/Bubble Light"
             }
             float4 frag(Varying i):SV_Target
             {
+                if (_Surge.x > 0)
+                {
+                    float2 p = i.uv * (_Surge.x + .5);
+                    float t = _Surge.y;
+                    float noise = sin(p.x * 5 + t * 8) * cos(p.y * 4 - t * 6)
+                                + .45 * sin(p.y * 11 + p.x * 7 + t * 13);
+                    float d = _Surge.x - length(p) + .09 * noise;
+                    float crest = 1 - smoothstep(.03, .14 + .14*t, abs(d));
+                    float glow = 1 - smoothstep(0, .55 + .55*t, abs(d - .12));
+                    float wake = d - .38 - 1.45*t + .15*noise;
+                    float foam = (1 - smoothstep(.025,.21,abs(wake))) * saturate(.68 + noise);
+                    float spray = saturate(noise - .32) * (1 - smoothstep(0,.6,abs(wake + .3)));
+                    float3 light = float3(.13,.9,1) * glow * .52
+                                 + float3(.8,1,1) * crest + float3(.46,.73,1) * (foam + spray);
+                    return float4(light, .85 * (1 - smoothstep(.72,1,t)));
+                }
                 if (_Ocean > 0)
                 {
                     float2 p = i.world.xz * 2.7;

@@ -10,7 +10,7 @@ namespace ToyDash
         private Texture2D catchPin, runPin;
         private Polarity? shownRole;
         private float roleChanged;
-        private int? shownPoints;
+        private int? shownCount;
 
         private static Texture2D RoleArt(string id) => Resources.Load<Texture2D>("ToyDash/RoleHUD/" + id);
 
@@ -33,7 +33,7 @@ namespace ToyDash
             Place(rolePin.rectTransform, 0, 0, 128, 56);
             rolePin.rectTransform.pivot = new Vector2(.5f, 0);
             rolePin.enabled = false;
-            // The supplied HUD uses the bottom meter and a brief transition cue.
+            // The supplied HUD uses the top meter and a brief transition cue.
             arena.SetRingVisible(false);
         }
 
@@ -41,7 +41,6 @@ namespace ToyDash
         {
             if (shownRole != round.Side)
             {
-                if (!shownRole.HasValue) guideStart = Time.time;
                 roleChanged = shownRole.HasValue ? Time.time : float.NegativeInfinity;
                 shownRole = round.Side;
                 bool catching = round.Side == Polarity.Catch;
@@ -49,15 +48,15 @@ namespace ToyDash
                 rolePin.texture = catching ? catchPin : runPin;
             }
             RefreshHunterBoard(round);
-            if (shownPoints != round.Score)
+            if (shownCount != round.SheepCount)
             {
-                shownPoints = round.Score;
-                score.text = $"{round.Score} / {SheepRound.TargetScore}";
+                shownCount = round.SheepCount;
+                score.text = round.FlockText;
             }
             float pulse = Mathf.Clamp01(1 - (Time.time - arena.FeedbackTime) / .35f);
             score.color = Color.Lerp(BoardInk, arena.LastContactWasCatch ? new Color(0,.65f,.23f) : Color.red, pulse);
-            score.rectTransform.anchoredPosition = new Vector2(4 + (arena.LastContactWasCatch ? 0 : 4 * pulse * Mathf.Sin(54*Time.time)), -9);
-            goalFace.color = round.Score >= .9f * SheepRound.TargetScore ?
+            score.rectTransform.anchoredPosition = new Vector2(36 + (arena.LastContactWasCatch ? 0 : 4 * pulse * Mathf.Sin(54*Time.time)), 0);
+            goalFace.color = round.SheepCount >= .9f * SheepRound.MaxSheep ?
                 Color.Lerp(Color.white, new Color(1,.88f,.48f), Mathf.PingPong(Time.time * 2, 1)) : Color.white;
         }
 

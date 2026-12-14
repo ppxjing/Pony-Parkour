@@ -1,0 +1,44 @@
+6000.3.23f1 C:/Users/30491/AppData/LocalLow/ToyDashQA14/PreyVerify14
+Hunter Catch flock=100 score=0
+Hunter catch=True score=1
+hit pause=1.500
+idle peak=19 mean=6.1
+run=0 Chase flock=100 near=2 feet=(-13.23, 0.18, -16.63) hits=4 minGap=1.200 stopDrift=0.000
+direction=W clear=4.94 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=4 active=False guard=-10.03 origin=(-13.23, 0.18, -16.63)
+stick=(0.00, 1.00)
+t=1.00 distance=4.99 near=5 bounced=0 loss=0 boost=False
+t=1.50 distance=6.74 near=7 bounced=0 loss=0 boost=False
+t=4.00 distance=12.64 near=8 bounced=0 loss=1 boost=False
+run=0 inputFrames=30 peak=22 maxAttackers=5 refresh=8 blockedErrors=0 guardLoss=0 guardEnd=0.00 unlocked=0.00 nextRefresh=0.00 minGap=1.20
+idle peak=2 mean=0.0
+run=1 Chase flock=100 near=2 feet=(-8.32, 0.18, -0.22) hits=0 minGap=999.000 stopDrift=0.000
+direction=S clear=18.35 placed=16 forward=(0.81, 0.00, -0.59)
+start wait=31 near=22 active=True guard=1.50 origin=(-5.86, 0.18, -2.02)
+stick=(0.00, -1.00)
+t=1.00 distance=15.00 near=5 bounced=4 loss=0 boost=True
+t=1.50 distance=17.50 near=3 bounced=4 loss=0 boost=False
+t=4.00 distance=22.80 near=4 bounced=4 loss=0 boost=False
+hit pause=1.500
+run=1 inputFrames=30 peak=23 maxAttackers=5 refresh=2 blockedErrors=0 guardLoss=0 guardEnd=1.53 unlocked=3.57 nextRefresh=3.57 minGap=4.63
+hit pause=1.500
+idle peak=43 mean=21.6
+run=2 Chase flock=100 near=32 feet=(-12.38, 0.72, 2.32) hits=6 minGap=1.200 stopDrift=0.195
+direction=A clear=23.42 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=2 active=False guard=-10.03 origin=(-19.40, 0.22, 5.47)
+stick=(-1.00, 0.00)
+t=1.00 distance=1.79 near=1 bounced=0 loss=0 boost=False
+t=1.50 distance=3.88 near=1 bounced=0 loss=0 boost=False
+t=4.00 distance=16.08 near=3 bounced=0 loss=0 boost=False
+run=2 inputFrames=30 peak=43 maxAttackers=5 refresh=6 blockedErrors=0 guardLoss=0 guardEnd=0.03 unlocked=0.03 nextRefresh=2.87 minGap=1.20
+hit pause=1.500
+idle peak=21 mean=12.4
+run=3 Chase flock=100 near=3 feet=(-3.91, 0.41, -15.63) hits=5 minGap=1.400 stopDrift=0.456
+direction=W clear=0.00 placed=0 forward=(0.81, 0.00, -0.59)
+start wait=31 near=0 active=False guard=-10.03 origin=(-2.45, 0.18, -19.54)
+stick=(0.00, 1.00)
+t=1.00 distance=4.05 near=0 bounced=0 loss=0 boost=False
+t=1.50 distance=6.07 near=2 bounced=0 loss=0 boost=False
+t=4.00 distance=7.21 near=11 bounced=0 loss=2 boost=False
+run=3 inputFrames=30 peak=21 maxAttackers=5 refresh=6 blockedErrors=0 guardLoss=0 guardEnd=0.03 unlocked=0.03 nextRefresh=2.07 minGap=1.33
+END

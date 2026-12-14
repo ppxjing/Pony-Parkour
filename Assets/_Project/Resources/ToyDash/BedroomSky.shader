@@ -1,4 +1,5 @@
 Shader "Hidden/ToyDash/BedroomSky" {
+ Properties { _Night ("Night", Range(0,1)) = 0 }
  SubShader {
   Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
   Cull Off ZWrite Off

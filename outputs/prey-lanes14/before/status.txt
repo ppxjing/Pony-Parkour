@@ -1,0 +1,61 @@
+ M Assets/_Project/Editor/InstallHunterMenuPanels.cs
+ M Assets/_Project/Editor/InstallToyDashPlaytest.cs
+ M Assets/_Project/Editor/SheepLabChecks.cs
+ M Assets/_Project/Editor/SheepLabWindow.cs
+ M Assets/_Project/Editor/ToyDashSmoke.cs
+ M Assets/_Project/HunterStartPage/Prefabs/HunterStartPageUI.prefab
+ M Assets/_Project/Resources/ToyDash/BedroomSky.shader
+ M Assets/_Project/Resources/ToyDash/BubbleLight.shader
+ M Assets/_Project/Scenes/ToyDash_Playtest.unity
+ M Assets/_Project/Scripts/Player/ThirdPersonMotor.cs
+ M Assets/_Project/Scripts/Player/ThirdPersonOrbitCamera.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.ActionGifts.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.Claw.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.Delivery.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.NamedSheep.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.Parcel.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.ParcelEffects.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.ProtectionBubble.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.SpectacleGifts.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs
+ M Assets/_Project/Scripts/SheepDash/SheepArena.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.AudienceEffects.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.Gifts.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.HunterBoard.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.Meter.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.Results.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.Role.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.SlotMachines.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.Switch.cs
+ M Assets/_Project/Scripts/SheepDash/SheepHud.cs
+ M Assets/_Project/Scripts/SheepDash/SheepLab.EditorOnly.cs
+ M Assets/_Project/Scripts/SheepDash/SheepRound.cs
+ M Assets/_Project/Scripts/SheepDash/ToyDashColorGrade.cs
+ M Assets/_Project/Scripts/SheepDash/ToyGiftQueue.cs
+ M Docs/AI-Handoff.md
+ M Docs/SheepLab.md
+ M Docs/SheepPolarity.md
+ M ProjectSettings/ProjectSettings.asset
+?? Assets/_Project/Editor/FollowerBake.cs
+?? Assets/_Project/Editor/FollowerBake.cs.meta
+?? Assets/_Project/Editor/FollowerCheck.cs
+?? Assets/_Project/Editor/FollowerCheck.cs.meta
+?? Assets/_Project/Resources/ToyDash/FollowerBonnet.asset
+?? Assets/_Project/Resources/ToyDash/FollowerBonnet.asset.meta
+?? Assets/_Project/Resources/ToyDash/FollowerFabric.shader
+?? Assets/_Project/Resources/ToyDash/FollowerFabric.shader.meta
+?? Assets/_Project/Resources/ToyDash/FollowerPrint.mat
+?? Assets/_Project/Resources/ToyDash/FollowerPrint.mat.meta
+?? Assets/_Project/Scripts/SheepDash/SheepArena.Outfit.cs
+?? Assets/_Project/Scripts/SheepDash/SheepArena.Outfit.cs.meta
+?? Design/Follower/
+?? Tools/SheepCountChecks.cs
+?? outputs/ChaseBar/
+?? outputs/Follower/
+?? outputs/TT-Materials/
+?? outputs/parcel/auto/
+?? outputs/parcel/giant/
+?? outputs/parcel/inside/
+?? outputs/prey-verify14/
+?? outputs/rocket-unlimited/
+?? outputs/switch-review/

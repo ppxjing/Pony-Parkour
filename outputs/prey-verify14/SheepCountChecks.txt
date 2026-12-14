@@ -1,0 +1,29 @@
+﻿PASS fresh catch round
+PASS ordinary catch
+PASS mood independent
+PASS ordinary hit and immunity
+PASS immune through 1.19 seconds
+PASS king hit
+PASS gift loss and gain
+PASS hit below zero
+PASS endpoint 0 / 2000
+PASS frozen and counted once
+PASS fresh catch round
+PASS endpoint 2000 / 2000
+PASS frozen and counted once
+PASS fresh catch round
+PASS clipped gift preview
+PASS endpoint 2000 / 2000
+PASS frozen and counted once
+PASS fresh catch round
+PASS endpoint 0 / 2000
+PASS frozen and counted once
+PASS fresh catch round
+PASS endpoint 0 / 2000
+PASS frozen and counted once
+PASS fresh catch round
+PASS endpoint 2000 / 2000
+PASS frozen and counted once
+PASS fresh catch round
+PASS manual end distinct
+﻿

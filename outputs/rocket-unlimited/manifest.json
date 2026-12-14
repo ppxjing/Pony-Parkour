@@ -1,0 +1,59 @@
+{
+  "captured_utc": "2026-12-14T07:03:10.841708+00:00",
+  "root": "E:\\TT Gaming\\Pony-Parkour",
+  "head": {
+    "exit_code": 0,
+    "output": "fa3047c1f1cffae5a4e3081d051d86c0ebd75775",
+    "error": ""
+  },
+  "working_tree": {
+    "exit_code": 0,
+    "output": "M Assets/_Project/Editor/InstallHunterMenuPanels.cs\n M Assets/_Project/Editor/InstallToyDashPlaytest.cs\n M Assets/_Project/Editor/SheepLabChecks.cs\n M Assets/_Project/Editor/SheepLabWindow.cs\n M Assets/_Project/HunterStartPage/Prefabs/HunterStartPageUI.prefab\n M Assets/_Project/Scenes/ToyDash_Playtest.unity\n M Assets/_Project/Scripts/SheepDash/SheepArena.NamedSheep.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.SpectacleGifts.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.Vacuum.cs\n M Assets/_Project/Scripts/SheepDash/SheepArena.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.HunterBoard.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Meter.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Results.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Role.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.SlotMachines.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.Switch.cs\n M Assets/_Project/Scripts/SheepDash/SheepHud.cs\n M Assets/_Project/Scripts/SheepDash/SheepLab.EditorOnly.cs\n M Assets/_Project/Scripts/SheepDash/SheepRound.cs\n M Docs/AI-Handoff.md\n M ProjectSettings/ProjectSettings.asset\n?? Assets/_Project/Editor/ChatHudPreview.cs\n?? Assets/_Project/Editor/ChatHudPreview.cs.meta\n?? Assets/_Project/Editor/FollowerBake.cs\n?? Assets/_Project/Editor/FollowerBake.cs.meta\n?? Assets/_Project/Editor/FollowerCheck.cs\n?? Assets/_Project/Editor/FollowerCheck.cs.meta\n?? Assets/_Project/Resources/ToyDash/FollowerBonnet.asset\n?? Assets/_Project/Resources/ToyDash/FollowerBonnet.asset.meta\n?? Assets/_Project/Resources/ToyDash/FollowerFabric.shader\n?? Assets/_Project/Resources/ToyDash/FollowerFabric.shader.meta\n?? Assets/_Project/Resources/ToyDash/FollowerPrint.mat\n?? Assets/_Project/Resources/ToyDash/FollowerPrint.mat.meta\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Outfit.cs\n?? Assets/_Project/Scripts/SheepDash/SheepArena.Outfit.cs.meta\n?? Design/Follower/\n?? Tools/SheepCountChecks.cs\n?? outputs/Follower/\n?? outputs/TT-Materials/\n?? outputs/rocket-unlimited/",
+    "error": ""
+  },
+  "files": [
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepArena.SpectacleGifts.cs",
+      "sha256": "fb79f4adf1ffea98134b372d0db1522b9766ae96073970e3fbf23c8dc3473734",
+      "bytes": 78393,
+      "modified_utc": "2026-12-14T07:00:41.388057+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Assets\\_Project\\Scripts\\SheepDash\\SheepHud.SlotMachines.cs",
+      "sha256": "a5f09f3e732b9b8bfe48070630832c7be22b745817fb48a13fe00e579f569f7b",
+      "bytes": 51022,
+      "modified_utc": "2026-12-14T07:00:41.826749+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\rocket-unlimited\\results.txt",
+      "sha256": "e1aca83a1303f938fe6f4fd47ff4a3b2f079cbe80ef11f2c429b9423f7ac51d7",
+      "bytes": 1239,
+      "modified_utc": "2026-12-14T07:02:59.463807+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\rocket-unlimited\\RocketUnlimited.png",
+      "sha256": "248b592a11f84c43d740ce607f04f0a6e35824580a2fd64e5ea1e11294678096",
+      "bytes": 894270,
+      "modified_utc": "2026-12-14T07:02:48.976712+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\outputs\\rocket-unlimited\\RocketSuper.png",
+      "sha256": "590f3844e6b7e7eec0107bf79f25305022595d6aa249abb77d7b8b3228475e74",
+      "bytes": 889431,
+      "modified_utc": "2026-12-14T07:02:51.527632+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Logs\\RocketFPS\\Assets\\_Project\\Editor\\RocketTimeCheck.cs",
+      "sha256": "106d10ae20cf2937c476c9a291d9adacda2f1fd6e82876091189241123fbc1af",
+      "bytes": 2217,
+      "modified_utc": "2026-12-14T07:01:02.908623+00:00"
+    },
+    {
+      "path": "E:\\TT Gaming\\Pony-Parkour\\Logs\\RocketFPS\\Assets\\_Project\\Scripts\\SheepDash\\RocketTimeProbe.cs",
+      "sha256": "b3c6ee430ca21df13c1864fbc45c2521e97cdb712db8bd5b1dbb57ea7673a52d",
+      "bytes": 583,
+      "modified_utc": "2026-12-14T07:01:02.905600+00:00"
+    }
+  ],
+  "test_result": "not evaluated by this script"
+}

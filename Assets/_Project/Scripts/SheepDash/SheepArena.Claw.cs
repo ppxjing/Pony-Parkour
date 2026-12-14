@@ -319,7 +319,7 @@ namespace ToyDash
                 BuildClaw();
             }
             var keys=Keyboard.current;
-            bool interact=closestParcel == null && keys!=null && keys.eKey.wasPressedThisFrame;
+            bool interact=keys!=null && keys.eKey.wasPressedThisFrame;
             if(!usingClaw)
             {
 #if UNITY_EDITOR
@@ -420,7 +420,7 @@ namespace ToyDash
                 if(clawShow && clawShow.enabled!=visible) clawShow.enabled=visible;
                 return;
             }
-            if(Round.Status!=RoundStatus.Playing || vacuumRoot || closestParcel!=null || credits==0)return;
+            if(Round.Status!=RoundStatus.Playing || vacuumRoot || credits==0)return;
             float size=24*Mathf.Clamp(Screen.width/1280f,.68f,2);
             var style=new GUIStyle(GUI.skin.label) {
                 alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold, fontSize=Mathf.RoundToInt(size)

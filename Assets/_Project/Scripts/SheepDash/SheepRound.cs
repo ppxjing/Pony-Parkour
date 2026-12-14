@@ -3,19 +3,23 @@ using System;
 namespace ToyDash
 {
     public enum Polarity { Catch = 1, Chase = -1 }
-    public enum RoundStatus { Setup, Playing, Paused, Cleared, Ended }
+    public enum RoundStatus { Setup, Playing, Paused, Cleared, Ended, Failed }
 
     public sealed partial class SheepRound
     {
-        public const int TargetScore = 1000;
+        public const int StartingSheep = 1000;
+        public const int MaxSheep = 2000;
+        public const int TargetScore = MaxSheep - StartingSheep;
+        public int SheepCount => StartingSheep + Score;
+        public string FlockText => $"{SheepCount} / {MaxSheep}";
+        public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
         public const int WildSheepCount = 100;
         public const float WarningSeconds = 5f;
-        public bool GiftPlaybackActive { private get; set; }
         public float SwitchRemaining { get; private set; }
         public float SwitchFeedback { get; private set; }
         public bool SwitchSaved { get; private set; }
         public long PointsToSave => SwitchRemaining > 0 ? 1 - PointsToSwitch : 0;
-        public const float ImmunitySeconds = .5f;
+        public const float ImmunitySeconds = 1.2f;
         public const float ComboWindowSeconds = 2f;
 
         public RoundStatus Status { get; private set; }
@@ -58,7 +62,7 @@ namespace ToyDash
 
         public void Force(Polarity side) => SetModeMeter(side, true);
 
-        // Gift playback and counter-gifts follow the same warning rules as ordinary meter changes.
+        // Start warnings on payout even while other effects are playing.
         public void ApplyModeGift(Polarity side) => SetModeMeter(side, false);
 
         private void SetModeMeter(Polarity side, bool immediate)
@@ -76,7 +80,7 @@ namespace ToyDash
             bool flip = force && crossing;
             if (force)
                 SwitchRemaining = SwitchFeedback = 0;
-            else if (crossing && SwitchRemaining <= 0 && !GiftPlaybackActive)
+            else if (crossing && SwitchRemaining <= 0)
             {
                 SwitchRemaining = WarningSeconds;
                 SwitchFeedback = 0;
@@ -91,7 +95,6 @@ namespace ToyDash
                     flip = crossing;
                 }
             }
-            // A deferred warning has no timer yet. Only force or an expired warning can flip sides.
             if (flip)
             {
                 Side = Side == Polarity.Catch ? Polarity.Chase : Polarity.Catch;
@@ -109,7 +112,6 @@ namespace ToyDash
                 return false;
 
             Score = 0;
-            GiftPlaybackActive = false;
             Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
             tenths = (2000L - startingBalance) * 10;
             King = false;
@@ -153,7 +155,6 @@ namespace ToyDash
 
         public float Predict(double rate)
         {
-            if (GiftPlaybackActive && SwitchRemaining <= 0) return float.PositiveInfinity;
             if (Pending) return SwitchRemaining;
             if (rate == 0 && WaitingAtCenter) return (float)(NaturalDeadline - sideSeconds) + WarningSeconds;
             if (Side == Polarity.Catch ? rate <= 0 : rate >= 0) return float.PositiveInfinity;
@@ -192,37 +193,30 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || Side != Polarity.Catch)
                 return false;
 
-            Score++;
-            CompleteIfAtTarget();
-            return true;
+            return ChangeSheep(1);
         }
 
-        internal void PenalizeGiftHit() { if (Status == RoundStatus.Playing && Score > int.MinValue) Score--; }
+        internal void PenalizeGiftHit() => ChangeSheep(-1);
+        internal void ApplyVacuumScore(int delta) => ChangeSheep(delta);
+        internal bool TryScoreGiftDefeat() => ChangeSheep(1);
 
-        internal void ApplyVacuumScore(int delta)
-        {
-            if (Status != RoundStatus.Playing) return;
-            Score = (int)Math.Max(int.MinValue, Math.Min(TargetScore, (long)Score + delta));
-            CompleteIfAtTarget();
-        }
+        internal int PreviewSheepDelta(long delta) =>
+            (int)Math.Max(-SheepCount, Math.Min(MaxSheep - SheepCount, delta));
 
-        internal bool TryScoreGiftDefeat()
+        private bool ChangeSheep(long delta)
         {
             if (Status != RoundStatus.Playing) return false;
-            Score++;
-            CompleteIfAtTarget();
+
+            // Keep signed progress for existing simulations. Clamp before narrowing to int.
+            Score += PreviewSheepDelta(delta);
+            if (SheepCount == 0 || SheepCount == MaxSheep)
+            {
+                Status = SheepCount == MaxSheep ? RoundStatus.Cleared : RoundStatus.Failed;
+                if (Status == RoundStatus.Cleared) Wins++;
+                FinishedRounds++;
+                SwitchRemaining = SwitchFeedback = 0;
+            }
             return true;
-        }
-
-        private void CompleteIfAtTarget()
-        {
-            if (Score != TargetScore)
-                return;
-
-            Wins++;
-            FinishedRounds++;
-            Status = RoundStatus.Cleared;
-            SwitchRemaining = SwitchFeedback = 0;
         }
 
         public bool TryTakeHit(int damage = 1)
@@ -230,7 +224,7 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || ImmunityRemaining > 0)
                 return false;
 
-            Score = (int)Math.Max(int.MinValue, (long)Score - damage);
+            if (damage <= 0 || !ChangeSheep(-(long)damage)) return false;
             ImmunityRemaining = ImmunitySeconds;
             Combo++;
             ComboRemaining = ComboWindowSeconds;

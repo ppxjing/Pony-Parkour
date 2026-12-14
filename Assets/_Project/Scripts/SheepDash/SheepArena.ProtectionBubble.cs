@@ -57,9 +57,8 @@ namespace ToyDash
         private Vector3 dentDirection;
         private float dentTime, bubbleBirth, nextPearl;
         private const float FlightDuration = 10f;
-        private float deepSeaSeconds;
         internal float DeepSeaBlend => Mathf.SmoothStep(0, 1,
-            Mathf.Min((FlightDuration - deepSeaSeconds) / .65f, deepSeaSeconds / .9f));
+            Mathf.Min((FlightDuration - flockFlight) / .65f, flockFlight / .9f));
 
         private Material reefMaterial;
         private readonly Transform[] reefFish = new Transform[24];
@@ -93,7 +92,7 @@ namespace ToyDash
             }
             reefSchool.SetActive(true);
             reefMaterial.SetFloat("_Fade", DeepSeaBlend);
-            float elapsed = FlightDuration - deepSeaSeconds;
+            float elapsed = FlightDuration - flockFlight;
             var cameraTransform = view.transform;
             for (int school = 0; school < 3; school++)
             {
@@ -194,6 +193,12 @@ namespace ToyDash
             }
         }
         private float bubbleMaxDiameter, flockFlight, bubbleSizeScale;
+        private const float SingleBurstRadius = 4f;
+        private const float WaveRadius = 10f, WaveDuration = .55f;
+        private MeshRenderer bubbleWave;
+        private MaterialPropertyBlock waveProperties;
+        private float waveStart, waveRadius, waveInner;
+        private bool singleBubble;
         private readonly System.Collections.Generic.HashSet<Sheep> bubbleContacts = new();
         public float ProtectionSeconds { get; private set; }
         public float BubbleFlightSeconds { get; private set; }
@@ -202,7 +207,9 @@ namespace ToyDash
 #if UNITY_EDITOR
         public string ActiveBubbleSender => BubbleSender;
 #endif
-        internal void QueueBounceBubble(int count, string name, string avatar) => bubbleQueue.Enqueue((count, name, avatar));
+        internal const int MaxBubbleCombo = 50;
+        internal void QueueBounceBubble(int count, string name, string avatar) =>
+            bubbleQueue.Enqueue((Mathf.Min(count, MaxBubbleCombo), name, avatar));
 
         private void LandBubbleFlock()
         {
@@ -226,10 +233,11 @@ namespace ToyDash
             bubbleQueue.Clear();
             if (pearls) pearls.Clear();
             if (waterLight) waterLight.SetActive(false);
+            if (bubbleWave) bubbleWave.enabled = false;
             if (reefSchool) reefSchool.SetActive(false);
             bubbleContacts.Clear();
             LandBubbleFlock();
-            ProtectionSeconds = BubbleFlightSeconds = flockFlight = deepSeaSeconds = 0;
+            ProtectionSeconds = BubbleFlightSeconds = flockFlight = 0;
             BubbleCombo = 0;
             if (player) player.SetBubbleFlight(false);
             if (protectionShell) protectionShell.gameObject.SetActive(false);
@@ -241,35 +249,35 @@ namespace ToyDash
             ProtectionSeconds = Mathf.Max(0, ProtectionSeconds - dt);
             BubbleFlightSeconds = Mathf.Max(0, BubbleFlightSeconds - dt);
             flockFlight = Mathf.Max(0, flockFlight - dt);
-            deepSeaSeconds = Mathf.Max(0, deepSeaSeconds - dt);
             if (ProtectionSeconds <= 0 && bubbleQueue.Count > 0)
             {
                 var gift = bubbleQueue.Dequeue();
                 GiftCue(ToyGiftQueue.BubbleSlot);
                 BubbleCombo = gift.Count;
+                singleBubble = gift.Count == 1;
                 bubbleBirth = Time.time;
                 dentTime = float.NegativeInfinity;
-                bubbleSizeScale = gift.Count >= 10 && gift.Count < 50 ? .5f : 1f;
+                bubbleSizeScale = gift.Count >= 10 && gift.Count < MaxBubbleCombo ? .5f : 1f;
                 BubbleSender = gift.Name;
                 BubbleAvatar = gift.Avatar;
                 ProtectionSeconds = Mathf.Min(10f, 2f + gift.Count);
                 bubbleContacts.Clear();
                 if (gift.Count >= 10) BubbleFlightSeconds = FlightDuration;
-                if (gift.Count >= 50) flockFlight = FlightDuration;
-                if (gift.Count >= 100)
+                if (gift.Count == MaxBubbleCombo)
                 {
-                    deepSeaSeconds = FlightDuration;
+                    flockFlight = FlightDuration;
                     reefOrigin = player.FootPosition;
                 }
             }
             player.SetBubbleFlight(BubbleFlightSeconds > 0);
             TickWaterLight();
-            if (deepSeaSeconds > 0 || (reefSchool && reefSchool.activeSelf)) DrawReefFish();
+            if (flockFlight > 0 || (reefSchool && reefSchool.activeSelf)) DrawReefFish();
             if (flockFlight > 0)
             {
                 foreach (var sheep in flock) DriftSheep(sheep, dt);
             }
             else if (driftingFlock.Count > 0) LandBubbleFlock();
+            if (bubbleWave && bubbleWave.enabled) AdvanceBubbleWave();
             if (ProtectionSeconds <= 0f)
             {
                 BubbleCombo = 0;
@@ -307,30 +315,40 @@ namespace ToyDash
             float diameter = Diameter(BubbleCombo);
             foreach (var sheep in flock)
             {
-                // Follows stays set while the flock is hostile, until purification.
-                if (sheep.Follows && Round.Side == Polarity.Catch)
+                if (!CanBubbleHit(sheep))
                 {
                     bubbleContacts.Remove(sheep);
                     continue;
                 }
-                var agent = sheep.Agent;
-                if (!agent || !agent.isOnNavMesh || sheep.MagnetPull || sheep.Trap != null) continue;
-                Vector3 start = agent.transform.position;
+                Vector3 start = sheep.Agent.transform.position;
                 Vector3 center = start + Vector3.up * .45f;
                 if (Vector3.Distance(capsule.center, center) > diameter * .5f + .3f * sheep.Size)
                 {
                     bubbleContacts.Remove(sheep);
                     continue;
                 }
-                if (bubbleContacts.Contains(sheep)) continue;
-                Vector3 direction = Vector3.ProjectOnPlane(start - capsule.center, Vector3.up).normalized;
-                if (direction == Vector3.zero) direction = player.transform.forward;
-                if (!player.TryReceiveSheepImpact(-direction * 7f + Vector3.up * 5f, .2f, .12f)) continue;
+                bool deep = flockFlight > 0;
+                if (bubbleContacts.Contains(sheep) || (deep && (sheep.BubbleBouncing || (bubbleWave && bubbleWave.enabled)))) continue;
+                Vector3 direction = BubbleOutward(start, capsule.center);
+                if (!player.TryReceiveSheepImpact(-direction * 7f + Vector3.up * 5f, .2f, .12f, deep ? .45f : 1f)) continue;
                 bubbleContacts.Add(sheep);
-                Vector3 end = start + direction * 4f;
-                if (agent.Raycast(end, out var edge)) end = edge.position;
-                BeginSheepJump(sheep, start, end, direction, .75f, Vector3.up * 2.5f, true);
-                sheep.BubbleBouncing = true;
+                BounceSheep(sheep, start, direction);
+                if (deep) StartBubbleWave(capsule.center, diameter * .5f);
+                else if (singleBubble)
+                {
+                    foreach (var other in flock)
+                    {
+                        if (other == sheep || !CanBubbleHit(other)) continue;
+                        var pos = other.Agent.transform.position;
+                        if ((pos + Vector3.up * .45f - capsule.center).sqrMagnitude <= SingleBurstRadius * SingleBurstRadius)
+                            BounceSheep(other, pos, BubbleOutward(pos, capsule.center));
+                    }
+                    for (int i = 0; i < 36; i++)
+                    {
+                        var radial = Quaternion.Euler(0, i * 10f, 0) * Vector3.forward;
+                        EmitPearl(capsule.center, radial * (SingleBurstRadius / .5f), .16f, .5f);
+                    }
+                }
                 Vector3 contact = (center - capsule.center).normalized;
                 BurstFilm(center, contact);
                 BubbleCombo--;
@@ -357,6 +375,75 @@ namespace ToyDash
                 EmitPearl(capsule.center + drift * diameter * .33f, drift, .18f, .85f);
             }
             protectionShell.gameObject.SetActive(true);
+        }
+
+        private Vector3 BubbleOutward(Vector3 position, Vector3 origin)
+        {
+            var radial = Vector3.ProjectOnPlane(position - origin, Vector3.up).normalized;
+            return radial == Vector3.zero ? player.transform.forward : radial;
+        }
+
+        private void StartBubbleWave(Vector3 origin, float radius)
+        {
+            if (!bubbleWave)
+            {
+                var ring = new GameObject("Bubble surge", typeof(MeshFilter), typeof(MeshRenderer));
+                ring.transform.SetParent(transform, false);
+                ring.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                bubbleWave = ring.GetComponent<MeshRenderer>();
+                bubbleWave.sharedMaterial = waterMaterial;
+                bubbleWave.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                waveProperties = new MaterialPropertyBlock();
+            }
+            waveStart = Time.time;
+            waveInner = radius;
+            waveRadius = 0;
+            bubbleWave.transform.SetPositionAndRotation(origin, Quaternion.Euler(90, 0, 0));
+            bubbleWave.enabled = true;
+            for (int i = 0; i < 48; i++)
+            {
+                var radial = Quaternion.Euler(0, i * 7.5f, 0) * Vector3.forward;
+                EmitPearl(origin + radial * radius, radial * ((WaveRadius - radius) / WaveDuration)
+                    + Vector3.up * (i % 5 * .65f), .12f + .055f * (i % 4), WaveDuration);
+            }
+            AdvanceBubbleWave();
+        }
+
+        private void AdvanceBubbleWave()
+        {
+            float progress = Mathf.Clamp01((Time.time - waveStart) / WaveDuration);
+            // Allow for inward drift between frames without missing a crossing.
+            float previous = Mathf.Max(0, waveRadius - 2.1f * Time.deltaTime);
+            waveRadius = Mathf.Lerp(waveInner, WaveRadius, progress);
+            var origin = bubbleWave.transform.position;
+            // Sweep the distance travelled this frame, including the last frame at 10 m.
+            foreach (var sheep in flock)
+            {
+                if (sheep.BubbleBouncing || !CanBubbleHit(sheep)) continue;
+                var pos = sheep.Agent.transform.position;
+                float distance = (pos + Vector3.up * .45f - origin).sqrMagnitude;
+                if (distance < previous * previous || distance > waveRadius * waveRadius) continue;
+                var outward = BubbleOutward(pos, origin);
+                BounceSheep(sheep, pos, outward);
+                EmitPearl(pos + Vector3.up * .45f, outward * 3f + Vector3.up * 5f, .27f, .38f);
+            }
+            bubbleWave.transform.localScale = Vector3.one * (2f * (waveRadius + .5f));
+            waveProperties.SetVector("_Surge", new Vector4(waveRadius, progress, 0, 0));
+            bubbleWave.SetPropertyBlock(waveProperties);
+            bubbleWave.enabled = progress < 1;
+        }
+
+        // Hostile sheep retain Follows until purification.
+        private bool CanBubbleHit(Sheep sheep) =>
+            !(sheep.Follows && Round.Side == Polarity.Catch) && sheep.Agent && sheep.Agent.isOnNavMesh
+            && !sheep.MagnetPull && sheep.Trap == null;
+
+        private void BounceSheep(Sheep sheep, Vector3 start, Vector3 direction)
+        {
+            Vector3 end = start + direction * 4f;
+            if (sheep.Agent.Raycast(end, out var edge)) end = edge.position;
+            BeginSheepJump(sheep, start, end, direction, .75f, Vector3.up * 2.5f, true);
+            sheep.BubbleBouncing = true;
         }
     }
 }

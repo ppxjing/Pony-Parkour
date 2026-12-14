@@ -38,11 +38,13 @@ namespace ToyDash
         private readonly List<Sheep> rankedFollowers = new();
 
         private static float FollowerPadding(Sheep sheep) =>
-            sheep.Follows && sheep.NamedCount > 0 ? .25f * (NamedScale - 1f) : 0f;
+            (sheep.Dressed ? -WildRadius * (1f - FollowerScale) : 0f) +
+            (sheep.Follows && sheep.NamedCount > 0 ? .25f * (NamedScale - 1f) : 0f);
 
         private void JoinFollowerChain(Sheep sheep)
         {
             sheep.Follows = true;
+            SetFollowerOutfit(sheep, Round.Side == Polarity.Catch);
             sheep.CatchTime = Time.time;
             sheep.CatchOrder = ++nextCatchOrder;
             sheep.NextPathUpdate = 0f;

@@ -11,20 +11,15 @@ namespace ToyDash
 #if UNITY_EDITOR
         [SerializeField] private GameObject giftPanel;
 #endif
-        [SerializeField] private InputField firstScore;
-        [SerializeField] private Text setupError, score, sideLabel, warning, catchRanks, chaseRanks, result;
+        [SerializeField] private Text score, sideLabel, warning, catchRanks, chaseRanks, result;
         [SerializeField] private Slider polarity;
-        [SerializeField] private Text setupSide, pauseScore;
-        [SerializeField] private Button catchMode, chaseMode;
+        [SerializeField] private Text pauseScore;
         private static readonly Color Plum = new Color32(77, 29, 62, 255);
         private RawImage startArt;
-        private RawImage catchSelection, chaseSelection;
-        private Texture2D catchActive, catchIdle, runActive, runIdle;
         private bool starting;
         
         private bool ending, configuring = true;
         private int displayedGiftVersion = -1;
-        private Polarity openingMode = Polarity.Catch;
 
         private void Awake()
         {
@@ -45,13 +40,7 @@ namespace ToyDash
 
             BuildRoleHud();
             BuildSwitchHud();
-            catchMode ??= (setup.transform.Find("Catch") ?? setup.transform.Find("Catch Sheep"))?.GetComponent<Button>();
-            chaseMode ??= (setup.transform.Find("Chase") ?? setup.transform.Find("Run Away"))?.GetComponent<Button>();
-            if (catchMode == null || chaseMode == null)
-                return;
-
             BuildRoundBriefing();
-            SelectMode(openingMode);
         }
 
         private static Texture2D RoundTexture(string id) => Resources.Load<Texture2D>("RoundResults/" + id);
@@ -100,27 +89,22 @@ namespace ToyDash
         private void BuildRoundBriefing()
         {
             var start = setup.transform.Find("Start Round").GetComponent<Button>();
-            var board = MenuBoard(setup, "Mode_panel", 0, 9.5f);
-            catchActive = RoundTexture("Catch_active");
-            catchIdle = RoundTexture("Catch_idle");
-            runActive = RoundTexture("Run_active");
-            runIdle = RoundTexture("Run_idle");
-            chaseSelection = MenuButton(board, chaseMode, runIdle, -239, 115.5f);
-            catchSelection = MenuButton(board, catchMode, catchActive, 239, 115.5f);
-            startArt = MenuButton(board, start, RoundTexture("Start_face"), .5f, -220);
-
-            setupSide.transform.SetParent(board, false);
-            setupSide.gameObject.SetActive(true);
-            // Rasterize the caption at twice its display size for the scaled menu.
-            Place(setupSide.rectTransform, 0, -134, 1680, 88);
-            setupSide.rectTransform.localScale = Vector3.one * .5f;
-            setupSide.text = "Gifts change the sheep's mood!";
-            setupSide.alignment = TextAnchor.MiddleCenter;
-            setupSide.fontStyle = FontStyle.BoldAndItalic;
-            setupSide.resizeTextForBestFit = false;
-            setupSide.fontSize = 64;
-            setupSide.color = new Color32(4, 35, 40, 255);
-            setupSide.raycastTarget = false;
+            var board = MenuBoard(setup, "Cream_fill_82pct", 0, 0);
+            Place(Artwork(board, RoundTexture("Opaque_border"), "Border").rectTransform, 0, 0, 682, 808);
+            Place(Artwork(board, RoundTexture("Header_plate"), "Banner").rectTransform, 0, 358, 495, 123);
+            BoardLabel(board, "TOY RANCH", 0, 360, 385, 65, 46);
+            Place(Artwork(board, RoundTexture("Happy_sheep"), "Sheep").rectTransform, 0, 245, 131, 118);
+            BoardLabel(board, "You're the shepherdess at Toy Ranch.", 0, 154, 594, 45, 30);
+            BoardLabel(board, "1000 of your 2000 toy sheep ran away!", 0, 109, 594, 45, 29);
+            BoardLabel(board, "Find them all in Toy World.", 0, 65, 594, 46, 32);
+            BoardLabel(board, "Catch sheep to bring them home.", 0, -4, 590, 40, 26);
+            BoardLabel(board, "Harder hits cost more sheep. Lose them all", 0, -42, 590, 40, 25);
+            BoardLabel(board, "and you'll work here for life!", 0, -80, 590, 40, 25);
+            BoardLabel(board, "Chat and gifts affect the flock's mood.", 0, -140, 590, 40, 25);
+            BoardLabel(board, "Darkness makes sheep angry. Dodge their charges!", 0, -177, 600, 40, 24);
+            BoardLabel(board, "Purify the flock to calm it down.", 0, -214, 590, 40, 25);
+            startArt = MenuButton(board, start, RoundTexture("Start_face"), 0, -294);
+            BoardLabel(board, "WASD   Move     Shift   Sprint     Space   Jump", 0, -356, 580, 34, 21);
 
             var cancel = endConfirmation.transform.Find("Cancel").GetComponent<Button>();
             var end = endConfirmation.transform.Find("End Round").GetComponent<Button>();
@@ -160,16 +144,6 @@ namespace ToyDash
             }
             if (portrait && portrait.texture) Destroy(portrait.texture);
         }
-        public void ChooseCatch() => SelectMode(Polarity.Catch);
-        public void ChooseChase() => SelectMode(Polarity.Chase);
-
-        private void SelectMode(Polarity mode)
-        {
-            openingMode = mode;
-            catchSelection.texture = mode == Polarity.Catch ? catchActive : catchIdle;
-            chaseSelection.texture = mode == Polarity.Chase ? runActive : runIdle;
-        }
-
         public void PressStartRound()
         {
             if (!starting)
@@ -185,7 +159,7 @@ namespace ToyDash
             startArt.color = Color.white;
             starting = false;
         }
-        public void StartRound() => BeginRound((int)openingMode * (SheepRound.StartingBalanceLimit / 2));
+        public void StartRound() => BeginRound(SheepRound.StartingBalanceLimit / 2);
 
         private void BeginRound(int balance)
         {
@@ -221,11 +195,7 @@ namespace ToyDash
             arena.EndRound();
         }
 
-        public void NextRound()
-        {
-            SelectMode(Polarity.Catch);
-            configuring = true;
-        }
+        public void NextRound() => StartRound();
 
         private void Update()
         {
@@ -264,7 +234,7 @@ namespace ToyDash
             UpdateBubbleHud(round.Status == RoundStatus.Playing);
 
             bool paused = round.Status == RoundStatus.Paused;
-            bool complete = round.Status == RoundStatus.Cleared || round.Status == RoundStatus.Ended;
+            bool complete = round.IsComplete;
             setup.SetActive(configuring);
             gameplay.SetActive(!configuring && !complete && !arena.ClawActive && !arena.VacuumActive);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
