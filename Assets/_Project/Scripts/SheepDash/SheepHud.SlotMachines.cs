@@ -679,6 +679,7 @@ namespace ToyDash
 
         private void ShowSpectacleToast(int slot, string name)
         {
+            if (slot == 17) QueueGiftVideo("ToyTrain.mp4");
             spectacleCombo = slot == lastSpectacleSlot && name == lastSpectacleSender && spectacleToastUntil > Time.time
                 ? spectacleCombo + 1 : 1;
             lastSpectacleSlot = slot;

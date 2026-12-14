@@ -38,7 +38,12 @@ namespace ToyDash
 #endif
                 return;
             }
-            if (slot == ToyGiftQueue.ClawSlot) { arena.QueueClaw(); return; }
+            if (slot == ToyGiftQueue.ClawSlot)
+            {
+                arena.QueueClaw();
+                QueueGiftVideo("ClawMachine.mp4");
+                return;
+            }
             if (slot == ToyGiftQueue.ParcelSlot) { arena.QueueParcelGroup(); return; }
             if (slot == ToyGiftQueue.VacuumSlot) { arena.QueueVacuum(name, avatar); return; }
             if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(name, avatar); return; }

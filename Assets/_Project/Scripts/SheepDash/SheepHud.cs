@@ -131,6 +131,7 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            if (videoFrame) Destroy(videoFrame.gameObject);
             if (switchPanels) Destroy(switchPanels);
             if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
@@ -232,6 +233,7 @@ namespace ToyDash
                 UpdateLikeBox(round.Status == RoundStatus.Playing);
             }
             UpdateBubbleHud(round.Status == RoundStatus.Playing);
+            UpdateGiftVideo(round);
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;
