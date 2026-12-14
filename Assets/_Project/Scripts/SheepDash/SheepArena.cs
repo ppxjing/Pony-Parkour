@@ -351,6 +351,7 @@ namespace ToyDash
 
         private void LateUpdate()
         {
+            if (SheepHud.CinematicPlaying) return;
 #if UNITY_EDITOR
             // Zero delta time alone would still allow spawning, contacts and gift emissions.
             if (SheepHud.GiftPanelOpen) { feedbackAudio.Tick(true,false,0); PauseVacuumAudio(true); PauseDisco(true); return; }
@@ -605,6 +606,13 @@ namespace ToyDash
                 float fov = BaseFov + DryerFocus * 10f + dryerPulse * 4f + (player.StarBoostActive ? 8f : player.IsSprinting ? 6f : 0f) + (flockFlight > 0 ? 7f : 0f) +
                     hitPulse * (LastContactWasCatch ? 1.5f : -4f);
                 if (RocketViewActive) fov = 72f + player.RocketKick * 4f + hitPulse * 2f;
+                else if (disco && orbit && orbit.StageBlend > 0)
+                {
+                    // Widen the lens if a wall prevents the stage camera from pulling back.
+                    float stageFov = 2f * Mathf.Rad2Deg * Mathf.Atan(
+                        Mathf.Tan(BaseFov * .5f * Mathf.Deg2Rad) * orbit.StageZoomCompensation);
+                    fov = Mathf.Lerp(fov, stageFov, orbit.StageBlend);
+                }
                 view.fieldOfView = Mathf.Lerp(view.fieldOfView, fov, 1f - Mathf.Exp(-22f * Time.deltaTime));
             }
 

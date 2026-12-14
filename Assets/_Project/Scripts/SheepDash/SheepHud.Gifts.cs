@@ -280,11 +280,6 @@ namespace ToyDash
             ShowGiftPanel(false);
             if (slot == ToyGiftQueue.WakeSlot)
                 ReceiveGift("WakeOwner", 1);
-            else if (slot == ToyGiftQueue.ClawSlot)
-            {
-                if (ReceiveGift(ToyGiftQueue.Commands[slot], count))
-                    arena.RequestClawPreview();
-            }
             else if (slot == 2)
             {
                 bool repeat = count >= 50;
@@ -364,10 +359,13 @@ namespace ToyDash
             }
         }
 
+#endif
         private void OnDisable()
         {
+            StopGiftVideo();
+#if UNITY_EDITOR
             if (GiftPanelOpen) ShowGiftPanel(false);
-        }
 #endif
+        }
     }
 }

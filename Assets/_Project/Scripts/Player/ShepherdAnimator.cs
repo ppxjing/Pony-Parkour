@@ -71,6 +71,19 @@ namespace Adventure.Player
         }
 
         internal bool RidingVacuum, VacuumWin;
+        private static readonly int[] DanceStates = {
+            Animator.StringToHash("Call"), Animator.StringToHash("PointLoop"),
+            Animator.StringToHash("PointSend"), Animator.StringToHash("PointComplete")
+        };
+        internal bool Dancing { get; private set; }
+        internal float DanceSway;
+        private int danceIndex;
+
+        internal void ToggleDance()
+        {
+            Dancing = !Dancing;
+            danceIndex = 0;
+        }
 
         private void Update()
         {
@@ -120,6 +133,15 @@ namespace Adventure.Player
                 playSpeed = Mathf.Clamp(speed / Mathf.Max(.1f, motor.MoveSpeed) * 1.5f, .7f, 1.7f);
             }
 
+            if (Dancing && state == IdleState && !RidingVacuum && !motor.BananaAirborne && !motor.Swimming)
+            {
+                var clip = animator.GetCurrentAnimatorStateInfo(0);
+                if (clip.shortNameHash == DanceStates[danceIndex] && !animator.IsInTransition(0) &&
+                    clip.normalizedTime >= .94f)
+                    danceIndex = (danceIndex + 1) % DanceStates.Length;
+                state = DanceStates[danceIndex];
+                playSpeed = 1.35f;
+            }
             PlayMotion(state, playSpeed);
         }
 
@@ -136,6 +158,14 @@ namespace Adventure.Player
             if (motor.BananaAirborne || motor.BananaSlowRemaining > 0f)
             {
                 PoseBananaReaction();
+                return;
+            }
+            if (Dancing && current == DanceStates[danceIndex])
+            {
+                hips.Rotate(yawSource.forward, 8 * DanceSway, Space.World);
+                if (spine) spine.Rotate(yawSource.up, 17 * DanceSway, Space.World);
+                if (leftArm) leftArm.Rotate(yawSource.forward, -38 + 32 * DanceSway, Space.World);
+                if (rightArm) rightArm.Rotate(yawSource.forward, 38 + 32 * DanceSway, Space.World);
                 return;
             }
             swimBlend = Mathf.MoveTowards(swimBlend, motor.Swimming ? 1f : 0f, Time.deltaTime * 5);

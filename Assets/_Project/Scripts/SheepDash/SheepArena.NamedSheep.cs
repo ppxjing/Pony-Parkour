@@ -260,6 +260,8 @@ namespace ToyDash
 
         private void OnGUI()
         {
+            if (SheepHud.CinematicPlaying) return;
+            DrawDanceHint();
             DrawClawHud();
             DrawVacuumHud();
             DrawParcelHint();

@@ -33,6 +33,7 @@ public static class BuildShepherdCharacter
         Add("Run", "Running");
         Add("TurnLeft", "TurnLeft");
         Add("TurnRight", "TurnRight");
+        foreach (var clip in new[] { "Call", "PointLoop", "PointSend", "PointComplete" }) Add(clip, clip);
         // No jump clip in the source model: hold the running pose, slowed, while airborne.
         var jump = sm.AddState("Jump");
         jump.motion = clips["Running"];

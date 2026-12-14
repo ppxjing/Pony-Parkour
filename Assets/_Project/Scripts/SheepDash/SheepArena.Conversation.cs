@@ -247,7 +247,12 @@ namespace ToyDash
         private static Texture2D MamaBubbleTexture()
         {
             if (mamaBubbleTexture) return mamaBubbleTexture;
-            const int w = 176, h = 132, tail = 30, border = 6;
+            return mamaBubbleTexture = CreateSpeechBubble(176);
+        }
+
+        private static Texture2D CreateSpeechBubble(int w)
+        {
+            const int h = 132, tail = 30, border = 6;
             const float radius = 34f;
             var outline = new Color32(66, 44, 58, 255);
             var fill = new Color32(255, 255, 255, 255);
@@ -274,10 +279,10 @@ namespace ToyDash
                 float d = Mathf.Min(BodyDistance(x + .5f, y + .5f), TailDistance(x + .5f, y + .5f));
                 pixels[y * w + x] = d > 0 ? clear : d > -border ? outline : fill;
             }
-            mamaBubbleTexture = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "MAMA bubble", wrapMode = TextureWrapMode.Clamp };
-            mamaBubbleTexture.SetPixels32(pixels);
-            mamaBubbleTexture.Apply();
-            return mamaBubbleTexture;
+            var bubble = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "MAMA bubble", wrapMode = TextureWrapMode.Clamp };
+            bubble.SetPixels32(pixels);
+            bubble.Apply();
+            return bubble;
         }
 
         private Sheep Nearby(Sheep from)

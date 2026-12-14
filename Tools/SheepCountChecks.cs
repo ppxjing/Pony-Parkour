@@ -12,6 +12,11 @@ internal static class SheepCountChecks
 
     static void Main()
     {
+        var train = new SheepRound();
+        Check(train.TryStart(0) && train.PenalizeTrainHit() == 10 && train.SheepCount == 990, "train hit costs 10");
+        train.ApplyVacuumScore(-983);
+        Check(train.PenalizeTrainHit() == 7 && train.Status == RoundStatus.Failed &&
+            train.SheepCount == 0 && train.PenalizeTrainHit() == 0, "train loss capped at remaining flock");
         var r = new SheepRound();
         void Start()
         {

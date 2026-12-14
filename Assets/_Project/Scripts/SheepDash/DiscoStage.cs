@@ -99,16 +99,21 @@ namespace ToyDash
             BuildFloor();
             BuildLights();
             song = gameObject.AddComponent<AudioSource>();
-            song.clip = Resources.Load<AudioClip>("ToyDash/WakeOwner");
+            song.clip = Resources.Load<AudioClip>("ToyDash/SixSevenChorus") ?? Resources.Load<AudioClip>("ToyDash/WakeOwner");
             song.volume = .76f * PlayerPrefs.GetFloat("hunter-menu-music-volume", .65f);
             song.priority = 32;
             song.Play();
             AnimateStage();
         }
 
+        internal Vector3 HeadAnchor => body.TransformPoint(new Vector3(0, 2.25f, 0));
+        internal bool LeaderVisible => body && body.gameObject.activeInHierarchy && platform.localScale.y > .5f;
+
         private void BuildLeader()
         {
-            body = Pivot(platform, "Six Seven", new(0,2.8f,0));
+            var leader = Pivot(platform, "Leader", new(0,-.47f,0));
+            leader.localScale = Vector3.one * 4f;
+            body = Pivot(leader, "Six Seven", new(0,2.8f,0));
             var loop = new Vector3[17];
             for (int i = 0; i < loop.Length; i++)
             {
@@ -135,7 +140,7 @@ namespace ToyDash
                 for (int f = 0; f < 4; f++)
                     Oval(arms[i],white,new(side*2.26f,.17f,-.62f+f*.15f),new(.46f,.18f,.17f));
                 Oval(arms[i],white,new(side*1.81f,.29f,-.58f),new(.23f,.43f,.21f));
-                shoes[i] = Pivot(platform,"Sneaker",new(side*1.17f,.62f,0));
+                shoes[i] = Pivot(leader,"Sneaker",new(side*1.17f,.62f,0));
                 Oval(shoes[i],white,new(0,0,-.13f),new(1.28f,.29f,1.36f));
                 Oval(shoes[i],red,new(0,.19f,-.13f),new(1.24f,.62f,1.3f));
                 for (int j=0;j<3;j++)
@@ -168,7 +173,7 @@ namespace ToyDash
             {
                 int side = i*2-1;
                 var tint = i == 0 ? ice : pink;
-                var tower = Pivot(platform,"Speaker",new(side*4.3f,0,.8f));
+                var tower = Pivot(platform,"Speaker",new(side*7.6f,0,1.7f));
                 Part(tower,PrimitiveType.Cube,dark,new(0,2,0),new(1.74f,4,1.3f));
                 for (int j=0;j<3;j++)
                 {
@@ -183,7 +188,7 @@ namespace ToyDash
                 lamp.range = 9;
                 lamp.intensity = 3;
             }
-            ball = Oval(platform,white,new(0,6.15f,0),Vector3.one*1.15f);
+            ball = Oval(platform,white,new(0,10.85f,0),Vector3.one*1.15f);
             for (int j=0;j<4;j++)
                 for (int k=0;k<12;k++)
                 {
@@ -235,7 +240,7 @@ namespace ToyDash
             RenderSettings.ambientLight = Color.Lerp(ambient,new Color(.12f,.09f,.31f),night);
             foreach (var (lamp,color) in daylight)
                 if (lamp) lamp.color = Color.Lerp(color,new Color(.26f,.19f,.55f),night);
-            Framing = Mathf.SmoothStep(0,1,age / 1.4f) * night;
+            Framing = Mathf.SmoothStep(0,1,age / 1.1f) * Mathf.SmoothStep(0,1,(12-age)*1.4f);
             float reveal = Mathf.SmoothStep(0,1,(age-.65f)*1.2f) * Mathf.SmoothStep(0,1,12-age);
             platform.localScale = new(1,Mathf.Max(.001f,reveal),1);
             platform.gameObject.SetActive(reveal > .01f);

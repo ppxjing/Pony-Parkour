@@ -1,11 +1,15 @@
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using Adventure.Player;
 
 namespace ToyDash
 {
     public sealed partial class SheepArena
     {
         private DiscoStage disco;
+        private ShepherdAnimator dancer;
         internal bool DiscoPlaying => disco;
         private float previousDistance;
         private int dancePlaces, danceRipples;
@@ -26,7 +30,20 @@ namespace ToyDash
             public bool Dancing, Approaching;
         }
 
-        public void WakeOwner()
+        private static Texture2D danceBubble;
+        private Texture2D discoPortrait;
+        private string discoSender;
+
+        private System.Collections.IEnumerator LoadDiscoPortrait(DiscoStage stage, string url)
+        {
+            using var request = UnityWebRequestTexture.GetTexture(url);
+            request.timeout = 8;
+            yield return request.SendWebRequest();
+            if (stage && stage == disco && request.result == UnityWebRequest.Result.Success)
+                discoPortrait = DownloadHandlerTexture.GetContent(request);
+        }
+
+        public void WakeOwner(string sender = null, string avatar = null)
         {
             if (disco || Round.Status != RoundStatus.Playing) return;
             if (!view) view = Camera.main;
@@ -51,6 +68,10 @@ namespace ToyDash
                 roomMusic.mute = true;
             }
             disco.Begin();
+            discoSender = SheepHud.AudienceName(sender);
+            if (System.Uri.TryCreate(avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
+                disco.StartCoroutine(LoadDiscoPortrait(disco, avatar));
+            dancer = player.GetComponentInChildren<ShepherdAnimator>();
             GiftRipple(origin, new Color(1,.2f,.78f));
         }
 
@@ -66,9 +87,69 @@ namespace ToyDash
             if (!disco.Advance()) StopDisco();
             else if (orbit && !usingClaw)
             {
-                orbit.DistanceOverride = Mathf.Lerp(previousDistance, 4.6f, disco.Framing);
-                orbit.StageLift = 1.25f * disco.Framing;
+                // Fit the highest hop without zooming in and out on every beat.
+                var feet = player.FootPosition;
+                var stage = disco.transform;
+                var direction = Vector3.ProjectOnPlane(stage.position - feet, Vector3.up);
+                float scale = stage.localScale.x;
+                float top = stage.position.y + 21.5f * scale;
+                float bottom = Mathf.Min(feet.y, stage.position.y);
+                float center = Mathf.Lerp(bottom, Mathf.Max(top, feet.y + 2f), .54f);
+                float tan = Mathf.Tan(BaseFov * .5f * Mathf.Deg2Rad);
+                // Leave 24% above the headphones for the meter and badge, 21% below for score.
+                float depth = Mathf.Max(0, direction.magnitude - 2f * scale);
+                float distance = Mathf.Max((center - bottom) / (.58f * tan),
+                    (top - center) / (.52f * tan) - depth);
+                distance = Mathf.Max(distance, 14f * scale / (.9f * tan * view.aspect) - depth);
+                orbit.StageCenter = new Vector3(feet.x, center, feet.z);
+                orbit.StageAim = Quaternion.LookRotation(direction.sqrMagnitude > .25f ? direction : stage.forward);
+                orbit.StageBlend = disco.Framing;
+                orbit.DistanceOverride = Mathf.Lerp(previousDistance, distance, disco.Framing);
             }
+            if (!disco || !dancer || usingClaw || !player.enabled) return;
+            if (Keyboard.current?.eKey.wasPressedThisFrame == true) dancer.ToggleDance();
+            dancer.DanceSway = disco.Sway;
+        }
+
+        private void DrawDanceHint()
+        {
+            if (!disco || !view || Time.timeScale <= 0 || Round.Status != RoundStatus.Playing ||
+                Event.current.type != EventType.Repaint) return;
+            float h = Mathf.Min(Screen.width / 6f, Mathf.Clamp(Screen.height * .055f, 34, 62));
+            var ink = new Color32(66, 44, 58, 255);
+            var style = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter, richText = false, wordWrap = false,
+                clipping = TextClipping.Clip, fontStyle = FontStyle.Bold,
+                fontSize = Mathf.RoundToInt(h * .43f), normal = { textColor = ink }
+            };
+            if (disco.LeaderVisible)
+            {
+                var head = view.WorldToScreenPoint(disco.HeadAnchor);
+                if (head.z > view.nearClipPlane && head.x >= 0 && head.x <= Screen.width && head.y > 0)
+                {
+                    float width = Mathf.Clamp(style.CalcSize(new GUIContent(discoSender)).x + 1.4f*h, 2*h, 6*h);
+                    var tag = new Rect(Mathf.Clamp(head.x - width/2, 0, Screen.width - width),
+                        Mathf.Max(Screen.height * .175f, Screen.height - head.y - h), width, h);
+                    GUI.DrawTexture(tag, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, ink, 0, h/2);
+                    if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
+                    var face = discoPortrait ? discoPortrait : defaultViewerPortrait;
+                    if (face) GUI.DrawTexture(new Rect(tag.x+.08f*h, tag.y+.08f*h, .84f*h, .84f*h),
+                        face, ScaleMode.ScaleAndCrop, true, 0, Color.white, 0, .42f*h);
+                    style.normal.textColor = Color.white;
+                    GUI.Label(new Rect(tag.x+h, tag.y, width-1.25f*h, h), discoSender, style);
+                }
+            }
+            if (!dancer || !player.enabled || usingClaw) return;
+            if (!danceBubble) danceBubble = CreateSpeechBubble(490);
+            var box = new Rect(Mathf.Min(Screen.width*.58f, Screen.width-5*h), Screen.height*.69f, 4.8f*h, h);
+            GUI.DrawTexture(new Rect(box.x, box.y, box.width, h*132/102), danceBubble);
+            GUI.DrawTexture(new Rect(box.x+.22f*h, box.y+.16f*h, .72f*h, .68f*h),
+                Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(1,.8f,.2f), 0, .14f*h);
+            style.normal.textColor = ink;
+            GUI.Label(new Rect(box.x+.22f*h, box.y, .72f*h, h), "E", style);
+            GUI.Label(new Rect(box.x+h, box.y, box.width-1.16f*h, h),
+                dancer.Dancing ? "Stop dancing" : "Join the dance", style);
         }
 
         private void DanceSheep(Sheep sheep)
@@ -128,6 +209,11 @@ namespace ToyDash
 
         internal void StopDisco()
         {
+            if (dancer && dancer.Dancing) dancer.ToggleDance();
+            dancer = null;
+            if (discoPortrait) Destroy(discoPortrait);
+            discoPortrait = null;
+            discoSender = null;
             if (!disco) return;
             disco.Restore();
             Destroy(disco.gameObject);
@@ -135,7 +221,7 @@ namespace ToyDash
             if (orbit)
             {
                 orbit.DistanceOverride = previousDistance;
-                orbit.StageLift = 0;
+                orbit.StageBlend = 0;
             }
             if (roomMusic) roomMusic.mute = roomWasMuted;
             foreach (var sheep in flock)

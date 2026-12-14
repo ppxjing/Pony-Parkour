@@ -141,6 +141,7 @@ namespace ToyDash
   }
   bool WantsToQuit(){if(quitAllowed||socket==null||socket.State!=WebSocketState.Open)return true;quitting=true;BeginClose(true);return false;}
   void OnGUI(){
+        if(SheepHud.CinematicPlaying)return;
         if(!string.IsNullOrEmpty(status))GUI.Box(new Rect(20,20,600,55),status);}
   void OnDestroy(){archive?.Dispose();Application.wantsToQuit-=WantsToQuit;cancel?.Cancel();socket?.Abort();socket?.Dispose();cancel?.Dispose();}
  }

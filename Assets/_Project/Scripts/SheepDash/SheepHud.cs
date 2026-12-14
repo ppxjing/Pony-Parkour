@@ -131,7 +131,8 @@ namespace ToyDash
 
         private void OnDestroy()
         {
-            if (videoFrame) Destroy(videoFrame.gameObject);
+            StopGiftVideo();
+            if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
             if (switchPanels) Destroy(switchPanels);
             if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
@@ -202,6 +203,7 @@ namespace ToyDash
         {
             FitGameplayViewport();
             SheepRound round = arena.Round;
+            if (currentVideo != null) { UpdateGiftVideo(round); return; }
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null)
             {
@@ -233,7 +235,7 @@ namespace ToyDash
                 UpdateLikeBox(round.Status == RoundStatus.Playing);
             }
             UpdateBubbleHud(round.Status == RoundStatus.Playing);
-            UpdateGiftVideo(round);
+            if (BeginCinematic(round)) return;
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;

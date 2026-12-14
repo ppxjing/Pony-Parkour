@@ -1126,8 +1126,7 @@ namespace ToyDash
                     float height = Mathf.Min(1.35f + .65f * trainCombo, TrainHeadroom(feet));
                     Vector3 outward = train.Lane.right * Mathf.Sign(localFeet.x);
                     Vector3 push = localFeet.z > travel ? (direction + outward).normalized : outward;
-                    Round.PenalizeGiftHit();
-                    LastDamage = 1;
+                    LastDamage = Round.PenalizeTrainHit();
                     player.TryReceiveGiftGust(push, height);
                     PlayContactFeedback(false, feet);
                     EmitActionBurst(feet + Vector3.up, Color.yellow, 15, push * 4f);

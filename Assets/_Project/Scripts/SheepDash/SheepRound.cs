@@ -13,7 +13,7 @@ namespace ToyDash
         public int SheepCount => StartingSheep + Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
-        public const int WildSheepCount = 100;
+        public const int WildSheepCount = 300;
         public const float WarningSeconds = 5f;
         public float SwitchRemaining { get; private set; }
         public float SwitchFeedback { get; private set; }
@@ -197,6 +197,12 @@ namespace ToyDash
         }
 
         internal void PenalizeGiftHit() => ChangeSheep(-1);
+        internal int PenalizeTrainHit()
+        {
+            int before = SheepCount;
+            ChangeSheep(-10);
+            return before - SheepCount;
+        }
         internal void ApplyVacuumScore(int delta) => ChangeSheep(delta);
         internal bool TryScoreGiftDefeat() => ChangeSheep(1);
 

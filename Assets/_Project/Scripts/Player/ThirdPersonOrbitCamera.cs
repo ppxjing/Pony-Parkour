@@ -50,7 +50,11 @@ namespace Adventure.Player
         internal float TrainFocus { get; set; }
         internal float FootFocus { get; set; }
         internal float FootLift { get; set; }
-        internal float StageLift { get; set; }
+        internal float StageBlend { get; set; }
+        internal float StageZoomCompensation => StageBlend < .99f ? 1f :
+            Mathf.Clamp(DistanceOverride / Mathf.Max(currentDistance, .1f), 1f, 2.5f);
+        internal Vector3 StageCenter { get; set; }
+        internal Quaternion StageAim { get; set; } = Quaternion.identity;
         private float FollowDistance => (DistanceOverride > 0f ? DistanceOverride : distance) * (1f - .55f * SpringFocus)
             + FootFocus * 3.6f + WindFocus * 5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
@@ -125,7 +129,7 @@ namespace Adventure.Player
         private void LateUpdate()
         {
             if (target == null || input == null) return;
-            if (GamePauseMenu.IsAnyPaused) return;
+            if (GamePauseMenu.IsAnyPaused || ToyDash.SheepHud.CinematicPlaying) return;
 #if UNITY_EDITOR
             if (ToyDash.SheepHud.GiftPanelOpen) return;
 #endif
@@ -158,7 +162,10 @@ namespace Adventure.Player
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0);
                 return;
             }
-            pivot = Vector3.Lerp(pivot, target.position + ParcelOffset * Mathf.Clamp01(ParcelFocus * 1.8f) + Vector3.up * (StageLift + FootFocus * .75f - FootLift), 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+            var followPoint = target.position + ParcelOffset * Mathf.Clamp01(ParcelFocus * 1.8f)
+                + Vector3.up * (FootFocus * .75f - FootLift);
+            pivot = Vector3.Lerp(pivot, Vector3.Lerp(followPoint, StageCenter, StageBlend),
+                1f - Mathf.Exp(-followSharpness * Time.deltaTime));
             float framingPitch = Mathf.Lerp(pitch, Mathf.Max(pitch, 60f), PillowFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 59f), TrainFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
@@ -167,6 +174,7 @@ namespace Adventure.Player
                 windYaw = Mathf.Cos(yaw * Mathf.Deg2Rad) >= 0 ? 0 : 180;
             else
                 aim = Quaternion.Slerp(aim, Quaternion.Euler(16, windYaw, 0), WindFocus);
+            aim = Quaternion.Slerp(aim, StageAim, StageBlend);
             smoothedRotation = DirectLook ? aim :
                 Quaternion.Slerp(smoothedRotation, aim, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
             PlaceCamera(false);

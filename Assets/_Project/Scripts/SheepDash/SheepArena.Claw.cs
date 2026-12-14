@@ -40,11 +40,14 @@ namespace ToyDash
         bool Golden => cycle>0 ? goldenInFlight :
             !goldenSpent && clawSeconds>0 && clawSeconds<=PlaySeconds-GoldenAfter;
         internal bool ClawActive => usingClaw;
-        internal void QueueClaw() => credits++;
-#if UNITY_EDITOR
-        bool clawPreviewRequested;
-        internal void RequestClawPreview() => clawPreviewRequested = !usingClaw;
-#endif
+        bool autoEnterClaw;
+        internal void QueueClaw()
+        {
+            credits++;
+            autoEnterClaw = !usingClaw;
+        }
+        internal bool CinematicEffectBusy => usingClaw || autoEnterClaw || vacuumRoot || dryerModel ||
+            DiscoPlaying || trainGifts.Count > 0 || spectacle.Exists(gift => gift.Slot is 17 or 19);
 
         void BuildClaw()
         {
@@ -102,9 +105,6 @@ namespace ToyDash
 
         void ExitClaw()
         {
-#if UNITY_EDITOR
-            clawPreviewRequested=false;
-#endif
             if(!usingClaw) return;
             usingClaw=false;
             if(clawShow) clawShow.enabled=false;
@@ -332,16 +332,12 @@ namespace ToyDash
                 BuildClaw();
             }
             var keys=Keyboard.current;
-            bool interact=keys!=null && keys.eKey.wasPressedThisFrame;
+            bool interact=!DiscoPlaying && keys!=null && keys.eKey.wasPressedThisFrame;
             if(!usingClaw)
             {
-#if UNITY_EDITOR
-                interact |= clawPreviewRequested;
-#endif
+                interact |= autoEnterClaw;
                 if(!interact || credits==0 || !view) { ParkClaw(); return; }
-#if UNITY_EDITOR
-                clawPreviewRequested=false;
-#endif
+                autoEnterClaw=false;
                 EnterClaw();
             }
             else if(interact && cycle==0 && summary==0) { ExitClaw(); return; }
@@ -424,6 +420,7 @@ namespace ToyDash
 
         void DrawClawHud()
         {
+            if (DiscoPlaying) return;
             if(usingClaw)
             {
                 bool visible=Round.Status==RoundStatus.Playing;
@@ -439,7 +436,7 @@ namespace ToyDash
                 alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold, fontSize=Mathf.RoundToInt(size)
             };
             var rect=new Rect(0,Screen.height*.84f-size,Screen.width,size*2);
-            string text=$"[E]   Claw Machine   × {credits}";
+            string text=$"[E]   Claw Machine   脳 {credits}";
             style.normal.textColor=new Color(.14f,.035f,.015f);
             GUI.Label(rect,text,style);
             rect.y-=2;

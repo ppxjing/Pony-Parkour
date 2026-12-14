@@ -29,19 +29,10 @@ namespace ToyDash
 
         private void Schedule(int slot,string name,string avatar,string viewerId)
         {
-            if (slot == ToyGiftQueue.WakeSlot)
+            if (slot == ToyGiftQueue.WakeSlot && arena.DiscoPlaying) return;
+            if (CinematicFile(slot) != null)
             {
-                if (arena.DiscoPlaying) return;
-                arena.WakeOwner();
-#if UNITY_EDITOR
-                if (arena.DiscoPlaying) executed[slot]++;
-#endif
-                return;
-            }
-            if (slot == ToyGiftQueue.ClawSlot)
-            {
-                arena.QueueClaw();
-                QueueGiftVideo("ClawMachine.mp4");
+                QueueCinematic(slot, name, avatar);
                 return;
             }
             if (slot == ToyGiftQueue.ParcelSlot) { arena.QueueParcelGroup(); return; }
