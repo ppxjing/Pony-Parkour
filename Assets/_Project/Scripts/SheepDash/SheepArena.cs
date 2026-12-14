@@ -249,6 +249,7 @@ namespace ToyDash
 
         private void Start()
         {
+            SleepingQuilt.Install(player, Round, this);
             BuildClaw();
             var music = FindFirstObjectByType<LevelBackgroundMusic>();
             if (music && music.TryGetComponent(out roomMusic))
