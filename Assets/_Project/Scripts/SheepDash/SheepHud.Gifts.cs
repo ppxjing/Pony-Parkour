@@ -8,12 +8,16 @@ namespace ToyDash
     public sealed partial class SheepHud
     {
         private readonly ToyGiftQueue giftQueue = new ToyGiftQueue();
-        public bool ReceiveLiveGift(string command,int count,string name,string avatar,string viewerId = null)
+        public bool ReceiveLiveGift(string command,int count,string name,string avatar,string viewerId = null, bool paid = false)
         {
             if (!string.Equals(command, "web_like", System.StringComparison.OrdinalIgnoreCase))
             {
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
-                ShowReceipt(giftQueue.LastAcceptedSlot, count, name);
+                int slot = giftQueue.LastAcceptedSlot;
+                PreloadGift(slot);
+                if (paid && arena && arena.Round != null && (arena.Round.Status == RoundStatus.Playing || arena.Round.Status == RoundStatus.Paused))
+                    RecordPaidGift(slot, count, viewerId, name, avatar);
+                ShowReceipt(slot, count, name);
                 return true;
             }
             if (count <= 0) return false;
@@ -49,7 +53,7 @@ namespace ToyDash
             likeBoxLabel.gameObject.SetActive(playing && !arena.VacuumActive && (arena.LikeChestPlaying || pendingLikeBoxes > 0));
             if (!playing) return;
 
-            if (Time.deltaTime > 0f && !arena.LikeChestPlaying && pendingLikeBoxes > 0)
+            if (Time.deltaTime > 0f && !arena.LikeChestPlaying && !arena.HoldFieldStarts && pendingLikeBoxes > 0)
             {
                 arena.StartLikeChest();
                 pendingLikeBoxes--;
@@ -62,19 +66,26 @@ namespace ToyDash
             if (likeBoxLabel.text != message) likeBoxLabel.text = message;
                     }
 
+        private const int OwnerPrice = ToyGiftQueue.OwnerPrice;
         private static readonly (string Name, int Price, int Slot)[] panelGifts = {
             ("香蕉皮", 1, ToyGiftQueue.BananaSlot), ("星星加速", 1, 1), ("枕头遮挡", 1, ToyGiftQueue.PillowSlot),
-            ("弹飞泡泡", 10, ToyGiftQueue.BubbleSlot), ("冠名大羊", 10, 2), ("净化羊群", 10, 5), ("黑化羊群", 10, 6),
-            ("净化骰子", 20, 7), ("黑化骰子", 20, 8), ("影分身", 30, 9),
-            ("电吹风", 100, ToyGiftQueue.HairDryerSlot), ("火箭炮支援", 100, 13), ("牧场音乐盒", 199, 14),
-            ("扫地机器人", 299, ToyGiftQueue.VacuumSlot), ("玩具火车过境", 500, 17), ("快递盒捕捉", 500, ToyGiftQueue.ParcelSlot),
-            ("黑洞穿越", 1000, -1), ("娃娃机", 1000, ToyGiftQueue.ClawSlot), ("主人的大脚", 1000, 19), ("唤醒主人(单次)", 3000, ToyGiftQueue.WakeSlot)
+            ("弹飞泡泡", 30, ToyGiftQueue.BubbleSlot), ("冠名大羊", 30, 2),
+            ("净化骰子", 20, 7), ("黑化骰子", 20, 8), ("影分身", 100, 9),
+            ("电吹风", 100, ToyGiftQueue.HairDryerSlot), ("火箭炮支援", 299, 13), ("牧场音乐盒", 199, 14),
+            ("扫地机器人", 299, ToyGiftQueue.VacuumSlot), ("玩具火车过境", ToyGiftQueue.TrainPrice, 17), ("快递盒捕捉", 500, ToyGiftQueue.ParcelSlot),
+            ("黑洞穿越", 1000, -1), ("娃娃机", ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot), ("主人的大脚", OwnerPrice, 19), ("唤醒主人", OwnerPrice, ToyGiftQueue.WakeSlot),
+            ("巨掌拍飞", 1, ToyGiftQueue.PalmSlot),
+            ("净化羊群 S", 10, 5), ("黑化羊群 S", 10, 6),
+            ("净化羊群 M", 0, 11), ("黑化羊群 M", 0, 12),
+            ("净化羊群 L", 0, 15), ("黑化羊群 L", 0, 16)
         };
 #if UNITY_EDITOR
+        public static bool GiftHidden(int slot) => slot == ToyGiftQueue.PillowSlot;
+
         public static int? LabGiftPrice(int slot)
         {
             foreach (var gift in panelGifts)
-                if (slot >= 0 && gift.Slot == slot) return gift.Price;
+                if (slot >= 0 && gift.Slot == slot && gift.Price > 0) return gift.Price;
             return null;
         }
 
@@ -160,7 +171,8 @@ namespace ToyDash
             }
 
             Control("Close", 1536, 80, 80, 80).onClick.AddListener(() => ShowGiftPanel(false));
-            var magnet = Control("Magnet", 1020, 80, 188, 52);
+            var magnet = Control("Magnet", 836, 259, 286, 59);
+            magnet.image.sprite = null;
             magnet.colors = ColorBlock.defaultColorBlock;
             magnet.image.color = GiftMint;
             Caption(magnet.transform, "磁铁  F10", 0, 0, 178, 27, Color.white);
@@ -170,12 +182,27 @@ namespace ToyDash
             {
                 int index = i;
                 var gift = panelGifts[i];
-                var tile = Control("Gift " + (i + 1), 249 + i % 5 * 293.5f, rows[i / 5], 286, 121);
+                // Keep baked icons and shortcuts aligned. Split the two push cells by tier.
+                int lane = System.Array.IndexOf(pushSlots, gift.Slot);
+                int cell = i < 5 ? i : i + 2;
+                if (GiftHidden(gift.Slot))
+                {
+                    // Keep the baked icon grid and keyboard positions aligned.
+                    var cover = Artwork(board, Texture2D.whiteTexture, "Hidden gift");
+                    cover.transform.SetSiblingIndex(magnet.transform.GetSiblingIndex());
+                    cover.color = new Color32(255, 233, 188, 255);
+                    cover.raycastTarget = false;
+                    Place(cover.rectTransform, 249 + cell % 5 * 293.5f - 835.5f, 470.5f - rows[cell / 5], 290, 128);
+                    continue;
+                }
+                bool palm = gift.Slot == ToyGiftQueue.PalmSlot;
+                var tile = lane >= 0 ? Control(gift.Name, 249 + lane % 2 * 293.5f, 320 + lane / 2 * 42, 286, 41)
+                    : palm ? Control("Palm", 836, 197, 286, 59) : Control("Gift " + (i + 1), 249 + cell % 5 * 293.5f, rows[cell / 5], 286, 121);
                 tile.interactable = gift.Slot >= 0;
                 tile.onClick.AddListener(() => { selectedGift = index; RefreshGiftLabels(); });
                 var frame = new GameObject("Selected", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
                 frame.transform.SetParent(tile.transform, false);
-                Place(frame.rectTransform, 0, 0, 289, 125);
+                Place(frame.rectTransform, 0, 0, 289, lane >= 0 ? 43 : palm ? 61 : 125);
                 frame.sprite = rounded;
                 frame.type = Image.Type.Sliced;
                 frame.pixelsPerUnitMultiplier = .46f;
@@ -183,11 +210,26 @@ namespace ToyDash
                 frame.color = GiftMint;
                 frame.raycastTarget = false;
                 giftFrames[i] = frame;
-                string name = gift.Slot == ToyGiftQueue.WakeSlot ? "唤醒主人" : gift.Name;
-                Caption(tile.transform, name, 61, 12, 148, 27, GiftInk, true);
+                if (palm || lane >= 0)
+                {
+                    tile.image.sprite = null;
+                    tile.colors = ColorBlock.defaultColorBlock;
+                    tile.image.color = palm ? new Color32(255, 233, 188, 255) :
+                        lane % 2 == 0 ? new Color32(184, 247, 242, 255) : new Color32(255, 205, 222, 255);
+                    Caption(tile.transform, gift.Name, -49, 0, 165, 24, GiftInk);
+                    if (lane >= 0)
+                    {
+                        Caption(tile.transform, pushPoints[lane / 2] + " 点", 83, 0, 105, 22, GiftInk);
+                        continue;
+                    }
+                    Coin(tile.transform, 50, 0, 32);
+                    Caption(tile.transform, gift.Price.ToString(), 99, 0, 65, 24, GiftInk);
+                    continue;
+                }
+                Caption(tile.transform, gift.Name, 61, 12, 148, 27, GiftInk, true);
                 Coin(tile.transform, 4, -30, 34);
                 Caption(tile.transform, gift.Price.ToString(), 75, -30, 99, 30, new Color32(151, 61, 8, 255), true);
-                string key = gift.Slot < 0 ? "待接入" : (i >= 10 ? "Shift+" : "") + ((i + 1) % 10);
+                string key = gift.Slot < 0 ? "待接入" : (cell >= 10 ? "Shift+" : "") + ((cell + 1) % 10);
                 Caption(tile.transform, key, 91, 43, 84, 19, new Color32(112, 86, 65, 255));
             }
 
@@ -217,25 +259,22 @@ namespace ToyDash
         private void RefreshGiftLabels()
         {
             var gift = panelGifts[selectedGift];
-            bool single = gift.Slot == ToyGiftQueue.WakeSlot;
             bool bubble = gift.Slot == ToyGiftQueue.BubbleSlot;
-            if (single) selectedMultiplier = 0;
             while (bubble && giftMultipliers[selectedMultiplier] > SheepArena.MaxBubbleCombo)
                 selectedMultiplier--;
             for (int i = 0; i < giftFrames.Length; i++)
-                giftFrames[i].enabled = i == selectedGift;
+                if (giftFrames[i]) giftFrames[i].enabled = i == selectedGift;
             for (int i = 0; i < multiplierButtons.Length; i++)
             {
                 var b = multiplierButtons[i];
                 b.gameObject.SetActive(!bubble || giftMultipliers[i] <= SheepArena.MaxBubbleCombo);
-                b.interactable = !single || i == 0;
                 bool active = i == selectedMultiplier;
                 b.image.color = active ? GiftMint : new Color32(240, 216, 180, 255);
                 b.GetComponentInChildren<Text>(true).color = active ? Color.white : b.interactable ? GiftInk : Color.grey;
             }
             int count = giftMultipliers[selectedMultiplier];
-            giftSummary.text = single ? gift.Name : $"{gift.Name} ×{count}";
-            giftTotal.text = (gift.Price * count).ToString();
+            giftSummary.text = $"{gift.Name} ×{count}";
+            giftTotal.text = gift.Price > 0 ? (gift.Price * count).ToString() : "—";
         }
 
         private static int PreviewCount(Keyboard keyboard)
@@ -275,12 +314,10 @@ namespace ToyDash
         private void PreviewPanelGift(int index, int count)
         {
             int slot = panelGifts[index].Slot;
-            if (slot < 0) return;
+            if (slot < 0 || GiftHidden(slot)) return;
             if (slot == ToyGiftQueue.BubbleSlot) count = Mathf.Min(count, SheepArena.MaxBubbleCombo);
             ShowGiftPanel(false);
-            if (slot == ToyGiftQueue.WakeSlot)
-                ReceiveGift(ToyGiftQueue.Commands[slot], 1);
-            else if (slot == 2)
+            if (slot == 2)
             {
                 bool repeat = count >= 50;
                 ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, repeat ? "Test Rancher" : "Test Shepherd", null,
@@ -329,7 +366,12 @@ namespace ToyDash
                 Key key = i == 9 ? Key.Digit0 : (Key)((int)Key.Digit1 + i);
                 Key pad = i == 9 ? Key.Numpad0 : (Key)((int)Key.Numpad1 + i);
                 if (keyboard[key].wasPressedThisFrame || keyboard[pad].wasPressedThisFrame)
-                    PreviewPanelGift(i + (keyboard.shiftKey.isPressed ? 10 : 0), PreviewCount(keyboard));
+                {
+                    int cell = i + (keyboard.shiftKey.isPressed ? 10 : 0);
+                    int index = cell is 5 or 6 ? System.Array.FindIndex(panelGifts, g => g.Slot == cell)
+                        : cell < 5 ? cell : cell - 2;
+                    PreviewPanelGift(index, PreviewCount(keyboard));
+                }
             }
         }
 

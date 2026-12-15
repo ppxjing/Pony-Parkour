@@ -9,7 +9,6 @@ namespace ToyDash
         private const int PointsPerPip = 20;
         private readonly Queue<(int slot, string name, string avatar)> pendingDice = new();
         private readonly Text[] diceTiles = new Text[10];
-        private readonly Text[] diceDeltas = new Text[10];
         private readonly (int slot, string name, string avatar, int face)[] diceRolls =
             new (int, string, string, int)[10];
         private Text commentNotice;
@@ -154,7 +153,7 @@ namespace ToyDash
                 label.supportRichText = false;
                 label.raycastTarget = false;
                 diceTiles[i] = label;
-                var delta = Instantiate(label, tile.transform);
+                var delta = Instantiate(label, gameplay.transform);
                 delta.name = "Progress per die";
                 Place(delta.rectTransform, 0, 70, 134, 48);
                 delta.resizeTextForBestFit = false;
@@ -162,7 +161,9 @@ namespace ToyDash
                 delta.fontSize = 30;
                 delta.GetComponent<Outline>().effectColor = i < 5 ? new Color32(6, 52, 65, 255) : new Color32(62, 12, 82, 255);
                 delta.GetComponent<Outline>().effectDistance = new Vector2(2, -2);
-                diceDeltas[i] = delta;
+                delta.color = i >= 5 ? new Color(1f, .66f, .92f) : new Color(.55f, 1f, .94f);
+                delta.gameObject.SetActive(false);
+                flights[i / 5, ButtonFlights + i % 5] = new PushFlight { Label = delta };
                 tile.SetActive(false);
             }
         }
@@ -267,6 +268,7 @@ namespace ToyDash
         {
             var queue = diceHands[lane];
             var hand = queue.Peek();
+            if (arena.HoldFieldStarts && hand.shown == 0) return;
             int start = lane * 5;
             var caption = diceCaptions[lane];
             while (hand.shown < hand.count)
@@ -276,7 +278,7 @@ namespace ToyDash
                 diceCount++;
                 StartDiceModel(i);
                 arena.GiftCue(diceRolls[i].slot);
-                diceNamePlates[i].enabled = diceTiles[i].enabled = diceDeltas[i].enabled = false;
+                diceNamePlates[i].enabled = diceTiles[i].enabled = false;
                 dicePreviews[i].rectTransform.anchoredPosition = Vector2.zero;
                 diceGroups[i].gameObject.SetActive(true);
             }
@@ -350,8 +352,13 @@ namespace ToyDash
             var result = diceRolls[i];
             bool dark = result.slot == 8;
             int delta = (dark ? 1 : -1) * (result.face + 1) * PointsPerPip * tenths / 10;
-            ShowGiftDirection(delta);
-            QueuePressure(delta, result.name, result.avatar);
+            var motion = diceThrows[i];
+            var flight = flights[i / 5, ButtonFlights + i % 5];
+            flight.DieOrigin = motion.landing + Vector2.up * (65f * motion.size);
+            flight.Label.transform.SetAsLastSibling();
+            StartFlight(flight, delta, result.name, result.avatar, false);
+            flight.Label.gameObject.SetActive(true);
+            DrawFlight(flight, i / 5);
 #if UNITY_EDITOR
             executed[result.slot]++;
 #endif
@@ -360,10 +367,6 @@ namespace ToyDash
             tile.text = diceModels[i] ? AudienceName(result.name) :
                 $"[{result.face + 1}]  {AudienceName(result.name)}";
             diceNamePlates[i].enabled = tile.enabled = true;
-            var score = diceDeltas[i];
-            score.text = delta.ToString("+0;-0;0");
-            score.color = dark ? new Color(1f, .66f, .92f) : new Color(.55f, 1f, .94f);
-            score.enabled = true;
         }
     }
 }

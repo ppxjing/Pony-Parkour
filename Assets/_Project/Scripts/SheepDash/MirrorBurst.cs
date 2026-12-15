@@ -12,7 +12,6 @@ namespace ToyDash
         public Vector3 Feet;
         Camera cam;
         Transform[] echoes;
-        bool featured;
         Vector3 origin, right, up, normal;
         Mesh mesh;
         Material lightMat, ghost;
@@ -25,7 +24,7 @@ namespace ToyDash
         static readonly Color Blue = new Color(.035f,.35f,1);
         static readonly Color Violet = new Color(.35f,.13f,1);
 
-        public void Setup(Camera camera, Transform[] actors, Vector3 start, bool first)
+        public void Setup(Camera camera, Transform[] actors, Vector3 start)
         {
             var echo = Resources.Load<Shader>("ToyDash/MirrorEcho");
             var glow = Resources.Load<Shader>("ToyDash/MirrorLight");
@@ -33,7 +32,6 @@ namespace ToyDash
             { enabled = false; return; }
             cam = camera;
             echoes = actors;
-            featured = first;
             Feet = origin = start;
             right = cam.transform.right;
             up = cam.transform.up;
@@ -52,7 +50,6 @@ namespace ToyDash
                 r.sharedMaterials = slots;
                 r.shadowCastingMode = ShadowCastingMode.Off;
             }
-            if (!featured) { enabled=false; return; }
             for (int i=0;i<3;i++)
                 for (int j=0;j<16;j++) history[i,j]=start+Vector3.up*.85f;
             var holder = new GameObject("Prism trails");
@@ -163,7 +160,7 @@ namespace ToyDash
         }
         void LateUpdate()
         {
-            if(!cam || !featured || Time.deltaTime<=0) return;
+            if(!cam || Time.deltaTime<=0) return;
             vertices.Clear(); colors.Clear(); indices.Clear();
             float t=Age;
             key.transform.position=origin+Vector3.up*2-normal*1.25f;

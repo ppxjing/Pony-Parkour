@@ -379,6 +379,9 @@ namespace ToyDash
             if (decisive) RecordDuel(winner == hostDisc);
             ReleaseVacuum();
             Round.ApplyVacuumScore(duelPayout);
+#if UNITY_EDITOR
+            LabApplied[ToyGiftQueue.VacuumSlot] += 1;
+#endif
             RefreshMovement();
         }
 
@@ -403,9 +406,9 @@ namespace ToyDash
             if (orbit) orbit.SnapToTarget();
         }
 
-        private void ResetVacuum()
+        private void ResetVacuum(bool keepWaiting = false)
         {
-            vacuumQueue.Clear();
+            if (!keepWaiting) vacuumQueue.Clear();
             ReleaseVacuum();
         }
 

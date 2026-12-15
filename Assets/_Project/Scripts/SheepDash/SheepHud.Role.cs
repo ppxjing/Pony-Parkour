@@ -10,6 +10,8 @@ namespace ToyDash
         private Texture2D catchPin, runPin;
         private Polarity? shownRole;
         private int? shownCount;
+        private float countJumpStart = float.NegativeInfinity;
+        private bool countIncreased;
 
         private static Texture2D RoleArt(string id) => Resources.Load<Texture2D>("ToyDash/RoleHUD/" + id);
 
@@ -45,14 +47,28 @@ namespace ToyDash
                 rolePin.texture = catching ? catchPin : runPin;
             }
             RefreshHunterBoard(round);
+            DrawFlockCount(round);
+        }
+
+        private void DrawFlockCount(SheepRound round)
+        {
+            // Claw catches already scored during play. Reveal them together on arrival.
+            if (arena.ClawResultFlying) return;
             if (shownCount != round.SheepCount)
             {
+                if (shownCount.HasValue)
+                {
+                    countIncreased = round.SheepCount > shownCount.Value;
+                    countJumpStart = Time.time;
+                }
                 shownCount = round.SheepCount;
-                score.text = round.FlockText;
+                score.text = round.SheepCount.ToString();
             }
-            float pulse = Mathf.Clamp01(1 - (Time.time - arena.FeedbackTime) / .35f);
-            score.color = Color.Lerp(BoardInk, arena.LastContactWasCatch ? new Color(0,.65f,.23f) : Color.red, pulse);
-            score.rectTransform.anchoredPosition = new Vector2(CountX + (arena.LastContactWasCatch ? 0 : 4 * pulse * Mathf.Sin(54*Time.time)), 0);
+            float t = Mathf.Clamp01((Time.time - countJumpStart) / .3f);
+            float jump = t < 1f ? Mathf.Sin(Mathf.PI * t) : 0f;
+            score.color = Color.Lerp(BoardInk, countIncreased ? new Color(0,.65f,.23f) : Color.red, jump);
+            score.rectTransform.anchoredPosition = new Vector2(CountX, 10f * jump);
+            score.rectTransform.localScale = Vector3.one * (.5f + .06f * jump);
             goalFace.color = round.SheepCount >= .9f * SheepRound.MaxSheep ?
                 Color.Lerp(Color.white, new Color(1,.88f,.48f), Mathf.PingPong(Time.time * 2, 1)) : Color.white;
         }

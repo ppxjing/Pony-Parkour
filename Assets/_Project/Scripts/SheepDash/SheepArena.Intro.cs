@@ -1,20 +1,19 @@
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace ToyDash
 {
     public sealed partial class SheepArena
     {
         // The round remains in setup. StartRound disposes of this temporary flock.
-        private bool practiced, jumped, staged, caught, angry, dropped, previewHit;
+        internal bool IntroMoved { get; private set; }
+        internal bool IntroCaught => caught;
+        private bool caught, angry;
         private Vector3 introForward, introRight, introOrigin;
         private SleepingQuilt quilt;
         private float musicLevel;
         internal SheepRound IntroRound { get; private set; }
-        private readonly Vector3[] turnFrom = new Vector3[6];
-        private Vector3 chaseOrigin;
-        private bool turning, fired;
         private float warningElapsed;
-        private float escapeSign;
         internal static AudioClip IntroTone(float a,float b,float seconds) =>
             MakeContactSound("Ranch phone",a,b,seconds);
 
@@ -54,229 +53,204 @@ namespace ToyDash
             previousPlayerFeet = introOrigin;
         }
 
+        private bool introStation, introHit;
+        private float chaseAge, hitAge;
+        internal bool IntroHitComplete => introHit && hitAge>=.62f;
+        internal bool IntroToyReady => toyBase && toyView && toyBall && toyTrail;
+        internal bool IntroAtToy => toyNear && player.IsGrounded;
+        internal bool IntroSeated => toySeated;
+        internal bool IntroShotDone => IntroRound.ToyAmmo<5 && toyFlight<=0 &&
+            (toyImpact==null || !toyImpact.Root.gameObject.activeSelf);
+        internal Vector3 IntroStationMarker => view.WorldToViewportPoint(toyBase.position+Vector3.up*1.65f);
+
         private void PracticeMovement(float t)
         {
-            bool practice = t>=11 && t<17;
-            if (practice && (movementInput.Move.sqrMagnitude>.01f || movementInput.JumpPressed))
-                practiced = true;
-            if (t>=17 && !staged)
-            {
-                staged = true;
-                if (!player.IsGrounded || Vector3.Distance(player.FootPosition,playerStart)>3)
-                    player.TeleportAndReset(playerStart,playerFacing);
-                ArrangeIntro();
-            }
-            bool escaping = t>=31.5f && t<38;
-            player.enabled = t>=11 && t<24 || escaping;
-            player.TutorialMove = null;
-            if (practice && !practiced && t>=15)
-            {
-                player.TutorialMove = Vector2.up*.24f;
-                if (!jumped) player.TutorialJump = jumped = true;
-            }
-            // Limit practice to the starting clearing. Never drive through a wall or off the set.
-            var offset = Vector3.ProjectOnPlane(player.FootPosition-playerStart,Vector3.up);
-            var input = movementInput.Move;
-            var requested = introRight*input.x + introForward*input.y;
-            if (offset.sqrMagnitude>9 && Vector3.Dot(requested,offset)>0)
-                player.TutorialMove = Vector2.zero;
-            if (t>=21 && t<24)
-                player.TutorialMove = t<23 && offset.sqrMagnitude<9 ? Vector2.up*.16f : Vector2.zero;
-            if (escaping && input.sqrMagnitude<.01f)
-            {
-                // Run back across the clearing, leaving the pursuer in view.
-                player.TutorialMove = t<37 && offset.sqrMagnitude<16
-                    ? Vector2.right * escapeSign * (t<34 ? .09f : .16f) : Vector2.zero;
-            }
-            if (t>=37 && t<38) player.TutorialMove = Vector2.zero;
+            bool station=t>=41.8f && t<46.5f && IntroToyReady;
+            bool arrived=station && !introStation;
+            if(introStation && !station) ResetToyStation();
+            introStation=station;
+            bool practice=t>=11 && t<21.5f;
+            bool control=practice || t>=31.5f && t<34 || station;
+            orbit.IntroApproach=t>=38 && t<46.5f && !toySeated;
+            orbit.enabled=control;
+            if(IntroToyReady && (t>=38 && t<41.8f || arrived))
+                orbit.FaceIntroPoint(toyBase.position+Vector3.up*.55f,false,arrived);
+            player.enabled=control && !toySeated;
+            player.TutorialMove=null;
+            if(!practice) return;
+            Vector3 offset=Vector3.ProjectOnPlane(player.FootPosition-playerStart,Vector3.up);
+            var input=movementInput.Move;
+            if(input.sqrMagnitude>.01f && offset.sqrMagnitude>=.16f) IntroMoved=true;
+            var forward=ViewForward();
+            var requested=Vector3.Cross(Vector3.up,forward)*input.x+forward*input.y;
+            if(offset.sqrMagnitude>9 && Vector3.Dot(requested,offset)>0)
+                player.TutorialMove=Vector2.zero;
         }
 
-        private void StageCatch(float t, Vector3 feet)
+        private void FaceIntroFlock()
         {
-            if (!staged || caught) return;
-            for (int i=0;i<flock.Count;i++)
+            if(flock.Count==0) return;
+            Vector3 center=Vector3.zero;
+            foreach(var sheep in flock) center+=sheep.Agent.transform.position;
+            center/=flock.Count;
+            Vector3 nearest=flock[0].Agent.transform.position;
+            foreach(var sheep in flock)
+            {
+                var p=sheep.Agent.transform.position;
+                if((p-center).sqrMagnitude<(nearest-center).sqrMagnitude) nearest=p;
+            }
+            orbit.FaceIntroPoint(nearest,true,true);
+        }
+
+        private void StageCatch(Vector3 feet)
+        {
+            for(int i=0;i<flock.Count;i++)
             {
                 var sheep=flock[i];
-                var tr=sheep.Agent.transform;
-                if (i==0 && t>=20.25f)
-                {
-                    var goal=feet+introForward*.18f;
-                    tr.position=Vector3.Lerp(tr.position,goal,Mathf.Clamp01(Time.deltaTime/Mathf.Max(.001f,21-t)));
-                    if (t>=21) tr.position=goal;
-                    if (sheep.Animator) sheep.Animator.speed=1;
-                }
-                bool touch=IsTouching(sheep,tr.position,feet,playerCapsule.bounds.size.y,
-                    playerCapsule.bounds.extents.x);
-                sheep.PreviousPosition=tr.position;
-                if (!touch && !(t>=21 && i==0)) continue;
-                if (!IntroRound.TryCatch()) break;
+                var pos=sheep.Agent.transform.position;
+                if(!IsTouching(sheep,pos,feet,playerCapsule.bounds.size.y,playerCapsule.bounds.extents.x)) continue;
+                if(!IntroRound.TryCatch()) break;
                 flock[i]=flock[0];
                 flock[0]=sheep;
-                sheep.Follows=true;
-                if (sheep.Model) sheep.Model.sharedMaterial=teamModelMaterial;
-                SetFollowerOutfit(sheep,true);
+                ShowContactFlash(pos,0);
+                JoinFollowerChain(sheep);
+                if(sheep.Model) sheep.Model.sharedMaterial=ViewerAppearance(sheep,teamModelMaterial);
+                PlayContactFeedback(true,pos,false);
                 caught=true;
-                PlayContactFeedback(true,tr.position);
                 break;
             }
-            previousPlayerFeet=feet;
+        }
+
+        private void StartIntroChase(Vector3 feet)
+        {
+            angry=true;
+            WorldFlipAge=0;
+            if(roomMusic) SelectRoomMusic(true);
+            followers=0;
+            foreach(var sheep in flock)
+            {
+                sheep.Follows=false;
+                SetFollowerOutfit(sheep,false);
+                if(sheep.Model) sheep.Model.sharedMaterial=chaseModelMaterial;
+                if(sheep.Animator)
+                {
+                    sheep.Animator.speed=1;
+                    sheep.Animator.Play(ShakeState,0,0);
+                    sheep.AnimState=ShakeState;
+                }
+                var agent=sheep.Agent;
+                var filter=new NavMeshQueryFilter {agentTypeID=agent.agentTypeID,areaMask=agent.areaMask};
+                if(NavMesh.SamplePosition(agent.transform.position,out var hit,2,filter))
+                {
+                    agent.transform.position=hit.position;
+                    agent.enabled=true;
+                }
+            }
+            ReleaseFlipShockwave(feet);
+        }
+
+        private void ChaseInIntro(Vector3 feet)
+        {
+            float dt=Time.deltaTime;
+            chaseAge+=dt;
+            if(introHit) hitAge+=dt;
+            preyScaleWeight=Mathf.SmoothStep(0,1,chaseAge/RoleScaleSeconds);
+            for(int i=0;i<flock.Count;i++)
+            {
+                var sheep=flock[i];
+                var agent=sheep.Agent;
+                var tr=agent.transform;
+                sheep.ApplyRoleScale(preyScaleWeight,dt);
+                UpdatePreyHorns(sheep);
+                UpdatePursuitJump(sheep);
+                if(sheep.JumpDuration>0 || chaseAge<.65f)
+                {
+                    sheep.PreviousPosition=tr.position;
+                    continue;
+                }
+                if(agent.enabled) agent.enabled=false;
+                if(sheep.Animator && sheep.AnimState!=RunState)
+                {
+                    sheep.Animator.Play(RunState);
+                    sheep.AnimState=RunState;
+                }
+                // One attacker closes the gap. Keep the others spread out of the camera.
+                bool rush=i==0 && chaseAge>=5;
+                var goal=feet;
+                if(i!=0 || introHit)
+                    goal+=Quaternion.Euler(0,60*i,0)*introForward*(2.6f+.28f*i);
+                if(!rush) goal.y=introOrigin.y;
+                float speed=rush ? Mathf.Max(player.SprintSpeed*2,Vector3.Distance(feet,tr.position)*5) : i==0 ? 3.5f : 2.2f;
+                tr.position=Vector3.MoveTowards(tr.position,goal,speed*dt);
+                var toward=Vector3.ProjectOnPlane(feet-tr.position,Vector3.up);
+                if(toward.sqrMagnitude>.0001f) tr.rotation=Quaternion.LookRotation(toward);
+                if(!introHit && IsTouching(sheep,tr.position,feet,playerCapsule.bounds.size.y,playerCapsule.bounds.extents.x)
+                    && IntroRound.TryTakeHit())
+                {
+                    introHit=true;
+                    Vector3 dir=toward.sqrMagnitude>.0001f ? toward.normalized : player.transform.forward;
+                    LastDamage=1;
+                    player.TryReceiveSheepImpact(dir*7+Vector3.up*4.3f,.25f,0);
+                    PlayContactFeedback(false,tr.position,false);
+                    ShowContactFlash(tr.position,LastDamage);
+                }
+                sheep.PreviousPosition=tr.position;
+            }
         }
 
         internal void ShowIntroScene(float t)
         {
             PracticeMovement(t);
-            Vector3 feet = player.FootPosition;
-            StageCatch(t,feet);
-            var lead = flock[0];
-            var tail = lead.Agent.transform;
-            if (caught)
+            Vector3 feet=player.FootPosition;
+            if(t>=17 && !caught) StageCatch(feet);
+            if(caught && !angry)
             {
+                var lead=flock[0];
                 var heading=player.PlanarVelocity.sqrMagnitude>.02f ? player.PlanarVelocity.normalized : introForward;
-                var goal = feet-heading*.84f+introRight*.27f;
+                var tail=lead.Agent.transform;
+                var goal=feet-heading*.84f+introRight*.27f;
                 goal.y=introOrigin.y;
-                if (t>=34) goal = chaseOrigin+introForward*Mathf.Min(4,(t-34)*2);
-                tail.position = Vector3.MoveTowards(tail.position,goal,Time.deltaTime*player.SprintSpeed);
-                tail.rotation = Quaternion.LookRotation(t>=34 ? introForward : heading);
+                tail.position=Vector3.MoveTowards(tail.position,goal,Time.deltaTime*player.SprintSpeed);
+                tail.rotation=Quaternion.LookRotation(heading);
                 lead.ApplyRoleScale(0,Time.deltaTime);
-                if (lead.Animator) lead.Animator.speed = t<24 || t>=31.5f && t<36 ? 1 : 0;
+                if(lead.Animator) lead.Animator.speed=t<23.5f ? 1 : 0;
             }
-            if(t>=26 && !turning)
+            if(t>=29.5f && !angry)
             {
-                turning=true;
-                chaseOrigin=feet;
-                escapeSign=Vector3.Dot(chaseOrigin-playerStart,introRight)>0 ? -1 : 1;
-                for(int i=1;i<flock.Count;i++) turnFrom[i]=flock[i].Agent.transform.position;
-            }
-            if (turning && !angry)
-            {
-                // Drive the same threshold and warning as gameplay, on the shorter call timeline.
-                long desired=(long)Mathf.Lerp(1000,SheepRound.RunThreshold,Mathf.InverseLerp(26,29.5f,t));
-                if(desired>IntroRound.Darkness) IntroRound.ApplyPressure(desired-IntroRound.Darkness,0);
+                long delta=SheepRound.RunThreshold-IntroRound.Darkness;
+                if(delta>0) IntroRound.ApplyPressure(delta,0);
                 float elapsed=SheepRound.WarningSeconds*Mathf.InverseLerp(29.5f,31.5f,t);
                 IntroRound.Tick(elapsed-warningElapsed);
                 warningElapsed=elapsed;
+                if(IntroRound.Side==Polarity.Chase) StartIntroChase(feet);
             }
-            if (IntroRound.Side==Polarity.Chase && !angry)
+            if(angry)
             {
-                angry = true;
-                if (roomMusic) SelectRoomMusic(true);
-                for (int i=1;i<flock.Count;i++)
-                {
-                    var sheep = flock[i];
-                    if (sheep.Model) sheep.Model.sharedMaterial = chaseModelMaterial;
-                    if (sheep.Animator) { sheep.Animator.speed = 1; sheep.Animator.Play(ShakeState,0,0); }
-                }
+                WorldFlipAge=Mathf.Min(2,WorldFlipAge+Time.deltaTime);
+                if(t<34) ChaseInIntro(feet);
+                else foreach(var sheep in flock) if(sheep.Animator) sheep.Animator.speed=0;
             }
-            if (t>=26 && t<40.5f)
+            previousPlayerFeet=feet;
+            UpdateFollowerFeedback();
+            if(t>=55.5f && quilt)
             {
-                for (int i=1;i<flock.Count;i++)
-                {
-                    var sheep=flock[i];
-                    var tr = sheep.Agent.transform;
-                    float side = (i%2==0 ? 1 : -1);
-                    Vector3 start = chaseOrigin + introForward*(2+i*.45f)+introRight*(side*(1+i*.38f));
-                    tr.position=Vector3.Lerp(turnFrom[i],start,Mathf.SmoothStep(0,1,(t-26)/1.5f));
-                    if(angry)
-                    {
-                        float growth=Mathf.SmoothStep(0,1,(t-31.5f)/.45f);
-                        sheep.ApplyRoleScale(growth,Time.deltaTime);
-                        preyScaleWeight=growth;
-                        UpdatePreyHorns(sheep);
-                        preyScaleWeight=0;
-                        if(sheep.Animator && t>=31.8f && sheep.AnimState!=RunState)
-                        {
-                            sheep.Animator.Play(RunState);
-                            sheep.AnimState=RunState;
-                        }
-                        if(sheep.Animator) sheep.Animator.speed=t<37 ? 1 : 0;
-                        float sign=escapeSign;
-                        Vector3 behind=feet-introRight*sign;
-                        Vector3 end = i==1 ? feet-introRight*sign*(.18f+Mathf.Clamp(t-34,0,1.5f))
-                            : behind+introForward*(.45f+i*.42f)+introRight*side*.86f;
-                        if(i==1) start=Vector3.Lerp(start,behind-introRight*sign*1.4f,Mathf.InverseLerp(31.8f,33,t));
-                        tr.position=Vector3.Lerp(start,end,Mathf.InverseLerp(i==1?33:31.8f,34,t));
-                        tr.position=new Vector3(tr.position.x,introOrigin.y,tr.position.z);
-                    }
-                    var toward=Vector3.ProjectOnPlane(feet-tr.position,Vector3.up);
-                    if(toward.sqrMagnitude>.0001f)
-                        tr.rotation = Quaternion.Slerp(Quaternion.LookRotation(introForward),
-                            Quaternion.LookRotation(toward),Mathf.InverseLerp(27.5f,29,t));
-                }
-            }
-            if (t>=34 && !dropped && IntroRound.TryTakeHit())
-            {
-                dropped = true;
-                lead.Follows=false;
-                SetFollowerOutfit(lead,false);
-                if (lead.Model) lead.Model.sharedMaterial = wildModelMaterial;
-                PlayContactFeedback(false,feet);
-            }
-
-            if (toyView) toyView.gameObject.SetActive(t>=44 && t<46.5f);
-            if (toyModel) toyModel.gameObject.SetActive(t<44 || t>=46.5f);
-            if (toyBase) UpdateToyBeacon(t>=40.5f && t<44);
-            if (t>=52 && quilt)
-            {
-                var focus = quilt.transform.TransformPoint(-1.95f,1.23f,.48f);
-                view.transform.position = focus + new Vector3(-3,2.6f,2);
+                var focus=quilt.transform.TransformPoint(-1.95f,1.23f,.48f);
+                view.transform.position=focus+new Vector3(-3,2.6f,2);
                 view.transform.LookAt(focus);
-                if (roomMusic) roomMusic.volume = musicLevel*.25f;
-            }
-            else if (t>=40.5f && t<44 && toyBase)
-            {
-                var focus = toyBase.position+Vector3.up*.55f;
-                var direction = (playerStart-toyBase.position).normalized;
-                direction.y = .48f;
-                view.transform.position = focus + direction.normalized*Mathf.SmoothStep(8,2.8f,(t-40.5f)/3);
-                view.transform.LookAt(focus);
-            }
-            else if (t>=44 && t<46.5f && toyView)
-            {
-                var target = flock[2].Agent.transform;
-                target.position = introOrigin + introForward*1.5f;
-                view.transform.position = toyBase.position+Vector3.up*1.5f;
-                view.transform.LookAt(target.position+Vector3.up*.36f);
-                toyEntry=Mathf.Clamp01((t-44)*4);
-                PoseToyView();
-                if(t>=44.74f && !fired)
-                {
-                    fired=IntroRound.UseToyShot();
-                    toyTrail.Clear();
-                    toyBall.gameObject.SetActive(true);
-                }
-                float progress=Mathf.InverseLerp(44.74f,45.2f,t);
-                toyBall.position=Vector3.Lerp(view.transform.position+view.transform.forward*.7f-view.transform.up*.15f,
-                    target.position+Vector3.up*.36f,progress);
-                if (t>=45.2f && !previewHit)
-                {
-                    previewHit = true;
-                    toyBall.gameObject.SetActive(false);
-                    IntroRound.ClearDarkSheep(1);
-                    PlayContactFeedback(true,target.position);
-                    target.gameObject.SetActive(false);
-                }
-            }
-            else
-            {
-                if(toyBall) toyBall.gameObject.SetActive(false);
-                orbit.SnapToTarget();
-                if (t>=5.5f && t<11)
-                {
-                    view.fieldOfView = BaseFov+12*Mathf.Sin((t-5.5f)*Mathf.PI/5.5f);
-                    view.transform.RotateAround(feet,Vector3.up,14*Mathf.Sin((t-5.5f)*Mathf.PI*2/5.5f));
-                }
-                else view.fieldOfView = BaseFov;
-                if (t>=21.5f && t<40.5f)
-                    view.transform.RotateAround(feet,Vector3.up,32*Mathf.Clamp01((t-21.5f)*2)*
-                        (1-Mathf.InverseLerp(29.5f,31.5f,t)));
+                if(roomMusic) roomMusic.volume=musicLevel*.25f;
             }
         }
 
         internal void CloseIntro()
         {
+            orbit.IntroApproach=false;
+            introStation=false;
+            ResetToyStation();
+            HideFollowerFeedback();
             IntroRound=null;
             player.TutorialMove = null;
             player.TutorialJump = false;
+            if (toyBall) toyBall.gameObject.SetActive(false);
             if (toyView) toyView.gameObject.SetActive(false);
             if (toyModel) toyModel.gameObject.SetActive(true);
             if (toyBase) UpdateToyBeacon(false);

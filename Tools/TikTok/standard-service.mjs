@@ -18,6 +18,8 @@ const dataDir=path.resolve(arg('--data-dir',path.join(process.env.LOCALAPPDATA||
 const gameExe=path.resolve(arg('--game',path.join(here,'..','..','Builds','TikTok','ToyDash.exe')));
 if(!/^\d+$/.test(gameId)||!/^\d+$/.test(playId)||BigInt(playId)<=0n)throw Error('Provide numeric --game-id and --play-id values.');
 const apiUrl=new URL(apiBase);
+const editorSmoke=args.includes('--editor-smoke');
+if(editorSmoke && apiUrl.hostname!=='127.0.0.1')throw Error('Editor smoke requires a loopback API');
 const legacyMock=args.includes('--legacy-ttgame');
 if(legacyMock && (apiUrl.protocol!=='http:' || apiUrl.hostname!=='127.0.0.1'))throw Error('Legacy ttgame requires a loopback HTTP API');
 if(apiUrl.protocol!=='https:'&&!(apiUrl.protocol==='http:'&&['127.0.0.1','localhost'].includes(apiUrl.hostname)))throw Error('API must use HTTPS, or loopback HTTP for local testing.');
@@ -120,7 +122,7 @@ async function shutdown(reason){
  const deadline=Date.now()+15000;while(active&&[...ledger.values()].some(e=>!e.acked)&&Date.now()<deadline){await flushAcks();await sleep(100);}
  try{if(active)await api('end_game',{game_session_id:platformSession});}catch(e){lastError=e.message;exitCode=1;log(lastError);}active=false;
  if([...ledger.values()].some(e=>!e.acked)){exitCode=1;log('Some ACKs remain in the local outbox.');}
- persist();if(child&&!child.killed)child.kill();for(const s of wsServer.clients)s.terminate();await new Promise(r=>wsServer.close(r));http.closeAllConnections();await new Promise(r=>http.close(r));process.exitCode=exitCode;
+ persist();if(child&&!child.killed&&!editorSmoke)child.kill();for(const s of wsServer.clients)s.terminate();await new Promise(r=>wsServer.close(r));http.closeAllConnections();await new Promise(r=>http.close(r));process.exitCode=exitCode;
 }
 process.on('SIGINT',()=>void shutdown('operator stopped service'));process.on('SIGTERM',()=>void shutdown('operator stopped service'));
 try{
@@ -128,6 +130,7 @@ try{
  const gameArgs=['--ws-port='+wsServer.address().port,'--session-id='+sessionId,'--auth-token='+token,'--play-id='+playId,'--language='+arg('--language','en')];
  for(const name of ['scene','profile','diagnostics-dir'])if(arg('--'+name))gameArgs.push('--'+name+'='+arg('--'+name));
  gameArgs.push('--game-id',gameId);
+ if(editorSmoke)gameArgs.push('-batchmode','-projectPath',path.resolve(here,'../..'),'-executeMethod','TikTokGiftSmoke.Run','-logFile',path.join(dataDir,'unity.log'));
  if(args.includes('--recovery-smoke')&&apiUrl.protocol==='http:')gameArgs.push('-logFile',path.join(dataDir,'player.log'),args.includes('--classic-smoke')?'-tiktok-recovery-classic-smoke':'-tiktok-recovery-smoke');
  const gameEnv={...process.env};delete gameEnv.TIKTOK_APP_SECRET;delete gameEnv.TIKTOK_APP_KEY;
  child=spawn(gameExe,gameArgs,{cwd:path.dirname(gameExe),stdio:'ignore',env:gameEnv});child.on('error',()=>void shutdown('game launch failed'));child.on('exit',()=>{if(!closing)void shutdown('game process exited');});

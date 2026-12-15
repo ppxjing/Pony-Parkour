@@ -6,7 +6,7 @@
 
 | 礼物 | 本次交接要点 |
 | --- | --- |
-| 香蕉皮礼物 | 12 月 12 日更新：SheepArena.Banana 负责预警圈、落地回弹、头像和击中特效。ShepherdAnimator 负责收腿前翻与落地动作。ThirdPersonMotor 使用弹簧鞋高度，腾空锁移动，落地减速 50% 持续 1 秒。Unity 场景已验收（Logs/BananaQA）：模拟前进时空中水平位移为零，落地后速度 2.5，1 秒后恢复 5。头像以昵称首字母测试。待机高光改为 7 个表面闪点和扫光，默认镜头连续帧见 Logs/PeelGloss/sequence.png。 |
+| 香蕉皮礼物 | 12 月 15 日更新。香蕉皮向下探测实际落点，无支撑时缩短距离，仍无落点则排队。已移除上方首字母、头像和双圈，保留地面预警圈、落地回弹和击中特效。新改动已编译，待场景复测。ShepherdAnimator 负责收腿前翻与落地动作。ThirdPersonMotor 使用弹簧鞋高度，腾空锁移动，落地减速 50% 持续 1 秒。Unity 场景已验收（Logs/BananaQA）：模拟前进时空中水平位移为零，落地后速度 2.5，1 秒后恢复 5。待机高光改为 7 个表面闪点和扫光，默认镜头连续帧见 Logs/PeelGloss/sequence.png。 |
 | 点赞盲盒 | 新增独立的盲盒演出脚本，包含弹簧鞋、磁铁吸羊和范围显示。 |
 | 星星加速 | 牧羊女头顶旋转 0.5 秒，落下 0.45 秒后触发星光爆发、渐变变身和彩虹双飘带，3 倍移速持续 1 秒。Unity 分段预览与材质恢复检查通过，尚未完整试玩直播礼物触发流程。 |
 | 冠名大羊 | 更新生成位置选择、观众头像加载及名牌显示。 |
@@ -213,3 +213,36 @@ Unity 6000.3.23f1 独立副本 Temp/PkVisualQA 的 ToyDash_Playtest 已编译，
 2026-12-14 · 指针修正为情绪升高向右，CATCH 向左，RUN 向右。箭头、脉冲配色、礼物视频及光束同步，分牌与切换规则保持原样。独立 Unity 6000.3.23f1 Logs/MoodAxisQA 场景验证，56 项规则通过，23 个指针坐标采样通过。中线起步送两份 RUN 共 80 分，Darkness 2080，连续领先 3 秒后 Prey。未做真机、直播间或完整人工试玩。见 outputs/MoodAxis/check.log、PK.gif。
 2026-12-15 · 移除反转条每秒 3 点的自动推力、端点折返和空闲箭头。保留实际推力与越线 3 秒倒计时。Unity 6000.3.23f1 独立副本 Logs/MoodAxisQA，56 项规则通过，ToyDash_Playtest 静置 6 秒中线不动，无方向箭头，随后送礼及双向切换通过。未做真机或打包。见 outputs/IdleBar/idle.log。
 2026-12-15 · 反转条改用屏幕总分 RunTotal 减 CatchTotal，左右各 2000，固定渐变。总分含礼物、弹幕与清羊。礼物分另记。模式礼物计 4000，等分不强制换边，超出的分差仍有效。独立 Unity 6000.3.23f1 Logs/MoodAxisQA，70 项规则及 17 次实景指针采样通过，640×360 核对三组图。编辑器 Rider 与 SearchDatabase 仍有异常，未阻断。未做真实观众或真机测试。见 outputs/ScoreAxis/final.log 与 Score.gif。
+2026-12-15 · 指针改用左右各 6000 的显示量程，分差保留，绝对值低于 6000 才回移。端点坐标 ±430，追逐角色在末段上移避让头像。羊王、狂暴和模式切换判定不变。Unity 独立副本最新场景通过 86 项规则及 12 次指针采样，未做真机和打包。见 outputs/Range6000/scene.log。
+2026-12-15 · 合并推条礼物与羊群反馈按钮。按钮仅反馈，持续贡献按方向保持，瞬时结算亮 0.3 秒。飞字落条结算，老虎机取最终净值，大脚黑方与唤醒白方各 3000。Unity 6000.3.23f1 隔离副本 ToyDash_Playtest 1280×720，86 项规则与七种礼物测试通过，已核对默认、双按、飞行截图。Rider 路径与 SearchDatabase 编辑器异常仍在。未验真机、直播、完整对局或导出。证据见 outputs/PushMerged/scene.log、evidence.json。
+2026-12-15 · 3000 coins 主人的大脚 15 秒，20 次主脚每次扣 3，47 次分身演出，峰值 24 分身，冷场后 5 倍主脚。遵循新版 RUN 分反转规则。MoodAxisQA 隔离 Unity 固定时间步长 40 Hz，9 次换位，67 HIT、-60、控制恢复和 3000 RUN 通过，见 outputs/owner-67/storm67final/result.txt 和 Storm67.webp（20 fps 无声）。编辑器 Rider 和 SearchDatabase 异常未中断。未测设备性能、真送礼、音频与导出包。
+2026-12-15 · 67 大脚左右交替接踩，牧羊女独立弹跳，命中帧固定贴地。MoodAxisQA 40Hz 实测 17 次独立腾空，9 次换位，15.03 秒 20 次主脚、67 HIT、扣 60、加 3000 RUN，收脚恢复通过。outputs/owner-67/relay/Relay.webp 为前 6 秒无声 20fps 预览。未测真机。
+2026-12-15 · 67 大脚改为自主移动追踩。去除强制位移，压扁只影响外观 0.24 秒。隔离 Unity 以移动输入左右反向跑动，压扁时走出 1 米，后段连击跑动 6.38 米，20 次追踩全部命中、67 HIT 和结算通过。见 outputs/owner-67/freerun/Chase.webp、result.txt。
+2026-12-15 · 67 大脚压住时锁移动与跳跃，普通压扁 0.24 秒，终脚 0.55 秒。三组横踢、反向补踢、追踩，合计 14 踩 6 踢。MoodAxisQA 40Hz 模拟方向输入实测 111 帧受压位移 0、3 次空中补踢、15.03 秒 67 HIT 与结算通过。见 outputs/owner-67/kicks/Kicks.webp 和 result.txt。
+2026-12-15 · 67 大脚强化横踢、前后追踢、挑飞下砸。新增蓄力弧、飞行拖尾、爆星、速度线和终结冲击波，终结保持俯视。MoodAxisQA 40 Hz 模拟输入，实测最大水平位移 17.75m、挑飞下砸 5.48m、111 帧受压零位移、15.03 秒 67 HIT 结算通过。密集追击时近景有短暂遮挡。未测真机性能。见 outputs/owner-67/overdrive/Kicks.webp、result.txt、manifest.json。
+2026-12-15 · 主人的大脚改为 9 连踢、挑高下踩、加速连踩、24 脚阵与终脚。隔离 Unity 40 Hz 实测挑高 9.98 米，下砸 10.35 米，受压 91 帧零位移，松脚正反移动 2.88/2.25 米，15.03 秒 67 HIT 扣 60 分，3000 RUN 结算通过。部分近景遮挡，未测真机与导出包。见 outputs/owner-67/volley/Kicks.webp、result.txt、manifest.json。
+
+### 2026-12-15 · Palm（1 币）
+Palm / Red Lightning 共用槽位 26。Unity 6000.3.23f1 的 ToyDash_Playtest 场景通过 PalmPlayCheck.Run 单送和三连送测试。平地静止起步横移 2.34，腾空 0.50 秒，模拟方向输入在命中后 0.20 秒恢复。三连送最短命中间隔 1.18 秒，结束后队列为空。日志与截图见 Logs/PalmQA。未测真实直播、设备和导出包。
+2026-12-15 · 67 大脚后段 VFX 新增闪电、地裂、碎星、脚阵火花、终脚收束及二次波。隔离 Unity 40Hz 模拟 15.03 秒、20 命中、67 HIT、压住与恢复、3000 RUN 通过。未测真机性能与导出包。回放与同帧对照见 outputs/owner-67/thunder/Stomps.webp、StompCompare.jpg、manifest.json。
+2026-12-15 · 大脚新增写入深度的立体爆炸、火柱与飞散碎片，固定同组脚阵朝向与中心，遮挡时尝试高机位。隔离 Unity 40 Hz 测试 8.5–14 秒模拟旋转 360°、7 个时点各 4 机位截图。20 命中、67 HIT、24 外围鞋与结算通过。转镜仅测试，密集脚阵仍短暂遮挡角色，未测手机与导出包。见 outputs/owner-67/volume3/Orbit.webp、Angles.jpg、result.txt、manifest.json。
+
+## 2026-12-15 · INTRO 热身
+接听后老板说完「活动活动筋骨」，隐藏对白、头像和羊数。牧羊女有移动输入且水平离开起点 0.4 米后提示碰羊，实际接触后继续。保留 SKIP。Unity Roslyn 双程序集编译及独立时序检查通过。编辑器占用，Tools/Toy Dash/Run Intro Smoke 新增的模拟 W 和画面状态检查尚未实跑。
+同日补回老板和牧羊女的剧情对白，工伤保险放到热身前，碰羊后继续对话。主人镜头 55.5 秒，59.5 秒结束，另计玩家操作等待。6 段提示与对白无重叠，编译及独立时序检查通过，未实机试玩。
+
+## 2026-12-15 · 反转条与羊群礼物
+分界点按 CATCH 减 RUN 的累计分差定位，左右各 6000。净化从左向右，黑化从右向左，施放角色留在己方，光束瞄准指针。模式仍由持续领先 3 秒决定。独立 Unity 测试副本中 97 项规则、19 次指针采样通过，三档双向礼物用模拟指令检查，未接真实直播或手机。见 outputs/PKFill/final.log、PKFill.gif。编辑器有 Rider 路径与 SearchDatabase 索引异常，未中止检查。
+
+### Palm 美术更新（2026-12-15）
+Design/Palm/StarGlove.blend 保留分件。导出 StarGlove.fbx 使用线性顶点色和 GloveLeather，PalmImpact 控制弧光、接触闪光和扩散星环。隔离工程 PalmPlayCheck 单送及三连送通过，横移 2.343，0.20 秒恢复输入，0.50 秒落地。结果和截图在 Logs/PalmQA/StarGlove。其他礼物并行修改，验收快照保留两份对应的场景脚本。
+2026-12-15 · Purify / Darken 先按下 0.12 秒再弹数，全程约 0.7 秒，羊群提示落条显示。唤醒主人仍按落羊分批累计 3000，弹幕保留即时计分。Unity 6000.3.23f1 隔离场景 1280×720、40 fps 固定步长，97 项规则及七种礼物检查通过。Rider 与 SearchDatabase 编辑器异常未阻断。未测真机、直播或导出。证据见 outputs/PressFirst/PressFirst.gif、scene.log、evidence.json。
+
+## 2026-12-15 · 房间模式切换
+SheepArena 在实际切换时启动 WorldFlipAge，移除脚下金色粒子，保留击退和保护。ToyDashColorGrade 与 ColorGrade.shader 在 1.55 秒内按场景深度表现紫色裂电或日光，镜头短推后回稳。独立 Unity 场景双向切换与 97 项规则通过，测试相机另绘 HUD。见 outputs/WorldFlip/hud.log 与 WorldFlip.gif。未测移动设备性能。
+
+2026-12-15 INTRO 更新。18 句对白逐句点击，计数复用正式顶部 HUD，底部提示一次一个动作。Shift 移动并拉开距离，黑羊接触才扣羊。玩具大炮由镜头引导，按 F 后点击中央黑羊。运行时及编辑器编译、独立时序检查通过。场景测试到热身时模拟 W 输入为零，改为 InputState.Change 后尚未重跑，逃跑与玩具互动未完成场景验收。临时副本已清理。用户关注磁盘空间，后续默认不复制工程。
+
+2026-12-15 床面贴合。普通地面羊的模型和接触判定按 SleepingQuilt 当前渲染三角形修正高度，保留原导航和跳跃。Unity Roslyn 编译和 23040 点独立采样通过。待在 ToyDash_Playtest 复测床头跑动与抓取。证据见 Logs/QuiltManifest.json。
+
+2026-12-15 · 恢复净化与黑化推力 Gift06/07、12/13、16/17，不挂角色翅膀。T 或 F8 面板可选六档，6 和 7 为小档。视频在 HUD 中央亮相，0.34 至 0.92 秒缩小飞到 PK 条，双方视频错开，积分并行。各档 3 秒 40 点、10 秒 480 点、15 秒 1500 点。中大档金币价格未确认，沿用缺价跳过付费排行的规则。Unity 6000.3.23f1 Roslyn 运行时和编辑器编译通过，独立队列及计分测试见 outputs/PushCenter/test.log。未验场景、真机和导出。

@@ -43,6 +43,7 @@ namespace ToyDash
         private const float CollectionTime = 3f;
         private const float DispatchDelay = CollectionTime + 1f;
         private const float DispatchTime = 2.65f;
+        internal const int ParcelCapacityInScene = 3;
         private int pendingParcelGroups;
 
         internal void QueueParcelGroup() => pendingParcelGroups++;
@@ -67,7 +68,7 @@ namespace ToyDash
 
         private void DropParcelGroup()
         {
-            Vector3 feet = player.FootPosition;
+            Vector3 feet = GroundBelowPlayer(player.FootPosition);
             var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
             Vector3 forward = ViewForward();
             Vector3 right = Vector3.Cross(Vector3.up,forward);
@@ -79,6 +80,10 @@ namespace ToyDash
                 if (!NavMesh.SamplePosition(probe,out var hit,1.6f,filter)) continue;
                 Vector3 floor = hit.position;
                 if (Mathf.Abs(floor.y-feet.y)>1.25f || (floor-feet).sqrMagnitude < 18f) continue;
+                bool occupied = false;
+                foreach (var other in parcels)
+                    if ((other.Floor - floor).sqrMagnitude < 6.4f * 6.4f) { occupied = true; break; }
+                if (occupied) continue;
                 float lateral = Vector3.Dot(right,floor-feet);
                 if (Vector3.Dot(forward,floor-feet)<0 && Mathf.Abs(lateral)<3.4f) continue;
                 var facing = Quaternion.LookRotation(-forward)*Quaternion.Euler(0,16,0);
@@ -95,7 +100,11 @@ namespace ToyDash
                 box.Root.localScale = Vector3.one * CartonSize;
                 BuildTrapCarton(box);
                 parcels.Add(box);
+                nextParcelAttempt = parcelClock + 1.5f;
                 pendingParcelGroups--;
+#if UNITY_EDITOR
+                LabApplied[ToyGiftQueue.ParcelSlot] += 1;
+#endif
                 GiftCue(ToyGiftQueue.ParcelSlot);
                 if (Round.Side == Polarity.Chase) StartParcelShield();
                 return;
@@ -204,7 +213,7 @@ namespace ToyDash
             parcelClock += Time.deltaTime;
             TickDelivery();
             TickParcelShield();
-            if (pendingParcelGroups > 0 && parcels.Count == 0 && parcelClock >= nextParcelAttempt)
+            if (!HoldFieldStarts && !PremiumActive && pendingParcelGroups > 0 && parcels.Count < ParcelCapacityInScene && parcelClock >= nextParcelAttempt)
             {
                 nextParcelAttempt = parcelClock + .5f;
                 DropParcelGroup();
@@ -219,8 +228,10 @@ namespace ToyDash
                 float overview = Round.Side == Polarity.Chase ? 1f :
                     Mathf.SmoothStep(1,.52f,(box.GroundAge-3.4f)/1.15f);
                 float outro = box.Open ? Mathf.SmoothStep(1,0,(box.SinceTrigger-1.12f)/.85f) : 1f;
-                focus = Mathf.Max(focus,intro*overview*outro);
-                if (orbit) orbit.ParcelOffset = Vector3.ClampMagnitude(
+                float weight = intro * overview * outro;
+                bool strongest = weight > focus;
+                focus = Mathf.Max(focus, weight);
+                if (orbit && strongest) orbit.ParcelOffset = Vector3.ClampMagnitude(
                     Vector3.ProjectOnPlane(box.Floor-player.FootPosition,Vector3.up)*.42f,3.1f) + Vector3.up*.9f;
                 float drop = Mathf.Clamp01((box.Age - box.Launch) / FlightTime);
                 AnimateDelivery(box, drop);
@@ -371,7 +382,7 @@ namespace ToyDash
             sheep.PreviousPosition = sheep.Agent.transform.position;
         }
 
-        private void ClearParcels()
+        private void ClearParcels(bool keepWaiting = false)
         {
             foreach (var box in parcels) RemoveParcel(box);
             parcels.Clear();
@@ -382,7 +393,7 @@ namespace ToyDash
             parcelShield = null;
             shieldSeconds = nextParcelChime = parcelClock = 0;
             nextParcelAttempt = 0;
-            pendingParcelGroups = 0;
+            if (!keepWaiting) pendingParcelGroups = 0;
         }
     }
 }

@@ -12,6 +12,8 @@ using UnityEngine;
 internal static class SheepLabVerification
 {
     const string Key="ToyDash.Lab.Verify";
+    const string FieldKey="ToyDash.Lab.Field";
+    const string StressKey="ToyDash.Lab.Stress";
     const string HammerKey="ToyDash.Lab.Hammer";
     const string StarKey="ToyDash.Lab.Star";
     const string DiceKey="ToyDash.Lab.Dice";
@@ -24,7 +26,7 @@ internal static class SheepLabVerification
         EditorApplication.playModeStateChanged+=s=>{
             if(!Application.isBatchMode || s!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key,false))return;
             SessionState.SetBool(Key,false);
-            deadline=EditorApplication.timeSinceStartup+100;
+            deadline=EditorApplication.timeSinceStartup+(SessionState.GetBool(StressKey,false)?390:SessionState.GetBool(FieldKey,false)?360:100);
             EditorApplication.update+=Tick;
         };
     }
@@ -46,6 +48,36 @@ internal static class SheepLabVerification
         SessionState.SetBool(Key,true);
         EditorApplication.EnterPlaymode();
     }
+    public static void RunGiftMix()
+    {
+        SessionState.SetBool("ToyDash.Lab.Mix", true);
+        RunFieldParallel();
+    }
+
+    public static void RunFieldParallel()
+    {
+        if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");
+        EditorSceneManager.OpenScene(SheepLabWindow.ScenePath);
+        SessionState.SetBool(FieldKey,true);
+        SessionState.SetBool(Key,true);
+        EditorApplication.EnterPlaymode();
+    }
+
+    public static void RunGiftStress()
+    {
+        if(!Application.isBatchMode)throw new InvalidOperationException("Batch only");
+        EditorSceneManager.OpenScene(SheepLabWindow.ScenePath);
+        var args=Environment.GetCommandLineArgs();
+        int index=Array.IndexOf(args,"-giftStressMode");
+        int mode=index<0 ? 5 : int.Parse(args[index+1]);
+        if (mode<0 || mode>5) throw new ArgumentOutOfRangeException(nameof(mode));
+        SessionState.SetInt("ToyDash.Lab.StressMode",mode);
+        SessionState.SetInt("ToyDash.Lab.ComparisonSlots",Array.IndexOf(args,"-compareOriginal26")>=0 ? 26 : 0);
+        SessionState.SetBool(StressKey,true);
+        SessionState.SetBool(Key,true);
+        EditorApplication.EnterPlaymode();
+    }
+
     public static void RunHammer()
     {
         SessionState.SetBool(HammerKey, true);
@@ -74,7 +106,10 @@ internal static class SheepLabVerification
             var a=UnityEngine.Object.FindFirstObjectByType<SheepArena>();
             var h=UnityEngine.Object.FindFirstObjectByType<SheepHud>();
             if(!a || !h)return;
-            checks ??= SessionState.GetBool(DiceKey, false) ? SheepLabChecks.DiceModels(a, h) :
+            checks ??= SessionState.GetBool("ToyDash.Lab.Mix", false) ? SheepLabChecks.GiftMix(a,h) :
+                SessionState.GetBool(FieldKey,false) ? SheepLabChecks.FieldParallel(a,h) :
+                SessionState.GetBool(StressKey,false) ? SheepLabChecks.Stress(a,h,SessionState.GetInt("ToyDash.Lab.StressMode",5),Debug.Log,SessionState.GetInt("ToyDash.Lab.ComparisonSlots",0)) :
+                SessionState.GetBool(DiceKey, false) ? SheepLabChecks.DiceModels(a, h) :
                 SessionState.GetBool(StarKey, false) ? SheepLabChecks.StarModel(a, h) :
                 SessionState.GetBool(HammerKey, false) ? SheepLabChecks.HammerModel(a, h) : SheepLabChecks.Scene(a,h,Debug.Log);
             if(checks.MoveNext()){if(stage!=checks.Current)Debug.Log("LAB "+(stage=checks.Current));return;}

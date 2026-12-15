@@ -18,7 +18,7 @@ namespace ToyDash
         }
     }
 
-    public sealed class SheepGiftLedger
+    public sealed partial class SheepGiftLedger
     {
         private readonly HashSet<string> appliedEvents = new HashSet<string>(StringComparer.Ordinal);
         private readonly Dictionary<string, GiftRank> catchRanks = new Dictionary<string, GiftRank>(StringComparer.Ordinal);
@@ -41,7 +41,6 @@ namespace ToyDash
         internal void RecordContribution(string senderId, string displayName, Polarity side, int contribution)
         {
             if (contribution <= 0 || string.IsNullOrWhiteSpace(senderId)) return;
-            Version++;
             var ranks = side == Polarity.Catch ? catchRanks : chaseRanks;
             ranks.TryGetValue(senderId, out GiftRank oldRank);
             var name = string.IsNullOrWhiteSpace(displayName) ? senderId : displayName;
@@ -55,21 +54,9 @@ namespace ToyDash
                 .ThenBy(rank => rank.Sequence).Take(3).ToArray();
         }
 
-        public GiftRank[] OverallTopThree()
-        {
-            return catchRanks.Keys.Union(chaseRanks.Keys, StringComparer.Ordinal)
-                .Select(sender =>
-                {
-                    catchRanks.TryGetValue(sender, out GiftRank positive);
-                    chaseRanks.TryGetValue(sender, out GiftRank negative);
-                    GiftRank latest = positive.Sequence > negative.Sequence ? positive : negative;
-                    return new GiftRank(latest.Name, positive.Contribution + negative.Contribution, latest.Sequence);
-                })
-                .OrderByDescending(rank => rank.Contribution).ThenBy(rank => rank.Sequence).Take(3).ToArray();
-        }
-
         public void Reset()
         {
+            ResetSpending();
             appliedEvents.Clear();
             catchRanks.Clear();
             chaseRanks.Clear();

@@ -8,11 +8,19 @@ namespace ToyDash
     {
         private Material material, sky;
         private Skybox background;
-        internal MirrorBurst Mirror;
+        private MirrorBurst mirror;
+        private const float MirrorPulseCooldown = 1.5f;
+
+        internal void TryPlayMirrorPulse(MirrorBurst burst)
+        {
+            if (mirror && mirror.enabled && mirror.Age < MirrorPulseCooldown) return;
+            mirror = burst;
+        }
         Camera lens;
         float originalFov;
         bool zoomed;
         bool addedDepth;
+        private float flipAge = 2f;
 
         private void OnPreCull()
         {
@@ -21,7 +29,7 @@ namespace ToyDash
             if (material)
             {
                 material.SetFloat("_DeepSea", sea);
-                if (sea > 0)
+                if (sea > 0 || flipAge < 1.55f)
                 {
                     addedDepth = (lens.depthTextureMode & DepthTextureMode.Depth) == 0;
                     lens.depthTextureMode |= DepthTextureMode.Depth;
@@ -30,12 +38,13 @@ namespace ToyDash
                     material.SetMatrix("_SeaCamera", lens.cameraToWorldMatrix);
                 }
             }
-            float t = Mirror && Mirror.enabled ? Mirror.Age : 2f;
+            float t = mirror && mirror.enabled ? mirror.Age : 2f;
             float pulse = Mathf.SmoothStep(0,1,t/.23f) * Mathf.SmoothStep(1,0,(t-.51f)/.85f);
             if (material) material.SetFloat("_Mirror", pulse);
-            if (pulse <= 0 || zoomed) return;
+            float kick = .075f * Mathf.SmoothStep(1,0,flipAge/.34f);
+            if ((pulse <= 0 && kick <= 0) || zoomed) return;
             originalFov = lens.fieldOfView;
-            lens.fieldOfView = originalFov * (1f - .56f * pulse);
+            lens.fieldOfView = originalFov * (1f - Mathf.Max(.56f * pulse, kick));
             zoomed = true;
         }
 
@@ -66,7 +75,11 @@ namespace ToyDash
         {
             arena = FindFirstObjectByType<SheepArena>();
             material = Load("ColorGrade");
-            if (material) material.SetFloat("_Saturation", 1.14f);
+            if (material)
+            {
+                material.SetFloat("_Saturation", 1.14f);
+                material.SetVector("_WorldFlip",new Vector4(2,0,0,0));
+            }
             if (!arena) return;
             sky = Load("BedroomSky");
             if (sky)
@@ -139,7 +152,10 @@ namespace ToyDash
             var round = arena.IntroRound ?? arena.Round;
             bool playing = round.Status != RoundStatus.Setup;
             float target = playing && (round.Side == Polarity.Chase || arena.DiscoPlaying) ? 1 : 0;
-            float next = started ? Mathf.MoveTowards(blend, target, Time.unscaledDeltaTime / .65f) : target;
+            flipAge = playing && arena.isActiveAndEnabled && !arena.DiscoPlaying
+                && !arena.RocketViewActive && !arena.VacuumActive ? arena.WorldFlipAge : 2f;
+            if (material) material.SetVector("_WorldFlip", new Vector4(flipAge, target, 0, 0));
+            float next = started && flipAge >= 1.55f ? Mathf.MoveTowards(blend, target, Time.unscaledDeltaTime / .65f) : target;
             started = playing;
             float night = Mathf.SmoothStep(0, 1, next);
             // Restore the camera sky even if the role hasn't changed since a material reset.
@@ -178,7 +194,7 @@ namespace ToyDash
                 material.SetFloat("_ShadowLift", custom ? lighting.shadowLift : 1f);
             }
             if (material) material.SetFloat("_RocketPunch",arena && arena.RocketViewActive ? arena.RocketPunch : 0);
-            if (material) material.SetVector("_SheepContact", arena && arena.isActiveAndEnabled ? arena.ContactScreen : Vector4.zero);
+            if (material) material.SetVector("_SheepContact", arena && arena.isActiveAndEnabled && flipAge > .48f ? arena.ContactScreen : Vector4.zero);
             if (material) material.SetFloat("_RocketCatch", arena && arena.RocketViewActive ? arena.NetGlow : 0);
             if (material) Graphics.Blit(source, destination, material);
             else Graphics.Blit(source, destination);

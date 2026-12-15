@@ -87,18 +87,14 @@ public static class ToyDashRageSmoke
                     if(r.Side!=Polarity.Catch || a.KingAction!="")return;
                     Assert(!r.King && r.Darkness==0 && a.WildCount==agents.Length,"Release followers");
                     ToyDashSmoke.Capture("purified");
-                    Assert(h.ReceiveGift("Blacken Flock S",2),"Double wing rejected");
-                    start=Time.time;step++;break;
-                case 6:
-                    if(Time.time-start<10.5f)return;
-                    Assert(r.Darkness==80 && r.Side==Polarity.Catch,"Two wings expected 80, got "+r.Darkness);
+                    Assert(h.ReceiveGift("Blacken Flock S",2),"Push gift rejected");
                     r.Push(4000,0);
                     step++;break;
-                case 7:
+                case 6:
                     if(!r.King || a.KingAction=="")return;
                     Assert(r.Darkness==4000,"Clamped at endpoint");
                     ToyDashSmoke.Capture("breakthrough");
-                    Debug.Log("RAGE PASS hand=1 foot=1 wings=2 wingDelta=80 endpoint=4000 release=true");
+                    Debug.Log("RAGE PASS hand=1 foot=1 pushGiftAccepted=true endpoint=4000 release=true");
                     EditorApplication.update-=Check;
                     EditorApplication.Exit(0);break;
             }

@@ -23,8 +23,11 @@ namespace ToyDash
             {
                 if (s == king || s.HammerReserved || s.StarReserved || s.Follows || s.Trap != null || s.MagnetPull || s.BubbleBouncing ||
                     !s.Agent || !s.Agent.isOnNavMesh || s.Agent.isOnOffMeshLink || s.JumpDuration > 0 ||
-                    !s.Visual || driftingFlock.ContainsKey(s)) continue;
+                    !s.Visual) continue;
                 Vector3 delta = s.Agent.transform.position - center;
+                // Compare floors even when the full-flock bubble lifts the sheep and player.
+                if (driftingFlock.TryGetValue(s, out var drift))
+                    delta.y = s.Agent.transform.position.y - (s.Agent.baseOffset - drift.Ground) - box.Floor.y;
                 if (Mathf.Abs(delta.y)>2.5f || delta.sqrMagnitude > radius*radius) continue;
                 float distance = delta.sqrMagnitude;
                 if (distance >= nearest) continue;
@@ -32,13 +35,17 @@ namespace ToyDash
                 best = s;
             }
             if (best == null) { box.NextPull = box.GroundAge + .16f; return; }
+            // Hand off only the selected sheep. Its visual starts at its airborne position.
+            Vector3 origin = best.Visual.position;
             best.Trap = box;
+            if (driftingFlock.Remove(best, out var airborne))
+                best.Agent.baseOffset = airborne.Ground;
             best.Agent.isStopped = true;
             box.Root.name = "Occupied Parcel Trap";
             box.LastPull = box.Age;
             box.NextPull += .10f;
             var flight = new ParcelFlight {
-                Animal = best, From = best.Visual.position, To = box.Floor + Vector3.up*.55f,
+                Animal = best, From = origin, To = box.Floor + Vector3.up*.55f,
                 Start = box.Age, ArcOffset = box.Flights.Count%2==0 ? 1.2f : -1.2f
             };
             box.Flights.Add(flight);
@@ -61,6 +68,11 @@ namespace ToyDash
 
         private void DispatchParcel(Parcel box, bool returnToGate)
         {
+#if UNITY_EDITOR
+            LabBoxesSent++;
+            LabPacked += box.Packed;
+            if (box.Packed == 0) LabEmptyBoxes++;
+#endif
             box.Open = true;
             box.Trigger = box.Age;
             box.ReturnToGate = returnToGate;

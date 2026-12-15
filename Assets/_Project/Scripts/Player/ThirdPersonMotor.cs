@@ -1,5 +1,6 @@
 using Adventure.Obstacles;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Adventure.Player
 {
@@ -36,8 +37,19 @@ namespace Adventure.Player
         private const float SwimLiftDrag = 20f;
         internal bool Swimming => bubbleFlight;
 
-        internal void SetBubbleFlight(bool active)
+        internal bool TenBubbleFlight { get; private set; }
+        private const float BubbleRiseDuration = .55f;
+        private const float BubbleRiseHeight = 1.8f;
+        private float bubbleRiseRemaining;
+
+        internal void SetBubbleFlight(bool active, int newCombo = 0)
         {
+            // Consecutive gifts can renew flight without an inactive frame.
+            if (!active || newCombo > 0)
+            {
+                TenBubbleFlight = active && newCombo == 10;
+                bubbleRiseRemaining = TenBubbleFlight ? BubbleRiseDuration : 0f;
+            }
             if (bubbleFlight == active) return;
             bubbleFlight = active;
             externalHorizontalVelocity = Vector3.zero;
@@ -52,6 +64,24 @@ namespace Adventure.Player
             bananaSpinDuration = 0f;
             CancelSlip();
             ClearSupport();
+        }
+
+        private float BubbleVerticalSpeed(float cameraSpeed, float dt)
+        {
+            if (bubbleRiseRemaining > 0f)
+            {
+                // Ease out over a fixed distance, even when the camera points down.
+                float before = bubbleRiseRemaining / BubbleRiseDuration;
+                bubbleRiseRemaining = Mathf.Max(0f, bubbleRiseRemaining - dt);
+                float after = bubbleRiseRemaining / BubbleRiseDuration;
+                return BubbleRiseHeight * (before * before - after * after) / dt;
+            }
+            var keys = Keyboard.current;
+            if (!input.isActiveAndEnabled || TutorialMove.HasValue || keys == null) return cameraSpeed;
+            bool up = keys.spaceKey.isPressed || keys.qKey.isPressed;
+            bool down = keys.ctrlKey.isPressed || keys.eKey.isPressed;
+            if (up && down) return 0f;
+            return up ? moveSpeed : down ? -moveSpeed : cameraSpeed;
         }
 
         internal float ExtendSpringShoes(float seconds)
@@ -121,45 +151,61 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             if (cameraTransform == null || visuals == null)
             { Debug.LogError("ThirdPersonMotor needs Camera Transform and Visuals references.", this); enabled = false; }
         }
-        private bool heldByFoot;
+        private bool footSquashed;
         private Vector3 beforeFootPress;
-        private float footFloor;
 
-        internal void CarryByOwnerFoot(Vector3 ground, float lift, float heightScale)
+        internal void ReceiveOwnerFoot(Vector3 kick)
         {
-            if (!isActiveAndEnabled || !controller.enabled || !visuals) return;
-            if (!heldByFoot)
+            if (!isActiveAndEnabled || !controller.enabled) return;
+            ClearFootPress();
+            CancelSlip();
+            ResetSprint();
+            horizontalVelocity = externalHorizontalVelocity = Vector3.zero;
+            jumpRequested = lastGrounded = float.NegativeInfinity;
+            TutorialJump = false;
+            if (kick.sqrMagnitude > 0f)
             {
-                beforeFootPress = visuals.localScale;
-                heldByFoot = true;
-                ClearSupport();
-                ResetSprint();
-                CancelSlip();
-                jumpRequested = float.NegativeInfinity;
+                LaunchFromSupport(kick);
+                racerControlLockUntil = Mathf.Max(racerControlLockUntil, Time.time + .19f);
+                return;
             }
-            footFloor = ground.y;
+            // Sweep down to the floor for a stomp that catches a player in flight.
+            verticalVelocity = 0f;
+            if (!controller.isGrounded) controller.Move(Vector3.down * 3.5f);
+        }
+
+        internal void DriveOwnerSlam(float clearance, float remaining)
+        {
+            if (!isActiveAndEnabled || !controller.enabled) return;
             horizontalVelocity = externalHorizontalVelocity = Vector3.zero;
             verticalVelocity = 0f;
-            controller.Move(ground + Vector3.up * lift - FootPosition);
-            float width = 1.25f / Mathf.Sqrt(heightScale);
-            visuals.localScale = Vector3.Scale(beforeFootPress, new Vector3(width, heightScale, width));
+            racerControlLockUntil = Mathf.Max(racerControlLockUntil, Time.time + remaining);
+            controller.Move(Vector3.down * (clearance * Time.deltaTime / (remaining + Time.deltaTime)));
+        }
+
+        internal void ShowFootPress(float elapsed)
+        {
+            if (elapsed >= .24f) { ClearFootPress(); return; }
+            if (!isActiveAndEnabled || !visuals) return;
+            if (!footSquashed) beforeFootPress = visuals.localScale;
+            footSquashed = true;
+            float recovery = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.065f, .24f, elapsed));
+            float height = Mathf.Lerp(.18f, 1f, recovery);
+            float width = Mathf.Lerp(2.65f, 1f, recovery);
+            visuals.localScale = Vector3.Scale(beforeFootPress, new Vector3(width, height, width));
         }
 
         internal void ClearFootPress()
         {
-            if (!heldByFoot) return;
-            heldByFoot = false;
+            if (!footSquashed) return;
+            footSquashed = false;
             if (visuals) visuals.localScale = beforeFootPress;
-            if (controller && controller.enabled && gameObject.activeInHierarchy)
-                controller.Move(Vector3.down * Mathf.Max(0, FootPosition.y - footFloor));
-            horizontalVelocity = externalHorizontalVelocity = Vector3.zero;
-            verticalVelocity = 0f;
         }
 
         private void Update()
         {
             float dt = Time.deltaTime;
-            if (dt <= 0f || heldByFoot) return;
+            if (dt <= 0f || footSquashed) return;
             bool bananaAirborne = bananaSpinDuration > 0f;
             if (!bananaAirborne && !bubbleFlight) FollowSupport(dt);
             if (!isActiveAndEnabled) return;
@@ -239,6 +285,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 externalHorizontalVelocity = Vector3.zero;
             }
             float swimVertical = bubbleFlight ? desired.y : 0f;
+            if (TenBubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
             var flags = controller.Move((horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
             if (standingTurntable != previousTurntable) turntableRideTime = 0f;

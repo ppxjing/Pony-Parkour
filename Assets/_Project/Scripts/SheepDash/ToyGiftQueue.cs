@@ -5,22 +5,65 @@ namespace ToyDash
 {
     public sealed partial class ToyGiftQueue
     {
-        // Slot order is shared with gameplay and existing live integrations.
+        // Keep slot IDs stable for live integrations.
         public static readonly string[] Effects = {
             "Hammer", "Star Boost", "Name a Sheep", "Bounce Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Light Dice", "Dark Dice", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Meadow Music Box", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Giant Stomp", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner"
+            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Meadow Music Box", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Giant Stomp", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner", "Palm"
         };
         public static readonly string[] Commands = Array.ConvertAll(Effects, name => name.Replace(" ", ""));
         private static readonly string[] LegacyCommands = {
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
             "HayBlower", "HayVacuum", "Yeet", "HayRover", "Jail", "Tornado",
             "HarvestFlamethrower", "TralaleroTralala", "StreamerClones", "HayRain",
-            "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WakeOwner"
+            "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WakeOwner", "Palm"
         };
-        internal const int WakeSlot = 25, ClawSlot = 24, ParcelSlot = 23, VacuumSlot = 22, HairDryerSlot = 21, BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
+        internal const int PalmSlot = 26, WakeSlot = 25, ClawSlot = 24, ParcelSlot = 23, VacuumSlot = 22, HairDryerSlot = 21, BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
-        private sealed class Batch { public int Slot, Remaining; public string Name, Avatar, ViewerId; }
-        private readonly Queue<Batch> pending = new Queue<Batch>();
+        private sealed class Batch { public int Slot, Remaining; public double Arrived; public string Name, Avatar, ViewerId; }
+        internal static string CinematicFile(int slot) => slot switch
+        {
+            17 => "ToyTrain.mp4",
+            19 => "OwnerFoot.mp4",
+            ToyGiftQueue.ClawSlot => "ClawMachine.mp4",
+            ToyGiftQueue.WakeSlot => "WakeOwner.mp4",
+            _ => null
+        };
+
+        internal const int TrainPrice = 500, ClawPrice = 1000, OwnerPrice = 3000;
+        internal const int MaxBubbleCombo = 50;
+
+        // One FIFO per price, shared by the intake and the playback backlog.
+        // Only cinematics compete for the same exclusive resource.
+        internal sealed class Lane<T>
+        {
+            internal readonly SortedList<int, LinkedList<T>> Groups = new();
+            internal int Count => Groups.Count;
+            private static int Price(int slot) => slot switch
+            {
+                17 => TrainPrice, ClawSlot => ClawPrice, WakeSlot or 19 => OwnerPrice, _ => 0
+            };
+            internal int WaitingAtPrice(int slot) =>
+                Groups.TryGetValue(-Price(slot), out var group) ? group.Count : 0;
+            internal LinkedList<T> Group(int slot)
+            {
+                int price = Price(slot);
+                if (!Groups.TryGetValue(-price, out var group))
+                    Groups.Add(-price, group = new LinkedList<T>());
+                return group;
+            }
+            internal void Remove(LinkedListNode<T> node, int slot)
+            {
+                var group = node.List;
+                group.Remove(node);
+                if (group.Count == 0) Groups.Remove(-Price(slot));
+            }
+            internal T Peek() => Groups.Values[0].First.Value;
+            internal void Clear() => Groups.Clear();
+        }
+
+        private readonly Lane<Batch>[] lanes = new Lane<Batch>[Commands.Length];
+        private readonly Queue<Lane<Batch>> ready = new Queue<Lane<Batch>>(Commands.Length);
+        internal readonly long[] Pending = new long[Commands.Length];
         public readonly long[] Counts = new long[Commands.Length];
 
         private static Dictionary<string, int> BuildRoutes()
@@ -28,6 +71,7 @@ namespace ToyDash
             var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < Commands.Length; i++)
             {
+                if (Commands[i].Length == 0) continue;
                 map.Add(LegacyCommands[i], i);
                 map.Add("Gift" + (i + 1).ToString("00"), i);
             }
@@ -43,7 +87,8 @@ namespace ToyDash
             map["SheepSlow"] = HammerSlot;
             map["StarBoost"] = StarSlot;
             map["NamedSheep"] = 2;
-            map["RedLightning"] = 2;
+            map["RedLightning"] = PalmSlot;
+            map["巨掌拍飞"] = PalmSlot;
             map["HunterDice"] = 7;
             map["PreyDice"] = 8;
             map["SafetyBubble"] = BubbleSlot;
@@ -72,6 +117,7 @@ namespace ToyDash
             map["OwnerFoot"] = 19;
             for (int i = 0; i < Commands.Length; i++)
             {
+                if (Commands[i].Length == 0) continue;
                 if (map.TryGetValue(Commands[i], out int existing) && existing != i)
                     throw new InvalidOperationException("Gift command conflicts with an existing slot: " + Commands[i]);
                 map[Commands[i]] = i;
@@ -79,6 +125,19 @@ namespace ToyDash
             return map;
         }
 
+        public enum Channel { Score, Scene, Boost, Control, Cinema, Random }
+        public static Channel ChannelOf(int slot) => slot switch
+        {
+            5 or 6 or 7 or 8 or 11 or 12 or 15 or 16 => Channel.Score,
+            StarSlot or 13 => Channel.Boost,
+            PalmSlot or BubbleSlot or HairDryerSlot or VacuumSlot => Channel.Control,
+            17 or 19 or ClawSlot or WakeSlot => Channel.Cinema,
+            14 => Channel.Random,
+            _ => Channel.Scene
+        };
+
+        private static double Now => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+        public double LongestWait { get; private set; }
         internal int LastAcceptedSlot { get; private set; }
         public bool Enqueue(string instruction, int count, string name = null, string avatar = null, string viewerId = null)
         {
@@ -87,13 +146,29 @@ namespace ToyDash
             if (!routes.TryGetValue(key, out int slot) &&
                 !(key.StartsWith("gift", StringComparison.OrdinalIgnoreCase) &&
                   routes.TryGetValue(key.Substring(4), out slot))) return false;
-            // One owner-foot notification runs one ten-second sequence, regardless of combo size.
+            // One owner-foot notification runs one sequence, regardless of combo size.
             if (slot == 19) count = 1;
 #if UNITY_EDITOR
             LabAccepted[slot]+=count;
 #endif
+            Pending[slot] += count;
             LastAcceptedSlot = slot;
-            pending.Enqueue(new Batch { Slot = slot, Remaining = count, Name = name, Avatar = avatar, ViewerId = viewerId });
+            int lane = CinematicFile(slot) != null ? WakeSlot : slot;
+            var pending = lanes[lane] ??= new Lane<Batch>();
+            if (pending.Count == 0) ready.Enqueue(pending);
+            var group = pending.Group(slot);
+            var tail = group.Last?.Value;
+            // Merge only outstanding copies from an identified viewer. A foot
+            // notification is a separate sequence and bubbles have a size cap.
+            int cap = slot == BubbleSlot ? MaxBubbleCombo : int.MaxValue;
+            if (slot != 19 && !string.IsNullOrWhiteSpace(viewerId) && tail != null &&
+                tail.Slot == slot && tail.ViewerId == viewerId && tail.Name == name &&
+                tail.Avatar == avatar && tail.Remaining <= cap - count)
+            {
+                tail.Remaining += count;
+                return true;
+            }
+            group.AddLast(new Batch { Arrived = Now, Slot = slot, Remaining = count, Name = name, Avatar = avatar, ViewerId = viewerId });
             return true;
         }
 
@@ -106,33 +181,50 @@ namespace ToyDash
             DispatchViewer(budget, (slot, name, avatar, _) => onGift?.Invoke(slot, name, avatar));
 
         internal int DispatchViewer(int budget, Action<int,string,string,string> onGift, Action<int,string,string> bubble = null,
-            Action<int> pillow = null)
+            Action<int> pillow = null, int bananaBudget = int.MaxValue, Func<int,bool> canDispatch = null)
         {
-            int processed = 0;
-            while (processed < budget && pending.Count > 0)
+            int processed = 0, blocked = 0;
+            while (processed < budget && ready.Count > 0)
             {
-                Batch batch = pending.Peek();
-                if (batch.Slot == PillowSlot && pillow != null && batch.Remaining >= 10 &&
-                    (!string.IsNullOrEmpty(batch.ViewerId) || !string.IsNullOrEmpty(batch.Name)))
+                var pending = ready.Dequeue();
+                // A full high-price staging buffer must not hide runnable lower-price shows.
+                LinkedListNode<Batch> selected = null;
+                for (int i = 0; i < pending.Groups.Count; i++)
                 {
-                    pending.Dequeue();
-                    Counts[PillowSlot] += batch.Remaining;
-                    pillow(batch.Remaining);
-                    processed++;
+                    var head = pending.Groups.Values[i].First;
+                    int candidate = head.Value.Slot;
+                    if (candidate == BananaSlot && bananaBudget <= 0) continue;
+                    if (canDispatch != null && !canDispatch(candidate)) continue;
+                    selected = head;
+                    break;
+                }
+                if (selected == null)
+                {
+                    ready.Enqueue(pending);
+                    // A full rotation without progress must yield, even with several blocked lanes.
+                    if (++blocked >= ready.Count) break;
                     continue;
                 }
-                if (batch.Slot == BubbleSlot && bubble != null)
-                {
-                    pending.Dequeue();
-                    Counts[BubbleSlot] += batch.Remaining;
-                    bubble(batch.Remaining, batch.Name, batch.Avatar);
-                    processed++;
-                    continue;
-                }
-                if (--batch.Remaining == 0) pending.Dequeue();
-                Counts[batch.Slot]++;
+                Batch batch = selected.Value;
+                int slot = batch.Slot;
+                blocked = 0;
+                if (slot == BananaSlot) bananaBudget--;
+                LongestWait = Math.Max(LongestWait, Now - batch.Arrived);
+
+                bool groupPillows = slot == PillowSlot && pillow != null && batch.Remaining >= 10 &&
+                    (!string.IsNullOrEmpty(batch.ViewerId) || !string.IsNullOrEmpty(batch.Name));
+                bool groupBubbles = slot == BubbleSlot && bubble != null;
+                int count = groupBubbles ? Math.Min(MaxBubbleCombo, batch.Remaining) : groupPillows ? batch.Remaining : 1;
+                batch.Remaining -= count;
+                if (batch.Remaining == 0) pending.Remove(selected, slot);
+                // Restore the rotation before callbacks, which can enqueue more gifts.
+                if (pending.Count > 0) ready.Enqueue(pending);
+                Pending[slot] -= count;
+                Counts[slot] += count;
                 processed++;
-                onGift?.Invoke(batch.Slot, batch.Name, batch.Avatar, batch.ViewerId);
+                if (groupPillows) pillow(count);
+                else if (groupBubbles) bubble(count, batch.Name, batch.Avatar);
+                else onGift?.Invoke(slot, batch.Name, batch.Avatar, batch.ViewerId);
             }
             return processed;
         }

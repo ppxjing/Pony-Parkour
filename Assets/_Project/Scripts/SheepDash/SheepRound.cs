@@ -28,9 +28,9 @@ namespace ToyDash
         public void ClearDarkSheep(int count)
         {
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || count <= 0) return;
-            count = Math.Min(count, ChaseCapacity);
+            count = Math.Min(count, Math.Min(ChaseCapacity, MaxSheep - SheepCount));
             ChaseCapacity -= count;
-            ApplyPressure(0, 5L * count);
+            ChangeSheep(count);
         }
         public const float WarningSeconds = 3f;
         public float SwitchRemaining { get; private set; }
@@ -51,10 +51,14 @@ namespace ToyDash
         public const int StartingBalanceLimit = 2000;
         public const int MeterMax = StartingBalanceLimit * 2;
         public const int CatchThreshold = MeterMax / 2 - 1, RunThreshold = MeterMax / 2 + 1;
-        // Keep the full lead for scoring. Only the displayed coordinate saturates.
+        // Keep the full lead for scoring. Clamp gameplay mood and HUD travel independently.
         public long RunLead => RunTotal - CatchTotal;
         public long Darkness => StartingBalanceLimit + Math.Clamp(RunLead, -StartingBalanceLimit, StartingBalanceLimit);
-        public float Meter => Darkness / (float)MeterMax;
+        // HUD travel is independent of the gameplay thresholds for rage and king.
+        public const int PointerLimit = 6000;
+        // CATCH owns the left segment. Its lead pushes the divider to the right.
+        public long PointerLead => Math.Clamp(CatchTotal - RunTotal, -PointerLimit, PointerLimit);
+        public float Meter => (PointerLead + PointerLimit) / (2f * PointerLimit);
         public long CatchTotal { get; private set; }
         public long RunTotal { get; private set; }
         // These scores exclude live comments and player actions.
@@ -211,7 +215,7 @@ namespace ToyDash
             return ChangeSheep(1);
         }
 
-        internal void PenalizeGiftHit() => ChangeSheep(-1);
+        internal void PenalizeGiftHit(int amount = 1) => ChangeSheep(-amount);
         internal int PenalizeTrainHit()
         {
             int before = SheepCount;

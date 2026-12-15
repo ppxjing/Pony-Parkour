@@ -81,7 +81,6 @@ class Check {
  foreach (string alias in new[]{"Tornado", "Gift11", "OwnerSneeze", "Airdrop"})
      Test(tornadoQueue.Enqueue(alias, 1), alias + " accepted as tornado");
  tornadoQueue.Dispatch(10, slot => Test(slot == 10, "tornado routes to action slot, not blacken wings"));
- tornadoQueue.Enqueue("Blacken Flock L", 1);
- tornadoQueue.Dispatch(10, slot => Test(slot == 16, "large blacken wings retain their own slot"));
+ Test(!tornadoQueue.Enqueue("Blacken Flock L", 1), "removed gift rejected");
  }
 }

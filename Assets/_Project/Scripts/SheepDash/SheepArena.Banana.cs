@@ -11,7 +11,7 @@ namespace ToyDash
         private const float PeelFallSeconds = .45f, PeelBounceSeconds = .32f;
         private float bananaLandingUntil;
 
-        internal void DropBanana(string sender, string avatar)
+        private bool TryBananaLanding(out Vector3 ground)
         {
             Vector3 feet = player.FootPosition;
             Vector3 forward = Vector3.ProjectOnPlane(player.GiftFacing * Vector3.forward, Vector3.up).normalized;
@@ -24,6 +24,19 @@ namespace ToyDash
             if (NavMesh.SamplePosition(target, out var floor, 1.5f, NavMesh.AllAreas) &&
                 Vector3.Dot(floor.position - feet, forward) > 2.3f)
                 target = floor.position;
+
+            // NavMesh suggests a spot. Only a physics hit can support the peel.
+            // Over a gap, shorten the throw until there is solid ground.
+            for (int i = 0; i <= 4; i++)
+                if (TryGroundBelow(Vector3.Lerp(target, feet, i * .25f), out ground))
+                    return true;
+            ground = default;
+            return false;
+        }
+
+        internal void DropBanana()
+        {
+            if (!TryBananaLanding(out var target)) return;
             var root = new GameObject("Banana Peel").transform;
             root.SetParent(transform, true);
             var model = Instantiate(Resources.Load<GameObject>("ToyDash/BananaPeel"), root);
@@ -40,36 +53,12 @@ namespace ToyDash
             float width = playerCapsule.bounds.size.x * 5f;
             model.transform.localScale *= width / Mathf.Max(.01f, renderer.bounds.size.x, renderer.bounds.size.z);
             model.transform.position += root.position - new Vector3(renderer.bounds.center.x, renderer.bounds.min.y, renderer.bounds.center.z);
-            var badge = new GameObject("Sender", typeof(TextMesh)).transform;
-            badge.SetParent(root, false);
-            badge.localPosition = Vector3.up * (renderer.bounds.size.y + .45f);
-            var label = badge.GetComponent<TextMesh>();
-            label.anchor = TextAnchor.MiddleCenter;
-            label.fontSize = 48;
-            label.characterSize = .065f;
-            label.text = string.IsNullOrWhiteSpace(sender) ? "★" : System.Globalization.StringInfo.GetNextTextElement(sender);
             bananaRoots.Add(root);
+#if UNITY_EDITOR
+            LabApplied[ToyGiftQueue.BananaSlot] += 1;
+#endif
             bananaLandingUntil = Time.time + PeelFallSeconds + PeelBounceSeconds;
-            if (System.Uri.TryCreate(avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
-                StartCoroutine(ShowBananaAvatar(badge, avatar));
-            StartCoroutine(TrackBanana(root, model.transform, badge, target, width));
-        }
-
-        private System.Collections.IEnumerator ShowBananaAvatar(Transform badge, string url)
-        {
-            using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url);
-            yield return request.SendWebRequest();
-            if (!badge || request.result != UnityEngine.Networking.UnityWebRequest.Result.Success) yield break;
-            var texture = UnityEngine.Networking.DownloadHandlerTexture.GetContent(request);
-            var sprite = RoundPortrait(texture);
-            var icon = new GameObject("Portrait", typeof(SpriteRenderer));
-            icon.transform.SetParent(badge, false);
-            icon.GetComponent<SpriteRenderer>().sprite = sprite;
-            icon.transform.localPosition = Vector3.back * .015f;
-            badge.GetComponent<TextMesh>().text = "";
-            while (badge) yield return null;
-            Destroy(sprite);
-            Destroy(texture);
+            StartCoroutine(TrackBanana(root, model.transform, target, width));
         }
 
         private Material bananaInk, peelSurface, peelGloss, glintInk;
@@ -142,26 +131,6 @@ namespace ToyDash
         private Transform bananaReaction;
         private static readonly Color PeelGold = new(1f, .61f, .045f);
         private static readonly Color PeelLight = new(1f, .96f, .63f);
-
-        private static Sprite RoundPortrait(Texture2D image)
-        {
-            int size = Mathf.Min(image.width, image.height);
-            var rect = new Rect((image.width - size) / 2, (image.height - size) / 2, size, size);
-            var sprite = Sprite.Create(image, rect, Vector2.one * .5f, size / .78f, 0, SpriteMeshType.FullRect);
-            const int sides = 40;
-            var vertices = new Vector2[sides + 1];
-            var triangles = new ushort[sides * 3];
-            vertices[0] = Vector2.one * (.5f * size);
-            for (int i = 0; i < sides; i++)
-            {
-                float a = i * 2f * Mathf.PI / sides;
-                vertices[i + 1] = vertices[0] + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (.499f * size);
-                triangles[i * 3 + 1] = (ushort)(1 + (i + 1) % sides);
-                triangles[i * 3 + 2] = (ushort)(1 + i);
-            }
-            sprite.OverrideGeometry(vertices, triangles);
-            return sprite;
-        }
 
         private LineRenderer PeelLine(Transform parent, int count, float width, float tip)
         {
@@ -244,7 +213,7 @@ namespace ToyDash
             }
         }
 
-        private IEnumerator TrackBanana(Transform root, Transform model, Transform badge, Vector3 ground, float width)
+        private IEnumerator TrackBanana(Transform root, Transform model, Vector3 ground, float width)
         {
             float start = Time.time;
             if (!peelWhistle)
@@ -258,11 +227,8 @@ namespace ToyDash
                 feedbackAudio.PlayOneShot(peelWhistle, .16f);
                 nextPeelWhistle = start + .2f;
             }
-            Vector3 badgeRest = badge.localPosition;
             Vector3 scale = model.localScale;
             Vector3 pivot = model.localPosition;
-            PeelRing(badge, .4f, .075f);
-            PeelRing(badge, .45f, .018f);
             var warning = new GameObject("Landing marker").transform;
             warning.SetParent(root, false);
             for (int i = 0; i < 20; i++)
@@ -303,10 +269,8 @@ namespace ToyDash
                 var stretch = new Vector3(1 + .18f * squash, 1 - .42f * squash, 1 + .18f * squash);
                 model.localScale = Vector3.Scale(scale, stretch);
                 model.localPosition = Vector3.Scale(pivot, stretch);
-                badge.localPosition = badgeRest + Vector3.up * (.06f * Mathf.Sin(age * 3f));
-                if (view) badge.rotation = view.transform.rotation;
                 Vector3 offset = player.FootPosition - ground;
-                if (landed && player.enabled && !player.Swimming && !player.BananaAirborne &&
+                if (landed && !HoldFieldStarts && !PremiumActive && player.enabled && !player.Swimming && !player.BananaAirborne &&
                     Mathf.Abs(offset.y) < .3f && offset.x * offset.x + offset.z * offset.z < width * width * .25f)
                     break;
                 yield return null;
@@ -315,7 +279,6 @@ namespace ToyDash
             GiftRipple(player.FootPosition, new Color(1,.76f,.04f));
             player.StepOnGiftBanana();
             if (feedbackAudio != null) feedbackAudio.PlayOneShot(peelBounce, .36f);
-            badge.gameObject.SetActive(false);
             shine.gameObject.SetActive(false);
             if (bananaReaction) Destroy(bananaReaction.gameObject);
             bananaReaction = new GameObject("Banana reaction").transform;

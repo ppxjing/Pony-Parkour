@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Video;
@@ -6,14 +7,59 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
+        private sealed class TimedPush
+        {
+            public string Name, Avatar;
+            public float Elapsed;
+            public int Applied;
+        }
+
+        private static readonly int[] pushSlots = { 5, 6, 11, 12, 15, 16 };
+        private static readonly int[] pushCapacity = { 10, 3, 2 };
+        private static readonly int[] pushPoints = { 40, 480, 1500 };
+        private static readonly float[] pushSeconds = { 3, 10, 15 };
+        private readonly List<TimedPush>[] activePushes = { new(), new(), new(), new(), new(), new() };
+
+        private void AdvanceTimedPushes()
+        {
+            for (int lane = 0; lane < activePushes.Length; lane++)
+            {
+                var active = activePushes[lane];
+                int tier = lane / 2;
+                float duration = pushSeconds[tier];
+                for (int i = active.Count - 1; i >= 0; i--)
+                {
+                    var gift = active[i];
+                    gift.Elapsed = Mathf.Min(duration, gift.Elapsed + Time.deltaTime);
+                    int total = gift.Elapsed >= duration ? pushPoints[tier] :
+                        Mathf.FloorToInt(pushPoints[tier] * gift.Elapsed / duration);
+                    int delta = (total - gift.Applied) * (lane % 2 == 0 ? -1 : 1);
+                    gift.Applied = total;
+                    QueuePressure(delta, gift.Name, gift.Avatar);
+                    if (gift.Elapsed < duration) continue;
+#if UNITY_EDITOR
+                    executed[pushSlots[lane]]++;
+#endif
+                    active.RemoveAt(i);
+                }
+            }
+        }
+
+        private void ResetTimedPushes(bool keepWaiting)
+        {
+            if (keepWaiting) return;
+            foreach (var lane in activePushes) lane.Clear();
+            for (int side = 0; side < clips.Length; side++) StopPushGift(side);
+        }
+
         private sealed class PushClip
         {
             internal VideoPlayer player;
             internal RawImage image, beam, core;
             internal RenderTexture target;
-            internal int lane, amount;
-            internal Wing wing;
-            internal Text receipt;
+            internal int lane = -1;
+            internal bool waiting;
+            internal float started;
         }
 
         // At most one decoder per side. Stacked gifts still settle independently.
@@ -41,29 +87,19 @@ namespace ToyDash
                 player.renderMode=VideoRenderMode.RenderTexture;
                 player.source=VideoSource.Url;
                 player.aspectRatio=VideoAspectRatio.Stretch;
-                player.loopPointReached+=_=>image.enabled=false;
-                player.errorReceived+=(_,message)=>{ image.enabled=false; Debug.LogWarning(message); };
-                var card=Badge(pkBar,i==0?"Catch":"Run",0,0,245,55);
-                clip.receipt=BoardLabel(card.transform,"",0,0,218,40,24);
-                card.gameObject.SetActive(false);
+                int side = i;
+                player.loopPointReached += _ => StopPushGift(side);
+                player.errorReceived += (_,message) => { StopPushGift(side); Debug.LogWarning(message); };
             }
         }
 
-        private void PlayPushGift(int lane,Wing gift)
+        private void PlayPushGift(int lane)
         {
-            int side=lane%2;
-            var clip=clips[side];
-            if(clip.wing!=null && clip.wing.Elapsed<clip.wing.Duration && clip.lane>=lane)
-            {
-                clip.amount+=gift.Points;
-                clip.receipt.text="+"+clip.amount;
-                return;
-            }
+            int side = lane % 2;
+            var clip = clips[side];
+            if (clip.lane >= lane) return;
             StopPushGift(side);
-            clip.wing=gift;
-            clip.lane=lane;
-            clip.amount=gift.Points;
-            clip.receipt.text=AudienceName(gift.Name)+"  +"+gift.Points;
+            clip.lane = lane;
             if(!clip.target)
             {
                 clip.target=new RenderTexture(640,360,0);
@@ -72,41 +108,58 @@ namespace ToyDash
             // Water already faces left. Mirror the other sources to fire in the push direction.
             clip.image.uvRect=lane==2?new Rect(0,0,1,1):new Rect(1,0,-1,1);
             clip.player.url=Application.streamingAssetsPath+"/Push/"+MovieIds[lane]+".mp4";
-            clip.player.Play();
+            clip.waiting = true;
+            clip.started = Time.time;
+            clip.player.Prepare();
         }
 
         private void DrawPushGift(int side,float x,SheepRound round)
         {
             var clip=clips[side];
-            if(clip.wing==null) return;
-            if(round.IsComplete || clip.wing.Elapsed>=clip.wing.Duration)
+            if (clip.lane < 0) return;
+            if (round.IsComplete || !pkBar.gameObject.activeInHierarchy)
             {
                 StopPushGift(side);
                 return;
             }
-            int direction=side==0?-1:1;
-            var card=(RectTransform)clip.receipt.transform.parent;
-            bool crowded=Mathf.Abs(x-direction*452)<320 && round.SwitchRemaining<=0;
-            card.gameObject.SetActive(true);
-            card.anchoredPosition=new Vector2(direction*452,crowded?-193:-112);
             var p=clip.player;
+            if (Time.time - clip.started > pushSeconds[clip.lane / 2] + 1f)
+            {
+                StopPushGift(side);
+                return;
+            }
+            if (clip.waiting)
+            {
+                // Share the center reveal without delaying either team's points.
+                var other = clips[1 - side];
+                if (!p.isPrepared || round.Status != RoundStatus.Playing ||
+                    (other.lane >= 0 && !other.waiting && other.player.time < .72)) return;
+                clip.waiting = false;
+                clip.started = Time.time;
+                p.Play();
+            }
             if(round.Status==RoundStatus.Paused && p.isPlaying) p.Pause();
             else if(round.Status==RoundStatus.Playing && p.isPaused && p.time<p.length-.08) p.Play();
             clip.image.enabled=p.isPrepared && p.frame>=0 && p.time<p.length-.035;
             clip.beam.gameObject.SetActive(false);
             if(!clip.image.enabled) return;
-            // Receipts stay on their team side. Projectiles originate behind the moving pin.
-            int originSide=-direction;
-            float space=640-originSide*x;
-            // Leave room above the bar for the rotated wings of the dragons.
-            float w=Mathf.Min(space,clip.lane<2?196:clip.lane==5?247:202);
-            float h=w*(clip.lane==5?3f/7:9f/16);
-            Place(clip.image.rectTransform,x+originSide*Mathf.Min(clip.lane<2?150:190,space*.55f),h*.438f+4,w,h);
-            clip.image.rectTransform.localRotation=Quaternion.Euler(0,0,clip.lane==0?0:originSide*8);
-            float age=(float)p.time;
+            // Use decoded time so loading cannot consume the central reveal.
+            float age = (float)p.time;
+            int originSide = side == 0 ? 1 : -1;
+            float travel = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.34f, .92f, age));
+            float pop = Mathf.SmoothStep(.65f, 1, age / .16f);
+            float w = Mathf.Lerp(clip.lane == 5 ? 490 : 390,
+                clip.lane < 2 ? 196 : clip.lane == 5 ? 247 : 202, travel) * pop;
+            float h = w * (clip.lane == 5 ? 3f/7 : 9f/16);
+            Vector2 start = pkBar.InverseTransformPoint(hudRect.TransformPoint(hudRect.rect.center));
+            Vector2 target = new Vector2(originSide * 285, 52);
+            Vector2 pos = Vector2.Lerp(start, target, travel);
+            pos.y += 34 * Mathf.Sin(travel * Mathf.PI);
+            Place(clip.image.rectTransform, pos.x, pos.y, w, h);
+            clip.image.rectTransform.localRotation = Quaternion.Euler(0, 0, clip.lane == 0 ? 0 : originSide * 8 * travel);
             clip.image.color=new Color(1,1,1,Mathf.Clamp01(Mathf.Min(age,(float)p.length-age)*5));
             float hit=age-Contact[clip.lane];
-            if(hit<-.2f || hit>Hold[clip.lane]+.25f) return;
+            if(travel < 1 || hit<-.2f || hit>Hold[clip.lane]+.25f) return;
             clip.beam.gameObject.SetActive(true);
             float k=Mathf.Clamp01(1+hit*5);
             float fade=Mathf.Clamp01(1+(Hold[clip.lane]-hit)*4);
@@ -124,11 +177,11 @@ namespace ToyDash
         private void StopPushGift(int side)
         {
             var clip=clips[side];
+            if (!clip.player) return;
             clip.player.Stop();
-            clip.wing=null;
+            clip.lane=-1;
             clip.beam.gameObject.SetActive(false);
             clip.image.enabled=false;
-            clip.receipt.transform.parent.gameObject.SetActive(false);
         }
 
         private void DisposePushGifts()

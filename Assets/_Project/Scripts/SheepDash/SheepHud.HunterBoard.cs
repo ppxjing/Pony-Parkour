@@ -9,7 +9,7 @@ namespace ToyDash
         private RectTransform marker, likePanel, likeFill;
         private Text likes;
         private Font countFont;
-        private const float CountX = 52;
+        private const float CountX = -14;
         private int previousLikes = -1;
         private readonly Texture2D[] stickers = new Texture2D[47];
 
@@ -126,7 +126,9 @@ namespace ToyDash
             caption.font = countFont;
             caption.fontStyle = FontStyle.Bold;
             score.transform.SetAsLastSibling();
-            Place(score.rectTransform,CountX,0,466,112);
+            BoardLabel(plate, "/ " + SheepRound.MaxSheep, 105, -2, 132, 56, 38);
+            Place(score.rectTransform,CountX,0,196,112);
+            arena.CatchCountTarget = score.rectTransform;
             score.rectTransform.localScale = Vector3.one*.5f;
             score.alignment = TextAnchor.MiddleCenter;
             score.resizeTextForBestFit = true;
@@ -134,7 +136,7 @@ namespace ToyDash
             score.resizeTextMaxSize = score.fontSize = 76;
             score.fontStyle = FontStyle.BoldAndItalic;
 
-            likePanel = Group(left,"Like box",-667,-370,286,155);
+            likePanel = Group(left,"Like box",-667,-237,286,155);
             Sticker(likePanel,25,0,0);
             Sticker(likePanel,26,-85,4);
             Sticker(likePanel,27,41,32);
@@ -150,11 +152,15 @@ namespace ToyDash
             likeFill.pivot = new Vector2(0,.5f);
 
             BuildPkBar(top);
+            BuildPushButtons(board);
+            // Later siblings draw over every flight label, including both avatar masks.
+            BuildGiftRanks(board);
 
             for(int i=0;i<receipts.Length;i++)
             {
                 var card = receipts[i];
-                card.root = Group(right,"Gift receipt",644,30-124*i,360,114);
+                card.root = Group(right,"Gift receipt",404,54-110*i,360,114);
+                card.root.localScale=Vector3.one*.88f;
                 Sticker(card.root,46,0,0);
                 Sticker(card.root,43,-127,-4,67,54);
                 card.sender = BoardLabel(card.root,"",-16,10,150,29,21);
@@ -168,12 +174,12 @@ namespace ToyDash
                 label.color = Color.white;
                 label.gameObject.AddComponent<Outline>().effectColor = Plum;
             }
-            Place(likeBoxLabel.rectTransform,-460,-206,335,36);
+            Place(likeBoxLabel.rectTransform,-460,-133,335,36);
             Place(meterText.rectTransform,0,-160,480,32);
             Place(commentNotice.rectTransform,0,-208,550,30);
             Place(sideLabel.rectTransform,-440,-86,228,46);
             Place(portrait.rectTransform,-576,-86,38,38);
-            Place(bubbleCard,427,-166,366,100);
+            Place(bubbleCard,427,-171,366,100);
             Pin(likeBoxLabel.rectTransform,0,0);
             Pin(commentNotice.rectTransform,.5f,0);
             Pin(sideLabel.rectTransform,.5f,1);
@@ -199,12 +205,12 @@ namespace ToyDash
 
         private void ShowReceipt(int slot,int count,string viewer)
         {
-            if (System.Array.IndexOf(WingSlots,slot)>=0 || !receipts[0].root) return;
+            if (!receipts[0].root) return;
             var card = receipts[0].until <= receipts[1].until ? receipts[0] : receipts[1];
-            var icon = slot switch {5 or 11 or 15=>8,6 or 12 or 16=>12,3=>16,4=>20,_=>26};
+            var icon = slot switch {3=>16,4=>20,_=>26};
             card.icon.texture = Resources.Load<Texture2D>("HunterHUD/g"+slot) ?? StickerTexture(icon);
             card.sender.text = AudienceName(viewer)+" sent";
-            string title = slot switch {5=>"Purify",6=>"Darken",3=>"Bubble",4=>"Pillow",_=>ToyGiftQueue.Effects[slot]};
+            string title = slot switch {3=>"Bubble",4=>"Pillow",_=>ToyGiftQueue.Effects[slot]};
             card.gift.text = title+" x"+count;
             card.until = Time.time+3;
             card.previous = 0;

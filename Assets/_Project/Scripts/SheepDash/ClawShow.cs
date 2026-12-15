@@ -7,9 +7,10 @@ namespace ToyDash
     internal sealed class ClawShow : MaskableGraphic
     {
         public const float ResultSeconds=2.35f;
+        public const float FlightSeconds=.65f;
         public struct Frame
         {
-            public Vector2 grip;
+            public Vector2 grip, countTarget;
             public int total, combo, best, streak, caught, locked;
             public float seconds, untilGold, impact, summary, entry;
             public bool golden, aiming;
@@ -141,7 +142,8 @@ namespace ToyDash
         void Results(Vector2 mid)
         {
             float t=ResultSeconds-state.summary;
-            opacity=Mathf.Clamp01(state.summary/.24f);
+            float flight=state.total>0 ? Mathf.Clamp01(1-state.summary/FlightSeconds) : 0;
+            opacity=flight>0 ? 1-Mathf.SmoothStep(0,1,flight/.45f) : Mathf.Clamp01(state.summary/.24f);
 
             Stamp(new(1360,60,12,12),mid,width,height,0,Mathf.SmoothStep(0,.69f,t/.18f));
             if(state.total>0)
@@ -153,9 +155,23 @@ namespace ToyDash
             Vector2 center=mid+Vector2.up*((1-scale)*200+Mathf.Sin(t*5)*3);
             Stamp(new(0,900,1280,1024),center,754*scale,603*scale);
             int displayed=Mathf.RoundToInt(state.total*Mathf.SmoothStep(0,1,(t-.16f)/.53f));
-            Type(displayed.ToString(),center+Vector2.up*(18*scale),151*scale*(1+.13f*Mathf.Exp(-Mathf.Pow((t-.72f)*12,2))));
             Type(state.best.ToString(),center+new Vector2(-26,172)*scale,42*scale,true);
             Type(state.streak.ToString(),center+new Vector2(211,172)*scale,42*scale,true);
+
+            Vector2 number=center+Vector2.up*(18*scale);
+            float size=151*scale*(1+.13f*Mathf.Exp(-Mathf.Pow((t-.72f)*12,2)));
+            if(flight>0)
+            {
+                // Keep the gold digits visible while the card fades underneath.
+                opacity=1;
+                float bounce=Mathf.Sin(Mathf.PI*Mathf.Clamp01(flight/.32f));
+                float travel=Mathf.SmoothStep(0,1,(flight-.12f)/.88f);
+                Vector2 target=new(state.countTarget.x*width,(1-state.countTarget.y)*height);
+                number=Vector2.Lerp(number,target,travel);
+                number+=new Vector2(60*Mathf.Sin(Mathf.PI*travel),18*bounce);
+                size=Mathf.Lerp(size,32,travel)*(1+.16f*bounce);
+            }
+            Type(displayed.ToString(),number,size);
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)

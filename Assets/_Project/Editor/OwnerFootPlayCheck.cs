@@ -11,16 +11,25 @@ internal static class OwnerFootPlayCheck
 {
     const string Request = "Temp/owner-foot-check";
     const string Active = "ToyDash.OwnerFootCheck";
-    const string Output = "outputs/owner-67/drift";
+    const string Output = "outputs/owner-67/volley";
     static int step;
     static float started;
-    static bool sceneRequested, moved, carried, warningCaptured;
-    static int impacts;
-    static float firstWarning, ground, peak;
+    static bool sceneRequested, moved, recovered;
+    static ThirdPersonMotor driver;
+    static readonly System.Reflection.PropertyInfo Stick = typeof(ThirdPersonMotor).GetProperty("TutorialMove",System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    static Vector3 axis;
+    static float right, left, duringPress, maxRise, maxFlight, forwardTravel, backwardTravel, drop;
+    static Vector3 forward;
+    static int kicks, volleys, pressFrames;
+    static bool IsKick(int n) => n >= 1 && n <= 9;
+    static int impacts, penalty, capture, maxFeet;
+    static readonly float[] shots = { 1.52f,3.8f,6.81f,8.4f,10.1f,11.76f,12.19f,12.31f,13.73f,14.19f,14.36f,14.58f };
+    static int Combo(SheepArena a) => (int)typeof(SheepArena).GetProperty("FootCombo",Private).GetValue(a);
+    static float firstWarning, peak;
+    static bool high;
     static Vector3 originalScale;
-    static Vector3 previous, target;
+    static Vector3 previous;
     static int relocations;
-    static bool previewed, tossed;
     static Transform body;
     static readonly System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
     static void Capture(string name)
@@ -64,7 +73,8 @@ internal static class OwnerFootPlayCheck
                 if (new FileInfo(Output + "/result.txt").Length > 0)
                     throw new Exception("Editor reloaded during check");
                 hud.StartRound();
-                Check(hud.ReceiveLiveGift("Owner Foot",1,"Check",null),"single accepted");
+                Check(SheepHud.LabGiftPrice(19)==3000,"3000 coins");
+                Check(hud.ReceiveLiveGift("Owner Foot",1,"Starfall",null),"single accepted");
                 started = Time.realtimeSinceStartup;
                 step++;
             }
@@ -76,85 +86,121 @@ internal static class OwnerFootPlayCheck
                 firstWarning = Time.time;
                 body = (Transform)typeof(ThirdPersonMotor).GetProperty("GiftVisuals",Private).GetValue(motor);
                 originalScale = body.localScale;
+                driver = motor;
+                axis = Vector3.ProjectOnPlane(Camera.main.transform.right, Vector3.up).normalized;
+                forward=Vector3.Cross(axis,Vector3.up);
             }
             if (shoe)
             {
                 float t = Time.time - firstWarning;
-                var root = shoe.transform.parent;
-                Transform warning = root.Find("Foot warning");
-                if (impacts == 0 && warning.gameObject.activeSelf)
+                if (capture<shots.Length && t>=shots[capture])
                 {
-                    if (t > .1f && !warningCaptured)
-                    {
-                        warningCaptured = true;
-                        motor.TeleportAndReset(motor.transform.position + Vector3.right * 2.5f, motor.transform.rotation);
-                    }
-                    return;
+                    int visible=0;
+                    foreach(var mesh in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                        if(mesh.name=="67 formation") visible++;
+                    maxFeet=Mathf.Max(maxFeet,visible);
+                    File.AppendAllText(Output+"/result.txt",$"t={t:F3} additional shoes={visible} combo={Combo(arena)}\n");
+                    Capture("stage"+capture++);
+                }
+                var root = shoe.transform.parent;
+                // Drive the motor through its movement input, never by teleporting the player.
+                float x = t < .5f ? 0 : t < 1.1f ? 1 : t < 2.25f ? -1 :
+                    Mathf.FloorToInt((t-2.25f)/1.1f)%2==0 ? 1 : -1;
+                // Hold each direction for a whole release window between stomps.
+                if (impacts==10) x=1;
+                if (impacts==11) x=-1;
+                Stick.SetValue(motor, new Vector2(x,0));
+                if (impacts==10 || impacts==11)
+                {
+                    float along = Vector3.Dot(motor.FootPosition-previous,axis);
+                    right=Mathf.Max(right,along);
+                    left=Mathf.Max(left,-along);
+                    if (body.localScale==originalScale) recovered=true;
                 }
                 int n = arena.LabFootContacts;
-                if (n != impacts)
+                if (n==20 && t<14.60f && body.localScale.y>originalScale.y*.3f)
+                    throw new Exception("Released while the final shoe was still planted");
+                if (n==impacts && n>0 && !IsKick(n) && body.localScale.y < originalScale.y*.95f)
                 {
-                    Check(n == impacts + 1 && arena.LabFootScoreDelta == -1, $"contact {n} at {t:F3}s delta {arena.LabFootScoreDelta}");
-                    if (impacts == 0)
+                    pressFrames++;
+                    duringPress=Mathf.Max(duringPress,Vector3.Distance(motor.FootPosition,previous));
+                }
+                if (IsKick(impacts))
+                {
+                    maxRise=Mathf.Max(maxRise,motor.FootPosition.y-previous.y);
+                    maxFlight=Mathf.Max(maxFlight,Vector3.ProjectOnPlane(motor.FootPosition-previous,Vector3.up).magnitude);
+                    float z=Vector3.Dot(motor.FootPosition-previous,forward);
+                    if (impacts==3) forwardTravel=Mathf.Max(forwardTravel,z);
+                    if (impacts==4) backwardTravel=Mathf.Max(backwardTravel,-z);
+                    if (impacts==9)
                     {
-                        ground = motor.FootPosition.y;
-                        Check(warningCaptured && Mathf.Abs(t-.5f)<.07f && Vector3.Distance(root.position,motor.FootPosition)<.25f,"first hit follows reposition");
-                        Check(body.localScale.y < originalScale.y*.3f,"flattened");
+                        peak=Mathf.Max(peak,motor.FootPosition.y-previous.y);
+                        drop=Mathf.Max(drop,previous.y+peak-motor.FootPosition.y);
+                        if (n==9 && t<6.34f && peak>7) high=true;
+                    }
+                }
+                if (n!=impacts)
+                {
+                    var striker = n%2==0 && n<20 ? root.Find("67 opposite foot") : shoe.transform;
+                    float error = Vector3.Distance(root.position,motor.FootPosition);
+                    bool kick=IsKick(n);
+                    if (kick)
+                    {
+                        kicks++;
+                        if (IsKick(impacts) && motor.FootPosition.y-previous.y>.3f) volleys++;
+                        float vy=(float)typeof(ThirdPersonMotor).GetField("verticalVelocity",Private).GetValue(motor);
+                        Vector3 launch=motor.PlanarVelocity+Vector3.up*vy;
+                        Check(Vector3.Dot(striker.forward,launch.normalized)>.98f && launch.magnitude>19f,
+                            $"kick {n} launch {launch}, speed {launch.magnitude:F1} m/s");
+                        if (kicks<=2) Capture("kick"+kicks);
+                    }
+                    Check(n==impacts+1 && arena.LabFootScoreDelta==-3 && error<.1f &&
+                        striker.gameObject.activeSelf && striker.localScale.x>.8f &&
+                        (kick ? Vector3.Distance(striker.position+striker.forward*1.55f,motor.FootPosition)<.35f :
+                            Mathf.Abs(striker.position.y-motor.FootPosition.y)<.15f) &&
+                        (kick ? body.localScale == originalScale : body.localScale.y < originalScale.y*.3f),
+                        $"hit {n} at {t:F3}s delta {arena.LabFootScoreDelta} target error {error:F3}m");
+                    if (n==1)
+                    {
+
+                        Check(Mathf.Abs(t-.5f)<.07f,"first telegraph");
                         Capture("impact");
                     }
                     else
                     {
-                        float travel = Vector3.ProjectOnPlane(motor.FootPosition - previous, Vector3.up).magnitude;
-                        if (travel > .45f) relocations++;
-                        if (previewed) Check(Vector3.Distance(target, motor.FootPosition) < .35f, "landed on preview");
-                        Check(peak > .18f && Mathf.Abs(motor.FootPosition.y-root.position.y)<.18f,
-                            $"lift {peak:F2}m, drift {travel:F2}m then grounded");
+                        float distance = Vector3.ProjectOnPlane(motor.FootPosition-previous,Vector3.up).magnitude;
+                        if (distance>.35f) relocations++;
                     }
-                    previewed = false;
-                    previous = motor.FootPosition;
-                    ground = previous.y;
-                    peak = 0;
-                    impacts = n;
-                }
-                if (body.localScale.y > originalScale.y*.3f || body.localScale.x < originalScale.x*1.8f)
-                    throw new Exception("Player lost flattened pose during carry");
-                peak = Mathf.Max(peak,motor.FootPosition.y-ground);
-                if (warning.gameObject.activeSelf)
-                {
-                    previewed = true;
-                    target = warning.position - Vector3.up * 1.6f;
-                    if (!tossed && shoe.transform.position.y - motor.FootPosition.y > .8f)
-                    {
-                        tossed = true;
-                        Capture("float");
-                    }
-                }
-                if (peak > 2.1f && !carried)
-                {
-                    carried = true;
-                    float gap = shoe.transform.position.y - motor.FootPosition.y;
-                    Check(gap > 0 && gap < 2f,
-                        $"sole above feet {gap:F2}m, height {body.localScale.y/originalScale.y:P0}, width {body.localScale.x/originalScale.x:P0}");
-                    Capture("lift");
+                    impacts=n;
+                    penalty+=arena.LabFootScoreDelta;
+                    previous=motor.FootPosition;
                 }
             }
             if (step == 2)
             {
-                if (arena.Round.King)
+                if (arena.Round.RunGiftScore >= 3000)
                 {
-                    Check(true, "frenzy active after mode transition");
+                    Check(true,"3000 RUN gift points delivered");
                     Stop();
                 }
-                else if (Time.time - firstWarning > 20f) throw new Exception("Frenzy did not start");
+                else if (Time.time-firstWarning>24f) throw new Exception("Missing RUN gift points");
                 return;
             }
             if (hud.LabDone(19) == 1)
             {
                 float duration = Time.time - firstWarning;
-                Check(tossed && relocations >= 4,$"{relocations} changes of landing point");
-                Check(carried && impacts == 20 && Mathf.Abs(duration-10f)<.35f, $"20 hits in {duration:F2}s");
-                Check(body.localScale == originalScale && !((bool)typeof(ThirdPersonMotor).GetField("heldByFoot",Private).GetValue(motor)) && motor.enabled,"released and scale restored");
-                Check(hud.LabAccepted(19)==1 && arena.Round.Darkness==4000 && !shoe,"single gift settled, meter full, shoe removed");
+                Stick.SetValue(motor,null);
+                File.AppendAllText(Output+"/result.txt",$"air volleys {volleys}, peak {peak:F2}, drop {drop:F2}, forward {forwardTravel:F2}, back {backwardTravel:F2}\n");
+                Check(relocations >= 4,$"{relocations} changes of landing point");
+                Check(recovered && pressFrames>40 && duringPress<.03f && right>.7f && left>.7f,
+                    $"during {pressFrames} press frames moved {duringPress:F3}m, right {right:F2}m, reversed {left:F2}m");
+                Check(kicks==9 && volleys>=4 && high && peak>7f && maxFlight>8f,
+                    $"{kicks} kicks, {volleys} air volleys, max rise {maxRise:F2}m, max travel {maxFlight:F2}m");
+                Check(forwardTravel>1 && backwardTravel>1 && drop>7,$"forward {forwardTravel:F2}m, backward {backwardTravel:F2}m, lob {peak:F2}m, slam {drop:F2}m");
+                Check(impacts == 20 && Mathf.Abs(duration-15f)<.35f, $"20 hits in {duration:F2}s");
+                Check(body.localScale == originalScale && !((bool)typeof(ThirdPersonMotor).GetField("footSquashed",Private).GetValue(motor)) && motor.enabled,"released and scale restored");
+                Check(hud.LabAccepted(19)==1 && !shoe,"single gift settled, shoe removed");
+                Check(Combo(arena)==67 && penalty==-60 && maxFeet>=22,$"{Combo(arena)} combo, {penalty} score, {maxFeet} outer shoes");
                 step = 2;
             }
         }
@@ -163,6 +209,7 @@ internal static class OwnerFootPlayCheck
     static void Stop()
     {
 
+        if (driver) Stick.SetValue(driver,null);
         SessionState.SetBool(Active,false);
         EditorApplication.ExitPlaymode();
     }

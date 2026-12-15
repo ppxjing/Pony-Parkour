@@ -693,13 +693,18 @@ namespace ToyDash
 
         private void OnOwnerFootImpact(int streak)
         {
-            change = streak == 0 ? "躲过！" : streak == 1 ? "踩中！ -1" : $"连踩 ×{streak}！ -1";
+            change = SheepArena.IsOwnerKick(streak) ? $"飞踢 ×{streak}！ -3" : $"连踩 ×{streak}！ -3";
             flash = .8f;
         }
 
         private void OnGiantGiftLanded(int slot, string name, string avatar)
         {
-            change = slot == 18 ? "GIANT HAND  •  PURIFIED" : "GIANT STOMP  •  SUPER RAGE";
+            if (slot == 19)
+            {
+                LaunchPush(OwnerPrice, name, avatar);
+                return;
+            }
+            change = "GIANT HAND  •  PURIFIED";
             flash = 1.6f;
             CreditKing(kingDisplayed, arena.Round, name, avatar);
         }
@@ -741,7 +746,7 @@ namespace ToyDash
                 blasterReadout.text = $"{mode}  ·  UNLIMITED  ·  {Mathf.Ceil(seconds * 10f) / 10f:0.0}s  ·  LMB";
             }
             Vector2 screen = slotCanvas.pixelRect.size / slotCanvas.scaleFactor;
-            int active = waitingMachines.Count;
+            int active = arena.HoldFieldStarts ? 0 : waitingMachines.Count;
             foreach (var running in machines) if (running != null) active++;
             active = Mathf.Min(3, active);
             slotShade.enabled = active > 0;
@@ -756,7 +761,7 @@ namespace ToyDash
             for (int i = 0; i < machines.Length; i++)
             {
                 var machine = machines[i];
-                if (machine == null && waitingMachines.Count > 0)
+                if (!arena.HoldFieldStarts && machine == null && waitingMachines.Count > 0)
                 {
                     machine = machines[i] = waitingMachines.Dequeue();
                     arena.GiftCue(14);
@@ -771,22 +776,11 @@ namespace ToyDash
                     int next = machine.Revealed == 0 ? machine.A : machine.Revealed == 1 ? machine.B : machine.C;
                     machine.Subtotal += next;
                     machine.Revealed++;
-                    int delta = next;
-                    ShowGiftDirection(delta);
-                    QueuePressure(delta, machine.Name, machine.Avatar);
                 }
                 if (!machine.Paid && machine.Revealed == 3 && revealTime >= 0)
                 {
                     machine.Paid = true;
-                    // Pay only the additional copy of the subtotal when the stamp lands.
-                    if (machine.Triple)
-                    {
-                        QueuePressure(machine.Subtotal, machine.Name, machine.Avatar);
-                        ShowGiftDirection(machine.Subtotal);
-                    }
-
-                    if (machine.Points != 0) arena.Gifts.RecordContribution(machine.ViewerId ?? machine.Name, machine.Name,
-                        SlotMachine.Darkens(machine.Points) ? Polarity.Chase : Polarity.Catch, Mathf.Abs(machine.Points));
+                    LaunchPush(machine.Points, machine.Name, machine.Avatar);
 
 #if UNITY_EDITOR
                     executed[14]++;

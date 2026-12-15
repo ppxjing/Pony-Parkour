@@ -27,6 +27,8 @@ public sealed class SheepLabWindow : EditorWindow
     private IEnumerator<string> run;
     private double deadline,nextPaint;
     private int errors,initialErrors;
+    private static readonly int[] activeSlots = Enumerable.Range(0,ToyGiftQueue.Commands.Length)
+        .Where(i=>!SheepHud.EffectsUnsupported(i) && !SheepHud.GiftHidden(i)).ToArray();
     private readonly string[] names=ToyGiftQueue.Effects.Select((name,i)=>$"{i+1:00}  "+(name.Length==0?"占位，未接入效果":name)).ToArray();
     private void OnEnable()
     {
@@ -114,7 +116,7 @@ public sealed class SheepLabWindow : EditorWindow
             var r=arena.Round;
             EditorGUILayout.LabelField(Snapshot(),EditorStyles.wordWrappedLabel);
             EditorGUILayout.LabelField($"无敌 {r.ImmunityRemaining:F1}s    连撞 {r.Combo}");
-            EditorGUILayout.LabelField($"待分发 {hud.LabWaiting}    瞬时礼物待执行 {hud.LabBursts}    翅膀剩余 {hud.LabWings}    错误 {errors}");
+            EditorGUILayout.LabelField($"待分发 {hud.LabWaiting}    瞬时礼物待执行 {hud.LabBursts}    错误 {errors}");
             using(new EditorGUI.DisabledScope(run!=null))
             using(new EditorGUILayout.HorizontalScope())
             {
@@ -191,14 +193,14 @@ public sealed class SheepLabWindow : EditorWindow
     }
     private void Send(int i,int n)
     {
-        bool ok=hud.ReceiveLiveGift("Gift"+(i+1).ToString("00"),n,viewer,null);
+        bool ok=hud.ReceiveLiveGift("Gift"+(i+1).ToString("00"),n,viewer,null,"lab:"+viewer);
         Record((ok?"已接收  ":"拒绝  ")+names[i]+" ×"+n);
     }
     private void Gifts()
     {
-        EditorGUILayout.HelpBox("本地模拟从游戏收礼入口开始，不发送真实礼物。已执行指极性效果完成，翅膀在持续时间结束后计入。",MessageType.Info);
+        EditorGUILayout.HelpBox("本地模拟从游戏收礼入口开始，不发送真实礼物。按各礼物的生效节点计数。",MessageType.Info);
         viewer=EditorGUILayout.TextField("模拟昵称",viewer);
-        slot=EditorGUILayout.Popup("礼物",slot,names);
+        slot=EditorGUILayout.IntPopup("礼物",slot,activeSlots.Select(i=>names[i]).ToArray(),activeSlots);
         count=Mathf.Clamp(EditorGUILayout.IntField("份数",count),1,1000);
         EditorGUILayout.LabelField("价格", SheepHud.LabGiftPrice(slot) is int price
             ? $"单价 {price} coins × {count} 份，合计 {price * count} coins"
@@ -212,19 +214,22 @@ public sealed class SheepLabWindow : EditorWindow
         {
             if(Button("分三次 1+3+6")){Send(slot,1);Send(slot,3);Send(slot,6);}
             if(Button("手 → 脚 → 手")){Send(18,1);Send(19,1);Send(18,1);}
-            if(Button("双方大翅膀")){Send(15,1);Send(16,1);}
         }
         Header("本次累计");
-        for(int i=0;i<20;i++)
+        for(int i=0;i<names.Length;i++)
         {
             if(i!=slot && hud.LabAccepted(i)==0)continue;
             EditorGUILayout.LabelField(names[i],EditorStyles.boldLabel);
             long done=hud.LabDone(i),skip=hud.LabSkipped(i),total=hud.LabAccepted(i);
-            EditorGUILayout.LabelField($"接收 {total}    已执行 {done}    待完成 {total-done-skip}    未接入 {skip}");
+            EditorGUILayout.LabelField($"接收 {total} · 分发 {hud.LabDispatched(i)} · 生效 {done} · 待完成 {total-done-skip}");
+            if(hud.LabBlocked(i) is string reason) EditorGUILayout.LabelField(reason);
         }
         if(Button("清空待执行礼物和计数") && EditorUtility.DisplayDialog("清空队列","会取消持续效果和未执行的礼物，保留当前羊数和黑化值。","清空","取消"))
         {hud.LabClear();Record("已清空队列及计数");}
     }
+    private int stressMode;
+    private readonly string[] stressNames = { "每秒 5 份", "每秒 50 份", "每秒 200 份", "单人千连", "净化与黑化对冲", "全礼物混合 5 分钟" };
+
     private void Checks(bool ready)
     {
         using(new EditorGUI.DisabledScope(run!=null))
@@ -236,6 +241,19 @@ public sealed class SheepLabWindow : EditorWindow
                 int failed=SheepLabChecks.Rules(Record);
                 verdict=failed==0?"规则自检通过，详情见记录":$"规则失败 {failed} 项，详情见记录";
             }
+            Header("礼物压力测试");
+            stressMode=EditorGUILayout.Popup("负载",stressMode,stressNames);
+            EditorGUILayout.LabelField("默认发礼 30 秒，混合模式 300 秒。停止发送后保留队列，便于继续观察。", EditorStyles.wordWrappedLabel);
+            using(new EditorGUI.DisabledScope(!ready || UnityEngine.Object.FindFirstObjectByType<TikTokLocalBridge>()))
+                if(Button("重开并压测") && ConfirmReset())
+                {
+                    EditorApplication.isPaused=false;
+                    initialErrors=errors;
+                    deadline=EditorApplication.timeSinceStartup+400;
+                    stage="准备压测";
+                    verdict="";
+                    run=SheepLabChecks.Stress(arena,hud,stressMode,Record);
+                }
             Header("实机场景检查");
             EditorGUILayout.LabelField("会重开一局。自动抓羊、召唤羊王、净化散队、测试连送并实抓最后一只羊。运行期间请勿操作游戏。",EditorStyles.wordWrappedLabel);
             using(new EditorGUI.DisabledScope(!ready))

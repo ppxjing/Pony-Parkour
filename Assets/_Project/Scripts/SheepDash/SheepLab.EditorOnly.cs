@@ -17,13 +17,33 @@ namespace ToyDash
     public sealed partial class ToyGiftQueue
     {
         public readonly long[] LabAccepted=new long[ToyGiftQueue.Commands.Length];
+        public int LabDispatchAvailable(int budget, Func<int,bool> available) =>
+            DispatchViewer(budget, null, canDispatch: available);
+        public int LabPendingBatches
+        {
+            get
+            {
+                int count = 0;
+                foreach (var lane in ready)
+                    foreach (var group in lane.Groups.Values) count += group.Count;
+                return count;
+            }
+        }
         public long LabWaiting
         {
-            get { long sum=0; foreach(var batch in pending) sum+=batch.Remaining; return sum; }
+            get
+            {
+                long sum = 0;
+                foreach (long count in Pending) sum += count;
+                return sum;
+            }
         }
         public void LabClear()
         {
-            pending.Clear(); Array.Clear(LabAccepted,0,LabAccepted.Length);
+            LongestWait = 0;
+            Array.Clear(Pending,0,Pending.Length);
+            while (ready.Count > 0) ready.Dequeue().Clear();
+            Array.Clear(LabAccepted,0,LabAccepted.Length);
             Array.Clear(Counts,0,Counts.Length);
         }
     }
@@ -33,26 +53,30 @@ namespace ToyDash
         private readonly long[] executed = new long[ToyGiftQueue.Commands.Length], skipped = new long[ToyGiftQueue.Commands.Length];
         public static bool EffectsUnsupported(int slot) => string.IsNullOrEmpty(ToyGiftQueue.Effects[slot]);
         public long LabAccepted(int slot) => giftQueue.LabAccepted[slot];
-        public long LabDone(int slot) => arena.IsSpectacleGift(slot) ? arena.SpectacleDone(slot) : slot == 2 ? arena.NamedSheepApplied : arena.IsActionGift(slot) ? arena.ActionGiftDone(slot) : executed[slot];
+        public long LabDone(int slot) => slot is ToyGiftQueue.PalmSlot or 3 or 20 or 22 or 23 or 24 ? arena.LabApplied[slot] : arena.IsSpectacleGift(slot) ? arena.SpectacleDone(slot) : slot == 2 ? arena.NamedSheepApplied : arena.IsActionGift(slot) ? arena.ActionGiftDone(slot) : executed[slot];
         public long LabSkipped(int slot) => skipped[slot];
         public long LabWaiting => giftQueue.LabWaiting;
+        public long LabDispatched(int slot) => giftQueue.Counts[slot];
+        public string LabBlocked(int slot) => blockedBy[slot];
+        public int LabRetries => retryCount;
+        public double LabDispatchSeconds => giftQueue.LongestWait;
+        public bool LabPreparedVideo => giftVideo && giftVideo.isPrepared && preparingVideo != null;
         public int LabBursts => PendingSlotMachines;
-        public int LabWings
-        {
-            get { int total=0; foreach(var stream in streams) total+=stream.Count; foreach(var lane in activeWings) total+=lane.Count; return total; }
-        }
         public void LabClear()
         {
+            StopGiftVideo();
+            cinematicGifts.Clear();
             giftQueue.LabClear();
+            arena.ClearGiftControls();
             arena.StopDisco();
+            ResetGiftScheduling();
+            ResetPushFlights(false);
             arena.ResetActionGifts();
             arena.ResetProtectionBubble();
             arena.ResetNamedSheep();
             ResetAudienceEffects();
             arena.ResetSpectacleGifts();
             ResetSlotMachines();
-            foreach(var stream in streams) stream.Clear();
-            foreach (var lane in activeWings) lane.Clear();
             flash=0;
 
             Array.Clear(executed,0,executed.Length);
@@ -89,6 +113,56 @@ namespace ToyDash
                 return true;
             }
             return false;
+        }
+
+        public bool LabTrainHit => trainHasHit;
+        public bool LabCoatedTrain => trainCoatings.Count > 0 && sightlineShader && sightlineShader.isSupported;
+        public float LabCameraDistance => Vector3.Distance(view.transform.position, playerCapsule.bounds.center);
+        public bool LabRocketView => orbit && orbit.RocketView;
+        public bool LabBlockedView
+        {
+            get
+            {
+                var delta = playerCapsule.bounds.center - view.transform.position;
+                foreach (var hit in Physics.RaycastAll(view.transform.position, delta.normalized, delta.magnitude,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    if (!hit.transform.IsChildOf(player.transform) &&
+                        !hit.collider.GetComponentInParent<Adventure.Player.CameraObstructionIgnore>()) return true;
+                return false;
+            }
+        }
+        public bool LabDuel => vacuumRoot;
+        public int LabBoxesSent { get; private set; }
+        public int LabPacked { get; private set; }
+        public int LabEmptyBoxes { get; private set; }
+        public int LabTrainCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var gift in spectacle) if (gift.Slot == 17) count++;
+                return count;
+            }
+        }
+        public int LabMixMask =>
+            (WindStrength > 0 ? 1 : 0) | (spectacle.Exists(g => g.Slot == 17) ? 2 : 0) |
+            (parcels.Count > 0 ? 4 : 0) | (ProtectionSeconds > 0 ? 8 : 0) |
+            (spectacle.Exists(g => g.Slot == 9) ? 16 : 0) | (spectacle.Exists(g => g.Slot == 13) ? 32 : 0) |
+            (player.StarBoostActive ? 64 : 0) | (PalmsBusy ? 128 : 0) |
+            ((previewPillows || Array.Exists(pillowStarted, t => t > 0)) ? 256 : 0) | (bananaRoots.Count > 0 ? 512 : 0);
+        public string LabMixIssue()
+        {
+            if (!view || !player || !float.IsFinite(view.transform.position.sqrMagnitude) ||
+                !float.IsFinite(player.FootPosition.sqrMagnitude) || !(view.fieldOfView > 0 && view.fieldOfView < 180))
+                return "Invalid camera or player";
+            if (!vacuumRoot && !usingClaw && (!player.enabled || !playerCapsule.enabled))
+                return "Player control disabled";
+            if (vacuumRoot && (dryerModel || FreeTrainLanes < 3)) return "Duel overlap";
+            if (parcels.Count > 3) return "Parcel capacity";
+            foreach (var sheep in flock)
+                if (sheep.Trap != null && (!parcels.Contains(sheep.Trap) || sheep.Follows || driftingFlock.ContainsKey(sheep)))
+                    return "Orphaned or already credited parcel sheep";
+            return LabIssue();
         }
 
         public string LabIssue()

@@ -19,13 +19,15 @@ namespace ToyDash
         readonly TextMesh[] letters = new TextMesh[3];
         readonly TextMesh[] shadows = new TextMesh[3];
 
-        public static void Install(ThirdPersonMotor player, SheepRound game, SheepArena owner = null)
+        public static SleepingQuilt Install(ThirdPersonMotor player, SheepRound game, SheepArena owner = null)
         {
             var deck = GameObject.Find("Bed_Deck_And_Skirt");
-            if (!deck || deck.GetComponentInChildren<SleepingQuilt>()) return;
+            if (!deck) return null;
+            var existing = deck.GetComponentInChildren<SleepingQuilt>();
+            if (existing) return existing;
             var head = deck.transform.Find("Bed_Deck_2");
             var foot = deck.transform.Find("Bed_Deck_1");
-            if (!head || !foot) return;
+            if (!head || !foot) return null;
             var bed = head.GetComponent<MeshCollider>().bounds;
             bed.Encapsulate(foot.GetComponent<MeshCollider>().bounds);
             var root = new GameObject("Sleeping owner - quilt");
@@ -39,7 +41,7 @@ namespace ToyDash
 
             // Only the fixed pillows under the duvet. Leave the loose foot pillows and gifts alone.
             var furniture = GameObject.Find("Bed_Grp");
-            if (!furniture) return;
+            if (!furniture) return quilt;
             foreach (Transform pillow in furniture.transform)
             {
                 if (!pillow.name.StartsWith("Pillow_")) continue;
@@ -47,6 +49,7 @@ namespace ToyDash
                 if (local.x < 0 && local.x > -bed.size.x*.76f && Mathf.Abs(local.z) < bed.extents.z)
                     pillow.gameObject.SetActive(false);
             }
+            return quilt;
         }
 
         static float Bell(float x, float z) => Mathf.Exp(-x*x-z*z);
@@ -56,7 +59,6 @@ namespace ToyDash
         {
             int stride = Columns+1;
             rest = new Vector3[stride*(Rows+1)];
-            points = new Vector3[rest.Length];
             weights = new float[rest.Length];
             var uv = new Vector2[rest.Length];
             var triangles = new int[Columns*Rows*6];
@@ -85,6 +87,7 @@ namespace ToyDash
             }
 
             support = new Mesh { name="Quilt support", vertices=rest, triangles=triangles };
+            points = (Vector3[])rest.Clone();
             var body = gameObject.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.useGravity = false;
@@ -166,6 +169,25 @@ namespace ToyDash
             tex.SetPixels32(pixels);
             tex.Apply(true,true);
             return tex;
+        }
+
+        // Match the rendered triangles, including breathing and compression under the player.
+        internal float FootOffset(Vector3 position)
+        {
+            Vector3 p = transform.InverseTransformPoint(position);
+            // Exclude the floor underneath and platforms above the bed.
+            if (p.y < -.25f || p.y > 1.6f || p.x > 0 || p.x < rest[Columns].x ||
+                p.z < rest[0].z || p.z > rest[rest.Length-1].z) return 0f;
+
+            float u = p.x / rest[Columns].x * Columns;
+            float v = (p.z - rest[0].z) / (rest[rest.Length-1].z - rest[0].z) * Rows;
+            int i = Mathf.Min((int)u, Columns-1), j = Mathf.Min((int)v, Rows-1);
+            float x = u-i, z = v-j;
+            int a = j*(Columns+1)+i, c = a+Columns+1;
+            float y = x+z <= 1f
+                ? points[a].y*(1f-x-z) + points[a+1].y*x + points[c].y*z
+                : points[c+1].y*(x+z-1f) + points[c].y*(1f-x) + points[a+1].y*(1f-z);
+            return transform.TransformPoint(p.x, Mathf.Max(0f,y), p.z).y - position.y;
         }
 
         void LateUpdate()

@@ -71,6 +71,35 @@ namespace Adventure.Player
         }
 
         internal bool RidingVacuum, VacuumWin;
+        internal bool FlockPose;
+
+        // The arena runs after animation sampling. Move only the rig, never the controller.
+        internal void PoseFlock(bool impact, float weight, float seatY)
+        {
+            if (!hips || !animator || !animator.enabled || weight <= 0) return;
+            Vector3 right = yawSource.right, forward = yawSource.forward;
+            float height = body.bounds.size.y;
+            float lift = impact ? -.16f * height : seatY - hips.position.y;
+            hips.position += Vector3.up * (lift * weight);
+            if (spine) spine.Rotate(right, (impact ? 42 : 13) * weight, Space.World);
+            if (head) head.Rotate(right, (impact ? 19 : -10) * weight, Space.World);
+            float bend = (impact ? -48 : -54) * weight;
+            if (leftLeg) leftLeg.Rotate(right, bend, Space.World);
+            if (rightLeg) rightLeg.Rotate(right, bend, Space.World);
+            if (!impact)
+            {
+                if (leftLeg) leftLeg.Rotate(yawSource.up, -29 * weight, Space.World);
+                if (rightLeg) rightLeg.Rotate(yawSource.up, 29 * weight, Space.World);
+            }
+            float knee = (impact ? 83 : 58) * weight;
+            if (leftShin) leftShin.Rotate(right, knee, Space.World);
+            if (rightShin) rightShin.Rotate(right, knee, Space.World);
+            float spread = (impact ? 78 : 28) * weight;
+            if (leftArm) leftArm.Rotate(forward, -spread, Space.World);
+            if (rightArm) rightArm.Rotate(forward, spread, Space.World);
+            if (leftArm) leftArm.Rotate(right, -51 * weight, Space.World);
+            if (rightArm) rightArm.Rotate(right, -51 * weight, Space.World);
+        }
         private static readonly int[] DanceStates = {
             Animator.StringToHash("Call"), Animator.StringToHash("PointLoop"),
             Animator.StringToHash("PointSend"), Animator.StringToHash("PointComplete")
@@ -106,7 +135,7 @@ namespace Adventure.Player
 
             int state;
             float playSpeed = 1f;
-            if (RidingVacuum || motor.BananaAirborne) state = IdleState;
+            if (RidingVacuum || motor.BananaAirborne || FlockPose) state = IdleState;
             else if (motor.Swimming)
             {
                 state = IdleState;

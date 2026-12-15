@@ -32,6 +32,83 @@ Shader "Hidden/ToyDash/ColorGrade"
             float4x4 _SeaCamera;
             float2 _SeaFrustum;
             float _DeepSea;
+            float4 _WorldFlip;
+
+            float Seed(float2 p)
+            {
+                float3 v = frac(p.xyx * float3(.1031,.1030,.0973));
+                v += dot(v, v.yzx + 33.33);
+                return frac((v.x + v.y) * v.z);
+            }
+
+            float Bend(float y, float key)
+            {
+                float i = floor(y);
+                return lerp(Seed(float2(i,key)),Seed(float2(i+1,key)),frac(y))-.5;
+            }
+
+            // A crooked trunk, with a thinner second path splitting off the same spine.
+            float Fork(float2 p, float key)
+            {
+                float y = 1-p.y;
+                float x = p.x - y*.32 - .16*Bend(y*7,key) - .052*Bend(y*27,key) - .017*Bend(y*99,key);
+                float branch = abs(x + max(0,y-.28)*(.65+.24*Bend(y*23,key+3)));
+                float width = .001 + .0035*saturate(1-y);
+                float d = min(abs(x),branch*2+.014*smoothstep(.42,.58,y));
+                return (1-smoothstep(.54,.88,y))*(exp2(-d*42)+2*(1-smoothstep(width*.4,width,d)));
+            }
+
+            half3 WorldChange(half3 scene, float2 uv)
+            {
+                float t = _WorldFlip.x;
+                float2 coord = uv;
+                #if UNITY_UV_STARTS_AT_TOP
+                    if (_MainTex_TexelSize.y < 0) coord.y = 1-coord.y;
+                #endif
+                float depth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,coord));
+                float distant = smoothstep(2.4,7.5,depth);
+                float2 p = coord-.5;
+                p.x *= _SeaFrustum.x/_SeaFrustum.y;
+                float edge = smoothstep(.15,.84,length(p));
+                float fade = 1-smoothstep(.32,1.55,t);
+                float hit = 1-smoothstep(.02,.34,t);
+                float strength = saturate(.12+.66*distant+.45*edge);
+                half3 result;
+                if (_WorldFlip.y>.5)
+                {
+                    float strike = 1-smoothstep(.12,.56,t);
+                    float arc = .014*sin(51*coord.y+22*t)*strike;
+                    float bolts = Fork(float2(p.x+.64+arc,coord.y),11)
+                        + .72*Fork(float2(.68-p.x+arc,coord.y),28);
+                    float cloud = .5+.5*sin(7*p.x+3*p.y+t*3+2*Bend(4*p.x+t,4));
+                    float shade = saturate(.35+edge*.58+.26*cloud);
+                    result = lerp(scene,scene*half3(.27,.16,.59)+half3(.045,.005,.09),shade*strength);
+                    result += half3(.32,.17,.64)*hit*strength*(.16+cloud*coord.y);
+                    result += half3(.72,.49,1)*bolts*strike*strength;
+                    result += half3(.38,.02,.32)*edge*edge*cloud;
+                }
+                else
+                {
+                    float2 light = float2(p.x+.34,p.y-.64);
+                    float a = light.x/(.18-light.y);
+                    float fan = .52+.24*sin(16*a+t)+.14*sin(43*a-t*2)+.1*sin(97*a+t*3);
+                    float rays = fan*fan*saturate(1.24-length(light)*.77);
+                    float glow = exp2(-dot(light,light)*6);
+                    half3 lightColor = half3(1,.74,.29)*strength*(rays*1.15+glow*.52)
+                        + half3(1,.89,.62)*hit*(.065+.26*strength);
+                    result = scene*(1-.14*edge)+lightColor*(1-.83*saturate(scene))/(1+.45*lightColor);
+                }
+                // Bright dust rises through the room, with four-point glints on the day side.
+                float2 grid = p*float2(13,9)-float2(.85*t,t*1.7);
+                float2 cell = floor(grid);
+                float seed = Seed(cell);
+                float2 d = abs(frac(grid)-.22-.56*float2(seed,Seed(cell+24)));
+                float shine = pow(saturate(.5+.5*sin(seed*62+t*7)),4)*smoothstep(.42,.88,seed);
+                float glint = exp2(-dot(d,d)*450);
+                if (_WorldFlip.y<.5) glint += exp2(-min(d.x,d.y)*85-length(d)*12);
+                result += lerp(half3(1,.93,.65),half3(.98,.36,1),_WorldFlip.y)*shine*glint*strength*2;
+                return lerp(scene,result,fade);
+            }
 
             half3 Underwater(half3 scene, float2 uv)
             {
@@ -152,6 +229,8 @@ Shader "Hidden/ToyDash/ColorGrade"
                     color.rgb = lerp(color.rgb, Underwater(color.rgb, input.uv), _DeepSea);
                 UNITY_BRANCH if (_SheepContact.w != 0 && _Mirror <= 0)
                     color.rgb = ContactLight(color.rgb, edge, _SheepContact);
+                UNITY_BRANCH if (_WorldFlip.x < 1.55 && _Mirror<=0)
+                    color.rgb = WorldChange(color.rgb,input.uv);
                 UNITY_BRANCH if (_Mirror<=0) return color;
                 half2 p = input.uv - half2(.5,.48);
                 half mirrorEdge = smoothstep(.01,.31,dot(p,p));

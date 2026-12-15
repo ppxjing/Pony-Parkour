@@ -38,11 +38,15 @@ namespace ToyDash
         private float DryerFocus => dryerModel ? Mathf.SmoothStep(0,1,dryerAge/.48f) *
             Mathf.SmoothStep(0,1,(DryerExit-dryerAge)/.5f) : 0;
 
+        private float? carriedDryerAge;
+
         private void BuildDryer()
         {
-            dryerAge = dryerPulse = dryerDustAt = 0;
+            dryerAge = carriedDryerAge ?? 0f;
+            if (!carriedDryerAge.HasValue) dryerSign = -dryerSign;
+            carriedDryerAge = null;
+            dryerPulse = dryerDustAt = 0;
             dryerHit = checkedLanding = false;
-            dryerSign = -dryerSign;
             dryerModel = GiftRoot("Giant hair dryer");
             var body = Instantiate(Resources.Load<GameObject>("ToyDash/SalonDryer"), dryerModel, false).transform;
             dryerOutlet = body.Find("Outlet");
@@ -73,8 +77,15 @@ namespace ToyDash
             }
         }
 
-        private void ClearDryer()
+        private void ClearDryer(bool keepProgress = false)
         {
+            // Round end removes the model before the next round resets action gifts.
+            if (!keepProgress) carriedDryerAge = null;
+            else if (dryerModel)
+            {
+                carriedDryerAge = dryerAge;
+                actionWaiting[HairDryerSlot]++;
+            }
             if (dryerModel) Destroy(dryerModel.gameObject);
             dryerModel = null;
             dryerSound = null;

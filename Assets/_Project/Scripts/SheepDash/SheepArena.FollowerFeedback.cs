@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace ToyDash
 {
     // Line-of-sheep feedback (design doc: "排队小羊的提示"):
-    //  1. On a catch: "+1" pops above the sheep and a heart flies to the score plate.
+    //  1. On a catch: "+1" pops above the sheep and a white sheep flies to the count.
     //  2. A colourful shepherd's rope runs from the shepherd's hand through every sheep in the line.
     // Driven from UpdateConversation / ResetConversation; it only reads the arena's state.
     public sealed partial class SheepArena
@@ -16,24 +16,21 @@ namespace ToyDash
             public Vector3 Head;
             public RectTransform Plus;
             public Text PlusText;
-            public RectTransform Heart;
-            public Vector2 HeartFrom;
+            public RectTransform SheepIcon;
+            public Vector2 SheepIconFrom;
             public float Start;
-            public bool Arrived;
         }
 
         private const float PlusDuration = .8f;
-        private const float HeartDuration = .6f;
+        private const float SheepIconDuration = .6f;
         private const float RopeOpacity = .3f; // rope is 50% see-through
         private readonly HashSet<Sheep> knownFollowers = new HashSet<Sheep>();
         private readonly List<CatchPop> catchPops = new List<CatchPop>();
         private readonly List<Vector3> ropePoints = new List<Vector3>();
         private LineRenderer rope;
         private Transform ropeHand;
-        private RectTransform scorePlate;
-        private Vector3 scorePlateScale = Vector3.one;
-        private float scorePulseStart = float.NegativeInfinity;
-        private static Texture2D heartTexture;
+        internal RectTransform CatchCountTarget { get; set; }
+        private Texture2D catchPortraits;
         private RawImage contactFlash;
         private Text damageLabel;
         private Texture2D catchRing, hitRays;
@@ -47,7 +44,7 @@ namespace ToyDash
             get
             {
                 if (!contactFlash || !contactFlash.gameObject.activeSelf || RocketViewActive ||
-                    usingClaw || vacuumRoot || Round.Status != RoundStatus.Playing) return Vector4.zero;
+                    usingClaw || vacuumRoot || (IntroRound ?? Round).Status != RoundStatus.Playing) return Vector4.zero;
                 float age = (Time.time - flashStart) / (flashDamage > 0 ? .42f : .32f);
                 return age >= 1 ? Vector4.zero : new Vector4(contactSide.x, contactSide.y, age, contactStrength);
             }
@@ -308,7 +305,8 @@ namespace ToyDash
                     burstRenderer.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
             }
 
-            bool active = Round.Status == RoundStatus.Playing && Round.Side == Polarity.Catch;
+            var activeRound = IntroRound ?? Round;
+            bool active = activeRound.Status == RoundStatus.Playing && activeRound.Side == Polarity.Catch;
             foreach (Sheep sheep in flock)
                 if (sheep.Follows && knownFollowers.Add(sheep) && active)
                     SpawnCatchPop(sheep);
@@ -316,7 +314,6 @@ namespace ToyDash
 
             UpdateCatchPops();
             UpdateContactFlash();
-            UpdateScorePulse();
             UpdateRope(active && !RocketViewActive);
         }
 
@@ -325,29 +322,17 @@ namespace ToyDash
             foreach (CatchPop pop in catchPops)
             {
                 if (pop.Plus) Destroy(pop.Plus.gameObject);
-                if (pop.Heart) Destroy(pop.Heart.gameObject);
+                if (pop.SheepIcon) Destroy(pop.SheepIcon.gameObject);
             }
             catchPops.Clear();
             if (rope) rope.enabled = false;
-            if (scorePlate) scorePlate.localScale = scorePlateScale;
-            scorePulseStart = float.NegativeInfinity;
         }
 
-        // ---------------------------------------------------------------- +1 and heart
+        // ---------------------------------------------------------------- +1 and sheepIcon
         private void SpawnCatchPop(Sheep sheep)
         {
             var canvas = GameObject.Find("Toy Dash Canvas");
             if (canvas == null || view == null) return;
-            if (scorePlate == null)
-            {
-                var plate = canvas.transform.Find("Gameplay HUD/Score");
-                if (plate != null)
-                {
-                    scorePlate = (RectTransform)plate;
-                    scorePlateScale = scorePlate.localScale;
-                }
-            }
-
             var pop = new CatchPop
             {
                 Sheep = sheep,
@@ -371,16 +356,18 @@ namespace ToyDash
             outline.effectColor = new Color(.12f, .25f, .1f, .9f);
             outline.effectDistance = new Vector2(2, -2);
 
-            var heart = new GameObject("Catch heart", typeof(RectTransform), typeof(RawImage));
-            heart.transform.SetParent(canvas.transform, false);
-            pop.Heart = (RectTransform)heart.transform;
-            pop.Heart.sizeDelta = new Vector2(34, 34);
-            var image = heart.GetComponent<RawImage>();
-            image.texture = HeartTexture();
+            var sheepIcon = new GameObject("Catch white sheep", typeof(RectTransform), typeof(RawImage));
+            sheepIcon.transform.SetParent(canvas.transform, false);
+            pop.SheepIcon = (RectTransform)sheepIcon.transform;
+            pop.SheepIcon.sizeDelta = new Vector2(44, 44);
+            var image = sheepIcon.GetComponent<RawImage>();
+            if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
+            image.texture = catchPortraits;
+            image.uvRect = new Rect(0, 0, .5f, 1); // White sheep on the left.
             image.raycastTarget = false;
 
             Vector3 start = view.WorldToViewportPoint(pop.Head);
-            pop.HeartFrom = start.z > 0 ? new Vector2(start.x, start.y) : new Vector2(.5f, .35f);
+            pop.SheepIconFrom = start.z > 0 ? new Vector2(start.x, start.y) : new Vector2(.5f, .35f);
             catchPops.Add(pop);
             UpdateCatchPop(pop);
         }
@@ -393,7 +380,7 @@ namespace ToyDash
                 if (!UpdateCatchPop(pop))
                 {
                     if (pop.Plus) Destroy(pop.Plus.gameObject);
-                    if (pop.Heart) Destroy(pop.Heart.gameObject);
+                    if (pop.SheepIcon) Destroy(pop.SheepIcon.gameObject);
                     catchPops.RemoveAt(i);
                 }
             }
@@ -427,65 +414,29 @@ namespace ToyDash
                 }
             }
 
-            // Heart arcs from the sheep to the score plate, then the plate bumps.
-            if (pop.Heart)
+            // Fly the white sheep to the current count.
+            if (pop.SheepIcon)
             {
-                float t = Mathf.Clamp01(age / HeartDuration);
-                Vector2 to = ScorePlateViewport();
+                float t = Mathf.Clamp01(age / SheepIconDuration);
+                Vector2 to = CatchCountViewport();
                 float eased = t * t * (3f - 2f * t);
-                Vector2 p = Vector2.Lerp(pop.HeartFrom, to, eased) + Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
-                pop.Heart.anchorMin = pop.Heart.anchorMax = p;
-                pop.Heart.localScale = Vector3.one * (1f + .35f * Mathf.Sin(t * Mathf.PI));
+                Vector2 p = Vector2.Lerp(pop.SheepIconFrom, to, eased) + Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
+                pop.SheepIcon.anchorMin = pop.SheepIcon.anchorMax = p;
+                pop.SheepIcon.localScale = Vector3.one * (1f + .35f * Mathf.Sin(t * Mathf.PI));
                 if (t >= 1f)
                 {
-                    Destroy(pop.Heart.gameObject);
-                    pop.Heart = null;
-                    if (!pop.Arrived)
-                    {
-                        pop.Arrived = true;
-                        scorePulseStart = Time.time;
-                    }
+                    Destroy(pop.SheepIcon.gameObject);
+                    pop.SheepIcon = null;
                 }
             }
-            return pop.Plus != null || pop.Heart != null;
+            return pop.Plus != null || pop.SheepIcon != null;
         }
 
-        private Vector2 ScorePlateViewport()
+        private Vector2 CatchCountViewport()
         {
-            if (scorePlate == null) return new Vector2(.5f, .88f);
-            Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, scorePlate.position);
+            if (CatchCountTarget == null) return new Vector2(.5f, .88f);
+            Vector2 screen = RectTransformUtility.WorldToScreenPoint(null, CatchCountTarget.position);
             return new Vector2(screen.x / Mathf.Max(1, Screen.width), screen.y / Mathf.Max(1, Screen.height));
-        }
-
-        private void UpdateScorePulse()
-        {
-            if (scorePlate == null) return;
-            float t = (Time.time - scorePulseStart) / .22f;
-            scorePlate.localScale = t >= 0f && t < 1f
-                ? scorePlateScale * (1f + .12f * Mathf.Sin(t * Mathf.PI))
-                : scorePlateScale;
-        }
-
-        private static Texture2D HeartTexture()
-        {
-            if (heartTexture) return heartTexture;
-            const int size = 64;
-            var pixels = new Color32[size * size];
-            var fill = new Color32(255, 92, 150, 255);
-            var edge = new Color32(150, 30, 80, 255);
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                // Classic implicit heart (x² + y² − 1)³ − x²y³ ≤ 0, scaled into the texture.
-                float u = (x + .5f) / size * 2.6f - 1.3f;
-                float v = (y + .5f) / size * 2.6f - 1.25f;
-                float f = Mathf.Pow(u * u + v * v - 1f, 3f) - u * u * v * v * v;
-                pixels[y * size + x] = f > 0f ? new Color32(0, 0, 0, 0) : f > -.06f ? edge : fill;
-            }
-            heartTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Catch heart", wrapMode = TextureWrapMode.Clamp };
-            heartTexture.SetPixels32(pixels);
-            heartTexture.Apply();
-            return heartTexture;
         }
 
         // ---------------------------------------------------------------- shepherd's rope

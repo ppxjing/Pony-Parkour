@@ -40,14 +40,13 @@ namespace ToyDash
         bool Golden => cycle>0 ? goldenInFlight :
             !goldenSpent && clawSeconds>0 && clawSeconds<=PlaySeconds-GoldenAfter;
         internal bool ClawActive => usingClaw;
+        internal bool ClawResultFlying => usingClaw && clawTotal>0 && summary>0 && summary<=ClawShow.FlightSeconds;
         bool autoEnterClaw;
         internal void QueueClaw()
         {
             credits++;
             autoEnterClaw = !usingClaw;
         }
-        internal bool CinematicEffectBusy => usingClaw || autoEnterClaw || vacuumRoot || dryerModel ||
-            DiscoPlaying || trainGifts.Count > 0 || spectacle.Exists(gift => gift.Slot is 17 or 19);
 
         void BuildClaw()
         {
@@ -332,10 +331,10 @@ namespace ToyDash
                 BuildClaw();
             }
             var keys=Keyboard.current;
-            bool interact=!toySeated && !DiscoPlaying && keys!=null && keys.eKey.wasPressedThisFrame;
+            bool interact=!toySeated && !DiscoPlaying && (usingClaw || !TenBubbleFlight) && keys!=null && keys.eKey.wasPressedThisFrame;
             if(!usingClaw)
             {
-                interact |= autoEnterClaw;
+                interact = autoEnterClaw || (interact && !ConflictsWithGift(ToyGiftQueue.ClawSlot));
                 if(!interact || credits==0 || !view) { ParkClaw(); return; }
                 autoEnterClaw=false;
                 EnterClaw();
@@ -398,6 +397,9 @@ namespace ToyDash
             if(settling)
             {
                 credits--;
+#if UNITY_EDITOR
+                LabApplied[ToyGiftQueue.ClawSlot]++;
+#endif
                 summary=ClawShow.ResultSeconds;
                 clawCombo=0;
                 feedbackAudio.PlayOneShot(clawTotal>0 ? clawJackpot : feedbackAudio.Miss,.3f);
@@ -410,6 +412,7 @@ namespace ToyDash
             if(!clawShow) clawShow=ClawShow.Create(transform);
             clawShow.Present(new ClawShow.Frame {
                 grip=view.WorldToViewportPoint(cabinet.Grip.position),
+                countTarget=ClawResultFlying ? CatchCountViewport() : default,
                 total=clawTotal, combo=clawCombo, best=clawBest, streak=clawStreak,
                 caught=clawPrizes.Count, locked=clawLocks.Count,
                 seconds=clawSeconds, untilGold=clawSeconds-(PlaySeconds-GoldenAfter),

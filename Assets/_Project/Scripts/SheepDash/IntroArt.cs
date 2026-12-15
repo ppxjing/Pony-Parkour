@@ -15,6 +15,7 @@ namespace ToyDash
         internal void Speak(bool active, bool surprised, int row)
         {
             SelectCell(surprised ? 1 : 0, row);
+            if(row==1) uvRect=new Rect(uvRect.xMax,uvRect.y,-uvRect.width,uvRect.height);
             color = active ? Color.white : new Color(.73f, .71f, .76f);
             float target = active ? 1f : .84f;
             rectTransform.localScale = Vector3.Lerp(rectTransform.localScale, Vector3.one * target,

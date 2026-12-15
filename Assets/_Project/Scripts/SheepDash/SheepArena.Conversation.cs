@@ -56,7 +56,7 @@ namespace ToyDash
 
         private void UpdateConversation(Vector3 feet)
         {
-            UpdateFollowerFeedback(); // +1 / heart / shepherd's rope (SheepArena.FollowerFeedback.cs)
+            UpdateFollowerFeedback(); // +1 / white sheep / shepherd's rope (SheepArena.FollowerFeedback.cs)
             if (!view || Round.Status != RoundStatus.Playing) return;
             if (Round.Side != Polarity.Catch)
             {

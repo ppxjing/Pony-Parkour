@@ -18,12 +18,11 @@ namespace ToyDash
         private AudioClip toyThump;
         private float toyEntry;
         private const float ToyDuration = .46f;
-        private Texture2D toyPlate, toyBanner, toyIcon, toySheep, toyRing;
+        private Texture2D toyPlate, toyBanner, toyIcon, toyRing;
         private bool toySeated, toyNear, toyAimValid;
         private Vector3 toyAim, toyStart, toyEnd;
         private float toyFlight, toyNotice;
         private GiftEffect toyImpact;
-        private string toyMessage;
         private Font toyFont;
         private static readonly Color ToyGold = new(1f,.77f,.12f);
 
@@ -95,7 +94,6 @@ namespace ToyDash
             toyPlate = Resources.Load<Texture2D>("HunterHUD/30");
             toyBanner = Resources.Load<Texture2D>("HunterHUD/46");
             toyIcon = Resources.Load<Texture2D>("HunterHUD/g13");
-            toySheep = Resources.Load<Texture2D>("HunterHUD/43");
             toyRing = Resources.Load<Texture2D>("ToyDash/RoleHUD/Ring");
             toyFont = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial" }, 32);
             ResetToyStation();
@@ -137,7 +135,7 @@ namespace ToyDash
             toyCircle.enabled = false;
             if (toyModel) toyModel.gameObject.SetActive(true);
             EndRocketView();
-            if (player) player.enabled = Round.Status == RoundStatus.Playing && !usingClaw && !vacuumRoot;
+            if (player) player.enabled = StationRound.Status == RoundStatus.Playing && !usingClaw && !vacuumRoot;
         }
 
         private bool OnStationTop(Vector3 point)
@@ -182,7 +180,7 @@ namespace ToyDash
 
         private void UpdateToyBeacon(bool prey)
         {
-            bool lit = prey && Round.ToyAmmo > 0 && Round.ToyReload <= 0;
+            bool lit = prey && StationRound.ToyAmmo > 0 && StationRound.ToyReload <= 0;
             if (toyBeacon.gameObject.activeSelf != lit) toyBeacon.gameObject.SetActive(lit);
             if (toyBaseGlow.gameObject.activeSelf != lit) toyBaseGlow.gameObject.SetActive(lit);
             if (!lit || !toyModel.gameObject.activeSelf) return;
@@ -201,6 +199,8 @@ namespace ToyDash
             toyBeaconInk.SetFloat("_Brightness",Mathf.Lerp(.56f,1.45f,Mathf.InverseLerp(3,14,offset.magnitude)));
         }
 
+        private SheepRound StationRound => IntroRound ?? Round;
+
         private void TickToyStation()
         {
             if (!toyBase || !view || !orbit) return;
@@ -212,7 +212,7 @@ namespace ToyDash
                 DrawRocketImpact(toyImpact, .18f + toyImpact.Age, false, 0, PopRadius);
                 if (toyImpact.Age >= .4f) toyImpact.Root.gameObject.SetActive(false);
             }
-            bool dark = Round.Side == Polarity.Chase;
+            bool dark = StationRound.Side == Polarity.Chase;
             UpdateToyBeacon(dark);
             if (toyFlight > 0)
             {
@@ -224,7 +224,7 @@ namespace ToyDash
                 {
                     toyBall.gameObject.SetActive(false);
                     PopToyBall(dark);
-                    if (Round.ToyAmmo == 0) LeaveToyStation();
+                    if (StationRound.ToyAmmo == 0) LeaveToyStation();
                 }
             }
             var local = toyBox.transform.InverseTransformPoint(player.FootPosition) - toyBox.center;
@@ -232,16 +232,17 @@ namespace ToyDash
             toyNear = Mathf.Abs(local.x) <= half.x+.18f && Mathf.Abs(local.z) <= half.z+.18f &&
                 Mathf.Abs(local.y - half.y) < .55f;
             bool blocked = usingClaw || vacuumRoot || dryerModel || disco || (!toySeated && RocketViewActive) ||
-                TryGetBlasterState(out _,out _) || ParcelFreezesFlock || Round.Status != RoundStatus.Playing;
+                TryGetBlasterState(out _,out _) || ParcelFreezesFlock || StationRound.Status != RoundStatus.Playing;
             bool toggle = Keyboard.current?.fKey.wasPressedThisFrame == true;
             if (toySeated && (toggle || blocked || !dark || !toyNear))
             {
                 LeaveToyStation();
                 return;
             }
+            bool entering=!toySeated;
             if (!toySeated)
             {
-                if (!toggle || !toyNear || blocked || !dark || Round.ToyAmmo == 0 ||
+                if (!toggle || !toyNear || blocked || !dark || StationRound.ToyAmmo == 0 ||
                     !player.enabled || !orbit.enabled || !player.IsGrounded) return;
                 toySeated = true;
                 toyEntry = 0;
@@ -252,6 +253,7 @@ namespace ToyDash
 
             // Share the blaster's first-person pose, input, FOV and renderer restoration.
             BeginRocketView(toyBase.position);
+            if(entering && introStation) FaceIntroFlock();
             toyEntry = Mathf.Min(1, toyEntry + Time.deltaTime * 4);
             PoseToyView();
             var eye = view.transform.position;
@@ -272,9 +274,9 @@ namespace ToyDash
             float fade = toyImpact != null && toyImpact.Root.gameObject.activeSelf
                 ? Mathf.SmoothStep(0,1,(toyImpact.Age-.15f)/.16f) : 1;
             ShowLandingGuide(toyCircle, hit.point, hit.normal, new Color(.07f,.93f,1f), ready ? fade : 0);
-            if (!ready) return;
+            if (!ready || (introStation && StationRound.ToyAmmo<5)) return;
             toyAim = hit.point;
-            if (!orbit.RocketClickAllowed || mouse == null || !mouse.leftButton.wasPressedThisFrame || !Round.UseToyShot()) return;
+            if (!orbit.RocketClickAllowed || mouse == null || !mouse.leftButton.wasPressedThisFrame || !StationRound.UseToyShot()) return;
             toyStart = eye + rotation * new Vector3(0,-.24f,.84f);
             toyEnd = toyAim;
             toyFlight = ToyDuration;
@@ -310,9 +312,10 @@ namespace ToyDash
             toyImpact.Age = 0;
             toyImpact.Landing = toyEnd;
             int cleared = 0;
-            if (dark)
+            if (dark && StationRound.Side == Polarity.Chase && StationRound.Status == RoundStatus.Playing)
             {
-                for (int i=flock.Count-1; i>=0 && cleared < Round.ChaseCapacity; i--)
+                int limit = Mathf.Min(StationRound.ChaseCapacity, SheepRound.MaxSheep - StationRound.SheepCount);
+                for (int i=flock.Count-1; i>=0 && cleared < limit; i--)
                 {
                     var sheep = flock[i];
                     if (sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing ||
@@ -322,28 +325,24 @@ namespace ToyDash
                     if ((at-toyEnd).sqrMagnitude > PopRadius*PopRadius ||
                         Physics.Linecast(toyEnd+Vector3.up*.22f, at+Vector3.up*.32f,
                             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                    SpawnCatchPop(sheep);
                     LaunchDefeatedSheep(sheep, toyEnd);
                     cleared++;
                 }
-                Round.ClearDarkSheep(cleared);
+                StationRound.ClearDarkSheep(cleared);
             }
             PlayRocketImpact(toyImpact, cleared, false, false);
             DrawRocketImpact(toyImpact, .18f, false, 0, PopRadius);
-            toyMessage = cleared > 0 ? $"CATCH +{5*cleared}" : "";
-            toyNotice = 1.3f;
-            if (Round.ToyAmmo == 0)
-            {
-                toyMessage = "弹药用尽！！  " + toyMessage;
-                toyNotice = 3f;
-            }
+            toyNotice = StationRound.ToyAmmo == 0 ? 3f : 0f;
         }
 
         private void DrawToyStation()
         {
+            if (IntroRound!=null && !introStation) return;
             if (Event.current.type != EventType.Repaint || !toyBase || !view ||
-                Round.Status != RoundStatus.Playing || Time.timeScale <= 0 ||
+                StationRound.Status != RoundStatus.Playing || Time.timeScale <= 0 ||
                 usingClaw || vacuumRoot || disco || (!toySeated && RocketViewActive)) return;
-            bool available = Round.Side == Polarity.Chase;
+            bool available = StationRound.Side == Polarity.Chase;
             if (!available && !toyNear && toyNotice <= 0) return;
 
             float h = Mathf.Min(Screen.width / 10f, Mathf.Clamp(Screen.height * .062f, 34, 78));
@@ -368,8 +367,8 @@ namespace ToyDash
                 GUI.Label(new Rect(face.x+inset, y-h*.05f, width-inset, h), text, style);
             }
 
-            int left = Mathf.CeilToInt((float)Round.ToyReload);
-            string ammo = left > 0 ? $"{left/60:00}:{left%60:00}" : $"{Round.ToyAmmo}/5";
+            int left = Mathf.CeilToInt((float)StationRound.ToyReload);
+            string ammo = left > 0 ? $"{left/60:00}:{left%60:00}" : $"{StationRound.ToyAmmo}/5";
             if (toySeated)
             {
                 float d = h*(.5f + .28f*RocketPunch);
@@ -391,11 +390,10 @@ namespace ToyDash
                 if (point.z>0 && point.x>0 && point.x<Screen.width && point.y>Screen.height*.24f && point.y<Screen.height*.78f)
                     Plate(ammo, point.x, Screen.height-point.y, toyIcon);
             }
-            if (toyNotice > 0 && !string.IsNullOrEmpty(toyMessage))
+            if (toyNotice > 0)
             {
-                bool empty = Round.ToyAmmo == 0;
-                style.normal.textColor = empty ? new Color32(173,38,68,255) : new Color32(0,100,80,255);
-                Plate(toyMessage, cx, Screen.height*.31f, empty ? null : toySheep, true);
+                style.normal.textColor = new Color32(173,38,68,255);
+                Plate("弹药用尽！！", cx, Screen.height*.31f, null, true);
             }
         }
     }

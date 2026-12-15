@@ -13,7 +13,6 @@ namespace ToyDash
         {
             internal int Slot, StompIndex;
             internal bool SuperActive;
-            internal float FootSide;
             internal MirrorBurst Mirror;
             internal float FiredAt = -1f;
             internal Vector3 Muzzle, Landing;
@@ -68,11 +67,9 @@ namespace ToyDash
         private readonly List<GiftEffect> spectacle = new();
         private readonly Queue<GiftEffect> cloneGifts = new(), blasterGifts = new(), trainGifts = new(), giantGifts = new();
         private readonly long[] spectacleDone = new long[ToyGiftQueue.Commands.Length];
-        private readonly Transform[] giftWings = new Transform[2];
-        private readonly int[] giftWingTier = new int[2];
         private Material trainBlue, trainSignal;
         private Material giftGold, giftViolet, giftCyan, giftPink, giftInk, lightImpact, darkImpact;
-        private float nextWingParticles, trainHitClock;
+        private float trainHitClock;
         private int trainCombo;
         private bool trainHasHit;
         private const float RocketRadius = 2.6f;
@@ -132,13 +129,12 @@ namespace ToyDash
                 foreach (var waiting in carry) giantGifts.Enqueue(waiting);
             }
             spectacle.Clear();
-            SetGiftWings(0, 0);
             if (steam) steam.Clear();
             if (orbit) orbit.TrainFocus = 0;
             if (trainGrade) trainGrade.SetMidnight(0);
             trainHasHit = false;
             trainCombo = 0;
-            trainHitClock = nextWingParticles = 0;
+            trainHitClock = 0;
             if (!clearQueue) return;
             cloneGifts.Clear();
             blasterGifts.Clear();
@@ -183,21 +179,31 @@ namespace ToyDash
             Destroy(rocketBoom);
             if (rocketPaint != null)
                 foreach (var paint in rocketPaint) Destroy(paint);
+            Destroy(footStormPaint);
+            Destroy(impactInk);
+            Destroy(impactMesh);
+            Destroy(blastPaint);
+            Destroy(blastMesh);
             Destroy(footWarning);
             Destroy(ownerLaugh);
             Destroy(shoeLeather);
             Destroy(shoeWhite);
             Destroy(waveBlue);
             Destroy(sneakerMesh);
+            Destroy(stormSneaker);
             Destroy(steamPaint);
             Destroy(steamTexture);
             if (steam) Destroy(steam.gameObject);
+            foreach (var paint in trainCoatings.Values) Destroy(paint);
+            trainCoatings.Clear();
             Destroy(trackPaint);
             Destroy(windowPaint);
             Destroy(trainRuby);
             Destroy(trainTeal);
             Destroy(trainBlue);
             Destroy(trainSignal);
+            Destroy(glovePaint);
+            Destroy(palmInk);
             Destroy(giftGold);
             Destroy(giftViolet);
             Destroy(giftCyan);
@@ -214,81 +220,15 @@ namespace ToyDash
             return root;
         }
 
-        internal void SetGiftWings(int light, int dark)
-        {
-            SetWingSide(0, light);
-            SetWingSide(1, dark);
-        }
-
-        private void SetWingSide(int side, int tier)
-        {
-            if (giftWingTier[side] == tier) return;
-            giftWingTier[side] = tier;
-            if (giftWings[side]) Destroy(giftWings[side].gameObject);
-            giftWings[side] = null;
-            if (tier == 0) return;
-            EnsureGiftMaterials();
-            var wing = GiftRoot(side == 0 ? "Golden Purification Wing" : "Violet Corruption Wing");
-            giftWings[side] = wing;
-            float direction = side == 0 ? -1f : 1f;
-            if (tier == 2)
-            {
-                Material glass = side == 0 ? giftCyan : giftPink;
-                Material edge = side == 0 ? giftGold : giftViolet;
-                for (int lobe = 0; lobe < 2; lobe++)
-                {
-                    float height = lobe == 0 ? .52f : -.14f;
-                    float width = lobe == 0 ? .88f : .60f;
-                    Vector3 center = new(direction * (lobe == 0 ? .53f : .40f), height, 0f);
-                    Quaternion tilt = Quaternion.Euler(0, 0, -direction * (lobe == 0 ? 37f : -29f));
-                    Mark(wing, PrimitiveType.Sphere, center, new Vector3(width, lobe == 0 ? 1.08f : .76f, .11f), edge)
-                        .localRotation = tilt;
-                    Mark(wing, PrimitiveType.Sphere, center + Vector3.back * .053f,
-                        new Vector3(width * .72f, lobe == 0 ? .80f : .54f, .065f), glass).localRotation = tilt;
-                    Mark(wing, PrimitiveType.Sphere, center + new Vector3(direction * .13f, .11f, -.092f),
-                        new Vector3(.20f, .33f, .03f), edge).localRotation = tilt;
-                }
-                return;
-            }
-            int feathers = tier == 1 ? 4 : 9;
-            for (int i = 0; i < feathers; i++)
-            {
-                float f = (float)i / (feathers - 1);
-                var feather = Mark(wing, PrimitiveType.Sphere, new Vector3(direction * (.28f + f * .46f), .34f - f * .45f, 0),
-                    new Vector3(.18f + .05f * tier, (.47f + f * .42f) * (1f + tier * .15f), .10f),
-                    side == 0 ? (i % 3 == 0 ? giftCyan : giftGold) : (i % 3 == 0 ? giftPink : giftViolet));
-                feather.localRotation = Quaternion.Euler(0, 0, direction * (-55f + f * 45f));
-                if (tier == 3 && i % 2 == 0)
-                {
-                    var shard = Mark(wing, PrimitiveType.Cube,
-                        new Vector3(direction * (.67f + f * .68f), .55f - f * .33f, -.04f),
-                        Vector3.one * (.095f + f * .05f), side == 0 ? giftCyan : giftPink);
-                    shard.localRotation = Quaternion.Euler(20f, 30f, 45f);
-                }
-            }
-        }
-
         private void TickSpectacleGifts(Vector3 feet)
         {
             float dt = Time.deltaTime;
             trainHitClock += dt;
-            nextWingParticles -= dt;
-            for (int i = 0; i < giftWings.Length; i++)
+            if (!HoldFieldStarts && !PremiumActive)
             {
-                var wing = giftWings[i];
-                if (!wing) continue;
-                float sign = i == 0 ? -1f : 1f;
-                Quaternion pose = player.GiftFacing;
-                wing.position = feet + Vector3.up * (1.17f + rideLift + springLift) + pose * new Vector3(sign * .22f, 0, -.34f);
-                wing.rotation = pose * Quaternion.Euler(0, sign * (18 + Mathf.Sin(Time.time * 10f) * 36f), 0);
-                if (nextWingParticles <= 0f)
-                    EmitActionBurst(wing.position + wing.right * sign * .52f,
-                        i == 0 ? new Color(1f, .72f, .26f) : new Color(.48f, .19f, .9f), giftWingTier[i] + 1, -wing.forward);
+                StartQueuedSpectacle(cloneGifts, 30, feet);
+                StartQueuedSpectacle(blasterGifts, 1, feet);
             }
-            if (nextWingParticles <= 0f) nextWingParticles = .095f;
-
-            StartQueuedSpectacle(cloneGifts, 30, feet);
-            StartQueuedSpectacle(blasterGifts, 1, feet);
             StartQueuedSpectacle(trainGifts, 3, feet);
             StartQueuedSpectacle(giantGifts, 4, feet);
             float midnight = 0;
@@ -348,9 +288,9 @@ namespace ToyDash
             {
                 BuildClones(gift, feet);
                 gift.Mirror = gift.Root.gameObject.AddComponent<MirrorBurst>();
-                gift.Mirror.Setup(view, gift.Actors, feet, active == 0);
-                if (active == 0 && view && view.TryGetComponent<ToyDashColorGrade>(out var grade))
-                    grade.Mirror = gift.Mirror;
+                gift.Mirror.Setup(view, gift.Actors, feet);
+                if (gift.Mirror.enabled && view && view.TryGetComponent<ToyDashColorGrade>(out var grade))
+                    grade.TryPlayMirrorPulse(gift.Mirror);
             }
             else if (slot == 13) BuildBlaster(gift);
             else if (slot == 17) BuildTrain(gift);
@@ -972,10 +912,27 @@ namespace ToyDash
         private Material trackPaint, windowPaint, trainRuby, trainTeal;
         private ToyDashColorGrade trainGrade;
 
+        private readonly Dictionary<Material,Material> trainCoatings = new();
+        private Shader sightlineShader;
+        private static readonly int RiderCenter = Shader.PropertyToID("_Rider");
+
+        private Material CoatTrain(Material source)
+        {
+            if (!sightlineShader || !sightlineShader.isSupported) return source;
+            if (trainCoatings.TryGetValue(source, out var coat)) return coat;
+            coat = new Material(sightlineShader) { color = source.color };
+            if (source.HasProperty("_EmissionColor"))
+                coat.SetColor("_EmissionColor", source.GetColor("_EmissionColor"));
+            else if (source == windowPaint) coat.SetColor("_EmissionColor", source.color);
+            trainCoatings.Add(source, coat);
+            return coat;
+        }
+
         private Express CreateExpress(Transform root, int index)
         {
             if (!trainModel)
             {
+                sightlineShader = Resources.Load<Shader>("ToyDash/ExpressSightline");
                 PrepareSteam();
                 trainWhistle = Resources.Load<AudioClip>("ToyDash/ExpressWhistle");
                 trainModel = Resources.Load<GameObject>("ToyDash/MidnightExpress");
@@ -1005,6 +962,7 @@ namespace ToyDash
                         "Mint" => trainTeal,
                         _ => paints[m]
                     };
+                    paints[m] = CoatTrain(paints[m]);
                 }
                 renderer.sharedMaterials = paints;
             }
@@ -1238,7 +1196,8 @@ namespace ToyDash
         private void LaunchTrainSheep(Sheep sheep, Vector3 direction)
         {
             var agent = sheep.Agent;
-            if (sheep == king || sheep.NameTag || sheep.JumpDuration > 0 || !agent.isOnNavMesh || agent.isOnOffMeshLink) return;
+            if (sheep == king || sheep.NameTag || sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing ||
+                sheep.JumpDuration > 0 || !agent.isOnNavMesh || agent.isOnOffMeshLink) return;
             Vector3 origin = agent.transform.position;
             Vector3 end = origin + direction * 2.3f;
             if (agent.Raycast(end, out var edge)) end = Vector3.MoveTowards(edge.position, origin, .3f);
@@ -1269,22 +1228,36 @@ namespace ToyDash
 #if UNITY_EDITOR
         public int LabFootContacts { get; private set; }
 #endif
-        private const float FootDuration = 10f;
+        private const float FootDuration = 15f;
         private const float FootWarningSeconds = .5f;
         private const float FootHalfWidth = 1.35f;
         private const float FootHalfLength = 1.9f;
         // Absolute contacts keep the accelerating finish independent of frame rate.
         private static readonly float[] FootHits = {
-            FootWarningSeconds, 1.95f, 3.2f, 4.3f, 5.2f, 6f, 6.65f, 7.2f, 7.65f, 8f,
-            8.3f, 8.55f, 8.75f, 8.93f, 9.09f, 9.23f, 9.35f, 9.46f, 9.56f, 9.66f
+            FootWarningSeconds, 1.33f, 2.10f, 2.80f, 3.45f, 4.05f, 4.60f, 5.10f, 5.56f,
+            6.56f, 7.36f, 8.03f, 8.59f, 9.04f, 9.40f, 9.68f, 9.90f, 10.06f, 12.61f, 14.24f
         };
-        // Camera-relative throws, then shorter crossover steps. Rapid hits stay in place.
-        private static readonly Vector2[] FootSteps = {
-            new(3.8f, 1.7f), new(-2.7f, 1f), new(-1.4f, -1.5f),
-            new(3.4f, -1.4f), new(-2.2f, .7f), new(1.8f, 1f),
-            new(-2.1f, -.8f), new(1.6f, -.6f), new(-1.1f, .4f)
-        };
-
+        private const int SkyKick = 9;
+        private const float SkyDropTime = .22f;
+        internal static bool IsOwnerKick(int hit) => hit >= 1 && hit <= SkyKick;
+        private Vector3 KickVelocity(int hit)
+        {
+            // Reverse the pass while shortening each beat. End with a near-vertical lob.
+            Vector3 local = hit switch
+            {
+                1 => new Vector3(-19, 13, 5),
+                2 => new Vector3(24, 8, -7),
+                3 => new Vector3(-7, 10, 23),
+                4 => new Vector3(6, 6, -25),
+                5 => new Vector3(22, 10, 14),
+                6 => new Vector3(-25, 6, -16),
+                7 => new Vector3(-24, 9, 13),
+                8 => new Vector3(28, 3, -14),
+                SkyKick => new Vector3(2, 23, 1),
+                _ => Vector3.zero
+            };
+            return Quaternion.LookRotation(ViewForward()) * local;
+        }
         private void BuildFoot(GiftEffect gift)
         {
             if (!ownerLaugh) ownerLaugh = MakeOwnerLaugh();
@@ -1299,16 +1272,23 @@ namespace ToyDash
             warning.nearClipPlane = .01f;
             warning.farClipPlane = 3.2f;
             warning.material = footWarning;
-            gift.Actors = new[] { warning.transform, CreateSneaker(gift.Root), BuildStompWave(gift.Root) };
+            var opposite = CreateSneaker(gift.Root);
+            opposite.name = "67 opposite foot";
+            opposite.gameObject.SetActive(false);
+            gift.Actors = new[] { warning.transform, CreateSneaker(gift.Root), BuildStompWave(gift.Root), opposite };
             gift.Root.rotation = Quaternion.LookRotation(ViewForward()) * Quaternion.Euler(0, 108f, 0);
-            gift.FootSide = UnityEngine.Random.value < .5f ? -1f : 1f;
+            BeginFootStorm(gift);
         }
 
         private Material footWarning;
         private readonly RaycastHit[] footSurfaces = new RaycastHit[16];
 
         private Vector3 GroundBelowPlayer(Vector3 feet, Vector3? fallback = null)
+            => TryGroundBelow(feet, out var ground) ? ground : (fallback ?? feet);
+
+        private bool TryGroundBelow(Vector3 feet, out Vector3 ground)
         {
+            ground = default;
             // Drop the warning onto the surface below an airborne shepherdess.
             int count = Physics.RaycastNonAlloc(feet + Vector3.up * .25f, Vector3.down, footSurfaces,
                 40f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -1319,71 +1299,39 @@ namespace ToyDash
                 if (hit.distance >= nearest || hit.normal.y < .5f || hit.transform.IsChildOf(player.transform)
                     || hit.collider.GetComponentInParent<NavMeshAgent>()) continue;
                 nearest = hit.distance;
-                feet = hit.point;
+                ground = hit.point;
             }
-            return float.IsPositiveInfinity(nearest) && fallback.HasValue ? fallback.Value : feet;
-        }
-
-        private Vector3 NextFootLanding(GiftEffect gift)
-        {
-            int index = gift.StompIndex - 1;
-            if (index >= FootSteps.Length) return gift.Origin;
-            Vector2 step = FootSteps[index];
-            Vector3 delta = Quaternion.LookRotation(ViewForward()) * new Vector3(step.x * gift.FootSide, 0, step.y);
-            // Reject walls, drops and raised props before flashing the destination.
-            for (int attempt = 0; attempt < 8; attempt++)
-            {
-                if (attempt == 4) delta *= .55f;
-                Vector3 end = gift.Origin + delta;
-                bool clear = true;
-                int samples = Mathf.CeilToInt(delta.magnitude / .45f);
-                for (int i = 1; i <= samples; i++)
-                {
-                    Vector3 point = Vector3.Lerp(gift.Origin, end, (float)i / samples);
-                    Vector3 floor = GroundBelowPlayer(point, Vector3.positiveInfinity);
-                    if (Mathf.Abs(floor.y - gift.Origin.y) > .10f)
-                    {
-                        clear = false;
-                        break;
-                    }
-                    if (i == samples) end = floor;
-                }
-                float radius = playerCapsule.bounds.extents.x + .12f;
-                // Leave room for the whole capsule, including the rim of a low step.
-                if (clear && !Physics.CheckSphere(end + Vector3.up * (radius + .04f), radius,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && !Physics.CapsuleCast(gift.Origin + Vector3.up * (radius + .12f),
-                    gift.Origin + Vector3.up * (playerCapsule.bounds.size.y + 2.8f), radius,
-                    delta.normalized, delta.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    return end;
-                delta = Quaternion.Euler(0, 90f, 0) * delta;
-            }
-            return gift.Origin;
+            return !float.IsPositiveInfinity(nearest);
         }
 
         private void ReleaseOwnerFoot()
         {
+            EndFootStorm();
             if (player) player.ClearFootPress();
-            if (orbit) orbit.FootFocus = orbit.FootLift = 0f;
+            if (orbit) orbit.FootFocus = 0f;
         }
 
         private void TickFoot(GiftEffect gift, Vector3 feet)
         {
             float age = gift.Age;
             Transform shoe = gift.Actors[1];
-            // Catch her under the near edge so the raised sole doesn't hide her silhouette.
+            // A tracking warning follows free movement. Only the previous impact stays fixed.
+            Vector3 target = GroundBelowPlayer(feet);
             Vector3 shoeOffset = gift.Root.InverseTransformDirection(ViewForward()) * (FootHalfWidth * .94f);
             if (orbit) orbit.FootFocus = Mathf.Clamp01(Mathf.Min(age / .45f, (FootDuration - age) / .28f));
             if (gift.StompIndex == 0)
             {
-                gift.Root.position = gift.Origin = GroundBelowPlayer(feet);
+                gift.Root.position = gift.Origin = target;
                 footWarning.SetMatrix("_WorldToTarget", Matrix4x4.Scale(new Vector3(
                     1f / FootHalfWidth, 1f, 1f / FootHalfLength)) * gift.Root.worldToLocalMatrix);
                 footWarning.SetFloat("_Progress", Mathf.Clamp01(age / FootWarningSeconds));
                 if (age < FootWarningSeconds)
                 {
                     float fall = Mathf.InverseLerp(FootWarningSeconds - .2f, FootWarningSeconds, age);
-                    shoe.localPosition = shoeOffset + Vector3.up * (9f * (1f - fall * fall));
+                    Vector3 opener = KickVelocity(1).normalized;
+                    shoe.position = feet - opener * (1.55f + 9f * (1f - fall * fall))
+                        + Vector3.up * (.24f + opener.y * 9f * (1f - fall * fall));
+                    shoe.rotation = Quaternion.LookRotation(opener);
                     AnimateStomp(gift, 0f);
                     return;
                 }
@@ -1398,7 +1346,7 @@ namespace ToyDash
 #if UNITY_EDITOR
                 int previousScore = Round.Score;
 #endif
-                Round.PenalizeGiftHit();
+                Round.PenalizeGiftHit(3);
 #if UNITY_EDITOR
                 LabFootContacts = gift.StompIndex;
                 LabFootScoreDelta = Round.Score - previousScore;
@@ -1408,61 +1356,101 @@ namespace ToyDash
             int count = gift.StompIndex;
             float elapsed = age - FootHits[count - 1];
             bool last = count == FootHits.Length;
+            bool kick = IsOwnerKick(count);
+            bool nextKick = IsOwnerKick(count + 1);
+            Vector3 right = Vector3.Cross(Vector3.up, ViewForward());
+            Vector3 launch = KickVelocity(count);
+            Vector3 strike = launch.normalized;
             float interval = last ? FootDuration - FootHits[count - 1] : FootHits[count] - FootHits[count - 1];
+            float remaining = interval - elapsed;
+            if (count == SkyKick && remaining < SkyDropTime)
+            {
+                // Sweep the controller with the sole. The landing beat owns damage and squash.
+                player.DriveOwnerSlam(Mathf.Max(0, feet.y - target.y), remaining);
+                feet = player.FootPosition;
+            }
             if (impact)
             {
-                if (count > 1)
-                    gift.Root.position = gift.Origin = GroundBelowPlayer(feet, gift.Landing);
-                gift.Landing = NextFootLanding(gift);
-                if (orbit) orbit.ShakeForOwnerFoot(last ? 1.25f : Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(.1f, .55f, interval)));
+                player.ReceiveOwnerFoot(launch);
+                feet = player.FootPosition;
+                gift.Root.position = gift.Origin = feet;
+                if (orbit) orbit.ShakeForOwnerFoot(last || count == SkyKick + 1 ? 1.25f : kick ? 1.05f : Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(.1f, .55f, interval)));
                 if (feedbackAudio != null && (count == 1 || count == 5 || count == 9 || last))
                     feedbackAudio.PlayOneShot(ownerLaugh, .65f);
-                StompBurst(gift.Origin);
+                StompBurst(gift.Origin, last ? 24f : 4f);
                 feedbackAudio.PlayOneShot(feedbackAudio.Stomp, last ? .46f : .38f, 3,
-                    last ? .83f : Mathf.Lerp(.94f, 1.24f, count / (float)FootHits.Length));
+                    last ? .83f : kick ? 1.38f : Mathf.Lerp(.94f, 1.24f, count / (float)FootHits.Length));
             }
 
-            // Lift first, float across, then let the sole catch up before contact.
-            float phase = elapsed / interval;
-            Vector3 travel = gift.Landing - gift.Origin;
-            bool moving = travel.sqrMagnitude > .01f;
-            bool toss = moving && (count == 1 || count == 4 || count == 7);
-            float drift = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.26f, .86f, phase));
-            Vector3 ground = Vector3.Lerp(gift.Origin, gift.Landing, drift);
-            float free = moving ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.32f, .9f, phase)) : 0;
-            float up = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, moving ? .48f : .62f, phase));
-            float down = Mathf.InverseLerp(.68f, 1f, phase);
-            float arc = last ? 0f : up * (1f - down * down);
-            float lift = arc * Mathf.Lerp(.52f, 2.45f, Mathf.InverseLerp(.1f, 1.2f, interval));
-            if (toss) lift += .35f * arc;
-            float carry = Mathf.SmoothStep(0, 1, arc * 3f);
-            float heightScale = Mathf.Lerp(.18f, .28f, carry);
-            player.CarryByOwnerFoot(ground, lift, heightScale);
-            float actualLift = Mathf.Max(0f, player.FootPosition.y - ground.y);
-            if (orbit) orbit.FootLift = actualLift;
-            float sole = actualLift + carry * heightScale * playerCapsule.bounds.size.y * .60f;
-            if (last) sole += 9f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, .34f, elapsed));
-            Vector3 lag = travel * (free * (toss ? .42f : .15f));
-            shoe.position = ground + gift.Root.TransformDirection(shoeOffset) - lag
-                + Vector3.up * (sole + free * (toss ? 1.4f : .45f));
-            float side = Mathf.Sign(Vector3.Dot(travel, gift.Root.forward));
-            shoe.localRotation = Quaternion.Euler(side * free * (toss ? 24f : 12f), 0, 0);
+            // Hold the final squash until the fivefold shoe begins its longer lift.
+            if (!kick) player.ShowFootPress(impact ? 0f : elapsed - (last ? .31f : 0f));
+            float phase = impact ? 0f : elapsed / interval;
+            bool suspense = count == FootHits.Length - 1;
+            AnimateStomp(gift, Mathf.Max(.001f, elapsed));
+            Transform opposite = gift.Actors[3];
+            Vector3 offset = gift.Root.TransformDirection(shoeOffset);
+            if (last || suspense)
+            {
+                opposite.gameObject.SetActive(false);
+                shoe.position = gift.Origin + offset;
+                shoe.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                bool left = count % 2 == 1;
+                Transform departing = left ? shoe : opposite;
+                Transform arriving = left ? opposite : shoe;
+                float side = left ? 1f : -1f;
+                Vector3 lateral = right * side;
+                float exit = kick ? Ramp(0f,.52f,phase) : Ramp(.66f,1f,elapsed / Mathf.Min(.24f,interval*.75f));
+                float fall = Mathf.Clamp01(1f - (interval - elapsed) / Mathf.Min(.32f, interval * .4f));
+                float height = Mathf.Lerp(3.5f, 10f, Mathf.InverseLerp(.1f, .7f, interval));
+                departing.position = gift.Origin + offset + (Vector3.up * height + lateral * 2.6f) * exit;
+                arriving.position = feet + offset + (Vector3.up * height - lateral * 2.6f) * (1f - fall * fall);
+                departing.localRotation = Quaternion.Euler(20f * exit, left ? 0f : 144f, 0);
+                arriving.localRotation = Quaternion.Euler(-14f * (1f - fall), left ? 144f : 0f, 0);
+                if (kick)
+                {
+                    departing.position = gift.Origin + strike * (-1.55f + exit * 3.6f)
+                        + Vector3.up * (.24f + exit * exit * 2.4f);
+                    departing.rotation = Quaternion.LookRotation(strike) * Quaternion.Euler(-exit*27f,0,0);
+                }
+                if (nextKick)
+                {
+                    Vector3 incoming = KickVelocity(count + 1).normalized;
+                    float wind = 1f - fall * fall;
+                    arriving.position = feet - incoming * (1.55f + 8f * wind)
+                        + Vector3.up * (.24f + Mathf.Max(.45f, incoming.y*8f) * wind);
+                    arriving.rotation = Quaternion.LookRotation(incoming) * Quaternion.Euler(wind*16f,0,0);
+                }
+                if (count == SkyKick)
+                {
+                    fall = Mathf.InverseLerp(SkyDropTime + .24f, SkyDropTime, remaining);
+                    arriving.position = feet + offset + Vector3.up * (1.45f + 10f * (1f - fall * fall))
+                        * Mathf.Clamp01(remaining / .1f);
+                    arriving.localRotation = Quaternion.identity;
+                }
+                opposite.localScale = shoe.localScale;
+                arriving.localScale *= Ramp(0f, .23f, fall);
+                departing.localScale *= 1f - Ramp(.57f, 1f, exit);
+                opposite.gameObject.SetActive(opposite.localScale.x > 0);
+            }
             Transform warning = gift.Actors[0];
-            bool preview = moving && phase >= .25f && interval - elapsed <= .5f;
+            bool preview = !last && !suspense && phase >= .25f && interval - elapsed <= FootWarningSeconds;
             warning.gameObject.SetActive(preview);
             if (preview)
             {
-                warning.position = gift.Landing + Vector3.up * 1.6f;
+                warning.position = target + Vector3.up * 1.6f;
                 footWarning.SetMatrix("_WorldToTarget", Matrix4x4.Scale(new Vector3(
                     1f / FootHalfWidth, 1f, 1f / FootHalfLength)) *
-                    Matrix4x4.TRS(gift.Landing, gift.Root.rotation, Vector3.one).inverse);
+                    Matrix4x4.TRS(target, gift.Root.rotation, Vector3.one).inverse);
                 footWarning.SetFloat("_Progress", 1f - (interval - elapsed) / Mathf.Min(.5f, interval * .75f));
             }
-            AnimateStomp(gift, Mathf.Max(.001f, elapsed));
+            TickFootStorm(gift, last ? gift.Origin : feet, last ? gift.Origin : target);
+            DrawKickEffects(gift, feet, elapsed, interval, kick, nextKick, impact);
             if (age < FootDuration || gift.Applied) return;
             ReleaseOwnerFoot();
             gift.Applied = true;
-            Round.ApplyModeGift(Polarity.Chase);
             spectacleDone[19]++;
             GiantGiftLanded?.Invoke(19, gift.Name, gift.Avatar);
         }
@@ -1541,7 +1529,7 @@ namespace ToyDash
                 var sheep = flock[i];
                 if (sheep.Trap == null && !sheep.NameTag && (sheep.Agent.transform.position - gift.Origin).sqrMagnitude <= 6.25f) RemoveGiftSheep(sheep);
             }
-            Round.ApplyModeGift(gift.Slot == 18 ? Polarity.Catch : Polarity.Chase);
+            if (gift.Slot == 18) Round.ApplyModeGift(Polarity.Catch);
             GiftCue(gift.Slot);
             spectacleDone[gift.Slot]++;
             GiantGiftLanded?.Invoke(gift.Slot, gift.Name, gift.Avatar);

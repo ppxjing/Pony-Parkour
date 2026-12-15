@@ -208,9 +208,6 @@ namespace ToyDash
                 if (motion.resolved)
                 {
                     float pop = Mathf.Clamp01(scored / .18f);
-                    var score = diceDeltas[i].rectTransform;
-                    score.anchoredPosition = new Vector2(0, 65 + 12 * pop + 7 * scored);
-                    score.localScale = Vector3.one * (.68f + .32f * pop + .39f * Mathf.Sin(pop * Mathf.PI));
                     dicePreviews[i].rectTransform.anchoredPosition = Vector2.up * (8 * Mathf.Sin(pop * Mathf.PI));
                 }
                 var plate = (RectTransform)diceGroups[i].transform;

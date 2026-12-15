@@ -8,7 +8,7 @@ namespace ToyDash
         static readonly string[] cues = {
             "Hammer", "Star", "Sheep", "Bubble", null, "Light", "Dark", "DiceUp", "DiceDown",
             "Clones", "Gust", "LightM", "DarkM", "Rocket", "Meadow", "LightL", "DarkL",
-            "Train", "Hand", "Foot", null, null, "Vacuum", "Parcel", "Claw", null
+            "Train", "Hand", "Foot", null, null, "Vacuum", "Parcel", "Claw", null, "Hand"
         };
         readonly AudioClip[] clips = new AudioClip[cues.Length];
         readonly AudioSource[] voices = new AudioSource[4];
@@ -73,7 +73,7 @@ namespace ToyDash
             var clip=clips[slot];
             if (!clip || paused) return;
             int rank=slot switch {
-                19 or 24 => 4, 17 or 23 => 3, 13 or 14 or 15 or 16 => 2, _ => 0
+                19 or 24 => 4, 17 or 23 => 3, 13 or 14 => 2, _ => 0
             };
             if (rank==0) { PlayOneShot(clip,.42f); return; }
             if (stage || Music<=0 || (theme.isPlaying && themeRank>=rank)) return;
@@ -105,6 +105,7 @@ namespace ToyDash
             source.Play();
         }
 
+        internal float FootHush;
         internal void Tick(bool hold, bool stage, float dt)
         {
             if (paused!=hold)
@@ -123,7 +124,7 @@ namespace ToyDash
                 voices[i].volume=levels[i]*headroom;
             float target=stage ? .08f : theme.isPlaying ? .26f : active>=3 ? .65f : 1;
             duck=Mathf.MoveTowards(duck,target,dt*(target<duck ? 10 : 2));
-            if (room) room.volume=baseline*duck;
+            if (room) room.volume=baseline*duck*(1f-FootHush);
         }
 
         internal void Reset()
@@ -132,6 +133,7 @@ namespace ToyDash
             foreach(var v in voices) v.Stop();
             theme.Stop();
             paused=false;
+            FootHush=0;
             duck=1;
             if (room) room.volume=baseline;
         }

@@ -10,26 +10,20 @@ namespace ToyDash
         public static bool CinematicPlaying { get; private set; }
         private VideoPlayer giftVideo;
         private RawImage videoFrame, videoImage;
-        private string currentVideo;
+        private string currentVideo, preparingVideo;
+        private int presentedSlot = -1;
+        private float handoffRetryAt;
+        private (int slot, string name, string avatar) presentedGift;
         private bool endingShown, playingEnding;
         private Text endingCaption;
         private float previousScale, stalledSeconds;
         private long lastVideoFrame;
         private bool videoFinished, previousAudioPause;
-        private readonly Queue<(int slot, string name, string avatar)> cinematicGifts = new();
-
-        private static string CinematicFile(int slot) => slot switch
-        {
-            17 => "ToyTrain.mp4",
-            19 => "OwnerFoot.mp4",
-            ToyGiftQueue.ClawSlot => "ClawMachine.mp4",
-            ToyGiftQueue.WakeSlot => "WakeOwner.mp4",
-            _ => null
-        };
+        private readonly ToyGiftQueue.Lane<(int slot, string name, string avatar)> cinematicGifts = new();
 
         private void QueueCinematic(int slot, string name, string avatar)
         {
-            cinematicGifts.Enqueue((slot, name, avatar));
+            cinematicGifts.Group(slot).AddLast((slot, name, avatar));
         }
 
         private void BuildVideoOverlay()
@@ -62,7 +56,7 @@ namespace ToyDash
             var outline = endingCaption.GetComponent<Outline>();
             outline.effectColor = new Color(.12f, .06f, .1f, 1);
             outline.effectDistance = new Vector2(3, -3);
-            giftVideo = videoFrame.gameObject.AddComponent<VideoPlayer>();
+            giftVideo = root.AddComponent<VideoPlayer>();
             giftVideo.playOnAwake = false;
             giftVideo.isLooping = false;
             giftVideo.renderMode = VideoRenderMode.APIOnly;
@@ -71,9 +65,41 @@ namespace ToyDash
             giftVideo.loopPointReached += _ => videoFinished = true;
             giftVideo.errorReceived += (_, message) =>
             {
-                Debug.LogWarning($"Gift video {currentVideo}: {message}");
+                Debug.LogWarning($"Gift video {currentVideo ?? preparingVideo}: {message}");
                 videoFinished = true;
             };
+        }
+
+        // Decode ahead while another control owns the camera. Keep the overlay hidden.
+        private LinkedListNode<(int slot, string name, string avatar)> selectedShow;
+        private float nextIntroAt;
+
+        private LinkedListNode<(int slot, string name, string avatar)> NextPlayableShow()
+        {
+            // Scan price groups in priority order. Blocked shows retain their place.
+            foreach (var group in cinematicGifts.Groups.Values)
+                for (var node = group.First; node != null; node = node.Next)
+                {
+                    int slot = node.Value.slot;
+                    if (reservedExclusive >= 0 && slot != reservedExclusive) continue;
+                    if (arena.HoldFieldStarts && !Premium(slot)) continue;
+                    if (Premium(slot) && (reservedExclusive != slot || HudEffectsBusy())) continue;
+                    if (!arena.ConflictsWithGift(slot)) return node;
+                }
+            return null;
+        }
+
+        private void PrepareNextVideo(int slot)
+        {
+            string file = ToyGiftQueue.CinematicFile(slot);
+            if (preparingVideo == file) return;
+            if (!giftVideo) BuildVideoOverlay();
+            videoFrame.gameObject.SetActive(false);
+            videoFrame.transform.parent.gameObject.SetActive(true);
+            giftVideo.Stop();
+            preparingVideo = file;
+            giftVideo.url = Application.streamingAssetsPath + "/" + file;
+            giftVideo.Prepare();
         }
 
         private bool BeginCinematic(SheepRound round)
@@ -85,10 +111,25 @@ namespace ToyDash
                 if (endingShown) return false;
                 endingShown = true;
             }
-            else if (cinematicGifts.Count == 0 || round.Status != RoundStatus.Playing ||
-                Time.timeScale <= 0 || arena.CinematicEffectBusy) return false;
+            else
+            {
+                if (round.Status != RoundStatus.Playing || Time.timeScale <= 0) return false;
+                if (presentedSlot >= 0)
+                {
+                    TryApplyPresentedGift();
+                    return false;
+                }
+                if (cinematicGifts.Count == 0) return false;
+                selectedShow = NextPlayableShow();
+                if (selectedShow == null || Time.time < nextIntroAt)
+                {
+                    PrepareNextVideo(selectedShow?.Value.slot ?? cinematicGifts.Peek().slot);
+                    return false;
+                }
+            }
 
             if (!giftVideo) BuildVideoOverlay();
+            videoFrame.gameObject.SetActive(true);
             videoImage.enabled = false;
             videoFrame.transform.parent.gameObject.SetActive(true);
             playingEnding = isEnding;
@@ -98,7 +139,7 @@ namespace ToyDash
                 currentVideo = won ? "Victory.mp4" : "Defeat.mp4";
                 endingCaption.text = won ? "终于下班了" : $"欠了我{SheepRound.StartingSheep}只羊，你还需要给我打131年的工";
             }
-            else currentVideo = CinematicFile(cinematicGifts.Peek().slot);
+            else currentVideo = ToyGiftQueue.CinematicFile(selectedShow.Value.slot);
             previousScale = Time.timeScale;
             previousAudioPause = AudioListener.pause;
             CinematicPlaying = true;
@@ -107,7 +148,12 @@ namespace ToyDash
             lastVideoFrame = -1;
             stalledSeconds = 0;
             videoFinished = false;
-            giftVideo.url = Application.streamingAssetsPath + "/" + currentVideo;
+            if (preparingVideo != currentVideo || !giftVideo.isPrepared)
+            {
+                giftVideo.Stop();
+                giftVideo.url = Application.streamingAssetsPath + "/" + currentVideo;
+            }
+            preparingVideo = null;
             // Direct video audio bypasses the paused listener.
             giftVideo.SetDirectAudioVolume(0, AudioListener.volume * HunterOrPrey.HunterSettings.Effects);
             giftVideo.Play();
@@ -116,7 +162,12 @@ namespace ToyDash
 
         private void StopGiftVideo()
         {
-            if (currentVideo == null) return;
+            if (currentVideo == null)
+            {
+                if (preparingVideo != null && giftVideo) giftVideo.Stop();
+                preparingVideo = null;
+                return;
+            }
             currentVideo = null;
             Time.timeScale = previousScale;
             AudioListener.pause = previousAudioPause;
@@ -136,7 +187,7 @@ namespace ToyDash
                 return;
             }
 
-            // A missing file or stalled decoder must not freeze the round or consume the gift.
+            // A stalled intro falls through to gameplay. The effect owns its own retry state.
             stalledSeconds += Time.unscaledDeltaTime;
             if (giftVideo.texture && giftVideo.frame >= 0)
             {
@@ -165,23 +216,48 @@ namespace ToyDash
             StopGiftVideo();
 
             if (playingEnding) return;
-            // One introduction per contiguous combo, retaining each credit and sender.
-            int slot = cinematicGifts.Peek().slot;
-            do
+            // Pin the exact sender before a newly arrived higher priority show can overtake it.
+            presentedGift = selectedShow.Value;
+            cinematicGifts.Remove(selectedShow, presentedGift.slot);
+            selectedShow = null;
+            presentedSlot = presentedGift.slot;
+            handoffRetryAt = 0;
+            TryApplyPresentedGift();
+        }
+
+        private void TryApplyPresentedGift()
+        {
+            if (Time.unscaledTime < handoffRetryAt) return;
+            handoffRetryAt = Time.unscaledTime + .1f;
+            if (arena.ConflictsWithGift(presentedSlot)) return;
+            int slot = presentedSlot;
+            if (slot == ToyGiftQueue.WakeSlot)
             {
-                var gift = cinematicGifts.Dequeue();
-                if (slot == ToyGiftQueue.ClawSlot) arena.QueueClaw();
-                else if (slot == ToyGiftQueue.WakeSlot)
-                {
-                    if (arena.DiscoPlaying) continue;
-                    arena.WakeOwner(gift.name, gift.avatar);
+                arena.WakeOwner(presentedGift.name, presentedGift.avatar);
+                if (!arena.DiscoPlaying) return;
+                // The stage distributes the full white-side push across the sheep landings.
 #if UNITY_EDITOR
-                    if (arena.DiscoPlaying) executed[slot]++;
+                executed[slot]++;
 #endif
-                }
-                else arena.QueueSpectacleGift(slot, gift.name, gift.avatar);
             }
-            while (cinematicGifts.Count > 0 && cinematicGifts.Peek().slot == slot);
+            else
+            {
+                // Limit each train convoy to the arena's simultaneous train capacity.
+                int limit = slot == 17 ? arena.FreeTrainLanes : 1;
+                for (int i = 0; i < limit; i++)
+                {
+                    if (slot == ToyGiftQueue.ClawSlot) arena.QueueClaw();
+                    else if (!arena.QueueSpectacleGift(slot, presentedGift.name, presentedGift.avatar)) return;
+                    if (i + 1 == limit || cinematicGifts.WaitingAtPrice(slot) == 0) break;
+                    var next = cinematicGifts.Group(slot).First;
+                    presentedGift = next.Value;
+                    cinematicGifts.Remove(next, slot);
+                }
+            }
+            if (Premium(slot)) ExclusiveStarted(slot);
+            presentedGift = default;
+            presentedSlot = -1;
+            nextIntroAt = Time.time + 1f;
         }
     }
 }

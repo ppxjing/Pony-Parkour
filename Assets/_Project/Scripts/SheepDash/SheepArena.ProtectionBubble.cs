@@ -55,6 +55,7 @@ namespace ToyDash
         private Material pearlMaterial, waterMaterial;
         private GameObject waterLight;
         private Vector3 dentDirection;
+        private float palmDentTime = float.NegativeInfinity;
         private float dentTime, bubbleBirth, nextPearl;
         private const float FlightDuration = 10f;
         internal float DeepSeaBlend => Mathf.SmoothStep(0, 1,
@@ -202,12 +203,13 @@ namespace ToyDash
         private readonly System.Collections.Generic.HashSet<Sheep> bubbleContacts = new();
         public float ProtectionSeconds { get; private set; }
         public float BubbleFlightSeconds { get; private set; }
+        internal bool TenBubbleFlight => player && player.TenBubbleFlight;
         public int BubbleCombo { get; private set; }
         internal string BubbleSender, BubbleAvatar;
 #if UNITY_EDITOR
         public string ActiveBubbleSender => BubbleSender;
 #endif
-        internal const int MaxBubbleCombo = 50;
+        internal const int MaxBubbleCombo = ToyGiftQueue.MaxBubbleCombo;
         internal void QueueBounceBubble(int count, string name, string avatar) =>
             bubbleQueue.Enqueue((Mathf.Min(count, MaxBubbleCombo), name, avatar));
 
@@ -227,10 +229,10 @@ namespace ToyDash
             driftingFlock.Clear();
         }
 
-        internal void ResetProtectionBubble()
+        internal void ResetProtectionBubble(bool keepWaiting = false)
         {
             BubbleSender = BubbleAvatar = null;
-            bubbleQueue.Clear();
+            if (!keepWaiting) bubbleQueue.Clear();
             if (pearls) pearls.Clear();
             if (waterLight) waterLight.SetActive(false);
             if (bubbleWave) bubbleWave.enabled = false;
@@ -249,27 +251,35 @@ namespace ToyDash
             ProtectionSeconds = Mathf.Max(0, ProtectionSeconds - dt);
             BubbleFlightSeconds = Mathf.Max(0, BubbleFlightSeconds - dt);
             flockFlight = Mathf.Max(0, flockFlight - dt);
+            int newFlightCombo = 0;
             if (ProtectionSeconds <= 0 && bubbleQueue.Count > 0)
             {
                 var gift = bubbleQueue.Dequeue();
                 GiftCue(ToyGiftQueue.BubbleSlot);
                 BubbleCombo = gift.Count;
+#if UNITY_EDITOR
+                LabApplied[ToyGiftQueue.BubbleSlot] += gift.Count;
+#endif
                 singleBubble = gift.Count == 1;
                 bubbleBirth = Time.time;
-                dentTime = float.NegativeInfinity;
+                dentTime = palmDentTime = float.NegativeInfinity;
                 bubbleSizeScale = gift.Count >= 10 && gift.Count < MaxBubbleCombo ? .5f : 1f;
                 BubbleSender = gift.Name;
                 BubbleAvatar = gift.Avatar;
                 ProtectionSeconds = Mathf.Min(10f, 2f + gift.Count);
                 bubbleContacts.Clear();
-                if (gift.Count >= 10) BubbleFlightSeconds = FlightDuration;
+                if (gift.Count >= 10)
+                {
+                    BubbleFlightSeconds = FlightDuration;
+                    newFlightCombo = gift.Count;
+                }
                 if (gift.Count == MaxBubbleCombo)
                 {
                     flockFlight = FlightDuration;
                     reefOrigin = player.FootPosition;
                 }
             }
-            player.SetBubbleFlight(BubbleFlightSeconds > 0);
+            player.SetBubbleFlight(BubbleFlightSeconds > 0, newFlightCombo);
             TickWaterLight();
             if (flockFlight > 0 || (reefSchool && reefSchool.activeSelf)) DrawReefFish();
             if (flockFlight > 0)
@@ -366,7 +376,9 @@ namespace ToyDash
             float age = Time.time - bubbleBirth;
             float impact = Mathf.Clamp01(1 - (Time.time - dentTime) / .32f);
             float pulse = 1 - .22f * Mathf.Exp(-age * 9) * Mathf.Cos(age * 22);
-            protectionShell.localScale = Vector3.one * (diameter * pulse);
+            float elapsed = Time.time - palmDentTime;
+            float squash = elapsed < .32f ? .16f * Mathf.Exp(-elapsed * 10) * Mathf.Cos(elapsed * 25) : 0;
+            protectionShell.localScale = new Vector3(1 - squash, 1 + squash, 1 - squash) * (diameter * pulse);
             shellProperties.SetVector("_Dent", new Vector4(dentDirection.x, dentDirection.y, dentDirection.z, impact * .13f));
             shellRenderer.SetPropertyBlock(shellProperties);
             if (flockFlight <= 0 && Time.time >= nextPearl)

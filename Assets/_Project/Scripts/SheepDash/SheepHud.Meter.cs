@@ -8,18 +8,6 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        private sealed class Wing
-        {
-            public int Points, Applied;
-            public float Duration, Elapsed;
-            public string Name, Avatar, ViewerId;
-        }
-        private static readonly int[] WingSlots = { 5, 6, 11, 12, 15, 16 };
-        private static readonly int[] WingPoints = { 40, 480, 1500 };
-        private static readonly int[] WingCapacity = { 10, 3, 2 };
-        private static readonly float[] WingSeconds = { 3f, 10f, 15f };
-        private readonly Queue<Wing>[] streams = { new(), new(), new(), new(), new(), new() };
-        private readonly List<Wing>[] activeWings = { new(), new(), new(), new(), new(), new() };
         private float flash;
         private string summoner, change, pendingName, pendingAvatar;
         private bool kingDisplayed;
@@ -29,15 +17,15 @@ namespace ToyDash
 
         private void Schedule(int slot,string name,string avatar,string viewerId)
         {
-            if (slot == ToyGiftQueue.WakeSlot && arena.DiscoPlaying) return;
-            if (CinematicFile(slot) != null)
+            if (ToyGiftQueue.CinematicFile(slot) != null)
             {
                 QueueCinematic(slot, name, avatar);
                 return;
             }
             if (slot == ToyGiftQueue.ParcelSlot) { arena.QueueParcelGroup(); return; }
             if (slot == ToyGiftQueue.VacuumSlot) { arena.QueueVacuum(name, avatar); return; }
-            if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(name, avatar); return; }
+            if (slot == ToyGiftQueue.PalmSlot) { arena.BeginPalm(); return; }
+            if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(); return; }
             if (slot == 2)
             {
                 arena.QueueNamedSheep(viewerId, name, avatar);
@@ -46,6 +34,15 @@ namespace ToyDash
             if (slot == 7 || slot == 8)
             {
                 pendingDice.Enqueue((slot, name, avatar));
+                return;
+            }
+            int lane = System.Array.IndexOf(pushSlots, slot);
+            if (lane >= 0)
+            {
+                activePushes[lane].Add(new TimedPush { Name = name, Avatar = avatar });
+                PlayPushGift(lane);
+                arena.QueueFlockPose(lane % 2 != 0, pushSeconds[lane / 2]);
+                arena.GiftCue(slot);
                 return;
             }
             if (arena.QueueActionGift(slot) || arena.QueueSpectacleGift(slot, name, avatar)) return;
@@ -57,23 +54,226 @@ namespace ToyDash
 #if UNITY_EDITOR
             if (EffectsUnsupported(slot)) skipped[slot]++;
 #endif
-            int lane = System.Array.IndexOf(WingSlots, slot);
-            if (lane < 0) return;
-            int tier = lane / 2;
-            streams[lane].Enqueue(new Wing
-            {
-                Points = WingPoints[tier], Duration = WingSeconds[tier], Name = name, Avatar = avatar, ViewerId = viewerId
-            });
         }
 
-        private readonly float[] giftPulse = new float[2];
-
-        private void ShowGiftDirection(long delta)
+        private sealed class PushFlight
         {
-            if (delta == 0) return;
-            int i = delta > 0 ? 1 : 0;
-            if (giftPulse[i] <= .48f) arena.SignalFlockGift(i == 1);
-            giftPulse[i] = .85f;
+            public Text Label;
+            public long GiftDelta;
+            public int LaunchFrame;
+            public long Delta;
+            public float Age;
+            public Vector2? DieOrigin, SheepOrigin;
+            public string Name, Avatar;
+        }
+
+        private sealed class PushIndicator
+        {
+            private const float Scale = .5f;
+            private readonly Image face;
+            private readonly Text caption;
+            private readonly Sprite normal, pressed;
+            private readonly Vector2 origin;
+            private float remaining;
+            public RectTransform Root => face.rectTransform;
+
+            public PushIndicator(SheepHud hud, RectTransform board, bool dark)
+            {
+                string action = dark ? "Darken" : "Purify";
+                string path = $"UI/{action}-Sheep-";
+                normal = Resources.Load<Sprite>(path + "Normal");
+                pressed = Resources.Load<Sprite>(path + "Pressed");
+                var dock = hud.Dock(board, action + " dock", dark ? 1 : 0, 0);
+                var root = hud.Group(dock, action, dark ? -256 : 256, 83, 912 * Scale, 240 * Scale);
+                root.anchorMin = root.anchorMax = new Vector2(dark ? 1 : 0, 0);
+                face = root.gameObject.AddComponent<Image>();
+                face.sprite = normal;
+                face.raycastTarget = false;
+                // Caption centers relative to the 456 x 120 artwork.
+                origin = new Vector2(dark ? -56 : 51, 2.5f);
+                caption = hud.BoardLabel(root, action + " Sheep", 0, 0, 276, 55, 34);
+                caption.color = dark ? new Color32(255,249,233,255) : new Color32(8,38,43,255);
+                caption.rectTransform.anchoredPosition = origin;
+            }
+
+            public void Press()
+            {
+                remaining = .34f;
+                SetPressed(true);
+            }
+
+            public void Update()
+            {
+                remaining = Mathf.Max(0, remaining - Time.deltaTime);
+                SetPressed(remaining > 0);
+            }
+
+            public void Reset()
+            {
+                remaining = 0;
+                SetPressed(false);
+            }
+
+            private void SetPressed(bool down)
+            {
+                var sprite = down ? pressed : normal;
+                if (face.sprite == sprite) return;
+                face.sprite = sprite;
+                caption.rectTransform.anchoredPosition = origin + Vector2.down * (down ? 26 * Scale : 0);
+            }
+        }
+
+        private readonly PushIndicator[] pushButtons = new PushIndicator[2];
+        private const int ButtonFlights = 8, RainFlights = 8;
+        // The last five slots per side belong to the dice, independent of button bursts.
+        private readonly PushFlight[,] flights = new PushFlight[2, ButtonFlights + RainFlights + 5];
+
+        private void BuildPushButtons(RectTransform board)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                bool dark = side == 1;
+                Color tint = dark ? new Color32(255,113,108,255) : new Color32(105,231,221,255);
+                pushButtons[side] = new PushIndicator(this, board, dark);
+                for (int j = 0; j < ButtonFlights + RainFlights; j++)
+                {
+                    var label = BoardLabel(board,"",0,0,235,62,43);
+                    label.color = tint;
+                    var outline = label.gameObject.AddComponent<Outline>();
+                    outline.effectColor = BoardInk;
+                    outline.effectDistance = new Vector2(4,-4);
+                    label.gameObject.SetActive(false);
+                    flights[side,j < ButtonFlights ? j : j+5] = new PushFlight { Label = label };
+                }
+            }
+        }
+
+        private void ResetPushFlights(bool keepWaiting = true)
+        {
+            ResetTimedPushes(keepWaiting);
+            foreach (var f in flights)
+            {
+                if (keepWaiting && f.Delta != 0) continue;
+                f.Delta = f.GiftDelta = 0;
+                f.Name = f.Avatar = null;
+                f.Label.gameObject.SetActive(false);
+            }
+            foreach (var button in pushButtons) button.Reset();
+        }
+
+        internal void LandDiscoSheep(Vector3 screen, int points)
+        {
+            // Dedicated pool so ordinary pushes and dice cannot steal a sheep's origin.
+            var flight = flights[0,ButtonFlights+5];
+            for (int i=ButtonFlights+5;i<flights.GetLength(1);i++)
+            {
+                var candidate = flights[0,i];
+                if (candidate.Delta==0) { flight=candidate; break; }
+                if (candidate.Age<flight.Age) flight=candidate;
+            }
+            var board = (RectTransform)flight.Label.transform.parent;
+            var canvas = board.GetComponentInParent<Canvas>().rootCanvas;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(board,screen,
+                canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera,out var origin);
+            flight.SheepOrigin = origin;
+            StartFlight(flight,-points,null,null,false);
+            flight.Label.gameObject.SetActive(true);
+            DrawFlight(flight,0);
+        }
+
+        private const float PressLead = .12f, PopTime = .22f, FlightTime = .7f;
+
+        private PushFlight LaunchPush(long delta, string name, string avatar, bool visualOnly = false)
+        {
+            if (delta == 0) return null;
+            int side = delta > 0 ? 1 : 0;
+            // Combine simultaneous bursts on the same side. At capacity use the newest flight.
+            PushFlight flight = null;
+            for (int j = 0; j < ButtonFlights; j++)
+            {
+                var candidate = flights[side,j];
+                if (candidate.Delta != 0 && candidate.LaunchFrame == Time.frameCount) { flight = candidate; break; }
+                if (flight == null || candidate.Delta == 0 ||
+                    (flight.Delta != 0 && candidate.Age < flight.Age)) flight = candidate;
+            }
+            pushButtons[side].Press();
+            StartFlight(flight, delta, name, avatar, visualOnly);
+            return flight;
+        }
+
+        private static void StartFlight(PushFlight flight, long delta, string name, string avatar, bool visualOnly)
+        {
+            if (flight.Delta == 0)
+            {
+                flight.Age = 0;
+                flight.LaunchFrame = Time.frameCount;
+            }
+            flight.Delta += delta;
+            if (!visualOnly)
+            {
+                flight.GiftDelta += delta;
+                flight.Name = name;
+                flight.Avatar = avatar;
+            }
+            flight.Label.text = "+" + System.Math.Abs(flight.Delta);
+        }
+
+        private void DrawFlight(PushFlight f, int side)
+        {
+            var rect = f.Label.rectTransform;
+            var parent = rect.parent;
+            bool die = f.DieOrigin.HasValue;
+            Vector2 start = f.DieOrigin ?? (Vector2)parent.InverseTransformPoint(pushButtons[side].Root.position);
+            Vector2 end = parent.InverseTransformPoint(pkScore[side].rectTransform.position);
+            if (f.SheepOrigin.HasValue)
+            {
+                float rise = Mathf.Clamp01(f.Age/.24f);
+                float fly = Mathf.InverseLerp(.27f,FlightTime,f.Age);
+                float arc = Mathf.Sin(fly*Mathf.PI);
+                rect.anchoredPosition = Vector2.Lerp(f.SheepOrigin.Value+Vector2.up*43*rise,end,fly*fly)
+                    + new Vector2(45,95)*arc;
+                rect.localScale = Vector3.one*(.46f+.19f*Mathf.Sin(rise*Mathf.PI)-.20f*fly);
+                f.Label.color = Color.Lerp(new Color(1,.89f,.24f),new Color(.35f,1,.95f),rise);
+                return;
+            }
+            float pop = Mathf.Clamp01((f.Age - (die ? 0 : PressLead)) / PopTime);
+            float travel = Mathf.InverseLerp(PressLead + PopTime, FlightTime, f.Age);
+            float inward = side == 0 ? 1 : -1;
+            // Dice rise above their own face before joining the same arc as button pushes.
+            Vector2 lift = die
+                ? start + Vector2.up * (16 * pop)
+                : start + new Vector2(inward * 118 * Mathf.SmoothStep(0,1,pop),
+                    14 + 68 * pop + 9 * Mathf.Sin(Mathf.PI * pop));
+            rect.anchoredPosition = Vector2.Lerp(lift, end, travel * travel)
+                + Vector2.right * (inward * 115 * Mathf.Sin(Mathf.PI * travel));
+            float size = die ? .9f : Mathf.Lerp(.38f,.62f,Mathf.Log10(1 + System.Math.Abs(f.Delta)) / 3.48f);
+            rect.localScale = Vector3.one * size * (.52f + .48f*pop + .45f*Mathf.Sin(Mathf.PI*pop) - .38f*travel);
+        }
+
+        private void AdvancePushFlights()
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                for (int j = 0; j < flights.GetLength(1); j++)
+                {
+                    var f = flights[side,j];
+                    if (f.Delta == 0 || f.LaunchFrame == Time.frameCount) continue;
+                    f.Age += Time.deltaTime;
+                    if (!f.SheepOrigin.HasValue && !f.DieOrigin.HasValue && f.Age < PressLead) continue;
+                    if (f.Age < FlightTime)
+                    {
+                        if (!f.Label.gameObject.activeSelf) f.Label.gameObject.SetActive(true);
+                        DrawFlight(f,side);
+                        continue;
+                    }
+                    // Publish the upper receipt only after the number has reached the score.
+                    if (f.GiftDelta != 0) arena.SignalFlockGift(f.GiftDelta > 0);
+                    QueuePressure(f.GiftDelta,f.Name,f.Avatar);
+                    f.Delta = f.GiftDelta = 0;
+                    f.Name = f.Avatar = null;
+                    f.Label.gameObject.SetActive(false);
+                }
+            }
         }
 
         // A single settlement prevents opposing gifts from triggering an intermediate switch.
@@ -92,57 +292,21 @@ namespace ToyDash
         {
             chatRun = chatCatch = frameRun = frameCatch = 0;
             frameName = frameAvatar = null;
-            giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch);
+            DispatchGifts();
             bubbleSender = arena.BubbleSender;
             bubbleSenderAvatar = arena.BubbleAvatar;
-#if UNITY_EDITOR
-            executed[ToyGiftQueue.BubbleSlot] = giftQueue.Counts[ToyGiftQueue.BubbleSlot];
-#endif
             UpdateAudienceEffects(round);
+            AdvancePushFlights();
+            AdvanceTimedPushes();
             UpdateSlotMachines(round);
             flash -= Time.deltaTime;
-            int lightTier = 0, darkTier = 0;
-            for (int lane = 0; lane < streams.Length; lane++)
-            {
-                int tier = lane / 2;
-                bool dark = lane % 2 == 1;
-                var active = activeWings[lane];
-                while (active.Count < WingCapacity[tier] && streams[lane].Count > 0)
-                {
-                    var next = streams[lane].Dequeue();
-                    active.Add(next);
-                    PlayPushGift(lane, next);
-                    arena.StartFlockCompanion(dark);
-                    arena.GiftCue(WingSlots[lane]);
-                }
-                for (int i = active.Count - 1; i >= 0; i--)
-                {
-                    Wing wing = active[i];
-                    wing.Elapsed = Mathf.Min(wing.Duration, wing.Elapsed + Time.deltaTime);
-                    int total = wing.Elapsed >= wing.Duration ? wing.Points :
-                        Mathf.FloorToInt(wing.Points * wing.Elapsed / wing.Duration);
-                    int delta = total - wing.Applied;
-                    if (wing.Applied == 0 && delta > 0) ShowGiftDirection(dark ? delta : -delta);
-                    wing.Applied = total;
-                    QueuePressure(dark ? delta : -delta, wing.Name, wing.Avatar);
-                    if (delta != 0) arena.Gifts.RecordContribution(wing.ViewerId ?? wing.Name, wing.Name,
-                        dark ? Polarity.Chase : Polarity.Catch, delta);
-                    if (wing.Elapsed < wing.Duration)
-                    {
-                        if (dark) darkTier = tier + 1;
-                        else lightTier = tier + 1;
-                        continue;
-                    }
-#if UNITY_EDITOR
-                    executed[WingSlots[lane]]++;
-#endif
-                    active.RemoveAt(i);
-                }
-            }
-            arena.SetGiftWings(lightTier, darkTier);
             bool wasKing = round.King;
-            if (lightTier > 0) giftPulse[0] = .85f;
-            if (darkTier > 0) giftPulse[1] = .85f;
+            // Check each direction independently, even when the contributions cancel.
+            // Votes already settle in ApplyAudienceFrame. Never count their animation as a gift.
+            if (chatCatch > 0) LaunchPush(-chatCatch, null, null, visualOnly: true);
+            if (chatRun > 0) LaunchPush(chatRun, null, null, visualOnly: true);
+            pushButtons[0].Update();
+            pushButtons[1].Update();
             round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch);
             CreditKing(wasKing, round, frameName, frameAvatar);
 #if UNITY_EDITOR

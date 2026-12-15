@@ -108,13 +108,99 @@ namespace ToyDash
             return art;
         }
 
+        private RawImage footLines, footFace;
+        private Text footCounter, footCredit;
+        private RectTransform footBadge;
+        private int footFaceVersion;
+        private string footFaceUrl;
+        private Material footOverlay;
+
+        private System.Collections.IEnumerator FetchFootFace(string url,int version)
+        {
+            using var req=UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url,true);
+            req.timeout=5;
+            yield return req.SendWebRequest();
+            if (version!=footFaceVersion || !footFace || req.result!=UnityEngine.Networking.UnityWebRequest.Result.Success) yield break;
+            footFace.texture=UnityEngine.Networking.DownloadHandlerTexture.GetContent(req);
+            footFace.enabled=true;
+        }
+
+        private void DrawFootStorm()
+        {
+            float t=arena.FootClock;
+            if (t<=0)
+            {
+                if (footLines && footLines.gameObject.activeSelf)
+                {
+                    footLines.gameObject.SetActive(false);
+                    footBadge.gameObject.SetActive(false);
+                    footFaceVersion++;
+                    footFaceUrl=null;
+                    if (footFace.texture) Destroy(footFace.texture);
+                    footFace.texture=null;
+                    footFace.enabled=false;
+                }
+                return;
+            }
+            if (!footLines)
+            {
+                footLines=Artwork(gameplay.transform,Texture2D.whiteTexture,"67 radial rush");
+                footOverlay=new Material(Resources.Load<Shader>("ToyDash/FootStorm"));
+                footOverlay.SetFloat("_ScreenFX",1);
+                footLines.material=footOverlay;
+                footLines.rectTransform.anchorMin=Vector2.zero;
+                footLines.rectTransform.anchorMax=Vector2.one;
+                footLines.rectTransform.offsetMin=footLines.rectTransform.offsetMax=Vector2.zero;
+                footLines.transform.SetAsFirstSibling();
+                footBadge=new GameObject("67 combo",typeof(RectTransform)).GetComponent<RectTransform>();
+                footBadge.SetParent(gameplay.transform,false);
+                Place(footBadge,0,0,260,118);
+                footBadge.localRotation=Quaternion.Euler(0,0,7);
+                footCounter=BoardLabel(footBadge,"",0,12,288,84,63);
+                footCredit=BoardLabel(footBadge,"",0,-36,210,36,25);
+                foreach(var label in new[]{footCounter,footCredit})
+                {
+                    var ink=label.gameObject.AddComponent<Outline>();
+                    ink.effectDistance=new Vector2(5,-5);
+                    ink.effectColor=new Color32(40,14,52,255);
+                    label.color=Color.white;
+                }
+                footFace=Artwork(footBadge,null,"Stomp sender");
+                Place(footFace.rectTransform,-124,-34,38,38);
+                footFace.enabled=false;
+            }
+            footLines.gameObject.SetActive(true);
+            footBadge.gameObject.SetActive(true);
+            footOverlay.SetFloat("_Beat",t);
+            footOverlay.SetFloat("_Pulse",arena.FootPulse);
+            if (footFaceUrl!=arena.FootAvatar)
+            {
+                if (footFace.texture) Destroy(footFace.texture);
+                footFace.texture=null;
+                footFace.enabled=false;
+                footFaceVersion++;
+                footFaceUrl=arena.FootAvatar;
+                if (System.Uri.TryCreate(footFaceUrl,System.UriKind.Absolute,out var u) && u.Scheme=="https")
+                    StartCoroutine(FetchFootFace(footFaceUrl,footFaceVersion));
+            }
+            bool final=t>=14.24f;
+            bool hold=t>12.92f && !final;
+            footCredit.text=string.IsNullOrWhiteSpace(arena.FootSender) ? "OWNER 67" : arena.FootSender;
+            footCounter.text=hold ? "?" : final ? "67 HIT!" : arena.FootCombo==0 ? "READY" : arena.FootCombo+" HIT";
+            footCounter.color=final ? Color.white : Color.Lerp(new Color32(255,173,33,255),new Color32(255,244,133,255),arena.FootPulse);
+            footBadge.localScale=Vector3.one*(final ? 1.25f : .88f+.17f*arena.FootPulse);
+            footBadge.anchoredPosition=final ? new Vector2(0,-112) : new Vector2(hudRect.rect.width*.30f,-75);
+        }
         private void OnDestroy()
         {
+            if (footOverlay) Destroy(footOverlay);
+            if (footFace && footFace.texture) Destroy(footFace.texture);
+            DisposePushGifts();
+            ReleaseRankAvatars();
             if (countFont) Destroy(countFont);
             ReleaseCallSlices();
             StopGiftVideo();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
-            DisposePushGifts();
             if (ringSprite) Destroy(ringSprite);
             if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
@@ -144,11 +230,11 @@ namespace ToyDash
             pendingName=pendingAvatar=null;
             CreditKing(!arena.Round.King,arena.Round,null,null);
             flash = 0;
-            System.Array.Clear(giftPulse, 0, giftPulse.Length);
+            ResetPushFlights();
             ResetPkBar();
             ResetSlotMachines(keepWaiting: true);
-            catchRanks.text = "";
-            chaseRanks.text = "";
+            ReleaseRankAvatars();
+            RefreshGiftRanks(true);
             if (fromIntro) arena.RestoreIntroCamera();
         }
 
@@ -176,6 +262,8 @@ namespace ToyDash
             SheepRound round = arena.Round;
             // All Start methods (including the arena and camera) have run by the first Update.
             if (round.Status == RoundStatus.Setup) { OpenIntro(); return; }
+            if (round.IsComplete)
+                foreach (var button in pushButtons) button.Reset();
             if (currentVideo != null)
             {
                 UpdateGiftVideo(round);
@@ -221,7 +309,7 @@ namespace ToyDash
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;
-            gameplay.SetActive(!complete && !arena.ClawActive && !arena.VacuumActive);
+            gameplay.SetActive(!complete && (!arena.ClawActive || arena.ClawResultFlying) && !arena.VacuumActive);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
             arena.SetPillowVisible(round.Status == RoundStatus.Playing);
             UpdatePausePanel(paused && !ending, round);
@@ -235,23 +323,17 @@ namespace ToyDash
             if (displayedGiftVersion != arena.Gifts.Version)
             {
                 displayedGiftVersion = arena.Gifts.Version;
-                catchRanks.text = FormatRanks(Polarity.Catch);
-                chaseRanks.text = FormatRanks(Polarity.Chase);
+                RefreshGiftRanks();
             }
 
-            if (gameplay.activeSelf) DrawRoleHud(round);
+            if (gameplay.activeSelf)
+            {
+                AnimateRanks();
+                DrawRoleHud(round);
+            }
+            DrawFootStorm();
             DrawMeter(round);
             DrawSwitchHud(round);
         }
-
-        private string FormatRanks(Polarity side)
-        {
-            GiftRank[] ranks = arena.Gifts.TopThree(side);
-            var lines = new string[ranks.Length];
-            for (int i = 0; i < ranks.Length; i++)
-                lines[i] = $"{i + 1}. {ranks[i].Name}  {ranks[i].Contribution}";
-            return string.Join("\n", lines);
-        }
     }
 }
-

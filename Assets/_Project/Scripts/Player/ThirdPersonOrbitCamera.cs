@@ -48,15 +48,15 @@ namespace Adventure.Player
         internal float ParcelFocus { get; set; }
         internal Vector3 ParcelOffset { get; set; }
         internal float TrainFocus { get; set; }
+        internal float FootWide, FootFinal;
         internal float FootFocus { get; set; }
-        internal float FootLift { get; set; }
         internal float StageBlend { get; set; }
         internal float StageZoomCompensation => StageBlend < .99f ? 1f :
             Mathf.Clamp(DistanceOverride / Mathf.Max(currentDistance, .1f), 1f, 2.5f);
         internal Vector3 StageCenter { get; set; }
         internal Quaternion StageAim { get; set; } = Quaternion.identity;
         private float FollowDistance => (DistanceOverride > 0f ? DistanceOverride : distance) * (1f - .55f * SpringFocus)
-            + FootFocus * 3.6f + WindFocus * 5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
+            + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + WindFocus * 5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
         private void Awake()
         {
@@ -128,7 +128,7 @@ namespace Adventure.Player
 
         private void LateUpdate()
         {
-            if (target == null || input == null) return;
+            if (target == null || input == null || StageBlend == 1) return;
             if (GamePauseMenu.IsAnyPaused || ToyDash.SheepHud.CinematicPlaying) return;
 #if UNITY_EDITOR
             if (ToyDash.SheepHud.GiftPanelOpen) return;
@@ -162,30 +162,61 @@ namespace Adventure.Player
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0);
                 return;
             }
-            var followPoint = target.position + ParcelOffset * Mathf.Clamp01(ParcelFocus * 1.8f)
-                + Vector3.up * (FootFocus * .75f - FootLift);
-            pivot = Vector3.Lerp(pivot, Vector3.Lerp(followPoint, StageCenter, StageBlend),
+            // Keep the pivot close to the shepherdess when a gust moves her away from the box.
+            float parcelWeight = Mathf.Clamp01(ParcelFocus * 1.8f) * (1f - .75f * Mathf.Max(TrainFocus, WindFocus));
+            var followPoint = target.position + ParcelOffset * parcelWeight
+                + Vector3.up * (FootFocus * .75f + FootWide * .85f + FootFinal * 3.2f);
+            pivot = Vector3.Lerp(pivot, Vector3.Lerp(FieldPivot(followPoint), StageCenter, StageBlend),
                 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
             float framingPitch = Mathf.Lerp(pitch, Mathf.Max(pitch, 60f), PillowFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 59f), TrainFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
+            framingPitch = Mathf.Lerp(framingPitch, 54f, FootWide);
+            framingPitch = Mathf.Lerp(framingPitch, 13f, FootFinal);
             Quaternion aim = Quaternion.Euler(framingPitch, yaw, 0);
             if (WindFocus <= 0)
                 windYaw = Mathf.Cos(yaw * Mathf.Deg2Rad) >= 0 ? 0 : 180;
             else
-                aim = Quaternion.Slerp(aim, Quaternion.Euler(16, windYaw, 0), WindFocus);
+                aim = Quaternion.Slerp(aim, Quaternion.Euler(Mathf.Lerp(16f, 46f, TrainFocus), windYaw, 0), WindFocus);
             aim = Quaternion.Slerp(aim, StageAim, StageBlend);
             smoothedRotation = DirectLook ? aim :
                 Quaternion.Slerp(smoothedRotation, aim, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
             PlaceCamera(false);
         }
+        // The stage footprint includes the full camera corridor. Cut directly after the video.
+        internal void FrameConcert(Vector3 focus, Quaternion aim, float distance)
+        {
+            StageCenter = pivot = focus;
+            StageAim = smoothedRotation = aim;
+            StageBlend = 1;
+            DistanceOverride = currentDistance = distance;
+            transform.SetPositionAndRotation(focus - aim * Vector3.forward * distance, aim);
+        }
+
+        internal bool IntroApproach { get; set; }
+        internal void FaceIntroPoint(Vector3 point, bool seated, bool immediate)
+        {
+            if(!target) return;
+            var delta=point-(seated ? transform.position : FieldPivot(target.position));
+            if(delta.sqrMagnitude<.001f) return;
+            var angles=Quaternion.LookRotation(delta).eulerAngles;
+            float weight=immediate ? 1 : 1-Mathf.Exp(-7*Time.unscaledDeltaTime);
+            yaw=Mathf.LerpAngle(yaw,angles.y,weight);
+            // The elevated box is above the player. Keep the following camera off the floor.
+            float lower=seated ? minPitch : Mathf.Max(minPitch,3f);
+            pitch=Mathf.Lerp(pitch,Mathf.Clamp(Mathf.DeltaAngle(0,angles.x),lower,maxPitch),weight);
+            if(seated) transform.rotation=Quaternion.Euler(pitch,yaw,0);
+            else SnapToTarget();
+        }
+
         public void SnapToTarget()
         {
             ownerImpactStart = float.NegativeInfinity;
             if (target == null) return;
-            pivot = target.position;
+            pivot = FieldPivot(target.position);
             smoothedRotation = Quaternion.Euler(pitch, yaw, 0);
             currentDistance = FollowDistance;
+            giftPitch = 0;
             PlaceCamera(true);
         }
         public void Configure(Transform newTarget, Transform newPlayerRoot, PlayerInputReader newInput)
@@ -237,12 +268,95 @@ namespace Adventure.Player
             return safeDistance;
         }
 
+        private float giftPitch;
+        private CharacterController giftSubject;
+        private bool FieldView => FootFocus <= .01f && StageBlend <= .01f &&
+            (TrainFocus > 0 || WindFocus > 0 || ParcelFocus > 0 || giftPitch > 0);
+
+        // The default orbit target sits above the capsule. A ray to that point can
+        // clear a stack of boxes while the player is still hidden behind the stack.
+        private Vector3 FieldPivot(Vector3 original)
+        {
+            if (!FieldView || !playerRoot) return original;
+            if (!giftSubject || giftSubject.transform != playerRoot)
+                giftSubject = playerRoot.GetComponent<CharacterController>();
+            if (!giftSubject || !giftSubject.enabled) return original;
+            var center = giftSubject.bounds.center;
+            float weight = Mathf.Max(TrainFocus, WindFocus);
+            return Vector3.Lerp(original, center, Mathf.Clamp01(weight * 3f));
+        }
+
+        private void ClearGiftSightline(ref Quaternion pose, ref Vector3 backward, ref float clearance)
+        {
+            // Prefer a steep angle with the same heading so movement stays predictable.
+            // Keep the raised angle until the original ray has enough room to return.
+            float desired = Mathf.Min(4f, FollowDistance * .8f);
+            float normalPitch = Mathf.DeltaAngle(0, pose.eulerAngles.x);
+            if (clearance >= desired || normalPitch >= giftPitch)
+                giftPitch = Mathf.MoveTowards(giftPitch, 0f, 52f * Time.deltaTime);
+            if (clearance >= desired && (giftPitch <= 0f || giftPitch <= normalPitch)) return;
+            float heading = pose.eulerAngles.y;
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = i == 0 ? giftPitch : i == 1 ? 60f : i == 2 ? 76f : 89.5f;
+                if (angle <= 0f || angle <= normalPitch || (i > 0 && (angle <= giftPitch || clearance >= desired))) continue;
+                var high = Quaternion.Euler(angle, heading, 0f);
+                var ray = high * Vector3.back;
+                float available = ClearCameraDistance(ray);
+                if (available < clearance && (i != 0 || available < desired)) continue;
+                if (i > 0 && available < clearance + .2f) continue;
+                pose = high;
+                backward = ray;
+                clearance = available;
+                giftPitch = angle;
+            }
+        }
+
         private float parcelOverhead;
+        private float footClearPitch;
         private void PlaceCamera(bool snap)
         {
             Quaternion pose = smoothedRotation;
             Vector3 backward = pose * Vector3.back;
             float safeDistance = ClearCameraDistance(backward);
+            // The knockback can leave the shepherdess against a box. Look over it
+            // without changing the heading that controls forward movement.
+            if(IntroApproach && safeDistance<2.5f)
+            {
+                Vector3 start=pivot, best=start;
+                for(int step=1;step<=6 && safeDistance<2.5f;step++)
+                {
+                    pivot=start+Vector3.up*(step*.45f);
+                    float room=ClearCameraDistance(backward);
+                    if(room<=safeDistance) continue;
+                    safeDistance=room;
+                    best=pivot;
+                }
+                pivot=best;
+            }
+            // A long volley can put a crate between the orbit and the landing point.
+            // Preserve the player's yaw. Test each steeper sightline before pulling in.
+            if (FootFocus > .01f)
+            {
+                float wanted = FollowDistance * .82f;
+                float pitchNow = Mathf.DeltaAngle(0, pose.eulerAngles.x);
+                footClearPitch = Mathf.MoveTowards(footClearPitch, 0, 44f * Time.deltaTime);
+                float lift = Mathf.Max(pitchNow, footClearPitch);
+                for (int i = 0; i < 4; i++)
+                {
+                    if (i > 0 && safeDistance >= wanted) break;
+                    float candidate = i == 0 ? lift : i == 1 ? 60 : i == 2 ? 75 : 86;
+                    if (candidate <= pitchNow || (i > 0 && candidate <= lift)) continue;
+                    Quaternion higher = Quaternion.Euler(candidate, pose.eulerAngles.y, 0);
+                    float clearance = ClearCameraDistance(higher * Vector3.back);
+                    if (clearance < safeDistance || (i > 0 && clearance < safeDistance + .5f)) continue;
+                    if (i > 0) footClearPitch = candidate;
+                    pose = higher;
+                    backward = pose * Vector3.back;
+                    safeDistance = clearance;
+                }
+            }
+            else footClearPitch = 0;
             // In a corner, try looking down over the prop instead of zooming into the flock.
             if (ParcelFocus > .05f && !snap)
             {
@@ -262,6 +376,34 @@ namespace Adventure.Player
                 }
             }
             else parcelOverhead = 0;
+            if (FieldView)
+            {
+                ClearGiftSightline(ref pose, ref backward, ref safeDistance);
+                // When pressed flush against a wall even a vertical cast may graze it.
+                if (safeDistance < 2.2f)
+                {
+                    // A fast knockback can leave the smoothed pivot inside scenery for
+                    // one frame. Retest from the capsule before changing the heading.
+                    if (giftSubject && giftSubject.enabled)
+                    {
+                        pivot = giftSubject.bounds.center;
+                        safeDistance = ClearCameraDistance(backward);
+                    }
+                    float heading = pose.eulerAngles.y;
+                    for (int i = 0; i < 8 && safeDistance < 4f; i++)
+                    {
+                        // Under a low overhang, also try looking out horizontally.
+                        var high = Quaternion.Euler(i < 4 ? 69f : 22f, heading + 90f * (i % 4), 0f);
+                        var ray = high * Vector3.back;
+                        float room = ClearCameraDistance(ray);
+                        if (room < safeDistance + .3f) continue;
+                        pose = high;
+                        backward = ray;
+                        safeDistance = room;
+                    }
+                }
+            }
+            else giftPitch = 0f;
             // Move inward immediately to avoid clipping; ease outward when an obstruction clears.
             currentDistance = snap || safeDistance < currentDistance ? safeDistance : Mathf.Lerp(currentDistance, safeDistance, 1f - Mathf.Exp(-distanceSharpness * Time.deltaTime));
             float remaining = Mathf.Max(0f, stompShakeUntil - Time.time);
