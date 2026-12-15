@@ -391,6 +391,7 @@ namespace ToyDash
             if (toySeated && (autoEnterClaw || disco || dryerModel || TryGetBlasterState(out _, out _)))
                 LeaveToyStation();
             TickSpringShoes();
+            TickFlockCompanions();
             if (!dryerModel && !usingClaw && TickVacuum())
             {
                 rescueWasActive = true;
@@ -2126,6 +2127,7 @@ namespace ToyDash
                 if (protectionShell) protectionShell.gameObject.SetActive(false);
                 if (Round.Status != RoundStatus.Paused)
                 {
+                    ClearFlockCompanions();
                     ClearPlayerStar(true);
                     ResetProtectionBubble();
                     ResetLikeChest();

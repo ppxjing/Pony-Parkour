@@ -62,6 +62,7 @@ namespace ToyDash
 
         internal void ResetActionGifts(bool resetCounts = true)
         {
+            ClearFlockCompanions();
             if (!resetCounts && playerStar) actionWaiting[StarSlot]++;
             ClearPlayerStar(true);
             foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);

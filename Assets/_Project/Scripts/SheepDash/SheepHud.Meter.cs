@@ -112,6 +112,7 @@ namespace ToyDash
                     var next = streams[lane].Dequeue();
                     active.Add(next);
                     PlayPushGift(lane, next);
+                    arena.StartFlockCompanion(dark);
                     arena.GiftCue(WingSlots[lane]);
                 }
                 for (int i = active.Count - 1; i >= 0; i--)

@@ -279,7 +279,7 @@ namespace ToyDash
                 if (!wing) continue;
                 float sign = i == 0 ? -1f : 1f;
                 Quaternion pose = player.GiftFacing;
-                wing.position = feet + Vector3.up * 1.17f + pose * new Vector3(sign * .22f, 0, -.34f);
+                wing.position = feet + Vector3.up * (1.17f + rideLift + springLift) + pose * new Vector3(sign * .22f, 0, -.34f);
                 wing.rotation = pose * Quaternion.Euler(0, sign * (18 + Mathf.Sin(Time.time * 10f) * 36f), 0);
                 if (nextWingParticles <= 0f)
                     EmitActionBurst(wing.position + wing.right * sign * .52f,
