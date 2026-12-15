@@ -1,5 +1,0 @@
-Start 0
-0 Win  +1 time=3.360155 score before=0
-1 Out  -1 time=2.139257 score before=1
-2 Draw time=11.40328 score before=0
-Returned 0 motor=True

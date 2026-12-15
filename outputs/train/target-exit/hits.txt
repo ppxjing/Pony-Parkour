@@ -1,5 +1,0 @@
-TRAIN route=0 age=0.01 player=(-8.32, 0.20, -0.22) center=(-8.32, 0.20, -0.22) exit=29.45 speed=47.58 clears=10.63
-TRAIN route=1 age=1.05 player=(-8.32, 0.18, -0.22) center=(-8.32, 0.21, -0.22) exit=31.27 speed=31.37 clears=11.08
-TRAIN hit=0 age=1.48 score=0->-1 player=(-8.32, 0.18, -0.22) push=(0.72, 0.00, -0.69)
-TRAIN route=2 age=2.10 player=(-5.50, 0.18, -2.94) center=(-5.50, 0.22, -2.94) exit=32.34 speed=29.56 clears=11.17
-TRAIN hit=2 age=3.29 score=-1->-2 player=(-5.39, 0.18, -3.05) push=(0.52, 0.00, -0.86)

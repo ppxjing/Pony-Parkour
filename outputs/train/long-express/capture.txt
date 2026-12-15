@@ -1,6 +1,0 @@
-0.24s cars=0 lanes=1 wagons=0 barriers=0 gifts=1
-1.14s cars=1 lanes=2 wagons=3 barriers=1 gifts=1
-2.32s cars=2 lanes=3 wagons=14 barriers=2 gifts=1
-3.45s cars=2 lanes=3 wagons=26 barriers=3 gifts=1
-9.66s cars=0 lanes=3 wagons=34 barriers=3 gifts=1
-10.60s cars=0 lanes=0 wagons=0 barriers=0 gifts=1

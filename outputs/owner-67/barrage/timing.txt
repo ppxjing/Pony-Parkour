@@ -1,5 +1,0 @@
-timing model 5 fps 20 contacts on 18 frames
-timing model 15 fps 20 contacts on 20 frames
-timing model 30 fps 20 contacts on 20 frames
-timing model 60 fps 20 contacts on 20 frames
-timing model 120 fps 20 contacts on 20 frames

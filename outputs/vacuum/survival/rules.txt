@@ -1,8 +1,0 @@
-host 0.01 viewer 5 left 0 => DRAW  +10
-host 5 viewer 0.01 left 0 => DRAW  +10
-host 2 viewer 2 left 0 => DRAW  +10
-host 0.01 viewer 5 left 0.1 => playing
-host 2 viewer -0.1 left 3.5 => KO  +21
-host -0.1 viewer 2 left 3.5 => OUT  -5
-host -0.1 viewer 2 left 0 => OUT  -5
-Passed target crossing, single clear and penalty underflow checks.

@@ -1,9 +1,0 @@
-begin
-0.6003727 queued True
-3.002743 entry 2
-4.652963 drop=1 running=99/100 warped=8 locks=5 removed=5 prizes=5 total=5
-6.302984 drop=2 running=99/100 warped=8 locks=5 removed=5 prizes=5 total=10
-7.953454 drop=3 running=100/100 warped=8 locks=5 removed=5 prizes=5 total=15
-9.605031 drop=4 running=99/100 warped=8 locks=5 removed=5 prizes=5 total=20
-11.25578 drop=5 running=100/100 warped=8 locks=14 removed=14 prizes=14 total=34
-13.40503 total=34 drops=5

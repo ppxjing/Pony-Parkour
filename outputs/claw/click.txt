@@ -1,7 +1,0 @@
-0 Setup panel=False active=False credits=0 ortho=False scale=1
-1 Playing panel=False active=False credits=0 ortho=False scale=1
-2 Playing panel=True active=False credits=0 ortho=False scale=0
-20 娃娃机
-1000 coins · [Shift+8] ×0 hit=2 top=Gift 18 expected=Gift 18
-3 Playing panel=False active=True credits=1 ortho=True scale=1
-4 Playing panel=False active=True credits=1 ortho=True scale=1

@@ -1,6 +1,0 @@
-*** Tundra build success (16.02 seconds), 691 items updated, 1656 evaluated
-*** Tundra build success (19.33 seconds), 691 items updated, 1656 evaluated
-Opening scene 'Assets/_Project/Scenes/ToyDash_Playtest.unity'
-RocketCheck scale (1.26, 1.26, 1.26)
-RocketCheck dark=6
-RocketCheck end active=False dispatched=1 shots=6

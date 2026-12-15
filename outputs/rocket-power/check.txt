@@ -1,8 +1,0 @@
-*** Tundra build success (3.34 seconds), 9 items updated, 1656 evaluated
-Opening scene 'Assets/_Project/Scenes/ToyDash_Playtest.unity'
-FPSCheck staged=6 angle=0
-FPSCheck aim fps=True score=0 net=0 followers=0 angle=(8.00, 0.00, 0.00) feet=(-8.32, 0.18, -0.22)
-FPSCheck caught fps=True score=6 net=1 followers=6 angle=(8.00, 0.00, 0.00) feet=(-8.32, 0.18, -0.22)
-FPSCheck turn fps=True score=6 net=0 followers=6 angle=(5.00, 21.00, 0.00) feet=(-8.32, 0.18, -0.22)
-FPSCheck strafe fps=True score=6 net=0 followers=6 angle=(5.00, 21.00, 0.00) feet=(-6.43, 0.18, -0.94)
-FPSCheck end fps=False score=6 net=0 followers=6 angle=(5.00, 21.00, 0.00) feet=(-6.43, 0.18, -0.94)

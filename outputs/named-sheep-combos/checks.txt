@@ -1,3 +1,0 @@
-E:\TT Gaming\Pony-Parkour\Temp\NamedLookReview\preview.log:107:Initialize engine version: 6000.3.23f1 (09d2ecc7fb28)
-E:\TT Gaming\Pony-Parkour\Temp\NamedLookReview\preview.log:284:PASS tiers 1-150
-E:\TT Gaming\Pony-Parkour\Temp\NamedLookReview\preview.log:307:Exiting batchmode successfully now!

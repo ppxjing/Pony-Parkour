@@ -1,1 +1,0 @@
-PASS C# price table, LabGiftPrice and ToyGiftQueue: Owner Foot 3000, Claw 1000, Wake 3000. Combo x3 dispatched once at slot 19.

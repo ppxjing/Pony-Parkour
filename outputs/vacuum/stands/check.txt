@@ -1,8 +1,0 @@
-Start 0
-Track=VacuumRally playing=True duration=12
-From (-8.323, 0.185, -0.215) yaw=126.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
-Hold right 0 Lost  -1 time=9.000007 margins=-0.0250/2.3829 score before=0
-Return (-8.323, 0.185, -0.215) distance=0.0000 angle=0.00 motor=True score=-1
-Track=VacuumRally playing=True duration=12
-From (-6.700, 0.185, 0.300) yaw=120.00 center=(-1.300, 0.190, 8.200) forward=(-1.00, 0.00, 0.00)
-Timeout fixture 1 Win  +1 time=3.499998 margins=4.9940/2.2741 score before=-1
