@@ -124,8 +124,6 @@ public static class InstallToyDashPlaytest
 
         var hud = root.AddComponent<SheepHud>();
         var canvas = canvasObject.transform;
-        var setup = Box(canvas, "Round Setup", 0, 0, 540, 390, plate);
-        Click(setup.transform, "Start Round", 0, -123, 250, green, hud.PressStartRound);
 
         var gameplay = Box(canvas, "Gameplay HUD", 0, 0, 1280, 720);
         var g = (RectTransform)gameplay.transform;
@@ -162,7 +160,7 @@ public static class InstallToyDashPlaytest
         confirm.SetActive(false);
         results.SetActive(false);
 
-        Wire(hud, ("arena", arena), ("setup", setup), ("gameplay", gameplay), ("pause", pause),
+        Wire(hud, ("arena", arena), ("gameplay", gameplay), ("pause", pause),
             ("endConfirmation", confirm), ("results", results), ("giftPanel", gifts),
             ("score", score), ("sideLabel", side), ("warning", warning),
             ("catchRanks", catchRanks), ("chaseRanks", chaseRanks), ("result", result),

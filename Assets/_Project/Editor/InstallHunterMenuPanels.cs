@@ -151,7 +151,7 @@ public static class InstallHunterMenuPanels
         Click(s["Controls_button"],controller.OpenControls,audio);Click(s["BACK TO GAME_Button"],controller.ClosePanels,audio);Click(s["MAIN MENU_Button"],controller.ClosePanels,audio);Click(s["QUIT GAME_Button"],controller.OpenQuitConfirmation,audio);
         Click(q["CANCEL_Button"],controller.ClosePanels,audio);Click(q["QUIT_Button"],controller.ConfirmQuit,audio);
         var controls=Modal("Controls Help",root.transform,quitData,"quit",out var c);
-        c["Quit_title"].GetComponent<Text>().text="CONTROLS";c["Quit_message"].GetComponent<Text>().text="WASD: Move   |   Mouse: Look\nShift: Sprint   |   Space: Jump\nBring all 2000 sheep home!";
+        c["Quit_title"].GetComponent<Text>().text="CONTROLS";c["Quit_message"].GetComponent<Text>().text=$"WASD: Move   |   Mouse: Look\nShift: Sprint   |   Space: Jump\nBring all {ToyDash.SheepRound.MaxSheep} sheep home!";
         var helpRect=c["Quit_message"].GetComponent<RectTransform>();helpRect.sizeDelta=new Vector2(430,94);helpRect.anchoredPosition=new Vector2(625,-409);
         c["Quit_message"].GetComponent<Text>().fontSize=20;c["Quit_message"].GetComponent<Text>().resizeTextMaxSize=20;
         c["CANCEL_Text"].GetComponent<Text>().text="BACK";c["QUIT_Text"].GetComponent<Text>().text="CLOSE";Click(c["CANCEL_Button"],controller.CloseControls,audio);Click(c["QUIT_Button"],controller.CloseControls,audio);

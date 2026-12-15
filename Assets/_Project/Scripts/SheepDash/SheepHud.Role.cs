@@ -52,7 +52,7 @@ namespace ToyDash
             }
             float pulse = Mathf.Clamp01(1 - (Time.time - arena.FeedbackTime) / .35f);
             score.color = Color.Lerp(BoardInk, arena.LastContactWasCatch ? new Color(0,.65f,.23f) : Color.red, pulse);
-            score.rectTransform.anchoredPosition = new Vector2(36 + (arena.LastContactWasCatch ? 0 : 4 * pulse * Mathf.Sin(54*Time.time)), 0);
+            score.rectTransform.anchoredPosition = new Vector2(CountX + (arena.LastContactWasCatch ? 0 : 4 * pulse * Mathf.Sin(54*Time.time)), 0);
             goalFace.color = round.SheepCount >= .9f * SheepRound.MaxSheep ?
                 Color.Lerp(Color.white, new Color(1,.88f,.48f), Mathf.PingPong(Time.time * 2, 1)) : Color.white;
         }

@@ -8,6 +8,8 @@ namespace ToyDash
         private static readonly Color BoardInk = new Color32(4,35,40,255);
         private RectTransform marker, likePanel, likeFill;
         private Text likes;
+        private Font countFont;
+        private const float CountX = 52;
         private int previousLikes = -1;
         private readonly Texture2D[] stickers = new Texture2D[47];
 
@@ -110,25 +112,29 @@ namespace ToyDash
             board.anchorMax = Vector2.one;
             board.SetAsFirstSibling();
             var top = Dock(board,"Top",.5f,1);
-            var left = Dock(board,"Left",0,.5f);
+            var left = Dock(board,"Bottom left",0,0);
             var right = Dock(board,"Top right",1,1);
-            var bottom = Dock(board,"Bottom",.5f,0);
             var plate = (RectTransform)score.transform.parent;
-            plate.SetParent(bottom,false);
+            plate.SetParent(top,false);
             plate.GetComponent<Image>().enabled = false;
-            Place(plate,0,-377,488,153);
+            Place(plate,0,400,488,153);
+            plate.localScale = Vector3.one * .82f;
             goalFace = Sticker(plate,4,0,0);
-            Place(Artwork(plate, RoundTexture("Happy_sheep"), "Sheep").rectTransform, -137, 0, 70, 63);
+            var caption = BoardLabel(plate, "抓羊数量", -131, 0, 118, 52, 27);
+            countFont = Font.CreateDynamicFontFromOSFont(
+                new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Arial" }, 54);
+            caption.font = countFont;
+            caption.fontStyle = FontStyle.Bold;
             score.transform.SetAsLastSibling();
-            Place(score.rectTransform,36,0,522,112);
+            Place(score.rectTransform,CountX,0,466,112);
             score.rectTransform.localScale = Vector3.one*.5f;
             score.alignment = TextAnchor.MiddleCenter;
             score.resizeTextForBestFit = true;
             score.resizeTextMinSize = 18;
-            score.resizeTextMaxSize = score.fontSize = 88;
+            score.resizeTextMaxSize = score.fontSize = 76;
             score.fontStyle = FontStyle.BoldAndItalic;
 
-            likePanel = Group(left,"Like box",-672,-228,286,155);
+            likePanel = Group(left,"Like box",-667,-370,286,155);
             Sticker(likePanel,25,0,0);
             Sticker(likePanel,26,-85,4);
             Sticker(likePanel,27,41,32);
@@ -162,13 +168,13 @@ namespace ToyDash
                 label.color = Color.white;
                 label.gameObject.AddComponent<Outline>().effectColor = Plum;
             }
-            Place(likeBoxLabel.rectTransform,-460,-261,335,36);
+            Place(likeBoxLabel.rectTransform,-460,-206,335,36);
             Place(meterText.rectTransform,0,-160,480,32);
             Place(commentNotice.rectTransform,0,-208,550,30);
             Place(sideLabel.rectTransform,-440,-86,228,46);
             Place(portrait.rectTransform,-576,-86,38,38);
             Place(bubbleCard,427,-166,366,100);
-            Pin(likeBoxLabel.rectTransform,0,.5f);
+            Pin(likeBoxLabel.rectTransform,0,0);
             Pin(commentNotice.rectTransform,.5f,0);
             Pin(sideLabel.rectTransform,.5f,1);
             Pin(portrait.rectTransform,.5f,1);

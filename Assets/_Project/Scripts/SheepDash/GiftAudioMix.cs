@@ -15,8 +15,8 @@ namespace ToyDash
         readonly int[] ranks = new int[4];
         readonly float[] levels = new float[4];
         readonly AudioSource theme, hit;
-        readonly float effects = PlayerPrefs.GetFloat("hunter-menu-effects-volume", .8f);
-        internal readonly float Music = PlayerPrefs.GetFloat("hunter-menu-music-volume", .65f);
+        readonly float effects = HunterOrPrey.HunterSettings.Effects;
+        internal readonly float Music = HunterOrPrey.HunterSettings.Music;
         internal readonly AudioClip Stomp, Unbox, Grip, Miss, Net;
         AudioSource room;
         float baseline, duck = 1;

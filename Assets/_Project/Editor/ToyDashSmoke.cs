@@ -57,7 +57,6 @@ public static class ToyDashSmoke
         {
             var arena = UnityEngine.Object.FindFirstObjectByType<SheepArena>();
             Require(arena != null, "Scene is missing its arena");
-            Capture("setup");
             UnityEngine.Object.FindFirstObjectByType<SheepHud>().StartRound();
             Require(arena.Round.Status == RoundStatus.Playing, "Scene failed to start through HUD");
             var round = arena.Round;

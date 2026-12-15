@@ -22,7 +22,7 @@ namespace ToyDash
             likeRemainder = (int)(total % LikesPerBox);
             return true;
         }
-        private const int LikesPerBox = 150;
+        private const int LikesPerBox = 300;
         private int likeRemainder;
         private long pendingLikeBoxes;
         private Text likeBoxLabel;

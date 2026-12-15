@@ -54,7 +54,7 @@ namespace ToyDash
             dryerScreenSide = view && view.transform.right.x < 0 ? dryerSign : -dryerSign;
             dryerSound = dryerModel.gameObject.AddComponent<AudioSource>();
             dryerSound.clip = Resources.Load<AudioClip>("ToyDash/DryerMotor");
-            dryerSound.volume = .42f * PlayerPrefs.GetFloat("hunter-menu-effects-volume", .8f);
+            dryerSound.volume = .42f * HunterOrPrey.HunterSettings.Effects;
             dryerSound.Play();
             if (!dryerWind) dryerWind = new Material(Resources.Load<Shader>("ToyDash/DryerWind"));
             for (int i = 0; i < dryerLines.Length; i++)

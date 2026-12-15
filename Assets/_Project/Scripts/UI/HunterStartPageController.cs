@@ -24,7 +24,6 @@ namespace HunterOrPrey
         [SerializeField] private GameObject controlsPanel;
         [SerializeField, Min(0)] private float clickExitDelay = .16f;
         private bool leaving;
-        private const string VolumeKey = "master-volume";
 
         private void Awake()
         {
@@ -32,11 +31,11 @@ namespace HunterOrPrey
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             ClosePanels();
-            AudioListener.volume = PlayerPrefs.GetFloat(VolumeKey, .8f);
+            HunterSettings.Apply();
             if (volumeSlider) volumeSlider.SetValueWithoutNotify(AudioListener.volume);
             if (qualityDropdown) qualityDropdown.SetValueWithoutNotify(QualitySettings.GetQualityLevel());
-            float music = PlayerPrefs.GetFloat("hunter-menu-music-volume", musicSource ? musicSource.volume : .65f);
-            float effects = PlayerPrefs.GetFloat("hunter-menu-effects-volume", .8f);
+            float music = HunterSettings.Music;
+            float effects = HunterSettings.Effects;
             if (musicSource) musicSource.volume = music;
             if (effectsSource) effectsSource.volume = effects;
             if (musicSlider) musicSlider.SetValueWithoutNotify(music);
@@ -67,21 +66,27 @@ namespace HunterOrPrey
         public void SetVolume(float value)
         {
             AudioListener.volume = value;
-            PlayerPrefs.SetFloat(VolumeKey, value);
+            PlayerPrefs.SetFloat(HunterSettings.MasterKey, value);
             PlayerPrefs.Save();
         }
-        public void SetQuality(int value) => QualitySettings.SetQualityLevel(value, true);
+        public void SetQuality(int value)
+        {
+            HunterSettings.SetQuality(value);
+            int index = QualitySettings.GetQualityLevel();
+            if (qualityDropdown) qualityDropdown.SetValueWithoutNotify(index);
+            if (qualityValue) qualityValue.text = QualitySettings.names[index].ToUpperInvariant();
+        }
         public void SetMusicVolume(float value)
         {
             if (musicSource) musicSource.volume = value;
             if (musicPercent) musicPercent.text = Mathf.RoundToInt(value * 100) + "%";
-            PlayerPrefs.SetFloat("hunter-menu-music-volume", value); PlayerPrefs.Save();
+            PlayerPrefs.SetFloat(HunterSettings.MusicKey, value); PlayerPrefs.Save();
         }
         public void SetEffectsVolume(float value)
         {
             if (effectsSource) effectsSource.volume = value;
             if (effectsPercent) effectsPercent.text = Mathf.RoundToInt(value * 100) + "%";
-            PlayerPrefs.SetFloat("hunter-menu-effects-volume", value); PlayerPrefs.Save();
+            PlayerPrefs.SetFloat(HunterSettings.EffectsKey, value); PlayerPrefs.Save();
         }
         private void UpdateSettingsLabels(float music, float effects)
         {
@@ -94,8 +99,7 @@ namespace HunterOrPrey
         private void ChangeQuality(int direction)
         {
             int index = Mathf.Clamp(QualitySettings.GetQualityLevel() + direction, 0, QualitySettings.names.Length - 1);
-            QualitySettings.SetQualityLevel(index, true);
-            if (qualityValue) qualityValue.text = QualitySettings.names[index].ToUpperInvariant();
+            SetQuality(index);
         }
         public void OpenControls() { if (controlsPanel) controlsPanel.SetActive(true); }
         public void CloseControls() { if (controlsPanel) controlsPanel.SetActive(false); }

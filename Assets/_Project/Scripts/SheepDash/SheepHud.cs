@@ -7,7 +7,7 @@ namespace ToyDash
     public sealed partial class SheepHud : MonoBehaviour
     {
         [SerializeField] private SheepArena arena;
-        [SerializeField] private GameObject setup, gameplay, pause, endConfirmation, results;
+        [SerializeField] private GameObject gameplay, pause, endConfirmation, results;
 #if UNITY_EDITOR
         [SerializeField] private GameObject giftPanel;
 #endif
@@ -15,10 +15,7 @@ namespace ToyDash
         [SerializeField] private Slider polarity;
         [SerializeField] private Text pauseScore;
         private static readonly Color Plum = new Color32(77, 29, 62, 255);
-        private RawImage startArt;
-        private bool starting;
-        
-        private bool ending, configuring = true;
+        private bool ending;
         private int displayedGiftVersion = -1;
 
         private void Awake()
@@ -40,7 +37,7 @@ namespace ToyDash
 
             BuildRoleHud();
             BuildSwitchHud();
-            BuildRoundBriefing();
+            BuildEndConfirmation();
         }
 
         private static Texture2D RoundTexture(string id) => Resources.Load<Texture2D>("RoundResults/" + id);
@@ -86,26 +83,8 @@ namespace ToyDash
             return art;
         }
 
-        private void BuildRoundBriefing()
+        private void BuildEndConfirmation()
         {
-            var start = setup.transform.Find("Start Round").GetComponent<Button>();
-            var board = MenuBoard(setup, "Cream_fill_82pct", 0, 0);
-            Place(Artwork(board, RoundTexture("Opaque_border"), "Border").rectTransform, 0, 0, 682, 808);
-            Place(Artwork(board, RoundTexture("Header_plate"), "Banner").rectTransform, 0, 358, 495, 123);
-            BoardLabel(board, "TOY RANCH", 0, 360, 385, 65, 46);
-            Place(Artwork(board, RoundTexture("Happy_sheep"), "Sheep").rectTransform, 0, 245, 131, 118);
-            BoardLabel(board, "You're the shepherdess at Toy Ranch.", 0, 154, 594, 45, 30);
-            BoardLabel(board, "1000 of your 2000 toy sheep ran away!", 0, 109, 594, 45, 29);
-            BoardLabel(board, "Find them all in Toy World.", 0, 65, 594, 46, 32);
-            BoardLabel(board, "Catch sheep to bring them home.", 0, -4, 590, 40, 26);
-            BoardLabel(board, "Harder hits cost more sheep. Lose them all", 0, -42, 590, 40, 25);
-            BoardLabel(board, "and you'll work here for life!", 0, -80, 590, 40, 25);
-            BoardLabel(board, "Chat and gifts affect the flock's mood.", 0, -140, 590, 40, 25);
-            BoardLabel(board, "Darkness makes sheep angry. Dodge their charges!", 0, -177, 600, 40, 24);
-            BoardLabel(board, "Purify the flock to calm it down.", 0, -214, 590, 40, 25);
-            startArt = MenuButton(board, start, RoundTexture("Start_face"), 0, -294);
-            BoardLabel(board, "WASD   Move     Shift   Sprint     Space   Jump", 0, -356, 580, 34, 21);
-
             var cancel = endConfirmation.transform.Find("Cancel").GetComponent<Button>();
             var end = endConfirmation.transform.Find("End Round").GetComponent<Button>();
             var confirm = MenuBoard(endConfirmation, "End_panel", 0, 20.5f);
@@ -131,6 +110,7 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            if (countFont) Destroy(countFont);
             ReleaseCallSlices();
             StopGiftVideo();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
@@ -148,26 +128,13 @@ namespace ToyDash
             }
             if (portrait && portrait.texture) Destroy(portrait.texture);
         }
-        public void PressStartRound()
-        {
-            if (!starting && !introRoot && configuring)
-                StartCoroutine(ShowStartFeedback());
-        }
 
-        private System.Collections.IEnumerator ShowStartFeedback()
-        {
-            starting = true;
-            startArt.color = new Color(.67f, .74f, .62f);
-            yield return new WaitForSecondsRealtime(.12f);
-            if (!introSeen) OpenIntro();
-            else StartRound();
-            startArt.color = Color.white;
-            starting = false;
-        }
         public void StartRound() => BeginRound(0);
 
         private void BeginRound(int balance)
         {
+            bool fromIntro = introRoot != null;
+            if (fromIntro) CloseIntroOverlay();
             if (!arena.StartRound(balance))
                 return;
 
@@ -182,8 +149,7 @@ namespace ToyDash
             ResetSlotMachines(keepWaiting: true);
             catchRanks.text = "";
             chaseRanks.text = "";
-            configuring = false;
-            setup.SetActive(false);
+            if (fromIntro) arena.RestoreIntroCamera();
         }
 
         public void Resume()
@@ -208,6 +174,8 @@ namespace ToyDash
             FitGameplayViewport();
             if (introRoot) { TickIntro(); return; }
             SheepRound round = arena.Round;
+            // All Start methods (including the arena and camera) have run by the first Update.
+            if (round.Status == RoundStatus.Setup) { OpenIntro(); return; }
             if (currentVideo != null)
             {
                 UpdateGiftVideo(round);
@@ -233,7 +201,7 @@ namespace ToyDash
                 }
 
 #if UNITY_EDITOR
-                if (!configuring && round.Status == RoundStatus.Playing && !GiftPanelOpen &&
+                if (round.Status == RoundStatus.Playing && !GiftPanelOpen &&
                     (keyboard.f2Key.wasPressedThisFrame || keyboard.f3Key.wasPressedThisFrame))
                     arena.PreviewEnding(keyboard.f2Key.wasPressedThisFrame);
                 else
@@ -253,13 +221,12 @@ namespace ToyDash
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;
-            setup.SetActive(configuring);
-            gameplay.SetActive(!configuring && !complete && !arena.ClawActive && !arena.VacuumActive);
+            gameplay.SetActive(!complete && !arena.ClawActive && !arena.VacuumActive);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
             arena.SetPillowVisible(round.Status == RoundStatus.Playing);
             UpdatePausePanel(paused && !ending, round);
             endConfirmation.SetActive(paused && ending);
-            UpdateResults(complete && !configuring, round);
+            UpdateResults(complete, round);
 #if UNITY_EDITOR
             if (round.Status != RoundStatus.Playing && giftPanel.activeSelf)
                 ShowGiftPanel(false);

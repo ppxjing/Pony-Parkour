@@ -27,7 +27,7 @@ namespace ToyDash
             bool won = round.Status == RoundStatus.Cleared;
             bool lost = round.Status == RoundStatus.Failed;
             roundTitle.text = won ? "MISSION COMPLETE!" : lost ? "ALL SHEEP LOST!" : "ROUND ENDED";
-            outcome.text = won ? "All 2000 sheep are home!" :
+            outcome.text = won ? $"All {SheepRound.MaxSheep} sheep are home!" :
                 lost ? "Lifetime ranch job unlocked!" : "Sheep at the ranch";
             finalScore.text = round.FlockText;
             double rate = 100d * round.Wins / round.FinishedRounds;

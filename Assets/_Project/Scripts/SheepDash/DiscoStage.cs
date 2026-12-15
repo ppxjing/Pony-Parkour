@@ -100,7 +100,7 @@ namespace ToyDash
             BuildLights();
             song = gameObject.AddComponent<AudioSource>();
             song.clip = Resources.Load<AudioClip>("ToyDash/SixSevenChorus") ?? Resources.Load<AudioClip>("ToyDash/WakeOwner");
-            song.volume = .76f * PlayerPrefs.GetFloat("hunter-menu-music-volume", .65f);
+            song.volume = .76f * HunterOrPrey.HunterSettings.Music;
             song.priority = 32;
             song.Play();
             AnimateStage();

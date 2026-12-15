@@ -49,7 +49,6 @@ public static class ToyDashIntroSmoke
             {
                 hud=Object.FindFirstObjectByType<SheepHud>();
                 arena=Object.FindFirstObjectByType<SheepArena>();
-                hud.PressStartRound();
             }
             else if(stage==1)
             {
@@ -70,7 +69,7 @@ public static class ToyDashIntroSmoke
             else
             {
                 if(arena.Round.Status!=RoundStatus.Playing || arena.Round.Side!=Polarity.Catch ||
-                    arena.Round.SheepCount!=1000 || arena.Round.ToyAmmo!=5 || arena.Round.ToyReload!=0 ||
+                    arena.Round.SheepCount!=SheepRound.StartingSheep || arena.Round.ToyAmmo!=5 || arena.Round.ToyReload!=0 ||
                     hud.GetComponentInChildren<IntroArt>() || typeof(SheepArena).GetProperty("IntroRound",Flags).GetValue(arena)!=null)
                     throw new System.Exception("Round restoration");
                 Debug.Log("INTRO PASS");
@@ -86,7 +85,7 @@ public static class ToyDashIntroSmoke
         var demo=(SheepRound)typeof(SheepArena).GetProperty("IntroRound",Flags).GetValue(arena);
         if(demo==null || demo.Side!=(cue<31.5f ? Polarity.Catch : Polarity.Chase))
             throw new System.Exception("Unexpected role at "+cue);
-        if(cue>=21.5f && demo.SheepCount!=(cue<34 ? 1001 : 1000))
+        if(cue>=21.5f && demo.SheepCount!=SheepRound.StartingSheep+(cue<34 ? 1 : 0))
             throw new System.Exception("Unexpected flock at "+cue);
         if(cue>=45.5f && (demo.ToyAmmo!=4 || demo.CatchTotal!=5))
             throw new System.Exception("Missing toy demonstration at "+cue);

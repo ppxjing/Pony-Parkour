@@ -82,7 +82,7 @@ namespace ToyDash
             bool isEnding = won || round.Status == RoundStatus.Failed;
             if (isEnding)
             {
-                if (endingShown || configuring) return false;
+                if (endingShown) return false;
                 endingShown = true;
             }
             else if (cinematicGifts.Count == 0 || round.Status != RoundStatus.Playing ||
@@ -96,7 +96,7 @@ namespace ToyDash
             if (playingEnding)
             {
                 currentVideo = won ? "Victory.mp4" : "Defeat.mp4";
-                endingCaption.text = won ? "终于下班了" : "欠了我1000只羊，你还需要给我打131年的工";
+                endingCaption.text = won ? "终于下班了" : $"欠了我{SheepRound.StartingSheep}只羊，你还需要给我打131年的工";
             }
             else currentVideo = CinematicFile(cinematicGifts.Peek().slot);
             previousScale = Time.timeScale;
@@ -108,6 +108,8 @@ namespace ToyDash
             stalledSeconds = 0;
             videoFinished = false;
             giftVideo.url = Application.streamingAssetsPath + "/" + currentVideo;
+            // Direct video audio bypasses the paused listener.
+            giftVideo.SetDirectAudioVolume(0, AudioListener.volume * HunterOrPrey.HunterSettings.Effects);
             giftVideo.Play();
             return true;
         }

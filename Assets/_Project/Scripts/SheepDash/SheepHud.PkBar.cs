@@ -6,8 +6,10 @@ namespace ToyDash
     public sealed partial class SheepHud
     {
         private RectTransform pkBar, pursuit;
-        private RawImage mood, shepherdess, flock, pinLight;
-        private Texture2D[] faces;
+        private RawImage shepherdess, flock, pinLight;
+        private readonly RawImage[] modeFaces = new RawImage[2];
+        private readonly Text[] modeNames = new Text[2];
+
         private readonly RawImage[] flow = new RawImage[3], sparks = new RawImage[9];
         private readonly Text[] pkScore = new Text[2];
         private readonly long[] previousScore = new long[2];
@@ -53,7 +55,7 @@ namespace ToyDash
 
         private void BuildPkBar(RectTransform top)
         {
-            pkBar = Group(top,"Gift PK",0,310,1280,48);
+            pkBar = Group(top,"Gift PK",0,300,1280,48);
             pkBar.localScale = Vector3.one * 1.21f;
             // Compress only the track vertically. Keep the full horizontal travel and round faces.
             var rail=Group(pkBar,"Track",0,0,1028,80);
@@ -73,13 +75,25 @@ namespace ToyDash
             for(int i=-10;i<=10;i++)
                 Line(i*42,-10,4,i%5==0?14:9,new Color(.02f,.16f,.2f,.38f));
             Line(0,0,5,50,BoardInk);
+            var portraits=PkArt("ModeSheep");
             for(int i=0;i<2;i++)
             {
                 int sign=i==0?-1:1;
-                var plate=Badge(pkBar,i==0?"Catch":"Run",sign*357,-41,268,53);
-                BoardLabel(plate.transform,i==0?"CATCH":"RUN",sign*69,0,104,36,26);
-                pkScore[i]=BoardLabel(plate.transform,"0",-sign*52,0,126,37,31);
-                Badge(pkBar,i==0?"Mood0":"Mood4",sign*511,0,102,82);
+                var push=Group(pkBar,"Push",sign*362,-45,212,34);
+                var title=BoardLabel(push,"PUSH",sign*55,0,76,31,20);
+                pkScore[i]=BoardLabel(push,"0",-sign*39,0,108,32,23);
+                var face=Artwork(pkBar,portraits,i==0?"Happy sheep":"Angry sheep");
+                Place(face.rectTransform,sign*511,0,106,106);
+                face.uvRect=new Rect(i*.5f,0,.5f,1);
+                modeFaces[i]=face;
+                modeNames[i]=BoardLabel(pkBar,i==0?"CATCH":"RUN",sign*511,66,152,39,28);
+                foreach(var label in new[]{title,pkScore[i],modeNames[i]})
+                {
+                    label.color=Color.white;
+                    var outline=label.gameObject.AddComponent<Outline>();
+                    outline.effectColor=BoardInk;
+                    outline.effectDistance=new Vector2(3,-3);
+                }
             }
             for(int i=0;i<flow.Length;i++) flow[i]=Badge(pkBar,"Arrow",0,0,17,23);
             for(int i=0;i<sparks.Length;i++) sparks[i]=Badge(pkBar,"Spark",0,0,11,14);
@@ -87,12 +101,8 @@ namespace ToyDash
             marker=Badge(pkBar,"Pin",0,0,28,51).rectTransform;
             pinLight=Artwork(marker,Texture2D.whiteTexture,"Impulse");
             Place(pinLight.rectTransform,0,0,6,22);
-            faces=new[]{PkArt("Mood0"),StickerTexture(43),PkArt("Mood2"),StickerTexture(44),PkArt("Mood4")};
-            mood=Artwork(marker,faces[2],"Sheep mood");
-            pursuit=Group(pkBar,"Pursuit",0,-112,260,100);
+            pursuit=Group(marker,"Pursuit",0,0,170,72);
             var cast=RoundTexture("SwitchCharacters");
-            for(int i=0;i<2;i++)
-                Badge(pursuit,"Disc",i==0?-67:67,-41,68,10).color=new Color(0,0,.08f,.32f);
             shepherdess=Artwork(pursuit,cast,"Shepherdess");
             flock=Artwork(pursuit,cast,"Sheep");
         }
@@ -114,15 +124,18 @@ namespace ToyDash
         {
             float t=Time.time;
             // The scale measures anger, rising from calm on the left to furious on the right.
-            float x=Mathf.Lerp(-442,442,r.Meter);
+            float x=Mathf.Lerp(-356,356,r.Meter);
             marker.anchoredPosition=new Vector2(x,0);
-            int stage=r.RunLead==0?2:r.Darkness<800?0:r.RunLead<0?1:r.Darkness<3200?3:4;
-            mood.texture=faces[stage];
-            float w=stage==1?111:stage==3?101:136;
-            Place(mood.rectTransform,0,63+3*Mathf.Abs(Mathf.Sin(t*6)),w,w*mood.texture.height/mood.texture.width);
-            mood.rectTransform.localRotation=Quaternion.Euler(0,0,Mathf.Sin(t*(stage==4?35:5))*(stage==4?3:1.5f));
+            bool hunt=r.Side==Polarity.Catch;
+            float pulse=.5f+.5f*Mathf.Sin(Time.unscaledTime*7);
             for(int i=0;i<2;i++)
             {
+                bool active=hunt==(i==0);
+                modeNames[i].enabled=active;
+                modeFaces[i].rectTransform.localScale=Vector3.one*(active?1.14f+.08f*pulse:.91f);
+                // Pulse brightness without letting the track show through the wool.
+                float brightness=active ? .70f+.30f*pulse : 1f;
+                modeFaces[i].color=new Color(brightness,brightness,brightness,1);
                 long value=i==0?r.CatchTotal:r.RunTotal;
                 if(value!=previousScore[i])
                 {
@@ -165,16 +178,14 @@ namespace ToyDash
                 star.color=new Color(1,1,.88f,Mathf.Sin(v*Mathf.PI));
             }
 
-            bool hunt=r.Side==Polarity.Catch;
-            pursuit.anchoredPosition=new Vector2(x,-112);
             shepherdess.uvRect=hunt?SwitchCell(26,630,600,604):SwitchCell(42,10,584,604);
             flock.uvRect=hunt?SwitchCell(645,646,564,570):SwitchCell(665,49,562,562);
             for(int i=0;i<2;i++)
             {
                 float phase=t*15+(hunt==(i==0)?1.9f:0);
                 var actor=i==0?shepherdess:flock;
-                float size=i==0?98:92;
-                Place(actor.rectTransform,(i==0?-1:1)*(67+6*Mathf.Sin(t*2.7f+i)),4*Mathf.Sin(phase),size,size);
+                float size=i==0?68:62;
+                Place(actor.rectTransform,(i==0?-1:1)*(51+3*Mathf.Sin(t*2.7f+i)),7+3*Mathf.Sin(phase),size,size);
                 actor.rectTransform.localRotation=Quaternion.Euler(0,0,4*Mathf.Cos(phase));
             }
         }

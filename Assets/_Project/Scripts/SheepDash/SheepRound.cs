@@ -7,8 +7,8 @@ namespace ToyDash
 
     public sealed partial class SheepRound
     {
-        public const int StartingSheep = 1000;
-        public const int MaxSheep = 2000;
+        public const int StartingSheep = 2000;
+        public const int MaxSheep = StartingSheep * 2;
         public const int TargetScore = MaxSheep - StartingSheep;
         public int SheepCount => StartingSheep + Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";

@@ -45,7 +45,6 @@ namespace ToyDash
             bool lead=round.SwitchRemaining>0;
             bool rescue=round.SwitchFeedback>0 && !lead;
             switchRoot.gameObject.SetActive(lead || rescue);
-            pursuit.gameObject.SetActive(!lead && !rescue);
             if(!lead && !rescue) return;
             bool hunt=round.Side==Polarity.Catch;
             transformPanel.gameObject.SetActive(lead);

@@ -172,6 +172,7 @@ namespace ToyDash
 
         private void Awake()
         {
+            HunterOrPrey.HunterSettings.Apply();
 #if UNITY_EDITOR
             // Hot reload loses the audio mix and HUD caches without rerunning Awake.
             // Keep them alive until this play session ends or the arena is unloaded.
@@ -181,6 +182,11 @@ namespace ToyDash
                 reloadLocked = true;
             }
 #endif
+            // Set the level source before the intro and gift mix cache their restore levels.
+            var music = FindFirstObjectByType<LevelBackgroundMusic>();
+            if (music && music.TryGetComponent(out roomMusic))
+                roomMusic.volume = HunterOrPrey.HunterSettings.Music;
+
             playerStart = player.transform.position;
             sheepSpawnCenter = spawnPoint.position;
             playerFacing = player.transform.rotation;
@@ -256,8 +262,7 @@ namespace ToyDash
         {
             SleepingQuilt.Install(player, Round, this);
             BuildClaw();
-            var music = FindFirstObjectByType<LevelBackgroundMusic>();
-            if (music && music.TryGetComponent(out roomMusic))
+            if (roomMusic)
             {
                 roomPitch = roomMusic.pitch;
                 hunterMusic = roomMusic.clip;

@@ -8,7 +8,7 @@ namespace ToyDash
     {
         private static readonly (float time, int speaker, string text)[] Call = {
             (4,2,"完了！牧场出大事了！"),
-            (5.5f,2,"咱们的2000只羊，跑了1000只！"),
+            (5.5f,2,$"咱们的{SheepRound.MaxSheep}只羊，跑了{SheepRound.TargetScore}只！"),
             (8.5f,1,"……"),(9,2,"好消息是，这事归你管。"),
             (11,2,"来，先活动活动筋骨。"),(13.5f,1,"有工伤保险吗？"),(16,2,"……"),
             (17,2,"看见那些羊了吗？"),(18.5f,2,"冲过去！撞它！"),
@@ -20,7 +20,7 @@ namespace ToyDash
             (38,2,"没事的，这个时候你可以用大炮保护自己！"),
             (40.5f,1,"大炮？？？"),(41.5f,2,"就在这里！使用大炮可以保护你。"),
             (44,2,"但注意，只有五发，省着点！"),(46.5f,1,"……"),
-            (47,2,"找齐2000只羊，你就能下班了。"),
+            (47,2,$"找齐{SheepRound.MaxSheep}只羊，你就能下班了。"),
             (49,1,"那要是全跑光了呢？"),(50.5f,2,"那你就得给我打一辈子工了。"),
             (52,2,"记住了，不要吵醒主人，\n我们做玩具要有玩具的自觉。")
         };
@@ -33,7 +33,7 @@ namespace ToyDash
         private AudioClip ringTone, connect, hangup, reverse;
         private float callTime, ringTime;
         private int line;
-        private bool introSeen, answered, reversing, hangingUp;
+        private bool answered, reversing, hangingUp;
         private static readonly Color Paper = new Color32(255,245,214,255);
         private static readonly Color CallInk = new Color32(4,35,42,255);
         private readonly System.Collections.Generic.List<Sprite> callSlices = new();
@@ -100,16 +100,16 @@ namespace ToyDash
         }
         private void OpenIntro()
         {
-            introSeen=true;
-            setup.SetActive(false);
+            gameplay.SetActive(false);
             arena.PrepareIntro();
             introRoot=new GameObject("Toy Ranch • First shift",typeof(RectTransform)).GetComponent<RectTransform>();
-            introRoot.SetParent(setup.transform.parent,false);
+            introRoot.SetParent(gameplay.transform.parent,false);
             introRoot.anchorMin=Vector2.zero;
             introRoot.anchorMax=Vector2.one;
             introRoot.sizeDelta=Vector2.zero;
             callFont=Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Arial"},36);
             receiver=introRoot.gameObject.AddComponent<AudioSource>();
+            receiver.volume = HunterOrPrey.HunterSettings.Effects;
             ringTone=SheepArena.IntroTone(820,1230,.36f);
             connect=SheepArena.IntroTone(610,1080,.22f);
             hangup=SheepArena.IntroTone(640,240,.27f);
@@ -175,7 +175,11 @@ namespace ToyDash
         }
         private void FinishIntro()
         {
-            if(!introRoot) return;
+            if (introRoot) BeginRound(1000);
+        }
+
+        private void CloseIntroOverlay()
+        {
             receiver.Stop();
             introRoot.gameObject.SetActive(false);
             Destroy(introRoot.gameObject);
@@ -184,8 +188,6 @@ namespace ToyDash
             Destroy(callFont);
             Destroy(ringTone); Destroy(connect); Destroy(hangup); Destroy(reverse);
             arena.CloseIntro();
-            BeginRound(1000);
-            arena.RestoreIntroCamera();
         }
         private static string KeyHint(string name,bool active) =>
             active ? "<color=#CA321D>"+name+"</color>" : name;
@@ -227,12 +229,12 @@ namespace ToyDash
             introMood.rectTransform.sizeDelta=new Vector2(216+lead,16);
             moodThumb.rectTransform.anchoredPosition=new Vector2(lead,0);
             countPlate.gameObject.SetActive(t>=5.5f && t<38 && !switching || t>=47 && t<50.5f);
-            number.text=t>=49?"0 / 2000   终身打工！":t>=47?"2000 / 2000   成功下班！":
+            number.text=t>=49?$"0 / {SheepRound.MaxSheep}   终身打工！":t>=47?$"{SheepRound.MaxSheep} / {SheepRound.MaxSheep}   成功下班！":
                 arena.IntroRound.FlockText;
             number.color=t>=34 && t<35 || t>=49 ? new Color32(171,31,27,255) : CallInk;
             countPlate.localScale=Vector3.one*(1+.11f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((t-34)*2)));
             string tip="";
-            if(t>=5.5f && t<11) tip="找回跑掉的1000只羊";
+            if(t>=5.5f && t<11) tip=$"找回跑掉的{SheepRound.TargetScore}只羊";
             if(t>=11 && t<17 && Keyboard.current is Keyboard k)
             {
                 bool moving=k.wKey.isPressed||k.aKey.isPressed||k.sKey.isPressed||k.dKey.isPressed;
