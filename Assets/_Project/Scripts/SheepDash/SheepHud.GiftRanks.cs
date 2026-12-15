@@ -31,20 +31,23 @@ namespace ToyDash
             arena.Gifts.Credit(id,name,avatar,category,checked((long)price * count));
         }
 
-        private sealed class RankRow
+        [Serializable]
+        public sealed class RankRow
         {
             public Text Name, Coins, Initial;
+            [NonSerialized] public Vector3 baseScale, medalScale, coinScale;
+            [NonSerialized] public Quaternion medalRotation;
+            [NonSerialized] public Font nameFont;
             public RawImage Photo;
             public Image Fallback;
-            public string Id, Url;
-            public long Amount;
+            [NonSerialized] public string Id, Url;
+            [NonSerialized] public long Amount;
             public RectTransform Content, Medal;
-            public RawImage Backing;
             public CanvasGroup Opacity;
             public RawImage[] Stars;
-            public Vector2 From;
-            public float Start, Duration, BumpUntil;
-            public bool Rising, New, Crown, Moving, Entering;
+            [NonSerialized] public Vector2 From;
+            [NonSerialized] public float Start, Duration, BumpUntil;
+            [NonSerialized] public bool Rising, New, Crown, Moving, Entering;
         }
         private sealed class AvatarEntry
         {
@@ -53,109 +56,35 @@ namespace ToyDash
             public Coroutine Loading;
         }
         private readonly RankRow[] exits = new RankRow[6];
-        private readonly RankRow[] rankRows = new RankRow[6];
+        private RankRow[] rankRows = new RankRow[6];
         private readonly Dictionary<string,AvatarEntry> rankAvatars = new();
         private readonly List<string> evict = new();
 
-        private void BuildGiftRanks(RectTransform board)
+        private readonly Vector2[] rowHomes=new Vector2[6];
+        private void BindRanks(HunterHudView v)
         {
-            for (int side=0; side<2; side++)
+            rankRows=v.rows;
+            for(int i=0;i<rankRows.Length;i++)
             {
-                bool dark = side == 1;
-                string title = dark ? "Darken" : "Purify";
-                var dock = Dock(board,title+" rankings",side,1);
-                var panel = Group(dock,title+" Top 3",dark ? -142 : 142,-433,240,386);
-                panel.anchorMin = panel.anchorMax = new Vector2(side,1);
-                Image Art(RectTransform root,string key)
+                var row=rankRows[i];
+                rowHomes[i]=row.Content.anchoredPosition;
+                row.baseScale=row.Content.localScale;
+                row.medalScale=row.Medal.localScale;
+                row.medalRotation=row.Medal.localRotation;
+                row.coinScale=row.Coins.rectTransform.localScale;
+                row.nameFont=row.Name.font;
+                row.Coins.text="";
+                var copy=Instantiate(row.Content,row.Content.parent,false);
+                copy.name="Departing viewer";
+                copy.gameObject.SetActive(false);
+                T Match<T>(T source) where T:Component
                 {
-                    var image = root.gameObject.AddComponent<Image>();
-                    image.sprite = Resources.Load<Sprite>("UI/"+key);
-                    image.raycastTarget = false;
-                    return image;
+                    var all=row.Content.GetComponentsInChildren<T>(true);
+                    return copy.GetComponentsInChildren<T>(true)[Array.IndexOf(all,source)];
                 }
-                // The supplied artwork is flattened. Slice its original UVs so each moving
-                // card owns its frame and price pill, without leaving a copy behind.
-                var texture=Resources.Load<Sprite>("UI/"+title+"-Top3").texture;
-                RawImage Slice(RectTransform parent,float left,float top,float width,float height,float centerY)
-                {
-                    var part=Artwork(parent,texture,"Rank artwork");
-                    Place(part.rectTransform,left+width*.5f-120,centerY-top-height*.5f,width,height);
-                    part.uvRect=new Rect(left/240,1-(top+height)/386,width/240,height/386);
-                    part.raycastTarget=false;
-                    return part;
-                }
-                Slice(panel,0,0,240,80,193);
-                Slice(panel,0,80,14,278,193);
-                Slice(panel,226,80,14,278,193);
-                Slice(panel,0,358,240,28,193);
-                for(int j=0;j<2;j++) Slice(panel,14,164+99*j,212,15,193);
-                // Keep clipping bounds in scaled artwork units on every canvas size.
-                var window=Group(panel,"Rank viewport",0,-24,222,286);
-                window.gameObject.AddComponent<RectMask2D>();
-                var viewport=Group(window,"Rows",0,24,240,386);
-                Color ink = dark ? new Color32(255,249,237,255) : new Color32(8,38,43,255);
-                Color digits = new Color32(7,31,37,255);
-                Text Label(string str,float x,float y,int w,int h,int size,Color color)
-                {
-                    var t = BoardLabel(panel,str,x-120,193-y-2,w,h,size);
-                    t.resizeTextForBestFit = false;
-                    t.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    t.verticalOverflow = VerticalWrapMode.Overflow;
-                    t.color = color;
-                    return t;
-                }
-                Label(title.ToUpperInvariant(),144,32,164,54,33,ink);
-                for (int k=0;k<6;k++)
-                {
-                    int i=k%3;
-                    int y=123+99*i;
-                    bool exit=k>=3;
-                    var row=(exit ? exits : rankRows)[side*3+i]=new RankRow();
-                    row.Content=Group(viewport,exit ? "Departing viewer" : "Viewer",0,193-y,240,96);
-                    int height=i==2 ? 80 : 84;
-                    Slice(row.Content,14,y-43,212,height,y);
-                    if (!exit)
-                    {
-                        row.Backing=Slice(panel,14,y-43,212,height,193);
-                        row.Backing.uvRect=new Rect(.37f,.73f,.004f,.004f);
-                        row.Backing.enabled=false;
-                        window.SetAsLastSibling();
-                    }
-                    row.Opacity=row.Content.gameObject.AddComponent<CanvasGroup>();
-                    row.Opacity.blocksRaycasts=false;
-                    var mask = Group(panel,"Avatar",-68.5f,193.5f-y,53,53);
-                    row.Fallback=Art(Group(panel,"Initial backdrop",-68.5f,193.5f-y,53,53),"AvatarMask");
-                    row.Fallback.color=i==1 ? new Color32(48,102,175,255) : i==2 ? new Color32(151,75,34,255) :
-                        dark ? new Color32(147,49,111,255) : new Color32(24,103,110,255);
-                    Art(mask,"AvatarMask");
-                    mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-                    row.Photo = Group(mask,"Photo",0,0,53,53).gameObject.AddComponent<RawImage>();
-                    row.Photo.raycastTarget = row.Photo.enabled = false;
-                    row.Initial = Label("",51.5f,y-.5f,53,53,28,Color.white);
-                    row.Medal=Group(panel,"Medal",-91,171-y,38,38);
-                    Art(row.Medal,"Rank-"+(i+1));
-                    var number=Label((i+1).ToString(),29,y+21,34,34,24,digits);
-                    AttachToRow(number.rectTransform,row.Medal);
-                    row.Name = Label("-",156.5f,y-21,139,44,31,ink);
-                    row.Coins = Label("",156.5f,y+19,127,36,27,digits);
-                    AttachToRow(row.Fallback.rectTransform,row.Content);
-                    AttachToRow(mask,row.Content);
-                    AttachToRow(row.Initial.rectTransform,row.Content);
-                    AttachToRow(row.Name.rectTransform,row.Content);
-                    AttachToRow(row.Coins.rectTransform,row.Content);
-                    AttachToRow(row.Medal,row.Content);
-                    if(exit)
-                    {
-                        row.Content.gameObject.SetActive(false);
-                        continue;
-                    }
-                    row.Stars=new RawImage[i==0 ? 8 : 4];
-                    for(int j=0;j<row.Stars.Length;j++)
-                    {
-                        var star=row.Stars[j]=Badge(row.Medal,"Spark",0,0,14,18);
-                        star.raycastTarget=star.enabled=false;
-                    }
-                }
+                exits[i]=new RankRow { Content=copy,Photo=Match(row.Photo),Name=Match(row.Name),
+                    Initial=Match(row.Initial),Coins=Match(row.Coins),Fallback=Match(row.Fallback),
+                    Opacity=Match(row.Opacity) };
             }
         }
 
@@ -163,9 +92,9 @@ namespace ToyDash
             t.cachedTextGeneratorForLayout.GetPreferredWidth(s,t.GetGenerationSettings(Vector2.zero))
                 <= t.rectTransform.rect.width*t.pixelsPerUnit;
 
-        private void SetRankName(Text label,string name)
+        private void SetRankName(Text label,string name,Font font)
         {
-            label.font = score.font;
+            label.font = font;
             foreach (char c in name)
                 if (!label.font.HasCharacter(c) && countFont) { label.font = countFont; break; }
             if (FitsRank(label,name)) { label.text=name; return; }
@@ -202,7 +131,7 @@ namespace ToyDash
                 var v=arena.Gifts.Leader(i/3,i%3,out row.Id);
                 row.Url=v?.Avatar;
                 string name=v?.Name.Replace('\n',' ').Replace('\r',' ') ?? "-";
-                SetRankName(row.Name,name);
+                SetRankName(row.Name,name,row.nameFont);
                 row.Initial.font=row.Name.font;
                 row.Initial.text=v==null ? "" : StringInfo.GetNextTextElement(name).ToUpperInvariant();
                 row.Coins.text=v==null ? "" : RankAmount(row.Coins,v.Score(i/3));

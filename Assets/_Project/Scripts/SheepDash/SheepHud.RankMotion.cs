@@ -4,13 +4,6 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        private static void AttachToRow(RectTransform item, RectTransform parent)
-        {
-            Vector2 local=item.anchoredPosition-parent.anchoredPosition;
-            item.SetParent(parent,false);
-            item.anchoredPosition=local;
-        }
-
         // Snapshot the displaced viewer before a new ID is bound to this slot.
         // Exit cards have no rank in the ledger and never start an avatar download.
         private void PrepareRankExits(bool reset)
@@ -61,7 +54,7 @@ namespace ToyDash
                 float t=Mathf.Clamp01((now-exit.Start)/.28f);
                 float ease=t*t;
                 exit.Content.anchoredPosition=exit.From+new Vector2(i<3?-176:176,-28)*ease;
-                exit.Content.localScale=Vector3.one*(1-.23f*t);
+                exit.Content.localScale=rankRows[i].baseScale*(1-.23f*t);
                 exit.Opacity.alpha=1-Mathf.SmoothStep(0,1,t);
                 if(t<1) continue;
                 exit.Content.gameObject.SetActive(false);
@@ -105,7 +98,7 @@ namespace ToyDash
                 if(row.Entering)
                 {
                     // Below the visible third card, even for a leap straight to first.
-                    row.From=new Vector2(0,-227)-RowPosition(i);
+                    row.From=RowPosition(side*3+2) + Vector2.down*60 - RowPosition(i);
                     row.Start+=.10f;
                     row.Duration=.36f+.09f*(2-i%3);
                 }
@@ -127,17 +120,17 @@ namespace ToyDash
 
         }
 
-        private static Vector2 RowPosition(int i) => new Vector2(0,70-99*(i%3));
+        private Vector2 RowPosition(int i) => rowHomes[i];
 
-        private static void SettleRow(RankRow row,int i)
+        private void SettleRow(RankRow row,int i)
         {
             row.Moving=false;
-            row.Backing.enabled=false;
             row.Content.anchoredPosition=RowPosition(i);
-            row.Content.localScale=row.Medal.localScale=Vector3.one;
-            row.Medal.localRotation=Quaternion.identity;
+            row.Content.localScale=row.baseScale;
+            row.Medal.localScale=row.medalScale;
+            row.Medal.localRotation=row.medalRotation;
             row.Opacity.alpha=1;
-            row.Coins.rectTransform.localScale=Vector3.one*.5f;
+            row.Coins.rectTransform.localScale=row.coinScale;
             foreach(var star in row.Stars) star.enabled=false;
         }
 
@@ -151,12 +144,11 @@ namespace ToyDash
                 if(row.BumpUntil>0)
                 {
                     float b=Mathf.Clamp01((row.BumpUntil-now)/.28f);
-                    row.Coins.rectTransform.localScale=Vector3.one*(.5f+.11f*b*Mathf.Sin(b*Mathf.PI));
+                    row.Coins.rectTransform.localScale=row.coinScale*(1+.22f*b*Mathf.Sin(b*Mathf.PI));
                     if(b<=0) row.BumpUntil=0;
                 }
                 if(!row.Moving) continue;
                 float age=now-row.Start;
-                row.Backing.enabled=age<row.Duration;
                 float t=Mathf.Clamp01(age/row.Duration);
                 float arc=Mathf.Sin(Mathf.PI*t);
                 float lift=(i<3?1:-1)*(row.Rising?1:-1);
@@ -169,9 +161,9 @@ namespace ToyDash
 
                 float land=Mathf.Clamp01((age-row.Duration+.07f)/(row.Crown?.55f:.34f));
                 float punch=Mathf.Sin(land*Mathf.PI*2.4f)*Mathf.Exp(-4*land);
-                row.Content.localScale=Vector3.one*(1+arc*(row.Rising?-.04f:-.14f)+punch*(row.Crown?.17f:.09f));
-                row.Medal.localScale=Vector3.one*(1+(row.Rising ? punch*(row.Crown?.85f:.48f) : 0));
-                row.Medal.localRotation=Quaternion.Euler(0,0,row.Rising ? lift*punch*24 : 0);
+                row.Content.localScale=row.baseScale*(1+arc*(row.Rising?-.04f:-.14f)+punch*(row.Crown?.17f:.09f));
+                row.Medal.localScale=row.medalScale*(1+(row.Rising ? punch*(row.Crown?.85f:.48f) : 0));
+                row.Medal.localRotation=row.medalRotation*Quaternion.Euler(0,0,row.Rising ? lift*punch*24 : 0);
                 for(int j=0;j<row.Stars.Length;j++)
                 {
                     var star=row.Stars[j];

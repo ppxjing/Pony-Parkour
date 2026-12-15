@@ -69,31 +69,14 @@ namespace ToyDash
 
         private sealed class PushIndicator
         {
-            private const float Scale = .5f;
-            private readonly Image face;
-            private readonly Text caption;
-            private readonly Sprite normal, pressed;
-            private readonly Vector2 origin;
+            private readonly Vector3 normalScale;
             private float remaining;
-            public RectTransform Root => face.rectTransform;
+            public RectTransform Root { get; }
 
-            public PushIndicator(SheepHud hud, RectTransform board, bool dark)
+            public PushIndicator(HunterHudView v,int side)
             {
-                string action = dark ? "Darken" : "Purify";
-                string path = $"UI/{action}-Sheep-";
-                normal = Resources.Load<Sprite>(path + "Normal");
-                pressed = Resources.Load<Sprite>(path + "Pressed");
-                var dock = hud.Dock(board, action + " dock", dark ? 1 : 0, 0);
-                var root = hud.Group(dock, action, dark ? -256 : 256, 83, 912 * Scale, 240 * Scale);
-                root.anchorMin = root.anchorMax = new Vector2(dark ? 1 : 0, 0);
-                face = root.gameObject.AddComponent<Image>();
-                face.sprite = normal;
-                face.raycastTarget = false;
-                // Caption centers relative to the 456 x 120 artwork.
-                origin = new Vector2(dark ? -56 : 51, 2.5f);
-                caption = hud.BoardLabel(root, action + " Sheep", 0, 0, 276, 55, 34);
-                caption.color = dark ? new Color32(255,249,233,255) : new Color32(8,38,43,255);
-                caption.rectTransform.anchoredPosition = origin;
+                Root = v.buttons[side];
+                normalScale = Root.localScale;
             }
 
             public void Press()
@@ -116,10 +99,7 @@ namespace ToyDash
 
             private void SetPressed(bool down)
             {
-                var sprite = down ? pressed : normal;
-                if (face.sprite == sprite) return;
-                face.sprite = sprite;
-                caption.rectTransform.anchoredPosition = origin + Vector2.down * (down ? 26 * Scale : 0);
+                Root.localScale = down ? normalScale * .9f : normalScale;
             }
         }
 
@@ -128,13 +108,13 @@ namespace ToyDash
         // The last five slots per side belong to the dice, independent of button bursts.
         private readonly PushFlight[,] flights = new PushFlight[2, ButtonFlights + RainFlights + 5];
 
-        private void BuildPushButtons(RectTransform board)
+        private void BuildPushButtons(RectTransform board,HunterHudView v)
         {
             for (int side = 0; side < 2; side++)
             {
                 bool dark = side == 1;
                 Color tint = dark ? new Color32(255,113,108,255) : new Color32(105,231,221,255);
-                pushButtons[side] = new PushIndicator(this, board, dark);
+                pushButtons[side] = new PushIndicator(v,side);
                 for (int j = 0; j < ButtonFlights + RainFlights; j++)
                 {
                     var label = BoardLabel(board,"",0,0,235,62,43);

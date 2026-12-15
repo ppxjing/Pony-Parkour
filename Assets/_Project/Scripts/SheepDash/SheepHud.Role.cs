@@ -66,9 +66,9 @@ namespace ToyDash
             }
             float t = Mathf.Clamp01((Time.time - countJumpStart) / .3f);
             float jump = t < 1f ? Mathf.Sin(Mathf.PI * t) : 0f;
-            score.color = Color.Lerp(BoardInk, countIncreased ? new Color(0,.65f,.23f) : Color.red, jump);
-            score.rectTransform.anchoredPosition = new Vector2(CountX, 10f * jump);
-            score.rectTransform.localScale = Vector3.one * (.5f + .06f * jump);
+            score.color = Color.Lerp(scoreBase.color, countIncreased ? new Color(0,.65f,.23f) : Color.red, jump);
+            score.rectTransform.anchoredPosition = scoreBase.position + Vector2.up * (10f * jump);
+            score.rectTransform.localScale = scoreBase.scale * (1f + .12f * jump);
             goalFace.color = round.SheepCount >= .9f * SheepRound.MaxSheep ?
                 Color.Lerp(Color.white, new Color(1,.88f,.48f), Mathf.PingPong(Time.time * 2, 1)) : Color.white;
         }

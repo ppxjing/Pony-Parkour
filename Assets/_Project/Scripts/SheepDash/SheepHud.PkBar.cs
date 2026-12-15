@@ -28,92 +28,36 @@ namespace ToyDash
 
         private PkGradient gradient;
 
-        // Both segments end at the divider. Never interpolate across the two teams.
-        private sealed class PkGradient : MaskableGraphic
+        private readonly HudPose[] modePose=new HudPose[2], facePose=new HudPose[2], totalPose=new HudPose[2];
+        private void BindPkBar(HunterHudView v)
         {
-            private float seam;
-            public void SetDivider(float x)
-            {
-                if (seam == x) return;
-                seam = x;
-                SetVerticesDirty();
-            }
-
-            protected override void OnPopulateMesh(VertexHelper vh)
-            {
-                vh.Clear();
-                void Stop(float x, Color32 color, bool start=false)
-                {
-                    int n=vh.currentVertCount;
-                    vh.AddVert(new Vector3(x,-18),color,Vector2.zero);
-                    vh.AddVert(new Vector3(x,18),color,Vector2.zero);
-                    if(start) return;
-                    vh.AddTriangle(n-2,n-1,n);
-                    vh.AddTriangle(n,n-1,n+1);
-                }
-                Stop(-491,new Color32(49,157,255,255),true);
-                Stop(Mathf.Lerp(-491,seam,.65f),new Color32(45,206,251,255));
-                Stop(seam,new Color32(98,248,231,255));
-                Stop(seam,new Color32(255,132,142,255),true);
-                Stop(Mathf.Lerp(seam,491,.38f),new Color32(255,81,106,255));
-                Stop(491,new Color32(226,43,104,255));
-            }
-        }
-
-        private void BuildPkBar(RectTransform top)
-        {
-            pkBar = Group(top,"Gift PK",0,300,1280,48);
-            pkBar.localScale = Vector3.one * 1.21f;
-            // Compress only the track vertically. Keep the full horizontal travel and round faces.
-            var rail=Group(pkBar,"Track",0,0,1028,80);
-            rail.localScale=new Vector3(1,.75f,1);
-            Badge(rail,"Frame",0,0,1028,80);
-            var track=Group(rail,"Mood",0,0,982,36);
-            track.gameObject.AddComponent<CanvasRenderer>();
-            gradient=track.gameObject.AddComponent<PkGradient>();
-            gradient.raycastTarget=false;
-            void Line(float x,float y,float w,float h,Color color)
-            {
-                var tick=Artwork(rail,Texture2D.whiteTexture,"Tick");
-                Place(tick.rectTransform,x,y,w,h);
-                tick.color=color;
-            }
-            Line(0,12,966,7,new Color(1,1,1,.32f));
-            for(int i=-10;i<=10;i++)
-                Line(i*42,-10,4,i%5==0?14:9,new Color(.02f,.16f,.2f,.38f));
-            Line(0,0,5,50,BoardInk);
-            BuildPushImpact();
-            BuildPushGifts();
-            var portraits=PkArt("ModeSheep");
+            pkBar=v.bar;
+            gradient=v.gradient;
             for(int i=0;i<2;i++)
             {
-                int sign=i==0?-1:1;
-                var push=Group(pkBar,"Push",sign*362,-45,212,34);
-                var title=BoardLabel(push,"PUSH",sign*55,0,76,31,20);
-                pkScore[i]=BoardLabel(push,"0",-sign*39,0,108,32,23);
-                var face=Artwork(pkBar,portraits,i==0?"Happy sheep":"Angry sheep");
-                Place(face.rectTransform,sign*511,0,106,106);
-                face.uvRect=new Rect(i*.5f,0,.5f,1);
-                modeFaces[i]=face;
-                modeNames[i]=BoardLabel(pkBar,i==0?"CATCH":"RUN",sign*511,66,152,39,28);
-                foreach(var label in new[]{title,pkScore[i],modeNames[i]})
-                {
-                    label.color=Color.white;
-                    var outline=label.gameObject.AddComponent<Outline>();
-                    outline.effectColor=BoardInk;
-                    outline.effectDistance=new Vector2(3,-3);
-                }
+                modePose[i]=new HudPose(modeNames[i]=v.modes[i]);
+                facePose[i]=new HudPose(modeFaces[i]=v.faces[i]);
+                totalPose[i]=new HudPose(pkScore[i]=v.totals[i]);
             }
+            BuildPushImpact();
+            BuildPushGifts();
             for(int i=0;i<flow.Length;i++) flow[i]=Badge(pkBar,"Arrow",0,0,17,23);
             for(int i=0;i<sparks.Length;i++) sparks[i]=Badge(pkBar,"Spark",0,0,11,14);
-            marker=Badge(pkBar,"Pin",0,0,28,51).rectTransform;
-            pinLight=Artwork(marker,Texture2D.whiteTexture,"Impulse");
-            Place(pinLight.rectTransform,0,0,6,22);
-            pursuit=Group(marker,"Pursuit",0,0,170,72);
-            var cast=RoundTexture("SwitchCharacters");
-            shepherdess=Artwork(pursuit,cast,"Shepherdess");
-            flock=Artwork(pursuit,cast,"Sheep");
+            marker=v.pin;
+            marker.SetAsLastSibling();
+            pinLight=v.pinLight;
+            pursuit=v.pursuit;
+            shepherdess=v.shepherdess;
+            flock=v.sheep;
+            pinY=marker.anchoredPosition.y;
+            pursuitHome=pursuit.anchoredPosition;
+            actors[0]=new HudPose(shepherdess);
+            actors[1]=new HudPose(flock);
         }
+
+        private float pinY;
+        private Vector2 pursuitHome;
+        private readonly HudPose[] actors=new HudPose[2];
 
         private void ResetPkBar()
         {
@@ -137,18 +81,19 @@ namespace ToyDash
             gradient.SetDivider(x);
             // Lift the pair clear of the portrait as the pin enters the last segment.
             float edge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(310,362,Mathf.Abs(x)));
-            pursuit.anchoredPosition=new Vector2(Mathf.Clamp(x,-350,350)-x,66*edge);
-            marker.anchoredPosition=new Vector2(x,0);
+            pursuit.anchoredPosition=pursuitHome+new Vector2(Mathf.Clamp(x,-350,350)-x,66*edge);
+            marker.anchoredPosition=new Vector2(x,pinY);
             bool hunt=r.Side==Polarity.Catch;
             float pulse=.5f+.5f*Mathf.Sin(Time.unscaledTime*7);
             for(int i=0;i<2;i++)
             {
-                bool active=r.RunLead!=0 && (r.RunLead<0)==(i==0);
-                modeNames[i].color=active ? (i==0 ? new Color32(119,248,255,255) : new Color32(255,154,180,255)) : Color.white;
-                modeFaces[i].rectTransform.localScale=Vector3.one*(active?1.14f+.08f*pulse:.91f);
+                bool active=hunt==(i==0);
+                modeNames[i].color=active ? modePose[i].color * new Color(1,1,1,.55f+.45f*pulse) : new Color32(166,166,166,255);
+                modeNames[i].rectTransform.localScale=modePose[i].scale*(active ? 1f : .82f);
+                modeFaces[i].rectTransform.localScale=facePose[i].scale*(active?1.14f+.08f*pulse:.80f);
                 // Pulse brightness without letting the track show through the wool.
                 float brightness=active ? .70f+.30f*pulse : 1f;
-                modeFaces[i].color=new Color(brightness,brightness,brightness,1);
+                modeFaces[i].color=facePose[i].color * new Color(brightness,brightness,brightness,1);
                 long value=i==0?r.CatchTotal:r.RunTotal;
                 if(value!=previousScore[i])
                 {
@@ -161,9 +106,9 @@ namespace ToyDash
                 float beat=1-pop[i]/.56f;
                 float punch=Mathf.Sin(beat*Mathf.PI*3.5f)*Mathf.Exp(-5*beat);
                 var number=pkScore[i].rectTransform;
-                number.localScale=new Vector3(.5f+.18f*punch,.5f+.34f*punch,1);
-                number.anchoredPosition=new Vector2(i==0?39:-39,2+10*punch);
-                pkScore[i].color=Color.Lerp(Color.white,i==0?new Color32(87,255,255,255):new Color32(255,140,181,255),pop[i]/.56f);
+                number.localScale=Vector3.Scale(totalPose[i].scale,new Vector3(1+.36f*punch,1+.68f*punch,1));
+                number.anchoredPosition=totalPose[i].position+Vector2.up*(10*punch);
+                pkScore[i].color=Color.Lerp(totalPose[i].color,i==0?new Color32(87,255,255,255):new Color32(255,140,181,255),pop[i]/.56f);
                 modeFaces[i].rectTransform.localScale*=1+.17f*punch;
             }
             impact.Step(x,hudRect);
@@ -205,8 +150,7 @@ namespace ToyDash
             {
                 float phase=t*15+(hunt==(i==0)?1.9f:0);
                 var actor=i==0?shepherdess:flock;
-                float size=i==0?68:62;
-                Place(actor.rectTransform,(i==0?-1:1)*(51+3*Mathf.Sin(t*2.7f+i)),7+3*Mathf.Sin(phase),size,size);
+                actor.rectTransform.anchoredPosition=actors[i].position+new Vector2((i==0?-3:3)*Mathf.Sin(t*2.7f+i),3*Mathf.Sin(phase));
                 actor.rectTransform.localRotation=Quaternion.Euler(0,0,4*Mathf.Cos(phase));
             }
         }
