@@ -693,7 +693,7 @@ namespace ToyDash
 
         private void OnOwnerFootImpact(int streak)
         {
-            change = SheepArena.IsOwnerKick(streak) ? $"飞踢 ×{streak}！ -3" : $"连踩 ×{streak}！ -3";
+            change = SheepArena.IsOwnerKick(streak) ? $"Flying Kick ×{streak}! -3" : $"Stomp ×{streak}! -3";
             flash = .8f;
         }
 

@@ -6,27 +6,27 @@ namespace ToyDash
     public sealed partial class SheepHud
     {
         private static readonly (float time, int speaker, string text)[] Call = {
-            (0,2,"完了！牧场出大事了！"),
-            (1.8f,2,$"咱们的{SheepRound.MaxSheep}只羊，跑了{SheepRound.TargetScore}只！"),
-            (4.5f,2,"好消息是，这事归你管。"),
-            (6.6f,1,"……有工伤保险吗？"),
-            (8.7f,2,"咳，来，先活动活动筋骨。"),
+            (0,2,"We've got trouble at the ranch!"),
+            (1.8f,2,$"{SheepRound.TargetScore} of our {SheepRound.MaxSheep} sheep got loose!"),
+            (4.5f,2,"Good news! It's your job to find them."),
+            (6.6f,1,"Do I get hazard pay?"),
+            (8.7f,2,"Ahem. Let's warm up first."),
             (11,0,""),
-            (21.5f,2,"抓到了！它会跟着你。"),
-            (23.5f,1,"撞一下就跟我走？这么原始？！"),
-            (26,2,"对了，还有件小事……"),
-            (27.5f,2,"羊生起气来，会反过来撞你！"),
+            (21.5f,2,"Got one! It'll follow you now."),
+            (23.5f,1,"One bump and it follows me? Really?"),
+            (26,2,"One tiny detail..."),
+            (27.5f,2,"Angry sheep will charge at you!"),
             (29.5f,0,""),
-            (34,2,"被撞会掉羊！撞得越狠，掉得越多！"),
-            (36,1,"你管这叫小事？！"),
-            (38,2,"别慌！还有玩具大炮保护你。"),
-            (40.5f,1,"大炮？？？"),
+            (34,2,"Harder hits cost you more sheep!"),
+            (36,1,"You call that a little detail?!"),
+            (38,2,"Relax! You've got a toy cannon."),
+            (40.5f,1,"A cannon?!"),
             (41.8f,0,""),
-            (46.5f,2,"只有五发，省着点！"),
-            (48.5f,2,$"找齐{SheepRound.MaxSheep}只羊，你就能下班了。"),
-            (51,1,"那要是全跑光了呢？"),
-            (53,2,"那你就得给我打一辈子工了。"),
-            (55.5f,2,"嘘，别吵醒主人！\n我们做玩具的，要有玩具的自觉。")
+            (46.5f,2,"Only five shots. Make them count!"),
+            (48.5f,2,$"Find all {SheepRound.MaxSheep} sheep and you can clock out."),
+            (51,1,"What if they all get away?"),
+            (53,2,"Then you work for me forever."),
+            (55.5f,2,"Shh! Don't wake the owner!\nWe're toys. Act like it.")
         };
         private RectTransform introRoot, phoneHit, dialogue, hintBar, countPlate, advanceArea, stationArrow;
         private Image night;
@@ -84,7 +84,9 @@ namespace ToyDash
         {
             var label=CallPart<Text>(parent,"Caption",x,y,width,size*2.7f);
             label.font=callFont;
-            label.fontSize=size;
+            label.resizeTextForBestFit=true;
+            label.resizeTextMinSize=16;
+            label.resizeTextMaxSize=label.fontSize=size;
             label.fontStyle=FontStyle.Bold;
             label.alignment=TextAnchor.MiddleCenter;
             label.color=tint;
@@ -126,14 +128,14 @@ namespace ToyDash
             phoneHit=Panel(0,0,338,484,Color.clear,AnswerIntro);
             phone=CallPart<IntroArt>(phoneHit,"Phone",0,0,512,512);
             phone.SelectCell(2,0);
-            Caption(phone.transform,"牧场老板",0,2,200,32,CallInk);
-            Caption(phone.transform,"来电中…",0,-48,200,23,new Color32(26,94,83,255));
-            Caption(phone.transform,"点击接听",0,-157,166,27,CallInk);
+            Caption(phone.transform,"Rancher",0,2,200,32,CallInk);
+            Caption(phone.transform,"Incoming call...",0,-48,200,23,new Color32(26,94,83,255));
+            Caption(phone.transform,"Tap to answer",0,-157,166,27,CallInk);
             advanceArea=Panel(0,0,0,0,Color.clear,AdvanceCall);
             advanceArea.anchorMin=Vector2.zero;
             advanceArea.anchorMax=Vector2.one;
             dialogue=Panel(0,-202,700,132,Color.white);
-            Caption(advanceArea,"点击继续  ›",0,-291,260,20,Paper).gameObject.AddComponent<Outline>().effectColor=CallInk;
+            Caption(advanceArea,"Tap to continue  ›",0,-291,260,20,Paper).gameObject.AddComponent<Outline>().effectColor=CallInk;
             CallPlate(dialogue,"Main_menu_button",31,14);
             nameRibbon=CallDecoration(dialogue,"Header_plate",0,62,238,59).rectTransform;
             speakerName=Caption(nameRibbon,"",0,3,172,24,CallInk);
@@ -162,7 +164,7 @@ namespace ToyDash
             var skip=Panel(-100,-50,147,52,Color.white,FinishIntro);
             CallPlate(skip,"Main_menu_button",31,14);
             skip.anchorMin=skip.anchorMax=Vector2.one;
-            Caption(skip,"跳过  »",0,2,138,24,CallInk).fontStyle=FontStyle.BoldAndItalic;
+            Caption(skip,"Skip  »",0,2,138,24,CallInk).fontStyle=FontStyle.BoldAndItalic;
             TickIntro();
         }
 
@@ -245,7 +247,7 @@ namespace ToyDash
             boss.gameObject.SetActive(talking && cue.speaker==2);
             bool left=cue.speaker==1;
             nameRibbon.anchoredPosition=new Vector2(left?-184:184,62);
-            speakerName.text=left?"牧羊女":"牧场老板";
+            speakerName.text=left?"Shepherdess":"Rancher";
             speech.text=cue.text;
             girl.Speak(left,t>=20 && t<46.5f,0);
             boss.Speak(!left,t<4.5f || t>=27.5f && t<36,1);
@@ -262,10 +264,10 @@ namespace ToyDash
             DrawFlockCount(demo);
             bool walking=t>=41.8f && t<46.5f && arena.IntroToyReady && !arena.IntroSeated && !arena.IntroAtToy;
             string key="",tip="";
-            if(t>=11 && t<17) (key,tip)=("WASD","走几步，热热身");
-            else if(t>=17 && t<21.5f) (key,tip)=("WASD","碰一下小羊");
-            else if(t>=31.5f && t<34 && demo.Score>0) (key,tip)=("Shift","按住加速，躲开黑羊");
-            else if(walking) (key,tip)=("空格","跳上玩具炮的纸箱");
+            if(t>=11 && t<17) (key,tip)=("WASD","Walk to warm up");
+            else if(t>=17 && t<21.5f) (key,tip)=("WASD","Bump into a sheep");
+            else if(t>=31.5f && t<34 && demo.Score>0) (key,tip)=("Shift","Hold to sprint and dodge");
+            else if(walking) (key,tip)=("Space","Jump onto the cannon box");
             hintBar.gameObject.SetActive(tip.Length>0);
             hintFace.uvRect=new Rect(t>=31.5f?.5f:0,0,.5f,1);
             hintFace.rectTransform.localRotation=Quaternion.Euler(0,0,5*Mathf.Sin(Time.unscaledTime*3));

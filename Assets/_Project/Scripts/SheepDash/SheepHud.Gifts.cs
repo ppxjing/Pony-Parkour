@@ -68,16 +68,16 @@ namespace ToyDash
 
         private const int OwnerPrice = ToyGiftQueue.OwnerPrice;
         private static readonly (string Name, int Price, int Slot)[] panelGifts = {
-            ("香蕉皮", 1, ToyGiftQueue.BananaSlot), ("星星加速", 1, 1), ("枕头遮挡", 1, ToyGiftQueue.PillowSlot),
-            ("弹飞泡泡", 30, ToyGiftQueue.BubbleSlot), ("冠名大羊", 30, 2),
-            ("净化骰子", 20, 7), ("黑化骰子", 20, 8), ("影分身", 100, 9),
-            ("电吹风", 100, ToyGiftQueue.HairDryerSlot), ("火箭炮支援", 299, 13), ("牧场音乐盒", 199, 14),
-            ("扫地机器人", 299, ToyGiftQueue.VacuumSlot), ("玩具火车过境", ToyGiftQueue.TrainPrice, 17), ("快递盒捕捉", 500, ToyGiftQueue.ParcelSlot),
-            ("黑洞穿越", 1000, -1), ("娃娃机", ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot), ("主人的大脚", OwnerPrice, 19), ("唤醒主人", OwnerPrice, ToyGiftQueue.WakeSlot),
-            ("巨掌拍飞", 1, ToyGiftQueue.PalmSlot),
-            ("净化羊群 S", 10, 5), ("黑化羊群 S", 10, 6),
-            ("净化羊群 M", 0, 11), ("黑化羊群 M", 0, 12),
-            ("净化羊群 L", 0, 15), ("黑化羊群 L", 0, 16)
+            ("Banana Peel", 1, ToyGiftQueue.BananaSlot), ("Star Boost", 1, 1), ("Pillow Cover", 1, ToyGiftQueue.PillowSlot),
+            ("Bounce Bubble", 30, ToyGiftQueue.BubbleSlot), ("Name a Sheep", 30, 2),
+            ("Light Dice", 20, 7), ("Dark Dice", 20, 8), ("Shadow Clones", 100, 9),
+            ("Hair Dryer", 100, ToyGiftQueue.HairDryerSlot), ("Rocket Support", 299, 13), ("Music Box", 199, 14),
+            ("Robot Vacuum", 299, ToyGiftQueue.VacuumSlot), ("Toy Train", ToyGiftQueue.TrainPrice, 17), ("Parcel Trap", 500, ToyGiftQueue.ParcelSlot),
+            ("Black Hole", 1000, -1), ("Claw Machine", ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot), ("Giant Stomp", OwnerPrice, 19), ("Wake the Owner", OwnerPrice, ToyGiftQueue.WakeSlot),
+            ("Giant Palm", 1, ToyGiftQueue.PalmSlot),
+            ("Purify Flock S", 10, 5), ("Darken Flock S", 10, 6),
+            ("Purify Flock M", 0, 11), ("Darken Flock M", 0, 12),
+            ("Purify Flock L", 0, 15), ("Darken Flock L", 0, 16)
         };
 #if UNITY_EDITOR
         public static bool GiftHidden(int slot) => slot == ToyGiftQueue.PillowSlot;
@@ -135,7 +135,7 @@ namespace ToyDash
                 text.fontStyle = FontStyle.Bold;
                 text.fontSize = size;
                 text.resizeTextForBestFit = true;
-                text.resizeTextMinSize = 16;
+                text.resizeTextMinSize = 13;
                 text.resizeTextMaxSize = size;
                 text.alignment = left ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
                 text.color = color;
@@ -175,7 +175,7 @@ namespace ToyDash
             magnet.image.sprite = null;
             magnet.colors = ColorBlock.defaultColorBlock;
             magnet.image.color = GiftMint;
-            Caption(magnet.transform, "磁铁  F10", 0, 0, 178, 27, Color.white);
+            Caption(magnet.transform, "Magnet  F10", 0, 0, 178, 27, Color.white);
             magnet.onClick.AddListener(PreviewMagnet);
             int[] rows = { 228, 362, 493, 623 };
             for (int i = 0; i < panelGifts.Length; i++)
@@ -219,7 +219,7 @@ namespace ToyDash
                     Caption(tile.transform, gift.Name, -49, 0, 165, 24, GiftInk);
                     if (lane >= 0)
                     {
-                        Caption(tile.transform, pushPoints[lane / 2] + " 点", 83, 0, 105, 22, GiftInk);
+                        Caption(tile.transform, pushPoints[lane / 2] + " pts", 83, 0, 105, 22, GiftInk);
                         continue;
                     }
                     Coin(tile.transform, 50, 0, 32);
@@ -229,7 +229,7 @@ namespace ToyDash
                 Caption(tile.transform, gift.Name, 61, 12, 148, 27, GiftInk, true);
                 Coin(tile.transform, 4, -30, 34);
                 Caption(tile.transform, gift.Price.ToString(), 75, -30, 99, 30, new Color32(151, 61, 8, 255), true);
-                string key = gift.Slot < 0 ? "待接入" : (cell >= 10 ? "Shift+" : "") + ((cell + 1) % 10);
+                string key = gift.Slot < 0 ? "Soon" : (cell >= 10 ? "Shift+" : "") + ((cell + 1) % 10);
                 Caption(tile.transform, key, 91, 43, 84, 19, new Color32(112, 86, 65, 255));
             }
 
@@ -238,7 +238,7 @@ namespace ToyDash
             Control("Purify", 1010, 735, 288, 60).onClick.AddListener(() => PreviewComment("CATCH"));
             Control("Blacken", 1358, 735, 315, 60).onClick.AddListener(() => PreviewComment("RUN"));
 
-            Caption(board, "连送", -665, -366, 90, 32, GiftInk);
+            Caption(board, "Combo", -665, -366, 90, 32, GiftInk);
             for (int i = 0; i < giftMultipliers.Length; i++)
             {
                 int index = i;
@@ -248,7 +248,7 @@ namespace ToyDash
                 b.onClick.AddListener(() => { selectedMultiplier = index; RefreshGiftLabels(); });
             }
             giftSummary = Caption(board, "", -43, -366, 290, 29, GiftMint);
-            Caption(board, "合计", 163, -366, 80, 30, GiftInk);
+            Caption(board, "Total", 163, -366, 80, 30, GiftInk);
             Coin(board, 227, -366, 42);
             giftTotal = Caption(board, "", 314, -366, 123, 32, GiftInk, true);
             Control("Send gift", 1387, 837, 342, 84).onClick.AddListener(

@@ -114,7 +114,9 @@ namespace ToyDash
                 caption.alignment = TextAnchor.MiddleCenter;
                 caption.font = font;
                 caption.fontStyle = FontStyle.Bold;
-                caption.resizeTextForBestFit = false;
+                caption.resizeTextForBestFit = true;
+                caption.resizeTextMinSize = 12;
+                caption.resizeTextMaxSize = 26;
                 caption.color = new Color32(255, 242, 171, 255);
                 caption.raycastTarget = false;
                 var outline = caption.gameObject.AddComponent<Outline>();
@@ -256,12 +258,12 @@ namespace ToyDash
                 }
                 else secondary = 1 << face;
             }
-            if (highest == 5) return ("五条", 50, primary, 0);
-            if (highest == 4) return ("四条", 30, primary, 0);
-            if (highest == 3) return secondary != 0 ? ("葫芦", 25, primary, secondary) : ("三条", 18, primary, 0);
-            if (secondary != 0) return ("两对", 15, primary, secondary);
-            if (highest == 2) return ("一对", 12, primary, 0);
-            return counts[0] == 0 || counts[5] == 0 ? ("顺子", 20, 0b111111, 0) : ("散牌", 10, 0, 0);
+            if (highest == 5) return ("Five of a Kind", 50, primary, 0);
+            if (highest == 4) return ("Four of a Kind", 30, primary, 0);
+            if (highest == 3) return secondary != 0 ? ("Full House", 25, primary, secondary) : ("Three of a Kind", 18, primary, 0);
+            if (secondary != 0) return ("Two Pair", 15, primary, secondary);
+            if (highest == 2) return ("One Pair", 12, primary, 0);
+            return counts[0] == 0 || counts[5] == 0 ? ("Straight", 20, 0b111111, 0) : ("High Card", 10, 0, 0);
         }
 
         private void UpdateDiceHand(int lane, SheepRound round, float dt)
@@ -314,7 +316,7 @@ namespace ToyDash
                 hand.tenths = combo.tenths;
                 hand.caption = hand.count == 5 ? $"{combo.label} ×{combo.tenths / 10f:0.#}" : "";
                 caption.text = hand.caption;
-                caption.fontSize = 26;
+                caption.fontSize = caption.resizeTextMaxSize;
                 diceRibbons[lane].gameObject.SetActive(hand.count == 5);
                 diceRibbons[lane].transform.SetAsLastSibling();
             }

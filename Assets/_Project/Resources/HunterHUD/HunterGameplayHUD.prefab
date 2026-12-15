@@ -1074,7 +1074,7 @@ GameObject:
   - component: {fileID: 4962647783322614448}
   - component: {fileID: 8582748976826233045}
   m_Layer: 0
-  m_Name: "\u6293\u7F8A\u6570\u91CF"
+  m_Name: CAUGHT
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1140,7 +1140,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u6293\u7F8A\u6570\u91CF"
+  m_Text: CAUGHT
 --- !u!1 &545193698110359604
 GameObject:
   m_ObjectHideFlags: 0

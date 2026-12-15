@@ -51,22 +51,22 @@ namespace ToyDash
         {
             if (ChannelOf(slot) == Channel.Control)
             {
-                if (ConflictsWithGift(slot)) return "控制效果占用";
-                if (!view || !player || !roomFloorY.HasValue) return "场地未就绪";
+                if (ConflictsWithGift(slot)) return "Another control effect is active";
+                if (!view || !player || !roomFloorY.HasValue) return "Arena not ready";
             }
             return slot switch
             {
-                PalmSlot when player.BananaAirborne || !player.CanReceiveRacerImpact => "等待牧羊女恢复",
-                BananaSlot when bananaRoots.Count >= 32 => "等待香蕉皮被踩中",
-                BananaSlot when MiniGame => "等待牧羊女返回场地",
-                BananaSlot when !player || !TryBananaLanding(out _) => "等待香蕉皮落点",
-                18 when DiscoPlaying || PalmsBusy || giantGifts.Count >= 4 => "等待主人动作",
-                ParcelSlot when pendingParcelGroups >= ParcelCapacityInScene => "等待投递位置",
-                9 when cloneGifts.Count >= 30 => "分身待执行",
-                13 when blasterGifts.Count > 0 => "支援待执行",
-                2 when namingQueue.Count >= 64 => "等待可冠名的羊",
-                PillowSlot when pendingPillowCombos.Count >= 8 => "枕头组合待执行",
-                _ when IsActionGift(slot) && actionWaiting[slot] >= 64 => "道具待执行",
+                PalmSlot when player.BananaAirborne || !player.CanReceiveRacerImpact => "Waiting for the shepherdess to recover",
+                BananaSlot when bananaRoots.Count >= 32 => "Waiting for a banana peel to be stepped on",
+                BananaSlot when MiniGame => "Waiting for the shepherdess to return",
+                BananaSlot when !player || !TryBananaLanding(out _) => "Waiting for a banana peel landing spot",
+                18 when DiscoPlaying || PalmsBusy || giantGifts.Count >= 4 => "Waiting for the owner to finish",
+                ParcelSlot when pendingParcelGroups >= ParcelCapacityInScene => "Waiting for a delivery spot",
+                9 when cloneGifts.Count >= 30 => "Clones queued",
+                13 when blasterGifts.Count > 0 => "Support queued",
+                2 when namingQueue.Count >= 64 => "Waiting for a sheep to name",
+                PillowSlot when pendingPillowCombos.Count >= 8 => "Pillow combo queued",
+                _ when IsActionGift(slot) && actionWaiting[slot] >= 64 => "Item queued",
                 _ => null
             };
         }
@@ -179,13 +179,13 @@ namespace ToyDash
         private string BlockReason(int slot)
         {
             if (ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts)
-                return "等待高价礼物演出结束";
+                return "Waiting for the premium gift to finish";
             int lane = Array.IndexOf(pushSlots, slot);
-            if (lane >= 0 && activePushes[lane].Count >= pushCapacity[lane / 2]) return "等待推力空位";
+            if (lane >= 0 && activePushes[lane].Count >= pushCapacity[lane / 2]) return "Waiting for a push slot";
             var request = warmup[slot];
             if (request != null)
             {
-                if (!request.isDone) return "加载礼物资源";
+                if (!request.isDone) return "Loading gift assets";
                 if (!request.asset)
                 {
                     if (Time.unscaledTime >= reloadAt[slot])
@@ -194,20 +194,20 @@ namespace ToyDash
                         warmup[slot] = null;
                         PreloadGift(slot);
                     }
-                    return "资源未就绪，等待重试";
+                    return "Assets not ready. Retrying soon.";
                 }
             }
             if (ChannelOf(slot) == Channel.Control || slot == 18)
             {
                 if ((presentedSlot >= 0 && presentedSlot != 17) || (presentedSlot == 17 && slot == VacuumSlot) ||
                     (reservedExclusive >= 0 && reservedExclusive != slot))
-                    return "等待独占玩法交接";
-                if (slot == VacuumSlot && Time.time < nextExclusive) return "等待场地玩法轮转";
+                    return "Waiting for the current event to end";
+                if (slot == VacuumSlot && Time.time < nextExclusive) return "Waiting for the next arena event";
             }
             if (ChannelOf(slot) == Channel.Cinema && cinematicGifts.WaitingAtPrice(slot) >= 12)
-                return "等待剧场播放";
-            if (slot == 14 && waitingMachines.Count >= 16) return "等待音乐盒";
-            if (slot is 7 or 8 && diceHands[slot - 7].Count >= 8) return "等待骰子";
+                return "Waiting for playback";
+            if (slot == 14 && waitingMachines.Count >= 16) return "Waiting for the music box";
+            if (slot is 7 or 8 && diceHands[slot - 7].Count >= 8) return "Waiting for dice";
             return arena.GiftBlock(slot);
         }
 

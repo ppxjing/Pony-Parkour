@@ -137,7 +137,7 @@ namespace ToyDash
             if (playingEnding)
             {
                 currentVideo = won ? "Victory.mp4" : "Defeat.mp4";
-                endingCaption.text = won ? "终于下班了" : $"欠了我{SheepRound.StartingSheep}只羊，你还需要给我打131年的工";
+                endingCaption.text = won ? "Finally off the clock!" : $"You owe me {SheepRound.StartingSheep} sheep. That's another 131 years on the job!";
             }
             else currentVideo = ToyGiftQueue.CinematicFile(selectedShow.Value.slot);
             previousScale = Time.timeScale;

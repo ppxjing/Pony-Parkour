@@ -72,12 +72,12 @@ namespace ToyDash
                 bubbleSender.Replace("\r", " ").Replace("\n", " ").Trim();
             if (displayName.Length > 22) displayName = displayName.Substring(0, 22) + "…";
             bubbleInitial.text = System.Globalization.StringInfo.GetNextTextElement(displayName).ToUpperInvariant();
-            bubbleSenderLabel.text = displayName + "  ·  弹飞泡泡";
+            bubbleSenderLabel.text = displayName + "·  Bounce Bubble";
             bubbleStatusLabel.text = arena.TenBubbleFlight
-                ? $"飞行 {arena.BubbleFlightSeconds:0.0}s  空格/Q 上升  Ctrl/E 下降"
+                ? $"Fly {arena.BubbleFlightSeconds:0.0}s  Space/Q Up  Ctrl/E Down"
                 : arena.BubbleFlightSeconds > 0f
-                ? $"泡泡 {arena.ProtectionSeconds:0.0}s  ·  Zero G {arena.BubbleFlightSeconds:0.0}s  ·  沿镜头游动"
-                : $"泡泡 {arena.ProtectionSeconds:0.0}s  ·  Combo {arena.BubbleCombo}";
+                ? $"Bubble {arena.ProtectionSeconds:0.0}s · Zero G {arena.BubbleFlightSeconds:0.0}s · Swim where you look"
+                : $"Bubble {arena.ProtectionSeconds:0.0}s  ·  Combo {arena.BubbleCombo}";
 
             if (loadedBubbleAvatar == bubbleSenderAvatar) return;
             ClearBubbleAvatar();

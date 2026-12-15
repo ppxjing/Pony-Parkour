@@ -377,11 +377,11 @@ namespace ToyDash
                     ScaleMode.ScaleToFit, true, 0, ink, 0, 0);
                 GUI.DrawTexture(ring, toyRing, ScaleMode.ScaleToFit, true, 0,
                     toyAimValid ? new Color(.35f,1f,.91f) : new Color(1,.32f,.42f), 0, 0);
-                Plate($"左键发射   {ammo}    F 退出", Screen.width - 4*h, Screen.height - 1.6f*h, toyIcon);
+                Plate($"LMB Fire   {ammo}    F Exit", Screen.width - 4*h, Screen.height - 1.6f*h, toyIcon);
             }
             else if (toyNear)
             {
-                string prompt = !available ? "黑化后解锁" : left > 0 ? "补充弹药  "+ammo : "F  使用玩具炮  "+ammo;
+                string prompt = !available ? "Unlocks in RUN mode" : left > 0 ? "Reloading  "+ammo : "F  Use Toy Cannon  "+ammo;
                 Plate(prompt, cx, Screen.height*.72f, toyIcon);
             }
             else if (available)
@@ -393,7 +393,7 @@ namespace ToyDash
             if (toyNotice > 0)
             {
                 style.normal.textColor = new Color32(173,38,68,255);
-                Plate("弹药用尽！！", cx, Screen.height*.31f, null, true);
+                Plate("Out of ammo!", cx, Screen.height*.31f, null, true);
             }
         }
     }
