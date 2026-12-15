@@ -39,10 +39,7 @@ namespace ToyDash
             int lane = System.Array.IndexOf(pushSlots, slot);
             if (lane >= 0)
             {
-                activePushes[lane].Add(new TimedPush { Name = name, Avatar = avatar });
-                PlayPushGift(lane);
-                arena.QueueFlockPose(lane % 2 != 0, pushSeconds[lane / 2]);
-                arena.GiftCue(slot);
+                StartTimedPush(lane, name, avatar);
                 return;
             }
             if (arena.QueueActionGift(slot) || arena.QueueSpectacleGift(slot, name, avatar)) return;

@@ -9,13 +9,13 @@ namespace ToyDash
         // Reservations include gifts accepted by the HUD but not yet started by LateUpdate.
         internal bool MiniGame => usingClaw || autoEnterClaw || vacuumRoot || vacuumQueue.Count > 0;
         private bool Drying => dryerModel || actionWaiting[HairDryerSlot] > 0;
-        private bool ShieldedByBubble => ProtectionSeconds > 0 || bubbleQueue.Count > 0;
+        private bool ShieldedByBubble => ProtectionSeconds > 0 || BubbleFlightSeconds > 0 || bubbleQueue.Count > 0;
         private bool OwnerBusy => giantGifts.Count > 0 || spectacle.Exists(g => g.Slot >= 18);
         internal bool PremiumActive => usingClaw || autoEnterClaw || DiscoPlaying ||
             (giantGifts.Count > 0 && giantGifts.Peek().Slot == 19) || spectacle.Exists(g => g.Slot == 19);
         internal bool HoldFieldStarts { get; set; }
         // Only running effects must finish. Queued boxes can wait indefinitely for a valid floor.
-        private bool FieldBusy => Drying || ShieldedByBubble || BubbleFlightSeconds > 0 || flockFlight > 0 ||
+        private bool FieldBusy => Drying || ShieldedByBubble ||
             PalmsBusy || OwnerBusy || FreeTrainLanes < 3 || spectacle.Count > 0 || parcels.Count > 0 ||
             shieldSeconds > 0 || previewPillows || Array.Exists(pillowStarted, t => t > 0) ||
             tornadoes.Count > 0 || fallingGifts.Count > 0 || player.BananaAirborne || player.IsSlipping ||
@@ -181,7 +181,7 @@ namespace ToyDash
             if (ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts)
                 return "Waiting for the premium gift to finish";
             int lane = Array.IndexOf(pushSlots, slot);
-            if (lane >= 0 && activePushes[lane].Count >= pushCapacity[lane / 2]) return "Waiting for a push slot";
+            if (PushLaneFull(lane)) return "Waiting for a push slot";
             var request = warmup[slot];
             if (request != null)
             {

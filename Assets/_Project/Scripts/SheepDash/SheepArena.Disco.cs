@@ -160,7 +160,7 @@ namespace ToyDash
             if (!disco.Advance()) StopDisco();
             else FrameConcert();
             if (!disco || !dancer || usingClaw || !player.enabled) return;
-            if (!TenBubbleFlight && Keyboard.current?.eKey.wasPressedThisFrame == true) dancer.ToggleDance();
+            if (!ManualBubbleFlight && Keyboard.current?.eKey.wasPressedThisFrame == true) dancer.ToggleDance();
             dancer.DanceSway = disco.Sway;
         }
 

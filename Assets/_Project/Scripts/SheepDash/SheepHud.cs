@@ -112,6 +112,7 @@ namespace ToyDash
         private Text footCounter, footCredit;
         private RectTransform footBadge;
         private int footFaceVersion;
+        private int lastFootCombo;
         private string footFaceUrl;
         private Material footOverlay;
 
@@ -128,6 +129,12 @@ namespace ToyDash
         private void DrawFootStorm()
         {
             float t=arena.FootClock;
+            // The combo includes both direct hits and the surrounding storm.
+            // Only the final gift payout changes the RUN score.
+            int combo = t > 0 ? arena.FootCombo : 0;
+            if (combo > lastFootCombo)
+                impact.Hit(1, combo - lastFootCombo);
+            lastFootCombo = combo;
             if (t<=0)
             {
                 if (footLines && footLines.gameObject.activeSelf)

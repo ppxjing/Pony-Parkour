@@ -619,13 +619,13 @@ internal static class SheepLabChecks
 
         Require(h.ReceiveLiveGift("bounce_bubble", 1, "Bubble Tester", null), "弹飞泡泡单送接收");
         while (a.ActiveBubbleSender != "Bubble Tester") yield return "等待单送生效";
-        Require(a.ProtectionSeconds <= 3f && a.BubbleFlightSeconds == 0, "单送最多三秒");
+        Require(a.BubbleFlightSeconds > 3.5f && a.BubbleFlightSeconds <= 4f && !a.LabOceanActive, "单送飞行四秒");
         Require(h.ReceiveLiveGift("弹飞泡泡", 10, "Flight Tester", null), "十连接收");
         while (a.ActiveBubbleSender != "Flight Tester") yield return "等待十连合并生效";
-        Require(a.BubbleFlightSeconds > 4.5f, "十连触发主播飞行");
+        Require(a.BubbleFlightSeconds > 4.5f && a.BubbleFlightSeconds <= 5f && a.LabOceanActive, "十连海洋世界五秒");
         Require(h.ReceiveLiveGift("bounce_bubble", 50, "Flock Tester", null), "五十连接收");
         while (a.ActiveBubbleSender != "Flock Tester") yield return "等待五十连合并生效";
-        Require(a.BubbleFlightSeconds > 4.5f, "五十连触发飞行");
+        Require(a.BubbleFlightSeconds > 9.5f && a.BubbleFlightSeconds <= 10f && a.LabOceanActive, "五十连海洋世界十秒");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重新生成回归测试羊群";
         while(r.Score==0)

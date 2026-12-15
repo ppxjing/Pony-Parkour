@@ -13,7 +13,7 @@ namespace ToyDash
         public int SheepCount => StartingSheep + Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
-        public const int WildSheepCount = 100;
+        public const int WildSheepCount = 300;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
         public int ToyAmmo { get; private set; }

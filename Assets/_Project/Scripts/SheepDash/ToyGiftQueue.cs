@@ -22,6 +22,8 @@ namespace ToyDash
         private sealed class Batch { public int Slot, Remaining; public double Arrived; public string Name, Avatar, ViewerId; }
         internal static string CinematicFile(int slot) => slot switch
         {
+            15 => "PurifyL.mp4",
+            16 => "DarkenL.mp4",
             17 => "ToyTrain.mp4",
             19 => "OwnerFoot.mp4",
             ToyGiftQueue.ClawSlot => "ClawMachine.mp4",
@@ -109,6 +111,9 @@ namespace ToyDash
             map["RageCell100"] = 12;
             map["CalmCell299"] = 15;
             map["RageCell299"] = 16;
+            map["DarkenFlockL"] = 16;
+            map["DarkenL"] = 16;
+            map["PurifyL"] = 15;
             map["YeetCannon"] = 7;
             map["HayFlamethrower"] = 11;
             map["Clones"] = 13;
@@ -128,10 +133,10 @@ namespace ToyDash
         public enum Channel { Score, Scene, Boost, Control, Cinema, Random }
         public static Channel ChannelOf(int slot) => slot switch
         {
-            5 or 6 or 7 or 8 or 11 or 12 or 15 or 16 => Channel.Score,
+            5 or 6 or 7 or 8 or 11 or 12 => Channel.Score,
             StarSlot or 13 => Channel.Boost,
             PalmSlot or BubbleSlot or HairDryerSlot or VacuumSlot => Channel.Control,
-            17 or 19 or ClawSlot or WakeSlot => Channel.Cinema,
+            15 or 16 or 17 or 19 or ClawSlot or WakeSlot => Channel.Cinema,
             14 => Channel.Random,
             _ => Channel.Scene
         };

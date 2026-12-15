@@ -73,10 +73,10 @@ namespace ToyDash
             if (displayName.Length > 22) displayName = displayName.Substring(0, 22) + "…";
             bubbleInitial.text = System.Globalization.StringInfo.GetNextTextElement(displayName).ToUpperInvariant();
             bubbleSenderLabel.text = displayName + "·  Bounce Bubble";
-            bubbleStatusLabel.text = arena.TenBubbleFlight
+            bubbleStatusLabel.text = arena.ManualBubbleFlight
                 ? $"Fly {arena.BubbleFlightSeconds:0.0}s  Space/Q Up  Ctrl/E Down"
                 : arena.BubbleFlightSeconds > 0f
-                ? $"Bubble {arena.ProtectionSeconds:0.0}s · Zero G {arena.BubbleFlightSeconds:0.0}s · Swim where you look"
+                ? $"Ocean {arena.BubbleFlightSeconds:0.0}s · Swim where you look"
                 : $"Bubble {arena.ProtectionSeconds:0.0}s  ·  Combo {arena.BubbleCombo}";
 
             if (loadedBubbleAvatar == bubbleSenderAvatar) return;

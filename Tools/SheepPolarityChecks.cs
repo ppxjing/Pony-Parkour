@@ -22,34 +22,6 @@ class Check {
  Test(slow.Side==Polarity.Chase && slow.Darkness==2480,"gift switches during delay and retains excess");
  slow.Tick(1);
  Test(slow.Darkness==2474,"drift resumes after gift switch");
- var bubble = new SheepProtectionBubble();
- bubble.AddGift();
- Test(bubble.ProtectionSeconds == 8 && bubble.Combo == 1 && bubble.FlightSeconds == 0, "bubble single starts eight seconds of protection");
- bubble.Tick(3);
- Test(bubble.Combo == 0 && bubble.ProtectionSeconds == 5, "bubble shrinks after three seconds and stays protective");
- bubble.Tick(5);
- Test(bubble.ProtectionSeconds == 0, "bubble protection expires");
- var bubbleQueue = new ToyGiftQueue();
- Test(bubbleQueue.Enqueue("safety_bubble", 19, "First", null) &&
-     bubbleQueue.Enqueue("Magic Feather", 1, "Trigger", "https://example.com/avatar.png"), "bubble aliases route to one effect");
- bubbleQueue.DispatchNamed(19, (slot, name, avatar) => { if (slot == ToyGiftQueue.BubbleSlot) bubble.AddGift(); });
- Test(bubble.Combo == 19 && bubble.FlightSeconds == 0, "bubble 19 does not trigger flight");
- bubbleQueue.DispatchNamed(1, (slot, name, avatar) => {
-     Test(slot == ToyGiftQueue.BubbleSlot && name == "Trigger" && avatar == "https://example.com/avatar.png", "bubble delivers sender and avatar");
-     bubble.AddGift();
- });
- Test(bubble.Combo == 20 && bubble.FlightSeconds == 5, "bubble 20 triggers five seconds of zero gravity");
- bubble.Tick(1);
- bubble.AddGift();
- Test(bubble.FlightSeconds == 4 && bubble.ProtectionSeconds == 8, "same streak refreshes protection without retriggering flight");
- bubble.Tick(3);
- Test(bubble.Combo == 0 && bubble.FlightSeconds == 1, "combo reset does not end active flight");
- bubble.Tick(1);
- Test(bubble.FlightSeconds == 0, "bubble flight ends");
- for (int i = 0; i < 20; i++) bubble.AddGift();
- Test(bubble.FlightSeconds == 5, "new streak can trigger flight again");
- bubble.Reset();
- Test(bubble.Combo == 0 && bubble.ProtectionSeconds == 0 && bubble.FlightSeconds == 0, "new round clears bubble");
  var r=new SheepRound();r.TryStart(0);r.TryCatch();
  Test(r.Side==Polarity.Catch && r.Darkness==2000,"2000 starts catch");
  r.ApplyGift(Polarity.Chase,1);Test(r.Side==Polarity.Chase && r.Darkness==2001,"2001 immediate");
@@ -81,6 +53,5 @@ class Check {
  foreach (string alias in new[]{"Tornado", "Gift11", "OwnerSneeze", "Airdrop"})
      Test(tornadoQueue.Enqueue(alias, 1), alias + " accepted as tornado");
  tornadoQueue.Dispatch(10, slot => Test(slot == 10, "tornado routes to action slot, not blacken wings"));
- Test(!tornadoQueue.Enqueue("Blacken Flock L", 1), "removed gift rejected");
  }
 }

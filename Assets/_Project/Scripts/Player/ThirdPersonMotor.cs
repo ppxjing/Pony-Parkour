@@ -37,19 +37,16 @@ namespace Adventure.Player
         private const float SwimLiftDrag = 20f;
         internal bool Swimming => bubbleFlight;
 
-        internal bool TenBubbleFlight { get; private set; }
+        internal bool ManualBubbleFlight { get; private set; }
         private const float BubbleRiseDuration = .55f;
         private const float BubbleRiseHeight = 1.8f;
         private float bubbleRiseRemaining;
 
-        internal void SetBubbleFlight(bool active, int newCombo = 0)
+        internal void SetBubbleFlight(bool active, bool manual = false)
         {
-            // Consecutive gifts can renew flight without an inactive frame.
-            if (!active || newCombo > 0)
-            {
-                TenBubbleFlight = active && newCombo == 10;
-                bubbleRiseRemaining = TenBubbleFlight ? BubbleRiseDuration : 0f;
-            }
+            // Only the free-flight tier auto-lifts. Ocean movement follows the camera.
+            if (active && manual && !ManualBubbleFlight) bubbleRiseRemaining = BubbleRiseDuration;
+            ManualBubbleFlight = active && manual;
             if (bubbleFlight == active) return;
             bubbleFlight = active;
             externalHorizontalVelocity = Vector3.zero;
@@ -285,7 +282,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 externalHorizontalVelocity = Vector3.zero;
             }
             float swimVertical = bubbleFlight ? desired.y : 0f;
-            if (TenBubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
+            if (ManualBubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
             var flags = controller.Move((horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
             if (standingTurntable != previousTurntable) turntableRideTime = 0f;

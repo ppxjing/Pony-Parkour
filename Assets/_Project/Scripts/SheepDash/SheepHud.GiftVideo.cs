@@ -84,6 +84,8 @@ namespace ToyDash
                     if (reservedExclusive >= 0 && slot != reservedExclusive) continue;
                     if (arena.HoldFieldStarts && !Premium(slot)) continue;
                     if (Premium(slot) && (reservedExclusive != slot || HudEffectsBusy())) continue;
+                    // Several L gifts may already be queued while the previous pushes are active.
+                    if (PushLaneFull(System.Array.IndexOf(pushSlots, slot))) continue;
                     if (!arena.ConflictsWithGift(slot)) return node;
                 }
             return null;
@@ -129,7 +131,8 @@ namespace ToyDash
             }
 
             if (!giftVideo) BuildVideoOverlay();
-            videoFrame.gameObject.SetActive(true);
+            // Keep the blackout hidden until the decoder supplies its first frame.
+            videoFrame.gameObject.SetActive(false);
             videoImage.enabled = false;
             videoFrame.transform.parent.gameObject.SetActive(true);
             playingEnding = isEnding;
@@ -197,6 +200,7 @@ namespace ToyDash
                     lastVideoFrame = giftVideo.frame;
                 }
                 videoImage.texture = giftVideo.texture;
+                if (!videoFrame.gameObject.activeSelf) videoFrame.gameObject.SetActive(true);
                 videoImage.enabled = true;
                 var viewport = videoFrame.rectTransform.rect;
                 if (playingEnding)
@@ -231,7 +235,13 @@ namespace ToyDash
             handoffRetryAt = Time.unscaledTime + .1f;
             if (arena.ConflictsWithGift(presentedSlot)) return;
             int slot = presentedSlot;
-            if (slot == ToyGiftQueue.WakeSlot)
+            int lane = System.Array.IndexOf(pushSlots, slot);
+            if (lane >= 0)
+            {
+                if (PushLaneFull(lane)) return;
+                StartTimedPush(lane, presentedGift.name, presentedGift.avatar);
+            }
+            else if (slot == ToyGiftQueue.WakeSlot)
             {
                 arena.WakeOwner(presentedGift.name, presentedGift.avatar);
                 if (!arena.DiscoPlaying) return;

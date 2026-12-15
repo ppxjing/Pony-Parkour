@@ -1136,6 +1136,7 @@ namespace ToyDash
                     LastDamage = Round.PenalizeTrainHit();
                     player.TryReceiveGiftGust(push, height);
                     PlayContactFeedback(false, feet);
+                    if (LastDamage > 0) ShowContactFlash(feet - push, LastDamage);
                     EmitActionBurst(feet + Vector3.up, Color.yellow, 15, push * 4f);
                 }
                 gift.PlayerContact[i] = touching;

@@ -12,66 +12,68 @@ internal static class SheepCountChecks
 
     static void Main()
     {
+        const int start = SheepRound.StartingSheep, max = SheepRound.MaxSheep;
         var train = new SheepRound();
-        Check(train.TryStart(0) && train.PenalizeTrainHit() == 10 && train.SheepCount == 990, "train hit costs 10");
-        train.ApplyVacuumScore(-983);
+        Check(train.TryStart(0) && train.PenalizeTrainHit() == 10 && train.SheepCount == start - 10, "train hit costs 10");
+        Check(train.PenalizeTrainHit() == 10 && train.SheepCount == start - 20, "each new train hit costs 10");
+        train.ApplyVacuumScore(7 - train.SheepCount);
         Check(train.PenalizeTrainHit() == 7 && train.Status == RoundStatus.Failed &&
             train.SheepCount == 0 && train.PenalizeTrainHit() == 0, "train loss capped at remaining flock");
         var r = new SheepRound();
         void Start()
         {
             Check(r.TryStart(0) && !r.IsComplete &&
-                r.Side == Polarity.Catch && r.FlockText == "1000 / 2000" &&
+                r.Side == Polarity.Catch && r.FlockText == $"{start} / {max}" &&
                 r.Meter == .5f && r.SwitchRemaining == 0 && r.ImmunityRemaining == 0 && r.Combo == 0, "fresh catch round");
         }
         void Finish(bool win, int rounds, int wins)
         {
             Check(r.Status == (win ? RoundStatus.Cleared : RoundStatus.Failed) &&
-                r.SheepCount == (win ? 2000 : 0) && r.IsComplete, "endpoint " + r.FlockText);
+                r.SheepCount == (win ? max : 0) && r.IsComplete, "endpoint " + r.FlockText);
             r.ApplyVacuumScore(win ? -100 : 100);
             r.PenalizeGiftHit();
             Check(!r.TryScoreGiftDefeat() && !r.TryCatch() && !r.TryTakeHit() && !r.TryEnd() &&
-                r.SheepCount == (win ? 2000 : 0) && r.FinishedRounds == rounds && r.Wins == wins,
+                r.SheepCount == (win ? max : 0) && r.FinishedRounds == rounds && r.Wins == wins,
                 "frozen and counted once");
         }
         Start();
-        Check(r.TryCatch() && r.SheepCount == 1001, "ordinary catch");
+        Check(r.TryCatch() && r.SheepCount == start + 1, "ordinary catch");
         r.ApplyGift(Polarity.Chase, 100);
         r.Tick(5);
-        Check(r.Darkness == 2100 && r.SheepCount == 1001 && !r.TryCatch(), "mood independent");
-        Check(r.TryTakeHit() && r.SheepCount == 1000 && !r.TryTakeHit(5), "ordinary hit and immunity");
+        Check(r.Darkness == 2100 && r.SheepCount == start + 1 && !r.TryCatch(), "mood independent");
+        Check(r.TryTakeHit() && r.SheepCount == start && !r.TryTakeHit(5), "ordinary hit and immunity");
         r.Tick(1.19f);
         Check(!r.TryTakeHit(5), "immune through 1.19 seconds");
         r.Tick(.02f);
-        Check(r.TryTakeHit(5) && r.SheepCount == 995, "king hit");
+        Check(r.TryTakeHit(5) && r.SheepCount == start - 5, "king hit");
         r.PenalizeGiftHit();
-        Check(r.SheepCount == 994 && r.TryScoreGiftDefeat() && r.SheepCount == 995, "gift loss and gain");
-        r.ApplyVacuumScore(-993);
+        Check(r.SheepCount == start - 6 && r.TryScoreGiftDefeat() && r.SheepCount == start - 5, "gift loss and gain");
+        r.ApplyVacuumScore(2 - r.SheepCount);
         r.Tick(1.2f);
         Check(r.SheepCount == 2 && r.TryTakeHit(5), "hit below zero");
         Finish(false, 1, 0);
         Start();
-        for (int i = 0; i < 1000; i++) if (!r.TryCatch()) throw new Exception("early finish");
+        for (int i = 0; i < SheepRound.TargetScore; i++) if (!r.TryCatch()) throw new Exception("early finish");
         Finish(true, 2, 1);
         Start();
-        r.ApplyVacuumScore(999);
-        Check(r.PreviewSheepDelta(25) == 1 && r.SheepCount == 1999, "clipped gift preview");
+        r.ApplyVacuumScore(SheepRound.TargetScore - 1);
+        Check(r.PreviewSheepDelta(25) == 1 && r.SheepCount == max - 1, "clipped gift preview");
         r.ApplyVacuumScore(int.MaxValue);
         Finish(true, 3, 2);
         Start();
         r.ApplyVacuumScore(int.MinValue);
         Finish(false, 4, 2);
         Start();
-        r.ApplyVacuumScore(-999);
+        r.ApplyVacuumScore(1 - start);
         r.PenalizeGiftHit();
         Finish(false, 5, 2);
         Start();
-        r.ApplyVacuumScore(999);
+        r.ApplyVacuumScore(SheepRound.TargetScore - 1);
         r.TryScoreGiftDefeat();
         Finish(true, 6, 3);
         Start();
         r.SetPaused(true);
-        r.ApplyVacuumScore(2000);
-        Check(r.SheepCount == 1000 && r.TryEnd() && r.Status == RoundStatus.Ended, "manual end distinct");
+        r.ApplyVacuumScore(max);
+        Check(r.SheepCount == start && r.TryEnd() && r.Status == RoundStatus.Ended, "manual end distinct");
     }
 }

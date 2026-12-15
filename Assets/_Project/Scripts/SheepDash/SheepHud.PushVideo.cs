@@ -20,6 +20,17 @@ namespace ToyDash
         private static readonly float[] pushSeconds = { 3, 10, 15 };
         private readonly List<TimedPush>[] activePushes = { new(), new(), new(), new(), new(), new() };
 
+        private bool PushLaneFull(int lane) =>
+            lane >= 0 && activePushes[lane].Count >= pushCapacity[lane / 2];
+
+        private void StartTimedPush(int lane, string name, string avatar)
+        {
+            activePushes[lane].Add(new TimedPush { Name = name, Avatar = avatar });
+            PlayPushGift(lane);
+            arena.QueueFlockPose(lane % 2 != 0, pushSeconds[lane / 2]);
+            arena.GiftCue(pushSlots[lane]);
+        }
+
         private void AdvanceTimedPushes()
         {
             for (int lane = 0; lane < activePushes.Length; lane++)
@@ -105,8 +116,8 @@ namespace ToyDash
                 clip.target=new RenderTexture(640,360,0);
                 clip.image.texture=clip.player.targetTexture=clip.target;
             }
-            // Water already faces left. Mirror the other sources to fire in the push direction.
-            clip.image.uvRect=lane==2?new Rect(0,0,1,1):new Rect(1,0,-1,1);
+            // Purify fires right from the left half. Only its water clip faces left in the source.
+            clip.image.uvRect = lane == 2 ? new Rect(1, 0, -1, 1) : new Rect(0, 0, 1, 1);
             clip.player.url=Application.streamingAssetsPath+"/Push/"+MovieIds[lane]+".mp4";
             clip.waiting = true;
             clip.started = Time.time;
@@ -145,7 +156,7 @@ namespace ToyDash
             if(!clip.image.enabled) return;
             // Use decoded time so loading cannot consume the central reveal.
             float age = (float)p.time;
-            int originSide = side == 0 ? 1 : -1;
+            int originSide = side == 0 ? -1 : 1;
             float travel = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.34f, .92f, age));
             float pop = Mathf.SmoothStep(.65f, 1, age / .16f);
             float w = Mathf.Lerp(clip.lane == 5 ? 490 : 390,

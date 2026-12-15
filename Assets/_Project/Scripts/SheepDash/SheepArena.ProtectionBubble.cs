@@ -57,9 +57,9 @@ namespace ToyDash
         private Vector3 dentDirection;
         private float palmDentTime = float.NegativeInfinity;
         private float dentTime, bubbleBirth, nextPearl;
-        private const float FlightDuration = 10f;
+        private float oceanDuration;
         internal float DeepSeaBlend => Mathf.SmoothStep(0, 1,
-            Mathf.Min((FlightDuration - flockFlight) / .65f, flockFlight / .9f));
+            Mathf.Min((oceanDuration - flockFlight) / .65f, flockFlight / .9f));
 
         private Material reefMaterial;
         private readonly Transform[] reefFish = new Transform[24];
@@ -93,7 +93,7 @@ namespace ToyDash
             }
             reefSchool.SetActive(true);
             reefMaterial.SetFloat("_Fade", DeepSeaBlend);
-            float elapsed = FlightDuration - flockFlight;
+            float elapsed = oceanDuration - flockFlight;
             var cameraTransform = view.transform;
             for (int school = 0; school < 3; school++)
             {
@@ -183,7 +183,7 @@ namespace ToyDash
             if (!waterLight) return;
             waterLight.SetActive(flockFlight > 0);
             if (flockFlight <= 0) return;
-            waterMaterial.SetFloat("_Ocean", Mathf.Clamp01(Mathf.Min(FlightDuration - flockFlight, flockFlight) * 2));
+            waterMaterial.SetFloat("_Ocean", Mathf.Clamp01(Mathf.Min(oceanDuration - flockFlight, flockFlight) * 2));
             if (Time.time < nextPearl) return;
             nextPearl = Time.time + .08f;
             for (int i = 0; i < 4; i++)
@@ -203,11 +203,12 @@ namespace ToyDash
         private readonly System.Collections.Generic.HashSet<Sheep> bubbleContacts = new();
         public float ProtectionSeconds { get; private set; }
         public float BubbleFlightSeconds { get; private set; }
-        internal bool TenBubbleFlight => player && player.TenBubbleFlight;
+        internal bool ManualBubbleFlight => player && player.ManualBubbleFlight;
         public int BubbleCombo { get; private set; }
         internal string BubbleSender, BubbleAvatar;
 #if UNITY_EDITOR
         public string ActiveBubbleSender => BubbleSender;
+        public bool LabOceanActive => flockFlight > 0;
 #endif
         internal const int MaxBubbleCombo = ToyGiftQueue.MaxBubbleCombo;
         internal void QueueBounceBubble(int count, string name, string avatar) =>
@@ -251,8 +252,7 @@ namespace ToyDash
             ProtectionSeconds = Mathf.Max(0, ProtectionSeconds - dt);
             BubbleFlightSeconds = Mathf.Max(0, BubbleFlightSeconds - dt);
             flockFlight = Mathf.Max(0, flockFlight - dt);
-            int newFlightCombo = 0;
-            if (ProtectionSeconds <= 0 && bubbleQueue.Count > 0)
+            if (ProtectionSeconds <= 0 && BubbleFlightSeconds <= 0 && bubbleQueue.Count > 0)
             {
                 var gift = bubbleQueue.Dequeue();
                 GiftCue(ToyGiftQueue.BubbleSlot);
@@ -263,23 +263,20 @@ namespace ToyDash
                 singleBubble = gift.Count == 1;
                 bubbleBirth = Time.time;
                 dentTime = palmDentTime = float.NegativeInfinity;
-                bubbleSizeScale = gift.Count >= 10 && gift.Count < MaxBubbleCombo ? .5f : 1f;
+                bool ocean = gift.Count >= SheepProtectionBubble.OceanThreshold;
+                bubbleSizeScale = ocean && gift.Count < MaxBubbleCombo ? .5f : 1f;
                 BubbleSender = gift.Name;
                 BubbleAvatar = gift.Avatar;
-                ProtectionSeconds = Mathf.Min(10f, 2f + gift.Count);
+                BubbleFlightSeconds = SheepProtectionBubble.FlightDuration(gift.Count);
+                ProtectionSeconds = Mathf.Max(BubbleFlightSeconds, Mathf.Min(10f, 2f + gift.Count));
                 bubbleContacts.Clear();
-                if (gift.Count >= 10)
+                if (ocean)
                 {
-                    BubbleFlightSeconds = FlightDuration;
-                    newFlightCombo = gift.Count;
-                }
-                if (gift.Count == MaxBubbleCombo)
-                {
-                    flockFlight = FlightDuration;
+                    oceanDuration = flockFlight = BubbleFlightSeconds;
                     reefOrigin = player.FootPosition;
                 }
             }
-            player.SetBubbleFlight(BubbleFlightSeconds > 0, newFlightCombo);
+            player.SetBubbleFlight(BubbleFlightSeconds > 0, manual: flockFlight <= 0);
             TickWaterLight();
             if (flockFlight > 0 || (reefSchool && reefSchool.activeSelf)) DrawReefFish();
             if (flockFlight > 0)
