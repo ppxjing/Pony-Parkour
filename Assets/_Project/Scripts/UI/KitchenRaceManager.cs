@@ -274,11 +274,11 @@ private static void EnsureAIObstacleHitbox(GameObject racer, NavMeshAgent agent)
         board.rectTransform.sizeDelta = new Vector2(760f, 400f);
         board.color = new Color(0.15f, 0.07f, 0.035f, 1f);
         Text title = NewPlacedText(board.transform, "Timeout Title", new Vector2(0f, 100f), new Vector2(680f, 80f), 58);
-        title.text = "TIME'S UP!";
+        title.text = ToyDash.GameLanguage.T("Time's up!");
         title.color = new Color(1f, 0.28f, 0.2f);
         title.raycastTarget = false;
         Text score = NewPlacedText(board.transform, "Timeout Stars", new Vector2(0f, 5f), new Vector2(680f, 60f), 34);
-        score.text = "STARS  " + collectedStars + " / " + totalStars;
+        score.text = ToyDash.GameLanguage.T("Stars")+"  " + collectedStars + " / " + totalStars;
         score.color = new Color(1f, 0.85f, 0.3f);
         score.raycastTarget = false;
         NewResultButton(board.transform, "Replay Button", "REPLAY", new Vector2(-170f, -115f)).onClick.AddListener(ReplayCurrentLevel);
@@ -433,7 +433,7 @@ private void CreateLapDisplay()
 
     private void UpdateLapText()
     {
-        if (lapText != null) lapText.text = "LAP  " + Mathf.Min(playerLaps + 1, targetLaps) + " / " + targetLaps;
+        if (lapText != null) lapText.text = ToyDash.GameLanguage.T("Lap")+"  " + Mathf.Min(playerLaps + 1, targetLaps) + " / " + targetLaps;
     }
 
     private void CreateRouteMarker(Transform waypoint)
@@ -600,7 +600,7 @@ private void ShowResults(List<ResultEntry> results)
         unlockText.rectTransform.offsetMax = new Vector2(-12f, -5f);
         unlockText.color = new Color(1f, 0.85f, 0.3f);
         unlockText.raycastTarget = false;
-        unlockText.text = "STARS " + collectedStars + "/" + totalStars + (CanAdvance
+        unlockText.text = ToyDash.GameLanguage.T("Stars")+" " + collectedStars + "/" + totalStars + (CanAdvance
             ? "  -  80% GOAL MET"
             : "  -  NEED " + Mathf.Max(0, RequiredStarsToAdvance - collectedStars) + " MORE TO UNLOCK");
     }

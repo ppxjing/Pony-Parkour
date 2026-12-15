@@ -7,7 +7,7 @@ namespace ToyDash
     {
         private static readonly (float time, int speaker, string text)[] Call = {
             (0,2,"We've got trouble at the ranch!"),
-            (1.8f,2,$"{SheepRound.TargetScore} of our {SheepRound.MaxSheep} sheep got loose!"),
+            (1.8f,2,"{0} of our {1} sheep got loose!"),
             (4.5f,2,"Good news! It's your job to find them."),
             (6.6f,1,"Do I get hazard pay?"),
             (8.7f,2,"Ahem. Let's warm up first."),
@@ -23,10 +23,10 @@ namespace ToyDash
             (40.5f,1,"A cannon?!"),
             (41.8f,0,""),
             (46.5f,2,"Only five shots. Make them count!"),
-            (48.5f,2,$"Find all {SheepRound.MaxSheep} sheep and you can clock out."),
+            (48.5f,2,"Find all {0} sheep and you can clock out."),
             (51,1,"What if they all get away?"),
             (53,2,"Then you work for me forever."),
-            (55.5f,2,"Shh! Don't wake the owner!\nWe're toys. Act like it.")
+            (55.5f,2,"Shh! Don't wake the owner! We're toys. Act like it.")
         };
         private RectTransform introRoot, phoneHit, dialogue, hintBar, countPlate, advanceArea, stationArrow;
         private Image night;
@@ -80,17 +80,21 @@ namespace ToyDash
             item.raycastTarget=false;
             return item;
         }
-        private Text Caption(Transform parent,string value,float x,float y,float width,int size,Color tint)
+        private Text Caption(Transform parent,string value,float x,float y,float width,int size,Color tint,bool singleLine=false)
         {
-            var label=CallPart<Text>(parent,"Caption",x,y,width,size*2.7f);
+            // Match BoardLabel's supersampling while preserving the original layout bounds.
+            const int density=2;
+            var label=CallPart<Text>(parent,"Caption",x,y,width*density,size*(singleLine?1.5f:2.7f)*density);
+            label.rectTransform.localScale=Vector3.one/density;
             label.font=callFont;
             label.resizeTextForBestFit=true;
-            label.resizeTextMinSize=16;
-            label.resizeTextMaxSize=label.fontSize=size;
+            label.resizeTextMinSize=16*density;
+            label.resizeTextMaxSize=label.fontSize=size*density;
             label.fontStyle=FontStyle.Bold;
             label.alignment=TextAnchor.MiddleCenter;
             label.color=tint;
-            label.text=value;
+            label.text=GameLanguage.T(value);
+            if(!GameLanguage.English) GameLanguage.Fit(label);
             return label;
         }
         private RectTransform Panel(float x,float y,float w,float h,Color tint,UnityEngine.Events.UnityAction action=null)
@@ -106,6 +110,50 @@ namespace ToyDash
             }
             return panel.rectTransform;
         }
+        private RectTransform primaryPrompt, sprintPrompt;
+        private RectTransform PracticePrompt(out RawImage face,out Text keyText,out Text description)
+        {
+            var bar=Group(hintBar,"Practice prompt",0,0,440,96);
+            Sticker(bar,46,0,8,428,109);
+            face=Badge(bar,"ModeSheep",-195,0,91,91);
+            var key=CallPart<Image>(bar,"Key",-90,-6,106,48);
+            CallPlate(key.rectTransform,"Main_menu_button",31,14);
+            key.color=new Color32(255,222,111,255);
+            keyText=Caption(key.transform,"",0,2,98,21,CallInk);
+            description=Caption(bar,"",78,-5,224,22,CallInk);
+            return bar;
+        }
+
+        private void BuildPracticePrompts()
+        {
+            hintBar=Group(introRoot,"Practice prompts",0,83,440,96);
+            hintBar.anchorMin=hintBar.anchorMax=new Vector2(.5f,0);
+            primaryPrompt=PracticePrompt(out hintFace,out actionKey,out hint);
+            sprintPrompt=PracticePrompt(out var face,out var key,out var description);
+            face.uvRect=new Rect(0,0,.5f,1);
+            key.text="Shift";
+            description.text=GameLanguage.T("Hold to sprint into a sheep");
+        }
+
+        private void DrawPracticePrompts(float t,bool walking)
+        {
+            bool practice=t>=11 && t<21.5f;
+            bool narrow=introRoot.rect.width<940;
+            sprintPrompt.gameObject.SetActive(practice);
+            primaryPrompt.anchoredPosition=!practice ? Vector2.zero :
+                narrow ? new Vector2(0,109) : new Vector2(-233,0);
+            sprintPrompt.anchoredPosition=narrow ? Vector2.zero : new Vector2(233,0);
+            string key="",tip="";
+            if(practice) (key,tip)=("WASD","Move");
+            else if(t>=31.5f && t<34) (key,tip)=("Shift","Hold to sprint and dodge");
+            else if(walking) (key,tip)=("Space","Jump onto the cannon box");
+            hintBar.gameObject.SetActive(tip.Length>0);
+            hintFace.uvRect=new Rect(t>=31.5f?.5f:0,0,.5f,1);
+            hintFace.rectTransform.localRotation=Quaternion.Euler(0,0,5*Mathf.Sin(Time.unscaledTime*3));
+            actionKey.text=key;
+            hint.text=GameLanguage.T(tip);
+        }
+
         private void OpenIntro()
         {
             gameplay.SetActive(false);
@@ -130,12 +178,12 @@ namespace ToyDash
             phone.SelectCell(2,0);
             Caption(phone.transform,"Rancher",0,2,200,32,CallInk);
             Caption(phone.transform,"Incoming call...",0,-48,200,23,new Color32(26,94,83,255));
-            Caption(phone.transform,"Tap to answer",0,-157,166,27,CallInk);
+            Caption(phone.transform,"Tap to answer",0,-155,166,21,CallInk,singleLine:true);
             advanceArea=Panel(0,0,0,0,Color.clear,AdvanceCall);
             advanceArea.anchorMin=Vector2.zero;
             advanceArea.anchorMax=Vector2.one;
             dialogue=Panel(0,-202,700,132,Color.white);
-            Caption(advanceArea,"Tap to continue  ›",0,-291,260,20,Paper).gameObject.AddComponent<Outline>().effectColor=CallInk;
+            Caption(advanceArea,"Tap to continue",0,-291,260,20,Paper).gameObject.AddComponent<Outline>().effectColor=CallInk;
             CallPlate(dialogue,"Main_menu_button",31,14);
             nameRibbon=CallDecoration(dialogue,"Header_plate",0,62,238,59).rectTransform;
             speakerName=Caption(nameRibbon,"",0,3,172,24,CallInk);
@@ -151,20 +199,12 @@ namespace ToyDash
             countPlate.SetParent(top,false);
             pkBar.SetParent(top,false);
 
-            hintBar=Group(introRoot,"Practice prompt",0,83,440,96);
-            hintBar.anchorMin=hintBar.anchorMax=new Vector2(.5f,0);
-            Sticker(hintBar,46,0,8,428,109);
-            hintFace=Badge(hintBar,"ModeSheep",-195,0,91,91);
-            var key=CallPart<Image>(hintBar,"Key",-90,-6,106,48);
-            CallPlate(key.rectTransform,"Main_menu_button",31,14);
-            key.color=new Color32(255,222,111,255);
-            actionKey=Caption(key.transform,"",0,2,98,21,CallInk);
-            hint=Caption(hintBar,"",78,-5,224,22,CallInk);
+            BuildPracticePrompts();
             stationArrow=Badge(introRoot,"Arrow",0,0,36,54).rectTransform;
             var skip=Panel(-100,-50,147,52,Color.white,FinishIntro);
             CallPlate(skip,"Main_menu_button",31,14);
             skip.anchorMin=skip.anchorMax=Vector2.one;
-            Caption(skip,"Skip  »",0,2,138,24,CallInk).fontStyle=FontStyle.BoldAndItalic;
+            Caption(skip,"Skip",0,2,138,24,CallInk,singleLine:true).fontStyle=FontStyle.BoldAndItalic;
             TickIntro();
         }
 
@@ -247,8 +287,8 @@ namespace ToyDash
             boss.gameObject.SetActive(talking && cue.speaker==2);
             bool left=cue.speaker==1;
             nameRibbon.anchoredPosition=new Vector2(left?-184:184,62);
-            speakerName.text=left?"Shepherdess":"Rancher";
-            speech.text=cue.text;
+            speakerName.text=GameLanguage.T(left?"Shepherdess":"Rancher");
+            speech.text=GameLanguage.T(cue.text);
             girl.Speak(left,t>=20 && t<46.5f,0);
             boss.Speak(!left,t<4.5f || t>=27.5f && t<36,1);
             night.color=new Color(.08f,.025f,.19f,!answered?.39f:0);
@@ -260,19 +300,11 @@ namespace ToyDash
                 DrawPkBar(demo);
                 DrawSwitchHud(demo);
             }
-            countPlate.gameObject.SetActive(t>=17 && t<23.5f || t>=29.5f && t<36);
+            bool cannonPractice=t>=41.8f && t<51;
+            countPlate.gameObject.SetActive(t>=17 && t<23.5f || t>=29.5f && t<36 || cannonPractice);
             DrawFlockCount(demo);
             bool walking=t>=41.8f && t<46.5f && arena.IntroToyReady && !arena.IntroSeated && !arena.IntroAtToy;
-            string key="",tip="";
-            if(t>=11 && t<17) (key,tip)=("WASD","Walk to warm up");
-            else if(t>=17 && t<21.5f) (key,tip)=("WASD","Bump into a sheep");
-            else if(t>=31.5f && t<34 && demo.Score>0) (key,tip)=("Shift","Hold to sprint and dodge");
-            else if(walking) (key,tip)=("Space","Jump onto the cannon box");
-            hintBar.gameObject.SetActive(tip.Length>0);
-            hintFace.uvRect=new Rect(t>=31.5f?.5f:0,0,.5f,1);
-            hintFace.rectTransform.localRotation=Quaternion.Euler(0,0,5*Mathf.Sin(Time.unscaledTime*3));
-            actionKey.text=key;
-            hint.text=tip;
+            DrawPracticePrompts(t,walking);
             stationArrow.gameObject.SetActive(walking);
             if(walking)
             {

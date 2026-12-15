@@ -25,7 +25,8 @@ Shader "ToyDash/ExpressSightline"
             float depth = saturate(dot(offset,ray) / max(dot(ray,ray), 0.001));
             float radial = length(offset - depth * ray);
             float visible = smoothstep(0.85, 3.6, length(offset));
-            visible *= lerp(0.07, 1.0, smoothstep(0.6, 1.55, radial));
+            // Leave the shepherdess silhouette clear even in a low, lengthwise view.
+            visible *= smoothstep(0.85, 1.65, radial);
             // Same screen-space threshold for every carriage, so overlapping body,
             // windows and wheels never build up into an opaque stack.
             float2 pixel = floor(IN.screenPos.xy * _ScreenParams.xy / IN.screenPos.w);

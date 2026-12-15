@@ -38,6 +38,24 @@ namespace ToyDash
         }
 
         private readonly List<Parcel> parcels = new();
+        internal Transform LatestParcel => parcels.Count == 0 ? null : parcels[^1].Root;
+
+        internal bool ParcelProjection(Transform box, out Vector2 center, out float radius)
+        {
+            center = default;
+            radius = 0;
+            if (!view || !box || !box.gameObject.activeInHierarchy) return false;
+            Vector3 point = box.TransformPoint(Vector3.up * .36f);
+            Vector3 projected = view.WorldToViewportPoint(point);
+            if (projected.z <= view.nearClipPlane)
+            {
+                center = new Vector2(projected.x > .5f ? 0 : 1, .5f);
+                return true;
+            }
+            center = projected;
+            radius = view.WorldToViewportPoint(point + view.transform.right * (.67f * box.lossyScale.x)).x - center.x;
+            return true;
+        }
         private const int ParcelCapacity = 24;
         private const float DropDelay = .38f;
         private const float CollectionTime = 3f;
@@ -72,11 +90,24 @@ namespace ToyDash
             var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
             Vector3 forward = ViewForward();
             Vector3 right = Vector3.Cross(Vector3.up,forward);
+            var facing = Quaternion.LookRotation(-forward)*Quaternion.Euler(0,16,0);
             for (int attempt = 0; attempt < 160; attempt++)
             {
-                float angle = attempt < 48 ? Random.Range(-57f,57f) : attempt * 137.508f;
-                float radius = attempt < 80 ? Random.Range(4.8f,7f) : Random.Range(5f,11f);
-                Vector3 probe = feet + Quaternion.Euler(0,angle,0)*forward*radius;
+                Vector3 probe;
+                if (attempt < 9)
+                {
+                    // Leave room on both sides even when the next gift arrives later.
+                    int lane = (attempt % 3) switch { 1 => -1, 2 => 1, _ => 0 };
+                    float depth = (attempt / 3) switch { 1 => 4.8f, 2 => 8f, _ => 6f };
+                    probe = feet + forward * depth + right * (lane * 7.2f);
+                }
+                else
+                {
+                    // Search nearby gaps first, then a wider ring for crowded rooms.
+                    float angle = attempt < 40 ? Random.Range(-57f,57f) : attempt * 137.508f;
+                    float radius = attempt < 120 ? Random.Range(4.8f,11f) : Random.Range(11f,15f);
+                    probe = feet + Quaternion.Euler(0,angle,0)*forward*radius;
+                }
                 if (!NavMesh.SamplePosition(probe,out var hit,1.6f,filter)) continue;
                 Vector3 floor = hit.position;
                 if (Mathf.Abs(floor.y-feet.y)>1.25f || (floor-feet).sqrMagnitude < 18f) continue;
@@ -86,7 +117,6 @@ namespace ToyDash
                 if (occupied) continue;
                 float lateral = Vector3.Dot(right,floor-feet);
                 if (Vector3.Dot(forward,floor-feet)<0 && Mathf.Abs(lateral)<3.4f) continue;
-                var facing = Quaternion.LookRotation(-forward)*Quaternion.Euler(0,16,0);
                 if (!ParcelFits(floor,facing)) continue;
                 Vector3 origin = BeginDelivery(feet);
                 var box = new Parcel { Floor = floor, Root = GiftRoot("Parcel Trap") };
@@ -102,6 +132,7 @@ namespace ToyDash
                 parcels.Add(box);
                 nextParcelAttempt = parcelClock + 1.5f;
                 pendingParcelGroups--;
+                GiftStarted?.Invoke(ToyGiftQueue.ParcelSlot, 1);
 #if UNITY_EDITOR
                 LabApplied[ToyGiftQueue.ParcelSlot] += 1;
 #endif
@@ -244,6 +275,7 @@ namespace ToyDash
                 if (box.Open && box.SinceTrigger >= DispatchTime)
                 {
                     if (box.ReturnToGate) ReturnParcelFlock(box);
+                    LiveMetrics.Current?.Done(ToyGiftQueue.ParcelSlot);
                     RemoveParcel(box);
                     parcels.RemoveAt(i);
                     continue;
@@ -268,9 +300,9 @@ namespace ToyDash
             if (!box.Landed || (box.Open && !box.ReturnToGate) || box.SinceTrigger > 1.65f) return;
             var pos = view.WorldToScreenPoint(box.Root.position + Vector3.up*(box.Open ? 1.5f : 3.8f));
             if (pos.z <= 0 || pos.x < 0 || pos.x > Screen.width || pos.y < 0) return;
-            string label = box.Open ? $"SENT AWAY   × {box.Packed}" :
-                box.GroundAge < CollectionTime || box.Packed < box.Flights.Count ? $"PACKING   × {box.Packed}" :
-                Round.Side == Polarity.Chase ? $"BLACK SHEEP   × {box.Packed}" : $"SHEEP   × {box.Packed}";
+            string label = box.Open ? $"{GameLanguage.T("SENT AWAY")}   × {box.Packed}" :
+                box.GroundAge < CollectionTime || box.Packed < box.Flights.Count ? $"{GameLanguage.T("PACKING")}   × {box.Packed}" :
+                Round.Side == Polarity.Chase ? $"{GameLanguage.T("BLACK SHEEP")}   × {box.Packed}" : $"{GameLanguage.T("SHEEP")}   × {box.Packed}";
             parcelCountStyle ??= new GUIStyle(GUI.skin.label) {
                 alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold, padding=new RectOffset()
             };
@@ -384,6 +416,7 @@ namespace ToyDash
 
         private void ClearParcels(bool keepWaiting = false)
         {
+            LiveMetrics.Current?.Done(ToyGiftQueue.ParcelSlot, parcels.Count, interrupted: true);
             foreach (var box in parcels) RemoveParcel(box);
             parcels.Clear();
             foreach (var sheep in flock) SetParcelFrozen(sheep,false);

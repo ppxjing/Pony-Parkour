@@ -110,8 +110,10 @@ namespace ToyDash
             if (!dryerModel)
             {
                 if (actionWaiting[HairDryerSlot] == 0) return;
+                bool resuming = carriedDryerAge.HasValue;
                 BuildDryer();
                 actionWaiting[HairDryerSlot]--;
+                if (!resuming) GiftStarted?.Invoke(HairDryerSlot, 1);
             }
             float previous = dryerAge;
             dryerAge += dt;
@@ -126,6 +128,7 @@ namespace ToyDash
             if (dryerAge >= DryerExit)
             {
                 ClearDryer();
+                LiveMetrics.Current?.Done(HairDryerSlot);
                 actionDone[HairDryerSlot]++;
                 return;
             }
@@ -137,6 +140,17 @@ namespace ToyDash
             FrameDryer(arrive,leave,recoil);
             dryerRotor.Rotate(dryerModel.forward, 1260f*speed*dt, Space.World);
             DrawDryerWind(wind,speed);
+        }
+
+        internal bool TryGetDryerHud(out Vector2 center, out bool vertical, out float remaining)
+        {
+            vertical = WindAxis == 2;
+            remaining = DryerExit - dryerAge;
+            center = default;
+            if (!dryerModel || !view) return false;
+            Vector3 point = view.WorldToViewportPoint(dryerModel.position);
+            center = point;
+            return point.z > 0 && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
         }
 
         private void FrameDryer(float arrive, float leave, float recoil)
@@ -316,16 +330,26 @@ namespace ToyDash
         {
             float edge = DryerSign > 0 ? roomBounds.max[WindAxis] : roomBounds.min[WindAxis];
             float step = (roomBounds.size[WindAxis]/5f+12f)*dt;
+            // Keep even the smaller dressed sheep on the shepherd's wall line.
+            float inset = Mathf.Max(WildRadius, playerCapsule.bounds.extents[WindAxis]);
+            float target = edge - DryerSign * inset;
+            float flockTarget = target;
             if (playerCapsule.enabled)
             {
                 float x = player.FootPosition[WindAxis];
-                float target = edge-DryerSign*playerCapsule.bounds.extents[WindAxis];
                 playerCapsule.Move(WindAxisVector*(Mathf.MoveTowards(x,target,step)-x));
+                const float landingTolerance = 1f;
                 if (!checkedLanding && dryerAge >= DryerStop-.55f)
                 {
                     checkedLanding = true;
-                    if (Mathf.Abs(player.FootPosition[WindAxis]-target)>1f) FinishDryerSlide(target);
+                    if (Mathf.Abs(player.FootPosition[WindAxis]-target)>landingTolerance) FinishDryerSlide(target);
                 }
+                // A wall collider can stop the capsule inside the floor bounds.
+                // Never pull the flock back to a player blocked by distant furniture.
+                float landed = player.FootPosition[WindAxis];
+                float shortfall = DryerSign * (target - landed);
+                if (shortfall > 0f && shortfall <= landingTolerance && DryerSign * (landed - x) < step * .5f)
+                    flockTarget = landed;
                 if (player.GiftVisuals && !player.IsSlipping)
                 {
                     dryerLean = Quaternion.AngleAxis(WindStrength*(21+4*Mathf.Sin(15*dryerAge)),DryerTiltAxis);
@@ -344,8 +368,7 @@ namespace ToyDash
                 if (!agent || !agent.isActiveAndEnabled || !agent.isOnNavMesh || sheep.JumpDuration>0 ||
                     sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing) continue;
                 float x = agent.transform.position[WindAxis];
-                float target = edge-DryerSign*agent.radius;
-                agent.Move(WindAxisVector*(Mathf.MoveTowards(x,target,step)-x));
+                agent.Move(WindAxisVector*(Mathf.MoveTowards(x,flockTarget,step)-x));
             }
         }
     }

@@ -42,10 +42,11 @@ namespace Adventure.Player
         private const float BubbleRiseHeight = 1.8f;
         private float bubbleRiseRemaining;
 
-        internal void SetBubbleFlight(bool active, bool manual = false)
+        internal void SetBubbleFlight(bool active, bool manual = false, bool startingBubble = false)
         {
-            // Only the free-flight tier auto-lifts. Ocean movement follows the camera.
-            if (active && manual && !ManualBubbleFlight) bubbleRiseRemaining = BubbleRiseDuration;
+            // Queued bubbles can start without an intervening grounded frame.
+            if (!active) bubbleRiseRemaining = 0f;
+            else if (startingBubble || !bubbleFlight) bubbleRiseRemaining = BubbleRiseDuration;
             ManualBubbleFlight = active && manual;
             if (bubbleFlight == active) return;
             bubbleFlight = active;
@@ -73,6 +74,7 @@ namespace Adventure.Player
                 float after = bubbleRiseRemaining / BubbleRiseDuration;
                 return BubbleRiseHeight * (before * before - after * after) / dt;
             }
+            if (!ManualBubbleFlight) return cameraSpeed;
             var keys = Keyboard.current;
             if (!input.isActiveAndEnabled || TutorialMove.HasValue || keys == null) return cameraSpeed;
             bool up = keys.spaceKey.isPressed || keys.qKey.isPressed;
@@ -284,7 +286,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 externalHorizontalVelocity = Vector3.zero;
             }
             float swimVertical = bubbleFlight ? desired.y : 0f;
-            if (ManualBubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
+            if (bubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
             var flags = controller.Move((horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
             if (standingTurntable != previousTurntable) turntableRideTime = 0f;

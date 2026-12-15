@@ -11,7 +11,7 @@ namespace ToyDash
         private AudioSource countdownAudio;
         private AudioClip countdownSlam;
         private int struckSecond, visibleSecond;
-        private static readonly string FullCountdownRule = $"羊数低于 {SheepRound.MaxSheep}，倒计时取消";
+        private static string FullCountdownRule => GameLanguage.T("Countdown stops below {0} sheep");
         private bool fullFlock;
         private const float Landing = .13f;
 
@@ -46,6 +46,8 @@ namespace ToyDash
             appeal = Type("", 30, 4);
             appeal.rectTransform.sizeDelta = new Vector2(1000, 90);
             verdict.font = appeal.font = countFont;
+            GameLanguage.Fit(verdict);
+            GameLanguage.Fit(appeal);
             appeal.color = Color.white;
             countdownAudio = layer.gameObject.AddComponent<AudioSource>();
             countdownAudio.playOnAwake = false;
@@ -93,20 +95,24 @@ namespace ToyDash
             }
             if (!countdownRoot) BuildCountdown();
             if (!countdownRoot.gameObject.activeSelf) countdownRoot.gameObject.SetActive(true);
+            DrawSettlement(remaining, round.SheepCount == SheepRound.MaxSheep,
+                presentedSlot < 0 && !arena.MiniGame && !arena.PremiumActive);
+        }
+
+        private void DrawSettlement(float remaining, bool full, bool available)
+        {
             int seconds = Mathf.CeilToInt(remaining);
-            bool full = round.SheepCount == SheepRound.MaxSheep;
             if (fullFlock != full || seconds > visibleSecond || verdict.text.Length == 0)
             {
                 fullFlock = full;
                 struckSecond = 0;
-                verdict.text = full ? "胜 利 倒 计 时" : "失 败 倒 计 时";
+                verdict.text = full ? GameLanguage.T("Victory countdown") : GameLanguage.T("Defeat countdown");
                 verdict.color = full ? new Color32(255,225,95,255) : new Color32(255,109,83,255);
             }
             // A counter accepted before expiry gets time to finish even in the final second.
-            bool available = presentedSlot < 0 && !arena.MiniGame && !arena.PremiumActive;
             appeal.text = available
-                ? (full ? "送「主人的大脚」扣羊，阻止胜利" : "送「唤醒主人」加羊，挽回败局")
-                : (full ? FullCountdownRule : "找回 1 只羊，倒计时取消");
+                ? (full ? GameLanguage.T("Send Giant Stomp to remove sheep and prevent victory") : GameLanguage.T("Send Wake the Owner to add sheep and avoid defeat"))
+                : (full ? FullCountdownRule : GameLanguage.T("Catch one sheep to stop the countdown"));
             float age = seconds - remaining;
             float after = Mathf.Max(0, age - Landing);
             bool urgent = seconds <= 3;
@@ -120,16 +126,16 @@ namespace ToyDash
             float fall = Mathf.Clamp01(age / Landing);
             float punch = Mathf.Exp(-after * 11);
             float squash = punch * Mathf.Cos(after * 36) * fall;
-            float scale = Mathf.Min(countdownRoot.rect.height / 720, countdownRoot.rect.width / 800);
+            float scale = Mathf.Min(countdownRoot.rect.height / 720, countdownRoot.rect.width / 1280);
             float settle = Mathf.SmoothStep(0, 1, (after - .16f) / .48f);
-            float zoom = (urgent ? 1.18f : 1.04f) * (1.27f - .27f * fall) * (1 - .57f * settle);
+            float zoom = (urgent ? .86f : .76f) * (1.27f - .27f * fall) * (1 - .57f * settle);
             if (visibleSecond != seconds) { visibleSecond = seconds; digit.text = seconds.ToString(); }
             digit.color = Color.Lerp(Color.white, verdict.color, 1 - punch);
             digit.rectTransform.localScale = scale * zoom * new Vector3(1 + .16f * squash, 1 - .23f * squash, 1);
             digit.rectTransform.anchoredPosition = scale * new Vector2(
                 12 * punch * Mathf.Sin(110 * after), 600 * (1 - fall * fall) - 15 * squash);
-            verdict.rectTransform.anchoredPosition = scale * new Vector2(0, 232);
-            appeal.rectTransform.anchoredPosition = scale * new Vector2(0, -181);
+            verdict.rectTransform.anchoredPosition = scale * new Vector2(0, 174);
+            appeal.rectTransform.anchoredPosition = scale * new Vector2(0, -229);
             verdict.rectTransform.localScale = appeal.rectTransform.localScale = Vector3.one * (.5f * scale);
             countdownInk.SetVector("_Beat", new Vector4(age, remaining / SheepRound.SettlementSeconds,
                 full ? 1 : 0, urgent ? 1 : 0));

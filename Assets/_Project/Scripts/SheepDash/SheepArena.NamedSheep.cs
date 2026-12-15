@@ -44,7 +44,7 @@ namespace ToyDash
         private void JoinFollowerChain(Sheep sheep)
         {
             sheep.Follows = true;
-            SetFollowerOutfit(sheep, Round.Side == Polarity.Catch);
+            SetFollowerOutfit(sheep, (IntroRound ?? Round).Side == Polarity.Catch);
             sheep.CatchTime = Time.time;
             sheep.CatchOrder = ++nextCatchOrder;
             sheep.NextPathUpdate = 0f;
@@ -324,6 +324,7 @@ namespace ToyDash
             sheep.NamingExpiresAt += sheep.NamedCount == 0 ? NamingDuration(count) : count * NamingExtraSeconds;
             sheep.NamedCount += count;
             if (sheep.Follows) followerOrderDirty = true;
+            LiveMetrics.Current?.Instant(2, count);
             NamedSheepApplied += count;
 
         }

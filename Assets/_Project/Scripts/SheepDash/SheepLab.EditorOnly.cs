@@ -25,7 +25,10 @@ namespace ToyDash
             {
                 int count = 0;
                 foreach (var lane in ready)
-                    foreach (var group in lane.Groups.Values) count += group.Count;
+                {
+                    if (lane.Cinema == null) count += lane.Queued;
+                    else foreach (var group in lane.Cinema.Groups.Values) count += group.Count;
+                }
                 return count;
             }
         }
@@ -67,6 +70,7 @@ namespace ToyDash
             StopGiftVideo();
             cinematicGifts.Clear();
             giftQueue.LabClear();
+            ClearReceipts();
             nextRoundCredits.Clear();
             arena.ClearGiftControls();
             arena.StopDisco();

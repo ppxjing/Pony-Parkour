@@ -10,6 +10,7 @@ namespace ToyDash
         public static bool CinematicPlaying { get; private set; }
         private VideoPlayer giftVideo;
         private RawImage videoFrame, videoImage;
+        private Receipt movieReceipt;
         private string currentVideo, preparingVideo;
         private int presentedSlot = -1;
         private float handoffRetryAt;
@@ -81,6 +82,9 @@ namespace ToyDash
             videoFrame.color = Color.black;
             videoFrame.raycastTarget = true;
             videoImage = Artwork(videoFrame.transform, null, "Movie");
+            movieReceipt = CreateVideoReceipt(videoFrame.rectTransform);
+            movieReceipt.root.anchorMin = movieReceipt.root.anchorMax = new Vector2(.5f, .88f);
+            movieReceipt.root.anchoredPosition = Vector2.zero;
             endingCaption = new GameObject("Ending caption", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
             var rect = endingCaption.rectTransform;
             rect.SetParent(videoFrame.transform, false);
@@ -110,6 +114,7 @@ namespace ToyDash
             };
             giftVideo.errorReceived += (_, message) =>
             {
+                LiveMetrics.Current?.VideoError();
                 Debug.LogWarning($"Gift video {currentVideo ?? preparingVideo}: {message}");
                 videoFinished = true;
             };
@@ -191,9 +196,16 @@ namespace ToyDash
             if (playingEnding)
             {
                 currentVideo = won ? "Victory.mp4" : "Defeat.mp4";
-                endingCaption.text = won ? "Finally off the clock!" : string.Empty;
+                endingCaption.text = won ? GameLanguage.T("Finally off the clock!") : string.Empty;
             }
-            else currentVideo = ToyGiftQueue.CinematicFile(selectedShow.Value.slot);
+            else
+            {
+                var show = selectedShow.Value;
+                currentVideo = ToyGiftQueue.CinematicFile(show.slot);
+                var notice = playback[show.slot]?.First?.Value;
+                ShowReceipt(movieReceipt, show.slot, notice?.count > 1 ? notice.count : null, show.name, 0, (notice?.started ?? 0) + 1);
+            }
+            movieReceipt.root.gameObject.SetActive(!playingEnding);
             previousScale = Time.timeScale;
             previousAudioPause = AudioListener.pause;
             CinematicPlaying = true;
@@ -255,6 +267,8 @@ namespace ToyDash
                 if (!videoFrame.gameObject.activeSelf) videoFrame.gameObject.SetActive(true);
                 videoImage.enabled = true;
                 var viewport = videoFrame.rectTransform.rect;
+                if (!playingEnding)
+                    movieReceipt.root.localScale = Vector3.one * Mathf.Min(viewport.width / 460f, viewport.height / 740f);
                 if (playingEnding && endingCaption.text.Length > 0)
                 {
                     int size = Mathf.Clamp(Mathf.RoundToInt(viewport.height * .055f), 18, 112);
@@ -270,6 +284,7 @@ namespace ToyDash
                 Place(videoImage.rectTransform, 0, 0, width, width / aspect);
             }
             if (!videoFinished && stalledSeconds < 8f) return;
+            if (!videoFinished) LiveMetrics.Current?.VideoError();
             if (!videoFinished) Debug.LogWarning($"Gift video stalled: {currentVideo}");
             if (playingEnding)
             {
@@ -282,6 +297,7 @@ namespace ToyDash
             // Pin the exact sender before a newly arrived higher priority show can overtake it.
             presentedGift = selectedShow.Value;
             cinematicGifts.Remove(selectedShow, presentedGift.slot);
+            AdvanceReceipt(presentedGift.slot, 1);
             selectedShow = null;
             presentedSlot = presentedGift.slot;
             handoffRetryAt = 0;
@@ -302,8 +318,9 @@ namespace ToyDash
             }
             else if (slot == ToyGiftQueue.WakeSlot)
             {
-                arena.WakeOwner(presentedGift.name, presentedGift.avatar);
+                arena.WakeOwner(presentedGift.name);
                 if (!arena.DiscoPlaying) return;
+                LiveMetrics.Current?.Started(ToyGiftQueue.WakeSlot);
                 // The stage distributes the full white-side push across the sheep landings.
 #if UNITY_EDITOR
                 executed[slot]++;

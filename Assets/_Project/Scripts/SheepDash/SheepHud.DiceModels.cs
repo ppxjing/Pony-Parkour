@@ -27,7 +27,7 @@ namespace ToyDash
         private readonly Material[] diceGlows = new Material[10];
         private static readonly Vector2[] DiceOffsets =
         {
-            new(-114, 26), new(0, 26), new(114, 26), new(-60, -127), new(60, -127)
+            new(-114, 34), new(0, 34), new(114, 34), new(-60, -148), new(60, -148)
         };
 
         private Camera diceCamera;
@@ -88,10 +88,14 @@ namespace ToyDash
             return true;
         }
 
+        // Reserve space for the side HUD, the outer die and its nameplate.
+        private float DiceCenter(int lane) =>
+            (lane == 0 ? -1f : 1f) * Mathf.Clamp(hudRect.rect.width * .5f - 450f, 190f, 392f);
+
         private void StartDiceModel(int i)
         {
             float side = i < 5 ? -1f : 1f;
-            var offset = DiceOffsets[i % 5] + new Vector2(side * 392f, 0);
+            var offset = DiceOffsets[i % 5] + new Vector2(DiceCenter(i / 5), 0);
             var plate = (RectTransform)diceGroups[i].transform;
             Place(plate, 0, 0, 176, 176);
             if (diceGlows[i]) diceGlows[i].SetFloat("_Dark", diceRolls[i].slot == 8 ? 1 : 0);
@@ -101,8 +105,8 @@ namespace ToyDash
                 duration = Random.Range(.9f, 1.48f),
                 height = Random.Range(170f, 310f),
                 drift = side * Random.Range(180f, 400f),
-                landing = offset + Random.insideUnitCircle * 5f,
-                size = Random.Range(.82f, .9f),
+                landing = offset,
+                size = .86f,
                 axis = Random.onUnitSphere,
                 spin = Random.Range(420f, 820f),
                 tilt = Random.Range(-12f, 12f)
@@ -211,8 +215,9 @@ namespace ToyDash
                     dicePreviews[i].rectTransform.anchoredPosition = Vector2.up * (8 * Mathf.Sin(pop * Mathf.PI));
                 }
                 var plate = (RectTransform)diceGroups[i].transform;
+                float approach = Mathf.Max(0, 1 - t / .52f);
                 plate.anchoredPosition = motion.landing +
-                    new Vector2(motion.drift * remaining * remaining, height * motion.height + 32f * exit);
+                    new Vector2(motion.drift * approach * approach, height * motion.height + 32f * exit);
                 plate.localScale = Vector3.one * motion.size * (1f - .25f * remaining + .1f * reveal - .28f * exit);
                 diceGroups[i].alpha = Mathf.Clamp01((motion.age - motion.delay) * 7f) * (1f - exit);
                 if (diceGlows[i])

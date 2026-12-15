@@ -27,6 +27,8 @@ namespace ToyDash
         private const float RopeOpacity = .3f; // rope is 50% see-through
         private readonly HashSet<Sheep> knownFollowers = new HashSet<Sheep>();
         private readonly List<CatchPop> catchPops = new List<CatchPop>();
+        private readonly Stack<GameObject> spareSheepIcons = new(48);
+        private GameObject giftCanvas;
         private readonly List<Vector3> ropePoints = new List<Vector3>();
         private LineRenderer rope;
         private Transform ropeHand;
@@ -300,21 +302,12 @@ namespace ToyDash
 
         private void UpdateFollowerFeedback()
         {
-            // The catch/hit particle burst is created without a material, which Unity draws as magenta
-            // squares; give it a plain vertex-colour particle material so its colours show.
-            if (feedbackBurst != null)
-            {
-                var burstRenderer = feedbackBurst.GetComponent<ParticleSystemRenderer>();
-                if (burstRenderer != null && burstRenderer.sharedMaterial == null)
-                    burstRenderer.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
-            }
-
             var activeRound = IntroRound ?? Round;
             bool active = activeRound.Status == RoundStatus.Playing && activeRound.Side == Polarity.Catch;
             foreach (Sheep sheep in flock)
                 if (sheep.Follows && knownFollowers.Add(sheep) && active)
                     SpawnCatchPop(sheep);
-            knownFollowers.RemoveWhere(s => !s.Follows || !flock.Contains(s));
+            knownFollowers.RemoveWhere(s => !s.Follows);
 
             UpdateCatchPops();
             UpdateContactFlash();
@@ -344,32 +337,43 @@ namespace ToyDash
                 Start = Time.time
             };
 
-            var plus = new GameObject("Catch +1", typeof(RectTransform), typeof(Text), typeof(Outline));
+            AttachCatchAmount(canvas, pop, 1);
+            AttachSheepIcon(canvas,pop,view.WorldToScreenPoint(pop.Head),false);
+        }
+
+        private void AttachCatchAmount(GameObject canvas, CatchPop pop, int amount)
+        {
+            string label = amount.ToString("+0;-0;0");
+            var plus = new GameObject("Catch " + label, typeof(RectTransform), typeof(Text), typeof(Outline));
             plus.transform.SetParent(canvas.transform, false);
             pop.Plus = (RectTransform)plus.transform;
             pop.Plus.sizeDelta = new Vector2(80, 44);
             pop.PlusText = plus.GetComponent<Text>();
             pop.PlusText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            pop.PlusText.text = "+1";
+            pop.PlusText.text = label;
             pop.PlusText.fontSize = 30;
             pop.PlusText.fontStyle = FontStyle.Bold;
             pop.PlusText.alignment = TextAnchor.MiddleCenter;
-            pop.PlusText.color = new Color(.55f, 1f, .35f);
+            pop.PlusText.color = amount < 0 ? new Color(1f, .32f, .32f) : new Color(.55f, 1f, .35f);
             pop.PlusText.raycastTarget = false;
             var outline = plus.GetComponent<Outline>();
-            outline.effectColor = new Color(.12f, .25f, .1f, .9f);
+            outline.effectColor = amount < 0 ? new Color(.3f, .04f, .04f, .9f) : new Color(.12f, .25f, .1f, .9f);
             outline.effectDistance = new Vector2(2, -2);
-
-            AttachSheepIcon(canvas,pop,view.WorldToScreenPoint(pop.Head),false);
         }
 
-        internal void FlyGiftSheep(Vector3 screen, bool black, int count = 1)
+        internal void FlyGiftSheep(Vector3 screen, bool black, int count = 1, Vector3? amountOrigin = null)
         {
-            var canvas = GameObject.Find("Toy Dash Canvas");
+            if (!giftCanvas || !giftCanvas.activeInHierarchy) giftCanvas = GameObject.Find("Toy Dash Canvas");
+            var canvas = giftCanvas;
             if (!canvas) return;
             for (int i = 0; i < count; i++)
             {
                 var pop = new CatchPop { Start = Time.time };
+                if (i == 0 && amountOrigin.HasValue)
+                {
+                    pop.Head = amountOrigin.Value;
+                    AttachCatchAmount(canvas, pop, black ? -count : count);
+                }
                 if (count > 1)
                 {
                     // Fan out in canvas units before converging on the flock counter.
@@ -383,8 +387,15 @@ namespace ToyDash
 
         private void AttachSheepIcon(GameObject canvas, CatchPop pop, Vector3 screen, bool black)
         {
-            var sheepIcon = new GameObject(black ? "Lose black sheep" : "Catch white sheep", typeof(RectTransform), typeof(RawImage));
+            GameObject sheepIcon = null;
+            while (!usingClaw && spareSheepIcons.Count > 0 && !sheepIcon)
+                sheepIcon = spareSheepIcons.Pop();
+            if (!sheepIcon)
+                sheepIcon = new GameObject(black ? "Lose black sheep" : "Catch white sheep", typeof(RectTransform), typeof(RawImage));
+            else
+                sheepIcon.name = black ? "Lose black sheep" : "Catch white sheep";
             sheepIcon.transform.SetParent(canvas.transform, false);
+            sheepIcon.transform.SetAsLastSibling();
             if (usingClaw)
             {
                 var overlay = sheepIcon.AddComponent<Canvas>();
@@ -392,6 +403,7 @@ namespace ToyDash
                 overlay.sortingOrder = 92;
             }
             pop.SheepIcon = (RectTransform)sheepIcon.transform;
+            pop.SheepIcon.anchoredPosition = Vector2.zero;
             pop.SheepIcon.sizeDelta = new Vector2(44, 44);
             var image = sheepIcon.GetComponent<RawImage>();
             if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
@@ -403,6 +415,7 @@ namespace ToyDash
                 ? new Vector2(Mathf.Clamp(screen.x / Screen.width,.03f,.97f), Mathf.Clamp(screen.y / Screen.height,.04f,.94f))
                 : new Vector2(.5f, .35f);
             catchPops.Add(pop);
+            sheepIcon.SetActive(true);
             UpdateCatchPop(pop);
         }
 
@@ -424,7 +437,7 @@ namespace ToyDash
         {
             float age = Time.time - pop.Start;
 
-            // "+1" rises above the sheep and fades out.
+            // The signed amount rises and fades out.
             if (pop.Plus)
             {
                 float t = age / PlusDuration;
@@ -464,7 +477,14 @@ namespace ToyDash
                 pop.SheepIcon.localScale = Vector3.one * (1f + .35f * Mathf.Sin(t * Mathf.PI));
                 if (t >= 1f)
                 {
-                    Destroy(pop.SheepIcon.gameObject);
+                    // Claw icons carry their own sorting canvas and cannot be reused in the normal HUD.
+                    var icon = pop.SheepIcon.gameObject;
+                    if (spareSheepIcons.Count < 48 && !icon.TryGetComponent<Canvas>(out _))
+                    {
+                        icon.SetActive(false);
+                        spareSheepIcons.Push(icon);
+                    }
+                    else Destroy(icon);
                     pop.SheepIcon = null;
                 }
             }

@@ -24,10 +24,10 @@ namespace ToyDash
   const int ReceiptLimit = 4096;
   readonly Queue<string> receiptOrder = new Queue<string>();
   SessionReceiptArchive archive;
-  bool ReserveReceipt(string id)
+  bool ReserveReceipt(string id, int slot, int count)
   {
    try {
-    if(archive != null && archive.TryGet(id,out bool previous)){AckFor(id,previous);return false;}
+    if(archive != null && archive.TryGet(id,out bool previous)){LiveMetrics.Current?.Request(slot,count,true);AckFor(id,previous);return false;}
     if(results.Count >= ReceiptLimit){
      string oldest=receiptOrder.Peek();
      var record=results[oldest];
@@ -63,9 +63,11 @@ namespace ToyDash
   static string Arg(string key){var a=Environment.GetCommandLineArgs();for(int i=0;i<a.Length;i++){if(a[i].StartsWith(key+"=",StringComparison.Ordinal))return a[i].Substring(key.Length+1);if(a[i]==key&&i+1<a.Length)return a[i+1];}return null;}
   async void Start()
   {
+   LiveHitchAnalytics.Bridge=this;
+   LiveHitchAnalytics.StartLive();
    Application.wantsToQuit+=WantsToQuit;Application.runInBackground=true;
-   int port;if(!int.TryParse(Arg("--ws-port"),out port)||port<1||port>65535||string.IsNullOrEmpty(Arg("--auth-token"))||string.IsNullOrEmpty(Arg("--play-id"))||string.IsNullOrEmpty(Arg("--language"))){status="Invalid TikTok launch parameters. Restart from TikTok LIVE Studio.";return;}
-   if(string.IsNullOrWhiteSpace(new Info().game_id)){status="Set the Toy Dash Game ID (--game-id or TOY_DASH_GAME_ID).";return;}
+   int port;if(!int.TryParse(Arg("--ws-port"),out port)||port<1||port>65535||string.IsNullOrEmpty(Arg("--auth-token"))||string.IsNullOrEmpty(Arg("--play-id"))||string.IsNullOrEmpty(Arg("--language"))){LiveHitchAnalytics.EndLive("invalid_launch");status="Invalid TikTok launch parameters. Restart from TikTok LIVE Studio.";return;}
+   if(string.IsNullOrWhiteSpace(new Info().game_id)){LiveHitchAnalytics.EndLive("missing_game");status="Set the Toy Dash Game ID (--game-id or TOY_DASH_GAME_ID).";return;}
    play=Arg("--play-id");
    cancel=new CancellationTokenSource();socket=new ClientWebSocket();socket.Options.KeepAliveInterval=TimeSpan.FromSeconds(15);
    try{
@@ -94,21 +96,23 @@ namespace ToyDash
   }
   void Update()
   {
-   if(authDeadline>0&&!Authenticated&&Time.realtimeSinceStartup>authDeadline){authDeadline=0;BeginClose(false);}
+   if(authDeadline>0&&!Authenticated&&Time.realtimeSinceStartup>authDeadline){authDeadline=0;LiveHitchAnalytics.EndLive("auth_timeout");BeginClose(false);}
    string json;int limit=0;
    double deadline = Time.realtimeSinceStartupAsDouble + 0.002;
    while(limit++<32 && Time.realtimeSinceStartupAsDouble < deadline && incoming.TryDequeue(out json)){
     if(json=="END"){End();continue;}
     Message m;try{m=JsonUtility.FromJson<Message>(json);}catch{continue;}if(m==null)continue;
-    if(m.type=="AUTH_RESULT"){authDeadline=0;Authenticated=m.success;LastErrorCode=m.error_code;status=m.success?"":"TikTok authentication failed ("+m.error_code+"). Restart from TikTok LIVE Studio.";if(!m.success)BeginClose(false);continue;}
-    if(m.type=="DISCONNECT"){BeginClose(false);continue;}
+    if(m.type=="AUTH_RESULT"){authDeadline=0;Authenticated=m.success;if(m.success)LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble);else LiveHitchAnalytics.EndLive("auth_failed");LastErrorCode=m.error_code;status=m.success?"":"TikTok authentication failed ("+m.error_code+"). Restart from TikTok LIVE Studio.";if(!m.success)BeginClose(false);continue;}
+    if(m.type=="DISCONNECT"){LiveHitchAnalytics.EndLive("platform_disconnect");BeginClose(false);continue;}
     if(!Authenticated||closing||m.type!="GAME_COMMAND"||m.payload==null||m.payload.command!="TRIGGER_EFFECT"||m.payload.data==null)continue;
     var d=m.payload.data;if(string.IsNullOrEmpty(d.interaction_id)||d.interaction_id.Length>160)continue;
-    Result result;if(results.TryGetValue(d.interaction_id,out result)){if(result.Completed)AckFor(d.interaction_id,result.Success);else result.Deliveries=Math.Min(32,result.Deliveries+1);continue;}
+    int slot=ToyGiftQueue.ResolveSlot(d.instruction);
+    Result result;if(results.TryGetValue(d.interaction_id,out result)){LiveMetrics.Current?.Request(slot,d.count,true);if(result.Completed)AckFor(d.interaction_id,result.Success);else result.Deliveries=Math.Min(32,result.Deliveries+1);continue;}
     // Keep interaction IDs for this session so retries cannot grant a gift twice.
-    if(!ReserveReceipt(d.interaction_id))continue;
+    if(!ReserveReceipt(d.interaction_id,slot,d.count))continue;
+    LiveMetrics.Current?.Request(slot,d.count,false);
     result=new Result();results.Add(d.interaction_id,result);
-    Action<bool> complete=ok=>{if(result.Completed)return;result.Completed=true;result.Success=ok;for(int n=0;n<result.Deliveries;n++)AckFor(d.interaction_id,ok);};
+    Action<bool> complete=ok=>{if(result.Completed)return;if(!ok)LiveMetrics.Current?.Reject(slot,d.count);result.Completed=true;result.Success=ok;for(int n=0;n<result.Deliveries;n++)AckFor(d.interaction_id,ok);};
     if(d.play_id!=play){complete(false);continue;}
     if (!panel) panel = FindFirstObjectByType<SheepHud>();
     complete(panel && (panel.ReceiveLiveGift(d.instruction, d.count, d.trigger_nick_name, d.trigger_avatar_url, d.trigger_encrypted_id, paid: true)
@@ -127,7 +131,7 @@ namespace ToyDash
    }
   }
   void AckFor(string id,bool result){Acknowledged++;LastInteraction=id;LastResult=result;outgoing.Enqueue(new Message{type="GAME_EVENT",timestamp=Now(),payload=new Payload{@event="GAME_TRIGGER_ACK",data=new Data{play_id=play,ack_data=new Ack{interaction_id=id,result=result,ack_timestamp=Now()}}}});}
-  void End(){Authenticated=false;authDeadline=0;if(string.IsNullOrEmpty(status))status="TikTok session ended. Restart the game from TikTok LIVE Studio.";}
+  void End(){LiveHitchAnalytics.EndLive(quitting?"quit":Authenticated?"connection_lost":"connect_failed");Authenticated=false;authDeadline=0;if(string.IsNullOrEmpty(status))status="TikTok session ended. Restart the game from TikTok LIVE Studio.";}
   async void BeginClose(bool normalExit)
   {
    if(closing)return;closing=true;End();
@@ -143,7 +147,7 @@ namespace ToyDash
   void OnGUI(){
         if(SheepHud.CinematicPlaying)return;
         if(!string.IsNullOrEmpty(status))GUI.Box(new Rect(20,20,600,55),status);}
-  void OnDestroy(){archive?.Dispose();Application.wantsToQuit-=WantsToQuit;cancel?.Cancel();socket?.Abort();socket?.Dispose();cancel?.Dispose();}
+  void OnDestroy(){if(LiveHitchAnalytics.Bridge==this){LiveHitchAnalytics.EndLive("bridge_destroyed");LiveHitchAnalytics.Bridge=null;}archive?.Dispose();Application.wantsToQuit-=WantsToQuit;cancel?.Cancel();socket?.Abort();socket?.Dispose();cancel?.Dispose();}
  }
 }
 

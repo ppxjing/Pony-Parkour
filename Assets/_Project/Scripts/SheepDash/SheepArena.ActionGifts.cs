@@ -62,6 +62,8 @@ namespace ToyDash
 
         internal void ResetActionGifts(bool resetCounts = true)
         {
+            foreach (int slot in new[] { PalmSlot, StarSlot, TornadoSlot, PillowSlot, ToyGiftQueue.BananaSlot })
+                LiveMetrics.Current?.Done(slot, int.MaxValue, interrupted: true);
             StopFlockPose();
             ResetPalms(resetCounts);
             if (resetCounts) carryBoost = 0;
@@ -254,6 +256,7 @@ namespace ToyDash
                             palmDentTime = Time.time;
                         }
                         GiftCue(PalmSlot);
+                        GiftStarted?.Invoke(PalmSlot, strike.Count);
                         if (orbit) orbit.ShakeForStomp();
 #if UNITY_EDITOR
                         LabApplied[PalmSlot] += strike.Count;
@@ -265,6 +268,7 @@ namespace ToyDash
                 if (strike.Age < PalmContact + .5f) continue;
                 RemoveHand(strike.First);
                 RemoveHand(strike.Second);
+                LiveMetrics.Current?.Done(PalmSlot, strike.Count);
                 palmStrikes.RemoveAt(i--);
             }
         }
@@ -301,6 +305,7 @@ namespace ToyDash
                     drop.Target.NextPathUpdate = 0;
                     EmitActionBurst(drop.Visual.position, hammer ? new Color(1f, .38f, .52f) : StarTrailColor(actionTime, drop.Target.Agent.GetInstanceID()), 20, Vector3.up, .32f, .8f);
                     actionDone[drop.Slot]++;
+                    GiftStarted?.Invoke(drop.Slot, 1);
                 }
                 else actionWaiting[drop.Slot]++;
                 Destroy(drop.Visual.gameObject);
@@ -328,6 +333,7 @@ namespace ToyDash
                     actionWaiting[TornadoSlot]--;
                     GiftCue(TornadoSlot);
                     actionDone[TornadoSlot]++;
+                    GiftStarted?.Invoke(TornadoSlot, 1);
                 }
             }
         }
@@ -447,7 +453,11 @@ namespace ToyDash
                 BeginStarBoost(playerCapsule.bounds, carryBoost);
                 carryBoost = 0;
             }
-            if (player.StarBoostActive && actionTime >= boostEnds) ClearPlayerStar(false);
+            if (player.StarBoostActive && actionTime >= boostEnds)
+            {
+                LiveMetrics.Current?.Done(StarSlot, int.MaxValue);
+                ClearPlayerStar(false);
+            }
             if (player.StarBoostActive) UpdateStarSprint();
             if (!HoldFieldStarts && actionWaiting[StarSlot] > 0)
             {
@@ -504,7 +514,11 @@ namespace ToyDash
             lastStarImpact = actionTime;
             boostEnds = extending ? boostEnds + 1f : actionTime + (remaining > 0 ? remaining : 1f);
             starGuardUntil = boostEnds + .5f;
-            if (remaining <= 0) actionDone[StarSlot]++;
+            if (remaining <= 0)
+            {
+                actionDone[StarSlot]++;
+                GiftStarted?.Invoke(StarSlot, 1);
+            }
             GiftCue(StarSlot);
             starVfx.Impact(bounds);
             if (!extending && candyStar && originalMaterials != null)
@@ -781,16 +795,21 @@ namespace ToyDash
         private void GiftRipple(Vector3 center, Color tint, bool inward = false)
         {
             if (!feedbackBurst) return;
-            for (int i = 0; i < 20; i++)
+            const int count = 16;
+            for (int i = 0; i < count; i++)
             {
-                float angle = i * Mathf.PI / 10;
+                float angle = i * (2 * Mathf.PI / count);
+                float phase = Mathf.Sin(3 * angle);
+                bool highlight = i % 4 == 0;
                 var radial = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
                 feedbackBurst.Emit(new ParticleSystem.EmitParams
                 {
                     position = center + radial * (inward ? 1.05f : .22f) + Vector3.up * .12f,
-                    velocity = radial * (inward ? -1.85f : 1.85f) + Vector3.up * 2.35f,
-                    startLifetime = .45f, startSize = i % 2 == 0 ? .15f : .09f,
-                    startColor = i % 5 == 0 ? Color.white : tint
+                    velocity = radial * (inward ? -1.85f : 1.85f) + Vector3.up * (2.35f + .24f * phase),
+                    startLifetime = .46f + .07f * phase,
+                    startSize = highlight ? .155f : .09f + .022f * phase,
+                    rotation = 18f * phase,
+                    startColor = highlight ? Color.Lerp(tint, Color.white, .72f) : tint
                 }, 1);
             }
         }
@@ -827,6 +846,8 @@ namespace ToyDash
             }
             var fx = Instantiate(feedbackBurst, parent);
             fx.name = "Pillow feathers";
+            var featherSize = fx.sizeOverLifetime;
+            featherSize.enabled = false;
             fx.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             fx.transform.localPosition = Vector3.zero;
             fx.transform.localRotation = Quaternion.identity;
@@ -897,8 +918,11 @@ namespace ToyDash
         private readonly List<Behaviour> cageObstacles = new();
         private readonly List<BoxCollider> cageWalls = new();
 
+        private int trackedPillows;
         private void ClearPillowPreview()
         {
+            if (trackedPillows > 0) LiveMetrics.Current?.Done(PillowSlot, trackedPillows);
+            trackedPillows = 0;
             if (orbit) orbit.PillowFocus = 0;
             if (player) player.PillowPressed = false;
             if (previewPillows)
@@ -1082,7 +1106,9 @@ namespace ToyDash
             {
                 var batch = pendingPillowCombos.Dequeue();
                 PreviewPillow(batch >= 50);
+                trackedPillows = batch;
                 actionDone[PillowSlot] += batch;
+                GiftStarted?.Invoke(PillowSlot, batch);
             }
             if (!previewPillows) return;
             if (pressingPillow) TickPillowPress();
@@ -1267,7 +1293,10 @@ namespace ToyDash
             for (int i = 0; i < giftPillows.Length; i++)
             {
                 if (pillowStarted[i] > 0f && actionTime - pillowStarted[i] >= 3f)
+                {
+                    LiveMetrics.Current?.Done(PillowSlot);
                     pillowStarted[i] = 0f;
+                }
 
                 if (!HoldFieldStarts && pillowStarted[i] == 0f && actionWaiting[PillowSlot] > 0 && placementAttempts < 2)
                 {
@@ -1292,6 +1321,7 @@ namespace ToyDash
                     pillowStarted[i] = Mathf.Max(actionTime, Mathf.Epsilon);
                     actionWaiting[PillowSlot]--;
                     actionDone[PillowSlot]++;
+                    GiftStarted?.Invoke(PillowSlot, 1);
                 }
                 Transform pillow = giftPillows[i];
                 if (!pillow) continue;
@@ -1407,6 +1437,7 @@ namespace ToyDash
                 if (age >= 2f)
                 {
                     Destroy(tornado.Root.gameObject);
+                    LiveMetrics.Current?.Done(TornadoSlot);
                     tornadoes.RemoveAt(i);
                     continue;
                 }

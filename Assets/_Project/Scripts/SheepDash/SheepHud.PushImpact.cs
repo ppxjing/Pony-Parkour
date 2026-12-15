@@ -22,8 +22,6 @@ namespace ToyDash
             private float pin;
             private Vector2 boundsMin,boundsMax;
             private bool live;
-            private static readonly Color ice=new Color32(32,236,255,255);
-            private static readonly Color fire=new Color32(255,57,122,255);
             public void ClearWaves()
             {
                 System.Array.Clear(waves,0,waves.Length);
@@ -85,8 +83,9 @@ namespace ToyDash
                     if(w.power==0 || age>=.84f) continue;
                     bool left=i%2==0;
                     float dir=left?1:-1;
-                    Color hue=left?ice:fire;
-                    Color hot=Color.Lerp(hue,Color.white,.78f);
+                    Color hue=PkColor(i%2);
+                    Color contrast=PkColor(1-i%2);
+                    Color hot=Color.Lerp(hue,contrast,.65f);
                     float strength=w.power*(i>=2?.52f:1);
                     float decay=strength*Mathf.Pow(1-age/.84f,2);
                     float from=-dir*455;
@@ -107,9 +106,9 @@ namespace ToyDash
                     Vector2 head=new(front,0), end=new(tail,0);
                     Vector2 y=Vector2.up*13;
                     Quad(head-y,head+y,end+y,end-y,Fade(hue,.92f*strength),Fade(hue,0));
-                    Quad(head-y*.35f,head+y*.35f,end+y*.35f,end-y*.35f,Fade(Color.white,strength),Fade(hot,0));
+                    Quad(head-y*.35f,head+y*.35f,end+y*.35f,end-y*.35f,Fade(contrast,strength),Fade(hot,0));
                     Halo(head,95,42,Fade(hue,decay),0);
-                    Halo(head,35,26,Fade(Color.white,decay),0);
+                    Halo(head,35,26,Fade(contrast,decay),0);
                     for(int j=0;j<4;j++)
                     {
                         float cx=front-dir*(10+28*j);
@@ -118,7 +117,7 @@ namespace ToyDash
                         for(int k=-1;k<=1;k+=2)
                         {
                             Vector2 wing=tip+new Vector2(-dir*10,k*13);
-                            Quad(tip,tip+back,wing+back,wing,Fade(Color.white,decay*1.5f),Fade(hot,decay));
+                            Quad(tip,tip+back,wing+back,wing,Fade(contrast,decay*1.5f),Fade(hot,decay));
                         }
                     }
                     float t=Mathf.Clamp01((age-.20f)/.64f);
@@ -135,7 +134,7 @@ namespace ToyDash
                         Vector2 p=center+u*(14+speed*t*(2-t))+Vector2.down*(t*t*65);
                         Vector2 v=new(-u.y,u.x);
                         float size=(1-t)*(j%3==0?4:2.3f);
-                        Color c=Fade(j%3==0?Color.white:hot,alpha*1.7f);
+                        Color c=Fade(j%3==0?contrast:hot,alpha*1.7f);
                         Quad(p+v*size,p+u*size*2,p-v*size,p-u*size*(3+j%5),c,Fade(hue,alpha));
                         if(j%3==0) Quad(p+u*size*.45f,p+v*size*2,p-u*size*.45f,p-v*size*2,c,c);
                     }

@@ -42087,6 +42087,7 @@ MonoBehaviour:
   chaseRanks: {fileID: 138650141}
   result: {fileID: 1054443095}
   polarity: {fileID: 242731729}
+  settingsPrefab: {fileID: 1801622744158923888, guid: b9bcea15fe4887c4a8a2b04d60ea37f1, type: 3}
   pauseScore: {fileID: 1000380425}
 --- !u!114 &1452699749
 MonoBehaviour:

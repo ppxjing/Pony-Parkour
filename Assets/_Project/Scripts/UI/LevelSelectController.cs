@@ -66,7 +66,7 @@ private void Awake()
             text.color = new Color(1f, 0.85f, 0.3f);
             text.raycastTarget = false;
             string previous = LevelStarProgress.Prerequisite(sceneName) == "Beach" ? "BEACH" : "KITCHEN";
-            text.text = "LOCKED\n" + previous + " STARS: 80%";
+            text.text = ToyDash.GameLanguage.T("Locked")+"\n" + previous + " "+ToyDash.GameLanguage.T("Stars")+" 80%";
         }
     }
 

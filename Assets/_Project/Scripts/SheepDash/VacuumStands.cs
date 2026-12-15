@@ -102,12 +102,15 @@ namespace ToyDash
             var draw = new RenderParams(wool) { camera = lens, shadowCastingMode = ShadowCastingMode.Off,
                 lightProbeUsage = LightProbeUsage.Off };
             var root = transform.localToWorldMatrix*Matrix4x4.Scale(Vector3.one*unit);
+            // Cull in clip space instead of calling Camera.WorldToViewportPoint for every seat.
+            var clip = lens.projectionMatrix*lens.worldToCameraMatrix*root;
             int count = 0;
             for (int row=1;row<=18;row++)
             {
                 float r = radius+1.18f+row*.91f;
                 int seats = Mathf.RoundToInt(2*Mathf.PI*r/.87f);
                 float entry = Mathf.SmoothStep(0,1,(age-.15f-row*.013f)/.38f);
+                if (entry <= 0) continue;
                 for (int i=0;i<seats;i++)
                 {
                     float angle = (i+row*.47f)*2*Mathf.PI/seats;
@@ -115,8 +118,9 @@ namespace ToyDash
                     // The far stands rise above the toys. The foreground stays low.
                     float lift = Mathf.Max(0,z)*row*.36f;
                     Vector3 p = new Vector3(x*r,lift,z*r);
-                    var screen = lens.WorldToViewportPoint(root.MultiplyPoint3x4(p));
-                    if (screen.z<=0 || screen.x<-.11f || screen.x>1.11f || screen.y<-.32f || screen.y>1.08f) continue;
+                    var point = clip*new Vector4(p.x,p.y,p.z,1);
+                    if (point.w<=0 || Mathf.Abs(point.x)>1.22f*point.w ||
+                        point.y< -1.64f*point.w || point.y>1.16f*point.w) continue;
                     float phase = i*1.71f+row*2.19f;
                     float beat = age*9+phase;
                     float wave = Mathf.Clamp01((sinceHit-row*.032f-.05f*Mathf.Sin(phase))/.48f);

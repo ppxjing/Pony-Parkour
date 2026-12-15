@@ -55,7 +55,8 @@ namespace ToyDash
 
         private bool introStation, introHit;
         private float chaseAge, hitAge;
-        internal bool IntroHitComplete => introHit && hitAge>=.62f;
+        // Leave time to read the sprint prompt even after an immediate hit.
+        internal bool IntroHitComplete => introHit && chaseAge>=3f && hitAge>=1.5f;
         internal bool IntroToyReady => toyBase && toyView && toyBall && toyTrail;
         internal bool IntroAtToy => toyNear && player.IsGrounded;
         internal bool IntroSeated => toySeated;
@@ -114,7 +115,7 @@ namespace ToyDash
                 flock[0]=sheep;
                 ShowContactFlash(pos,0);
                 JoinFollowerChain(sheep);
-                if(sheep.Model) sheep.Model.sharedMaterial=ViewerAppearance(sheep,teamModelMaterial);
+                if(!sheep.Dressed && sheep.Model) sheep.Model.sharedMaterial=ViewerAppearance(sheep,teamModelMaterial);
                 PlayContactFeedback(true,pos,false);
                 caught=true;
                 break;

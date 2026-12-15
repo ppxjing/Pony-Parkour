@@ -5,7 +5,7 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         // Each tier and combo expires independently. A weak refresh cannot extend a stronger buff.
-        private readonly float[,] flockTimes = new float[6, 10];
+        private readonly float[,] flockTimes = new float[6, ToyGiftQueue.FlockL];
         private readonly FlockPower[] powers = new FlockPower[2];
         private float nextFlockTrail;
         private float nextFlockNova;
@@ -13,12 +13,12 @@ namespace ToyDash
         {
             public int Tier, Combo;
             public float Strength;
-            public int Stage => Combo >= 10 ? 3 : Combo >= 5 ? 2 : Combo >= 3 ? 1 : 0;
+            public int Stage => Combo >= ToyGiftQueue.FlockL ? 3 : Combo >= ToyGiftQueue.FlockIntermediate ? 2 : Combo >= ToyGiftQueue.FlockM ? 1 : 0;
         }
 
         internal void QueueFlockPose(int lane, float seconds, int combo)
         {
-            int index = Mathf.Clamp(combo, 1, 10) - 1;
+            int index = Mathf.Clamp(combo, 1, ToyGiftQueue.FlockL) - 1;
             flockTimes[lane,index] = Mathf.Max(seconds, flockTimes[lane,index]);
             dropNext = lane % 2 != 0;
         }
@@ -28,7 +28,7 @@ namespace ToyDash
             powers[0] = powers[1] = default;
             rideRemaining = dropRemaining = 0;
             for (int lane = 0; lane < 6; lane++)
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < ToyGiftQueue.FlockL; i++)
             {
                 float left = flockTimes[lane,i];
                 if (left <= 0) continue;
@@ -36,7 +36,7 @@ namespace ToyDash
                 int side = lane % 2;
                 if (side == 0) rideRemaining = Mathf.Max(rideRemaining,left);
                 else dropRemaining = Mathf.Max(dropRemaining,left);
-                float strength = (.20f + .14f * (lane / 2) + .52f * i / 9f);
+                float strength = (.20f + .14f * (lane / 2) + .52f * i / (ToyGiftQueue.FlockL - 1f));
                 if (strength > powers[side].Strength)
                     powers[side] = new FlockPower { Tier = lane / 2, Combo = i + 1, Strength = strength };
             }
@@ -50,7 +50,7 @@ namespace ToyDash
             int layers = power.Tier + power.Stage;
             Color tint = dark ? new Color(1,.09f,.35f) : new Color(.1f,1,.87f);
             Color accent = dark ? new Color(.73f,.28f,1) : new Color(1,.8f,.15f);
-            // A ten-hit chain traces a five-point star around the player.
+            // A full chain traces a five-point star around the player.
             if (power.Stage == 3 && Time.time >= nextFlockNova)
             {
                 nextFlockNova = Time.time + .8f;

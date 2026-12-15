@@ -30,7 +30,13 @@ namespace ToyDash
 
         void OnDestroy()
         {
-            foreach (var item in resources) if (item) Destroy(item);
+            foreach (var item in resources) if (item) Release(item);
+        }
+
+        static void Release(Object item)
+        {
+            if (Application.isPlaying) Destroy(item);
+            else DestroyImmediate(item);
         }
 
         Material Paint(Color color, float metal = 0, float gloss = .54f)
@@ -55,7 +61,7 @@ namespace ToyDash
             var part = GameObject.CreatePrimitive(shape);
             var collider = part.GetComponent<Collider>();
             collider.enabled = false;
-            Destroy(collider);
+            Release(collider);
             part.transform.SetParent(parent, false);
             part.transform.localPosition = at;
             part.transform.localScale = size;

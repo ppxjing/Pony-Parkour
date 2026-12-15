@@ -14,10 +14,12 @@ namespace ToyDash
             {
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
                 int slot = giftQueue.LastAcceptedSlot;
+                if (paid) LiveMetrics.Current?.Enqueue(slot, count, Time.realtimeSinceStartupAsDouble);
+                LiveHitchAnalytics.Mark("gift_queued", paid ? "viewer" : "host", ToyGiftQueue.Commands[slot], count);
                 PreloadGift(slot);
                 if (paid && arena && arena.Round != null)
                     RecordPaidGift(slot, count, viewerId, name, avatar);
-                ShowReceipt(slot, count, name);
+                QueueReceipt(slot, count, name, viewerId);
                 return true;
             }
             if (count <= 0) return false;
@@ -55,18 +57,22 @@ namespace ToyDash
 
             if (Time.deltaTime > 0f && !arena.LikeChestPlaying && !arena.HoldFieldStarts && pendingLikeBoxes > 0)
             {
+                LiveHitchAnalytics.Mark("like_reward", "viewer", null, LikesPerBox);
                 arena.StartLikeChest();
                 pendingLikeBoxes--;
             }
 
             arena.TickLikeChest();
-            string progress = $"Likes {likeRemainder}/{LikesPerBox}";
-            string message = arena.LikeChestPlaying ? arena.LikeChestMessage : progress;
-            if (pendingLikeBoxes > 0) message += $"  ·  Queued ×{pendingLikeBoxes}";
+            string progress = $"{GameLanguage.T("Likes")} {likeRemainder}/{LikesPerBox}";
+            string message = arena.LikeChestPlaying ? GameLanguage.T(arena.LikeChestMessage) : progress;
+            if (pendingLikeBoxes > 0) message += $"  ·  {GameLanguage.T("Queued")} ×{pendingLikeBoxes}";
             if (likeBoxLabel.text != message) likeBoxLabel.text = message;
                     }
 
         private const int OwnerPrice = ToyGiftQueue.OwnerPrice;
+        private const int FlockSPrice = ToyGiftQueue.FlockS * ToyGiftQueue.FlockUnitPrice;
+        private const int FlockMPrice = ToyGiftQueue.FlockM * ToyGiftQueue.FlockUnitPrice;
+        private const int FlockLPrice = ToyGiftQueue.FlockL * ToyGiftQueue.FlockUnitPrice;
         private static readonly (string Name, int Price, int Slot)[] panelGifts = {
             ("Banana Peel", 1, ToyGiftQueue.BananaSlot), ("Star Boost", 1, 1), ("Pillow Cover", 1, ToyGiftQueue.PillowSlot),
             ("Bounce Bubble", 30, ToyGiftQueue.BubbleSlot), ("Name a Sheep", 30, 2),
@@ -75,9 +81,9 @@ namespace ToyDash
             ("Robot Vacuum", 299, ToyGiftQueue.VacuumSlot), ("Toy Train", ToyGiftQueue.TrainPrice, 17), ("Parcel Trap", 500, ToyGiftQueue.ParcelSlot),
             ("Black Hole", 1000, -1), ("Claw Machine", ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot), ("Giant Stomp", OwnerPrice, 19), ("Wake the Owner", OwnerPrice, ToyGiftQueue.WakeSlot),
             ("Giant Palm", 1, ToyGiftQueue.PalmSlot),
-            ("Purify Flock S", 10, 5), ("Darken Flock S", 10, 6),
-            ("Purify Flock M", 0, 11), ("Darken Flock M", 0, 12),
-            ("Purify Flock L", 0, 15), ("Darken Flock L", 0, 16)
+            ("Purify Flock S", FlockSPrice, 5), ("Darken Flock S", FlockSPrice, 6),
+            ("Purify Flock M", FlockMPrice, 11), ("Darken Flock M", FlockMPrice, 12),
+            ("Purify Flock L", FlockLPrice, 15), ("Darken Flock L", FlockLPrice, 16)
         };
 #if UNITY_EDITOR
         public static bool GiftHidden(int slot) => slot == ToyGiftQueue.PillowSlot;
@@ -140,7 +146,7 @@ namespace ToyDash
                 text.alignment = left ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
                 text.color = color;
                 text.raycastTarget = false;
-                text.text = value;
+                text.text = GameLanguage.T(value);
                 return text;
             }
 
@@ -175,7 +181,7 @@ namespace ToyDash
             magnet.image.sprite = null;
             magnet.colors = ColorBlock.defaultColorBlock;
             magnet.image.color = GiftMint;
-            Caption(magnet.transform, "Magnet  F10", 0, 0, 178, 27, Color.white);
+            Caption(magnet.transform, GameLanguage.T("Magnet!")+"  F10", 0, 0, 178, 27, Color.white);
             magnet.onClick.AddListener(PreviewMagnet);
             int[] rows = { 228, 362, 493, 623 };
             for (int i = 0; i < panelGifts.Length; i++)
@@ -219,7 +225,7 @@ namespace ToyDash
                     Caption(tile.transform, gift.Name, -49, 0, 165, 24, GiftInk);
                     if (lane >= 0)
                     {
-                        Caption(tile.transform, pushPoints[lane / 2] + " pts", 83, 0, 105, 22, GiftInk);
+                        Caption(tile.transform, pushPoints[lane / 2].ToString(), 83, 0, 105, 22, GiftInk);
                         continue;
                     }
                     Coin(tile.transform, 50, 0, 32);
@@ -273,7 +279,7 @@ namespace ToyDash
                 b.GetComponentInChildren<Text>(true).color = active ? Color.white : b.interactable ? GiftInk : Color.grey;
             }
             int count = giftMultipliers[selectedMultiplier];
-            giftSummary.text = $"{gift.Name} ×{count}";
+            giftSummary.text = $"{GameLanguage.T(gift.Name)} ×{count}";
             giftTotal.text = gift.Price > 0 ? (gift.Price * count).ToString() : "—";
         }
 

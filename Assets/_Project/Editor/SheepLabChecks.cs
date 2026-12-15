@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ToyDash;
 using UnityEngine;
 
@@ -9,6 +10,7 @@ internal static class SheepLabChecks
     {
         int total = 0, failures = 0;
         foreach (var test in new (string name, int mask, int bubbles, int[] slots)[] {
+            ("stationaryParcels", 4, 0, new[]{23,23,23}),
             ("field", 7, 0, new[]{17,21,23}),
             ("deep", 12, 50, new[]{3,23}),
             ("deepField", 15, 50, new[]{17,21,23,3}),
@@ -70,6 +72,8 @@ internal static class SheepLabChecks
             if (!injected || h.LabWaiting != 0 || a.LabFieldBusy || !overlap || (expected[22] > 0 && !duel))
                 problem += " incomplete/overlap";
             if (a.LabBoxesSent != expected[23] || a.LabEmptyBoxes != 0) problem += " missing or empty box";
+            if (test.name == "stationaryParcels" && a.LabMaxParcels != 3)
+                problem += " three parcels did not overlap";
             if (problem != null) failures++;
             Debug.Log($"MIX {test.name} elapsed={Time.time-start:F1} overlap={overlap} seen={seen} withField={peak} packed={a.LabPacked} sent={a.LabBoxesSent} empty={a.LabEmptyBoxes} maxTrains={trains} maxBoxes={a.LabMaxParcels} trainHit={hit} dx={moved:F1} waiting={h.LabWaiting} issue={problem ?? "none"}");
         }
@@ -406,10 +410,10 @@ internal static class SheepLabChecks
         q.Enqueue("Gift05", 1, "Alex", null, "b");
         Check(q.LabPendingBatches == 2 && q.LabWaiting == 11, "同一观众合批，同名不同观众隔离");
         q.LabClear();
-        q.Enqueue("BounceBubble", 30, "Kai", null, "k");
-        q.Enqueue("BounceBubble", 20, "Kai", null, "k");
+        q.Enqueue("BounceBubble", 6, "Kai", null, "k");
+        q.Enqueue("BounceBubble", 4, "Kai", null, "k");
         q.Enqueue("BounceBubble", 1, "Kai", null, "k");
-        Check(q.LabPendingBatches == 2 && q.LabWaiting == 51, "泡泡合批满五十后保留后续份数");
+        Check(q.LabPendingBatches == 2 && q.LabWaiting == 11, "泡泡合批满十后保留后续份数");
         q.LabClear();
         order.Clear();
         q.Enqueue("OwnerFoot", 1);
@@ -527,6 +531,18 @@ internal static class SheepLabChecks
     internal static IEnumerator<string> DiceModels(SheepArena arena, SheepHud hud)
     {
         hud.LabRestart();
+        string[] senders = { "Luna", "Mia", "StarryNight_2026", "Kai", "Ivy", "Noah", "Echo", "Sora", "Olivia", "Leo" };
+        for (int i = 0; i < senders.Length; i++)
+            if (!hud.ReceiveLiveGift(i < 5 ? "hunter_dice" : "prey_dice", 1, senders[i], null))
+                throw new InvalidOperationException("Dice sender queue failed");
+        while (hud.LabDone(7) < 5 || hud.LabDone(8) < 5) yield return "Dice senders";
+        yield return "Dice sender render";
+        foreach (string sender in senders)
+            if (!UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)
+                .Any(t => t.isActiveAndEnabled && t.transform.parent.name == "Sender" && t.text.StartsWith(sender.Substring(0, 2))))
+                throw new InvalidOperationException("Missing die sender " + sender);
+        ToyDashSmoke.Capture("dice-senders");
+        hud.LabRestart();
         if (!hud.ReceiveLiveGift("hunter_dice", 1, "Hunter Tester", null) ||
             !hud.ReceiveLiveGift("prey_dice", 10, "Prey Tester", null))
             throw new InvalidOperationException("骰子入队失败");
@@ -546,6 +562,8 @@ internal static class SheepLabChecks
             !hud.ReceiveLiveGift("hunter_dice", 1, "Viewer", null))
             throw new InvalidOperationException("冠名和净化骰子入队失败");
         while (hud.LabDone(7) == 0) yield return "等待冠名期间净化骰子结算";
+        float flightDeadline = Time.time + 1.5f;
+        while (round.Darkness > 1980 && Time.time < flightDeadline) yield return "Dice score flight";
         if (hud.LabDone(2) != 27 || round.Darkness > 1980 || round.Side != Polarity.Chase ||
             round.SwitchRemaining < SheepRound.WarningSeconds - 1f)
             throw new InvalidOperationException("冠名期间骰子越线未立即预警");
@@ -626,10 +644,11 @@ internal static class SheepLabChecks
         Require(a.BubbleFlightSeconds > 3.5f && a.BubbleFlightSeconds <= 4f && !a.LabOceanActive, "单送飞行四秒");
         Require(h.ReceiveLiveGift("弹飞泡泡", 10, "Flight Tester", null), "十连接收");
         while (a.ActiveBubbleSender != "Flight Tester") yield return "等待十连合并生效";
-        Require(a.BubbleFlightSeconds > 4.5f && a.BubbleFlightSeconds <= 5f && a.LabOceanActive, "十连海洋世界五秒");
+        Require(a.BubbleFlightSeconds > 9.5f && a.BubbleFlightSeconds <= 10f && a.LabOceanActive &&
+            a.ProtectionSeconds == a.BubbleFlightSeconds, "十连海洋世界、飞行和保护同步十秒");
         Require(h.ReceiveLiveGift("bounce_bubble", 50, "Flock Tester", null), "五十连接收");
-        while (a.ActiveBubbleSender != "Flock Tester") yield return "等待五十连合并生效";
-        Require(a.BubbleFlightSeconds > 9.5f && a.BubbleFlightSeconds <= 10f && a.LabOceanActive, "五十连海洋世界十秒");
+        while (a.ActiveBubbleSender != "Flock Tester") yield return "等待大额泡泡首批生效";
+        Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds > 9.5f && a.BubbleFlightSeconds <= 10f && a.LabOceanActive, "大额泡泡首批按十连生效");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重新生成回归测试羊群";
         while(r.Score==0)

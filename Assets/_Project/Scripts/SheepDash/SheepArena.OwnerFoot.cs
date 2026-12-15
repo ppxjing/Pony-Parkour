@@ -10,6 +10,7 @@ namespace ToyDash
         private Mesh impactMesh;
         private Material impactInk;
         private Transform inkSpace;
+        private Matrix4x4 inkFromWorld;
         private readonly List<Vector3> inkPoints = new(8192);
         private readonly List<Color32> inkColors = new(8192);
         private readonly List<int> inkFaces = new(12288);
@@ -42,9 +43,9 @@ namespace ToyDash
         {
             Vector3 normal=Vector3.Cross(b-a,Vector3.Cross(fxRight,fxUp)).normalized;
             int n=inkPoints.Count;
-            a=inkSpace.InverseTransformPoint(a);
-            b=inkSpace.InverseTransformPoint(b);
-            normal=inkSpace.InverseTransformVector(normal);
+            a=inkFromWorld.MultiplyPoint3x4(a);
+            b=inkFromWorld.MultiplyPoint3x4(b);
+            normal=inkFromWorld.MultiplyVector(normal);
             inkPoints.Add(a-normal*start); inkPoints.Add(a+normal*start);
             inkPoints.Add(b+normal*end); inkPoints.Add(b-normal*end);
             color.a=Mathf.Clamp01(opacity);
@@ -225,21 +226,24 @@ namespace ToyDash
 
         private void BlastLobe(Vector3 p, Quaternion spin, Vector3 scale, Color shade, Color light, bool taper = false)
         {
+            // Each lobe shares the same topology. Grow the index cache only at a new peak.
             int start = blastVertices.Count;
+            if (start / blastHull.Length == blastIndices.Count / blastHullFaces.Length)
+                foreach (int index in blastHullFaces) blastIndices.Add(start + index);
+            var localToInk = inkFromWorld * Matrix4x4.TRS(p, spin, scale);
+            var heatAxis = Quaternion.Inverse(spin) * new Vector3(.18f, -.6f, 0);
             foreach (var v in blastHull)
             {
-                Vector3 normal = spin * v;
-                Vector3 local = Vector3.Scale(v, scale);
+                Vector3 local = v;
                 if (taper)
                 {
                     local.x *= 1 - v.y * .86f;
                     local.z *= 1 - v.y * .86f;
                 }
-                blastVertices.Add(inkSpace.InverseTransformPoint(p + spin * local));
-                float heat = Mathf.Clamp01(.48f - normal.y * .6f + normal.x * .18f);
+                blastVertices.Add(localToInk.MultiplyPoint3x4(local));
+                float heat = Mathf.Clamp01(.48f + Vector3.Dot(heatAxis, v));
                 blastColors.Add(Color.Lerp(shade, light, heat));
             }
-            foreach (int index in blastHullFaces) blastIndices.Add(start + index);
         }
 
         private void FootExplosion(Vector3 origin, float t, int seed, int jets, float size)
@@ -302,7 +306,6 @@ namespace ToyDash
         {
             blastVertices.Clear();
             blastColors.Clear();
-            blastIndices.Clear();
             int hit = gift.StompIndex;
             if (hit == SkyKick + 1 || hit == FootHits.Length)
                 FootExplosion(gift.Origin, elapsed / .74f, hit, 10, hit == FootHits.Length ? 2.65f : 1.36f);
@@ -318,7 +321,7 @@ namespace ToyDash
             if (blastVertices.Count == 0) return;
             blastMesh.SetVertices(blastVertices);
             blastMesh.SetColors(blastColors);
-            blastMesh.SetTriangles(blastIndices, 0);
+            blastMesh.SetTriangles(blastIndices, 0, blastVertices.Count / blastHull.Length * blastHullFaces.Length, 0);
         }
 
         private void DrawFormationSparks(float age)
@@ -349,6 +352,7 @@ namespace ToyDash
             fxRight=view.transform.right;
             fxUp=view.transform.up;
             inkPoints.Clear(); inkColors.Clear(); inkFaces.Clear();
+            inkFromWorld = inkSpace.worldToLocalMatrix;
             DrawFootBlasts(gift, elapsed);
             int hit=gift.StompIndex;
             bool final=hit==FootHits.Length;
@@ -459,6 +463,9 @@ namespace ToyDash
         internal float FootClock { get; private set; }
         internal string FootSender, FootAvatar;
         internal float FootPulse;
+        private const int StormHits = 47;
+        private const int StormPoints = 20;
+        internal event System.Action<Vector3, int, string, string> OuterFootImpact;
         private int stormLanded;
         private int stormGroup;
         private Quaternion stormFacing;
@@ -489,7 +496,7 @@ namespace ToyDash
             return node;
         }
 
-        private void BeginFootStorm(GiftEffect gift)
+        private void PrepareFootStorm()
         {
             if (!stormRoot)
             {
@@ -503,6 +510,11 @@ namespace ToyDash
                 finalMark = StormNode(false);
                 for (int i=0;i<stormFeet.Length;i++) stormFeet[i]=StormNode(true);
             }
+            stormRoot.SetActive(false);
+        }
+
+        private void BeginFootStorm(GiftEffect gift)
+        {
             impactMesh.Clear();
             blastMesh.Clear();
             stormRoot.SetActive(true);
@@ -521,7 +533,7 @@ namespace ToyDash
             FootClock = FootPulse = 0;
             if (orbit) orbit.FootWide = orbit.FootFinal = 0;
             if (feedbackAudio != null) feedbackAudio.FootHush = 0;
-            if (!stormRoot) return;
+            if (!stormRoot || !stormRoot.activeSelf) return;
             stormRoot.SetActive(false);
             finalMark.stamp.gameObject.SetActive(false);
             foreach (var foot in stormFeet)
@@ -571,7 +583,7 @@ namespace ToyDash
             if (feedbackAudio!=null) feedbackAudio.FootHush=Ramp(12.63f,12.91f,age)*(1-Ramp(14.24f,14.9f,age));
             var facing=Quaternion.LookRotation(ViewForward());
             int landed=0;
-            for (int i=0;i<47;i++)
+            for (int i=0;i<StormHits;i++)
             {
                 float t=age-StormBeat(i);
                 if (t>=0) landed++;
@@ -580,6 +592,10 @@ namespace ToyDash
                 float end=i<23 ? .82f : 12.94f-StormBeat(i);
                 if (t>end)
                 {
+                    // A slow frame can skip the entire shoe animation.
+                    if (i >= stormLanded)
+                        OuterFootImpact?.Invoke(view ? view.WorldToScreenPoint(ground) : Vector3.zero,
+                            StormPoints, gift.Name, gift.Avatar);
                     if (foot.cue==i)
                     {
                         foot.cue=-1;
@@ -606,10 +622,12 @@ namespace ToyDash
                     foot.stamp.position=point+Vector3.up*.055f;
                     foot.shoe.rotation=stormFacing*Quaternion.Euler(0,delta.x>0 ? -106 : 106,0);
                 }
-                // The outer shoes illustrate the same penalty as the main beats.
-                // Emit once per landing, even if several cues crossed in this frame.
-                if (t >= 0 && i >= stormLanded && view)
-                    FlyGiftSheep(view.WorldToScreenPoint(foot.stamp.position + Vector3.up * .8f), true);
+                if (t >= 0 && i >= stormLanded)
+                {
+                    Vector3 screen = view ? view.WorldToScreenPoint(foot.stamp.position + Vector3.up * .8f) : Vector3.zero;
+                    if (view) FlyGiftSheep(screen, true);
+                    OuterFootImpact?.Invoke(screen, StormPoints, gift.Name, gift.Avatar);
+                }
                 float retract=Ramp(i<23 ? .24f : end-.32f,end,t);
                 float size=i<7 ? 1.08f : i<23 ? 1.26f : 1.44f;
                 float squash=.16f*(1-Ramp(0,.16f,t))*Ramp(-.06f,0,t);

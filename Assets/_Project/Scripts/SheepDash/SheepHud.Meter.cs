@@ -60,7 +60,7 @@ namespace ToyDash
             public int LaunchFrame;
             public long Delta;
             public float Age;
-            public Vector2? DieOrigin, SheepOrigin;
+            public Vector2? PopupOrigin, SheepOrigin;
             public string Name, Avatar;
         }
 
@@ -101,23 +101,22 @@ namespace ToyDash
         }
 
         private readonly PushIndicator[] pushButtons = new PushIndicator[2];
-        private const int ButtonFlights = 8, RainFlights = 8;
+        private const int ButtonFlights = 8, RainFlights = 20;
         // The last five slots per side belong to the dice, independent of button bursts.
-        private readonly PushFlight[,] flights = new PushFlight[2, ButtonFlights + RainFlights + 5];
+        private const int SlotFlightStart = ButtonFlights + 5 + RainFlights, SlotFlights = 3;
+        private readonly PushFlight[,] flights = new PushFlight[2, SlotFlightStart + SlotFlights];
 
         private void BuildPushButtons(RectTransform board,HunterHudView v)
         {
             for (int side = 0; side < 2; side++)
             {
-                bool dark = side == 1;
-                Color tint = dark ? new Color32(255,113,108,255) : new Color32(105,231,221,255);
                 pushButtons[side] = new PushIndicator(v,side);
-                for (int j = 0; j < ButtonFlights + RainFlights; j++)
+                for (int j = 0; j < ButtonFlights + RainFlights + SlotFlights; j++)
                 {
                     var label = BoardLabel(board,"",0,0,235,62,43);
-                    label.color = tint;
+                    label.color = PkColor(side);
                     var outline = label.gameObject.AddComponent<Outline>();
-                    outline.effectColor = BoardInk;
+                    outline.effectColor = PkColor(1-side);
                     outline.effectDistance = new Vector2(4,-4);
                     label.gameObject.SetActive(false);
                     flights[side,j < ButtonFlights ? j : j+5] = new PushFlight { Label = label };
@@ -150,7 +149,7 @@ namespace ToyDash
             int side = delta > 0 ? 1 : 0;
             // Dedicated pool so ordinary pushes and dice cannot steal a sheep's origin.
             var flight = flights[side,ButtonFlights+5];
-            for (int i=ButtonFlights+5;i<flights.GetLength(1);i++)
+            for (int i=ButtonFlights+5;i<SlotFlightStart;i++)
             {
                 var candidate = flights[side,i];
                 if (candidate.Delta==0) { flight=candidate; break; }
@@ -207,8 +206,8 @@ namespace ToyDash
         {
             var rect = f.Label.rectTransform;
             var parent = rect.parent;
-            bool die = f.DieOrigin.HasValue;
-            Vector2 start = f.DieOrigin ?? (Vector2)parent.InverseTransformPoint(pushButtons[side].Root.position);
+            bool popup = f.PopupOrigin.HasValue;
+            Vector2 start = f.PopupOrigin ?? (Vector2)parent.InverseTransformPoint(pushButtons[side].Root.position);
             Vector2 end = parent.InverseTransformPoint(pkScore[side].rectTransform.position);
             if (f.SheepOrigin.HasValue)
             {
@@ -218,21 +217,23 @@ namespace ToyDash
                 rect.anchoredPosition = Vector2.Lerp(f.SheepOrigin.Value+Vector2.up*43*rise,end,fly*fly)
                     + new Vector2(45,95)*arc;
                 rect.localScale = Vector3.one*(.46f+.19f*Mathf.Sin(rise*Mathf.PI)-.20f*fly);
-                f.Label.color = Color.Lerp(new Color(1,.89f,.24f),side == 0 ? new Color(.35f,1,.95f) : new Color(1,.44f,.42f),rise);
+                f.Label.color = Color.Lerp(Color.gray,PkColor(side),rise);
                 return;
             }
-            float pop = Mathf.Clamp01((f.Age - (die ? 0 : PressLead)) / PopTime);
+            float pop = Mathf.Clamp01((f.Age - (popup ? 0 : PressLead)) / PopTime);
             float travel = Mathf.InverseLerp(PressLead + PopTime, FlightTime, f.Age);
             float inward = side == 0 ? 1 : -1;
-            // Dice rise above their own face before joining the same arc as button pushes.
-            Vector2 lift = die
+            // Dice and slot scores rise in place before joining the same arc as button pushes.
+            Vector2 lift = popup
                 ? start + Vector2.up * (16 * pop)
-                : start + new Vector2(inward * 118 * Mathf.SmoothStep(0,1,pop),
+                : start + new Vector2(inward * Mathf.SmoothStep(48,205,pop * 1.6f),
                     14 + 68 * pop + 9 * Mathf.Sin(Mathf.PI * pop));
             rect.anchoredPosition = Vector2.Lerp(lift, end, travel * travel)
                 + Vector2.right * (inward * 115 * Mathf.Sin(Mathf.PI * travel));
-            float size = die ? .9f : Mathf.Lerp(.38f,.62f,Mathf.Log10(1 + System.Math.Abs(f.Delta)) / 3.48f);
-            rect.localScale = Vector3.one * size * (.52f + .48f*pop + .45f*Mathf.Sin(Mathf.PI*pop) - .38f*travel);
+            // Keep small pushes legible at phone scale. Scale the outline with the digits.
+            float size = popup ? .9f : Mathf.Lerp(.72f,.8f,Mathf.Log10(1 + System.Math.Abs(f.Delta)) / 3.48f);
+            float initial = popup ? .52f : .7f;
+            rect.localScale = Vector3.one * size * (Mathf.Lerp(initial,1f,pop) + .45f*Mathf.Sin(Mathf.PI*pop) - .38f*travel);
         }
 
         private void AdvancePushFlights()
@@ -244,7 +245,7 @@ namespace ToyDash
                     var f = flights[side,j];
                     if (f.Delta == 0 || f.LaunchFrame == Time.frameCount) continue;
                     f.Age += Time.deltaTime;
-                    if (!f.SheepOrigin.HasValue && !f.DieOrigin.HasValue && f.Age < PressLead) continue;
+                    if (!f.SheepOrigin.HasValue && !f.PopupOrigin.HasValue && f.Age < PressLead) continue;
                     if (f.Age < FlightTime)
                     {
                         if (!f.Label.gameObject.activeSelf) f.Label.gameObject.SetActive(true);
@@ -278,8 +279,6 @@ namespace ToyDash
             chatRun = chatCatch = frameRun = frameCatch = 0;
             frameName = frameAvatar = null;
             DispatchGifts();
-            bubbleSender = arena.BubbleSender;
-            bubbleSenderAvatar = arena.BubbleAvatar;
             UpdateAudienceEffects(round);
             AdvancePushFlights();
             AdvanceTimedPushes();
@@ -346,7 +345,7 @@ namespace ToyDash
         {
             if (kingDisplayed!=r.King) CreditKing(kingDisplayed,r,null,null);
             DrawPkBar(r);
-            string state=r.King ? "KING -5  ·  "+arena.KingAction : r.Enraged ? "RAGE II" : "";
+            string state=r.King ? "-5  ·  "+GameLanguage.T(arena.KingAction) : "";
             warning.rectTransform.sizeDelta=new Vector2(390,90);
             sideLabel.text=state+(r.King && !string.IsNullOrEmpty(summoner) ? "  ·  "+summoner : "");
             meterText.text = flash > 0 ? change : "";

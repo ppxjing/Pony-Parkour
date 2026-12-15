@@ -69,6 +69,10 @@ public static class ToyDashIntroSmoke
         SessionState.SetBool(Pending,true);
         EditorApplication.EnterPlaymode();
     }
+    static int approachFrame;
+    static float sprintSeen, hitSeen;
+    static Vector3 approachCamera;
+    static float approachDrift;
     static void Check()
     {
         if(!EditorApplication.isPlaying || Time.time<next || Time.frameCount<5) return;
@@ -89,6 +93,7 @@ public static class ToyDashIntroSmoke
                 keyboard=InputSystem.AddDevice<Keyboard>("Intro Test");
                 mouse=InputSystem.AddDevice<Mouse>("Intro test mouse");
                 click=atBox=warningShot=chaseShot=false;
+                sprintSeen=hitSeen=-1;
                 held=default;
                 InputSystem.onBeforeUpdate+=FeedInput;
                 Press("phoneHit");
@@ -99,10 +104,62 @@ public static class ToyDashIntroSmoke
                 float expected=Lines[stage-2];
                 float now=(float)typeof(SheepHud).GetField("callTime",Flags).GetValue(hud);
                 if(arena.Round.Status==RoundStatus.Playing || arena.Round.Score!=0) throw new System.Exception("Early start");
+                if(now==11 || now==17)
+                {
+                    var labels=Panel("hintBar").GetComponentsInChildren<UnityEngine.UI.Text>();
+                    if(!System.Array.Exists(labels,l=>l.text=="WASD") || !System.Array.Exists(labels,l=>l.text=="Shift"))
+                        throw new System.Exception("Missing simultaneous movement prompts");
+                }
+                if(now>=21.5f && now<34)
+                {
+                    var flock=(System.Collections.IList)typeof(SheepArena).GetField("flock",Flags).GetValue(arena);
+                    var lead=flock[0];
+                    var halo=(Transform)lead.GetType().GetField("Halo").GetValue(lead);
+                    var skin=(SkinnedMeshRenderer)lead.GetType().GetField("Model").GetValue(lead);
+                    bool dressed=now<31.5f;
+                    if(!halo || halo.gameObject.activeInHierarchy!=dressed ||
+                       (skin.sharedMesh==Resources.Load<Mesh>("ToyDash/FollowerBonnet"))!=dressed ||
+                       skin.sharedMaterials.Length!=(dressed?2:1))
+                        throw new System.Exception("Unexpected follower outfit at "+now);
+                }
                 if(now>=29.5f && now<31.5f && !warningShot){warningShot=true; ScreenCapture.CaptureScreenshot("Logs/intro-warning.png");}
-                if(now>=32.3f && now<34 && !chaseShot){chaseShot=true; ScreenCapture.CaptureScreenshot("Logs/intro-chase.png");}
+                if(now>=31.5f && now<34)
+                {
+                    var key=(UnityEngine.UI.Text)typeof(SheepHud).GetField("actionKey",Flags).GetValue(hud);
+                    if(!key.isActiveAndEnabled || key.text!="Shift") throw new System.Exception("Missing sprint prompt");
+                    if(sprintSeen<0) sprintSeen=Time.time;
+                    if(now>=32.3f && !chaseShot){chaseShot=true; ScreenCapture.CaptureScreenshot("Logs/intro-chase.png");}
+                    if(hitSeen<0 && (bool)typeof(SheepArena).GetField("introHit",Flags).GetValue(arena))
+                    {
+                        hitSeen=Time.time;
+                        ScreenCapture.CaptureScreenshot("Logs/intro-after-hit.png");
+                    }
+                }
+                if(now==34)
+                {
+                    Record($"Sprint prompt observed {Time.time-sprintSeen:F2}s, after hit {Time.time-hitSeen:F2}s");
+                    // Allow for the polling interval.
+                    if(hitSeen<0 || Time.time-sprintSeen<2.7f || Time.time-hitSeen<1.2f || Panel("hintBar").gameObject.activeInHierarchy)
+                        throw new System.Exception("Unexpected sprint prompt duration");
+                }
                 if(expected==44 && now<44 && !atBox)
                 {
+                    // Let the orbit settle against the starting crate before teleporting.
+                    var cameraPosition=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonOrbitCamera>().transform.position;
+                    if(approachFrame<0)
+                    {
+                        approachFrame=Time.frameCount;
+                        approachCamera=cameraPosition;
+                        approachDrift=0;
+                    }
+                    approachDrift=Mathf.Max(approachDrift,Vector3.Distance(cameraPosition,approachCamera));
+                    if(Time.frameCount-approachFrame<30)
+                    {
+                        next=Time.time;
+                        return;
+                    }
+                    Record($"Stationary intro camera drift {approachDrift:F4} m");
+                    if(approachDrift>.08f) throw new System.Exception("Unstable intro camera at crate");
                     var station=(Transform)typeof(SheepArena).GetField("toyBase",Flags).GetValue(arena);
                     var motor=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonMotor>();
                     // Isolate station interaction from platform traversal.
@@ -120,6 +177,7 @@ public static class ToyDashIntroSmoke
                 }
                 if(now!=expected) throw new System.Exception($"Expected {expected}, got {now}");
                 VerifyCue(now);
+                if(now==41.8f) { approachFrame=-1; next=Time.time+.6f; }
                 if(now==41.8f || now==44)
                 {
                     var cam=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonOrbitCamera>();
@@ -161,6 +219,12 @@ public static class ToyDashIntroSmoke
         if(demo==null || demo.Side!=(cue<31.5f ? Polarity.Catch : Polarity.Chase))
             throw new System.Exception("Unexpected role at "+cue);
         int gain=demo.SheepCount-SheepRound.StartingSheep;
+        if(cue>=41.8f && cue<51)
+        {
+            var score=(UnityEngine.UI.Text)typeof(SheepHud).GetField("score",Flags).GetValue(hud);
+            if(!score.isActiveAndEnabled || score.text!=demo.SheepCount.ToString())
+                throw new System.Exception($"Missing or stale sheep count at {cue}, expected {demo.SheepCount}");
+        }
         if(cue>=46.5f ? gain<1 || gain>6 : gain!=(cue>=21.5f && cue<31.5f ? 1 : 0))
             throw new System.Exception($"Unexpected flock at {cue}, gain={gain}");
         if(cue==46.5f) Record("Sheep recovered "+gain);

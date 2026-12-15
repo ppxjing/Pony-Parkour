@@ -377,11 +377,11 @@ namespace ToyDash
                     ScaleMode.ScaleToFit, true, 0, ink, 0, 0);
                 GUI.DrawTexture(ring, toyRing, ScaleMode.ScaleToFit, true, 0,
                     toyAimValid ? new Color(.35f,1f,.91f) : new Color(1,.32f,.42f), 0, 0);
-                Plate($"LMB Fire   {ammo}    F Exit", Screen.width - 4*h, Screen.height - 1.6f*h, toyIcon);
+                Plate($"LMB {GameLanguage.T("Fire")}   {ammo}    F {GameLanguage.T("Exit")}", Screen.width - 4*h, Screen.height - 1.6f*h, toyIcon);
             }
             else if (toyNear)
             {
-                string prompt = !available ? "Unlocks in RUN mode" : left > 0 ? "Reloading  "+ammo : "F  Use Toy Cannon  "+ammo;
+                string prompt = !available ? GameLanguage.T("Run mode only") : left > 0 ? GameLanguage.T("Reloading")+"  "+ammo : "F  "+GameLanguage.T("Use Toy Cannon")+"  "+ammo;
                 Plate(prompt, cx, Screen.height*.72f, toyIcon);
             }
             else if (available)
@@ -393,7 +393,7 @@ namespace ToyDash
             if (toyNotice > 0)
             {
                 style.normal.textColor = new Color32(173,38,68,255);
-                Plate("Out of ammo!", cx, Screen.height*.31f, null, true);
+                Plate(GameLanguage.T("Out of ammo!"), cx, Screen.height*.31f, null, true);
             }
         }
     }

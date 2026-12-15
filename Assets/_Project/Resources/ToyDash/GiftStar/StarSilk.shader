@@ -28,7 +28,19 @@ Shader "ToyDash/Star Silk"
                 float d = abs(p.y);
                 float3 color = i.tint.rgb;
                 float core, glow;
-                if (_Shape > 1.5)
+                if (_Shape > 2.5)
+                {
+                    // Four tapered points, a pearl centre and a soft tinted halo.
+                    float2 q = abs(p) * float2(1.22, 1);
+                    float star = q.x + q.y + 5 * q.x * q.y;
+                    float aa = clamp(fwidth(star), .055, .24);
+                    core = 1 - smoothstep(.82-aa, .82+aa, star);
+                    float r = length(p);
+                    glow = saturate(1-r);
+                    glow *= glow;
+                    color = lerp(color, float3(1,1,.94), 1-smoothstep(.04,.36,r));
+                }
+                else if (_Shape > 1.5)
                 {
                     float r = length(p);
                     float angle = atan2(p.x, p.y);

@@ -19,6 +19,17 @@ namespace ToyDash
         private string vacuumName, vacuumResult;
         private Texture2D vacuumPortrait;
         private Material vacuumLineMaterial;
+        // Start disk reads before the first gift, including the HUD shown a second into the entrance.
+        void PreloadVacuumAssets()
+        {
+            foreach (var name in new[] { "Ring", "FinalBlast", "Inferno", "Sparks", "Armor" })
+                Resources.LoadAsync<Shader>("ToyDash/Vacuum"+name);
+            foreach (var name in new[] { "Boom", "Cheer", "Crash", "Rally" })
+                Resources.LoadAsync<AudioClip>("ToyDash/Vacuum"+name);
+            foreach (var path in new[] { "RoundResults/Trophy", "HunterHUD/PK/Mood0", "HunterHUD/PK/Mood4",
+                "HunterHUD/PK/ModeSheep", "ToyDash/ViewerAvatar" })
+                Resources.LoadAsync<Texture2D>(path);
+        }
         internal bool VacuumActive => vacuumRoot;
         internal void QueueVacuum(string sender, string avatar) => vacuumQueue.Enqueue((sender, avatar));
 
@@ -84,7 +95,10 @@ namespace ToyDash
         private void BeginVacuum()
         {
             LeaveToyStation();
+            // Conversation updates pause during the duel, leaving existing bubbles frozen.
+            HideConversationBubbles();
             var gift = vacuumQueue.Dequeue();
+            GiftStarted?.Invoke(ToyGiftQueue.VacuumSlot, 1);
             vacuumName = string.IsNullOrWhiteSpace(gift.name) ? "Viewer" : gift.name;
             vacuumReturn = player.transform.position;
             vacuumFacing = player.transform.rotation;
@@ -110,7 +124,7 @@ namespace ToyDash
             if (rider) rider.RidingVacuum = true;
             GiftCue(ToyGiftQueue.VacuumSlot);
             hostVelocity = viewerVelocity = Vector3.zero;
-            vacuumSeconds = 10;
+            vacuumSeconds = DuelDuration;
             dashLeft = dashCooldown = 0;
             timedOut = launched = landed = false;
             hostMargin = viewerMargin = arenaRadius*.52f;
@@ -141,6 +155,8 @@ namespace ToyDash
                 if (vacuumQueue.Count == 0 || !view) return false;
                 BeginVacuum();
             }
+            // The duel skips UpdateConversation, which normally advances these animations.
+            UpdateCatchPops();
             if (orbit) orbit.enabled = false;
             player.enabled = false;
             float dt = Time.deltaTime;
@@ -160,7 +176,7 @@ namespace ToyDash
             }
             else if (vacuumResult == null)
             {
-                if (vacuumSeconds == 10)
+                if (vacuumSeconds == DuelDuration)
                 {
                     hostDisc.localPosition = Vector3.left*(arenaRadius*.48f);
                     viewerDisc.localPosition = -hostDisc.localPosition;
@@ -183,7 +199,7 @@ namespace ToyDash
                     dashCooldown = DashInterval;
                     hostRecoil = 0;
                 }
-                float remaining = Mathf.Min(dt, vacuumSeconds, duelAge-VacuumStart);
+                float remaining = Mathf.Min(dt, Mathf.Min(vacuumSeconds, duelAge-VacuumStart));
                 while (remaining>0 && vacuumResult == null)
                 {
                     float step = Mathf.Min(remaining,1f/90);
@@ -235,8 +251,7 @@ namespace ToyDash
         }
         float duelAge, hitStop, hostMargin, viewerMargin, hostRecoil;
         const float ViewerScale = 1.35f;
-        const int KnockoutBonus = 15, RingOutPenalty = 5;
-        int SurvivalPoints => Mathf.Clamp(Mathf.FloorToInt(10f-vacuumSeconds),0,10);
+        const int DuelDuration = 10, RingOutSheep = 40, DrawSheep = 10;
         int duelPayout;
         bool timedOut;
         Transform loser, winner;
@@ -290,10 +305,8 @@ namespace ToyDash
             timedOut = !lost && viewerMargin >= 0 && vacuumSeconds <= 0;
             if (!lost && viewerMargin >= 0 && !timedOut) return;
 
-            // Provisional points stay out of the main round until the player survives.
-            duelPayout = lost ? -RingOutPenalty : SurvivalPoints + (timedOut ? 0 : KnockoutBonus);
-            int displayed = Round.PreviewSheepDelta(duelPayout);
-            vacuumResult = lost ? $"OUT  {displayed}" : timedOut ? $"DRAW  +{displayed}" : $"KO  +{displayed}";
+            duelPayout = lost ? -RingOutSheep : timedOut ? DrawSheep : RingOutSheep;
+            vacuumResult = lost ? "LOSE" : timedOut ? "DRAW" : "WIN";
             vacuumResultTime = VerdictHold + (timedOut ? 0 : KnockoutDuration);
             if (crowdCheer && cheerAge>.18f) feedbackAudio.PlayOneShot(crowdCheer,.43f,2);
             if (timedOut) return;
@@ -368,7 +381,8 @@ namespace ToyDash
                 ScarDisc(viewerDisc,-normal);
             }
             VacuumImpact((hostDisc.position+viewerDisc.position)*.5f,strength);
-            hitStop = Mathf.Lerp(.025f,.085f,strength);
+            // Keep light contacts moving. Only strong impacts pause for up to two simulation steps.
+            hitStop = Mathf.InverseLerp(.65f,1f,strength)*(2f/90);
         }
         private void FinishVacuum()
         {
@@ -378,7 +392,15 @@ namespace ToyDash
 #endif
             if (decisive) RecordDuel(winner == hostDisc);
             ReleaseVacuum();
+            int before = Round.SheepCount;
             Round.ApplyVacuumScore(duelPayout);
+            int change = Round.SheepCount - before;
+            LiveMetrics.Current?.Done(ToyGiftQueue.VacuumSlot, points: change);
+            if (change != 0 && view)
+            {
+                Vector3 origin = HitCenter;
+                FlyGiftSheep(view.WorldToScreenPoint(origin), change < 0, Mathf.Abs(change), origin);
+            }
 #if UNITY_EDITOR
             LabApplied[ToyGiftQueue.VacuumSlot] += 1;
 #endif
@@ -408,6 +430,7 @@ namespace ToyDash
 
         private void ResetVacuum(bool keepWaiting = false)
         {
+            if (vacuumRoot) LiveMetrics.Current?.Done(ToyGiftQueue.VacuumSlot, interrupted: true);
             if (!keepWaiting) vacuumQueue.Clear();
             ReleaseVacuum();
         }
@@ -485,8 +508,60 @@ namespace ToyDash
             Marker(hostDisc,hostMargin,new Color(.37f,.79f,1));
             Marker(viewerDisc,viewerMargin,new Color(1,.65f,.24f));
         }
+        // IMGUI builds dynamic glyphs on first measurement. Spread that work over idle frames.
+        IEnumerator<string> duelGlyphs;
+        Font duelFont;
+        int duelGlyphFrame = -1;
+        GUIStyle duelMeasure;
+
+        IEnumerable<string> DuelCaptions()
+        {
+            yield return GameLanguage.T("Host")+" · "+GameLanguage.T("Shepherdess");
+            yield return GameLanguage.T("Knock your opponent out of the ring!");
+            yield return GameLanguage.T("Viewer")+" · "+GameLanguage.T("Automatic");
+            yield return GameLanguage.T("Knock the viewer out");
+            yield return GameLanguage.T("Stay inside")+$" {DuelDuration}s";
+            yield return GameLanguage.T("Shepherdess out");
+            yield return "+-0123456789s "+GameLanguage.T("Sheep");
+            yield return GameLanguage.T("Move");
+            yield return GameLanguage.T("Sprint");
+            yield return GameLanguage.T("Win");
+            yield return GameLanguage.T("Draw");
+            yield return GameLanguage.T("Defeat");
+        }
+
+        IEnumerable<string> DuelGlyphs()
+        {
+            var seen = new HashSet<string>();
+            foreach (var caption in DuelCaptions())
+            {
+                var elements = System.Globalization.StringInfo.GetTextElementEnumerator(caption);
+                while (elements.MoveNext())
+                {
+                    string glyph = elements.GetTextElement();
+                    if (seen.Add(glyph)) yield return glyph;
+                }
+            }
+        }
+
+        void WarmDuelText()
+        {
+            if (Event.current.type != EventType.Repaint || !GameLanguage.Font || duelGlyphFrame==Time.frameCount) return;
+            duelGlyphFrame=Time.frameCount;
+            if (duelFont != GameLanguage.Font)
+            {
+                duelFont=GameLanguage.Font;
+                duelMeasure=new GUIStyle(GUI.skin.label) { font=duelFont, fontStyle=FontStyle.Bold, fontSize=36 };
+                duelGlyphs=DuelGlyphs().GetEnumerator();
+            }
+            if (duelGlyphs==null) return;
+            if (duelGlyphs.MoveNext()) duelMeasure.CalcSize(new GUIContent(duelGlyphs.Current));
+            else { duelGlyphs.Dispose(); duelGlyphs=null; }
+        }
+
         private void DrawVacuumHud()
         {
+            WarmDuelText();
             if (!vacuumRoot || !view) return;
             if (loser && landed)
             {
@@ -499,6 +574,7 @@ namespace ToyDash
             }
             else DrawViewerName();
             if (duelAge < VacuumEntry) return;
+            DrawDuelRules(duelAge < VacuumStart);
             if (duelAge < VacuumStart)
             {
                 DrawVacuumCountdown();
@@ -521,7 +597,7 @@ namespace ToyDash
                 fontSize=Mathf.RoundToInt(22*u),fontStyle=FontStyle.Bold };
             style.normal.textColor = dashCooldown <= 0 ? accent : Color.white;
             box.height = 40*u;
-            GUI.Label(box,dashLeft>0 ? "DASH!" : dashCooldown<=0 ? "SHIFT   DASH" :
+            GUI.Label(box,dashLeft>0 ? GameLanguage.T("Sprint")+"!" : dashCooldown<=0 ? "SHIFT   "+GameLanguage.T("Sprint") :
                 $"SHIFT   {Mathf.Ceil(dashCooldown*10)*.1f:F1}s",style);
             var bar = new Rect(x+17*u,y+40*u,202*u,5*u);
             GUI.DrawTexture(bar,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.24f,.23f,.32f),0,2*u);
@@ -529,8 +605,65 @@ namespace ToyDash
             if (bar.width>0) GUI.DrawTexture(bar,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,accent,0,2*u);
         }
 
+        Texture2D duelCup, duelHappy, duelAngry;
+        static readonly Color DuelInk = new Color(.04f,.17f,.2f);
+        static readonly Color DuelCream = new Color(1,.97f,.85f);
+
+        void DrawDuelRules(bool preparing)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (!duelCup) duelCup = Resources.Load<Texture2D>("RoundResults/Trophy");
+            if (!duelHappy) duelHappy = Resources.Load<Texture2D>("HunterHUD/PK/Mood0");
+            if (!duelAngry) duelAngry = Resources.Load<Texture2D>("HunterHUD/PK/Mood4");
+            float u = Mathf.Min(Screen.width/780f,Screen.height/920f);
+            Rect Box(float x,float y,float w,float h) => new Rect(Screen.width*.5f+x*u,y*u,w*u,h*u);
+            var style = new GUIStyle(GUI.skin.label) { font=GameLanguage.Font, fontStyle=FontStyle.Bold,
+                alignment=TextAnchor.MiddleCenter, padding=new RectOffset(), wordWrap=false };
+            void Label(Rect r,string text,int size,Color tint,bool outline=false)
+            {
+                style.fontSize = Mathf.RoundToInt(size*u);
+                while(style.fontSize>9 && style.CalcSize(new GUIContent(text)).x>r.width) style.fontSize--;
+                if (outline)
+                {
+                    style.normal.textColor = DuelInk;
+                    for (int i=0;i<8;i++)
+                    {
+                        float a=i*Mathf.PI*.25f;
+                        var edge=r;
+                        edge.position+=new Vector2(Mathf.Cos(a)*3,Mathf.Sin(a)*3+1)*u;
+                        GUI.Label(edge,text,style);
+                    }
+                }
+                style.normal.textColor=tint;
+                GUI.Label(r,text,style);
+            }
+            if (preparing)
+            {
+                Label(Box(-365,43,218,54),GameLanguage.T("Host")+" · "+GameLanguage.T("Shepherdess"),24,new Color(.45f,.9f,1),true);
+                Label(Box(-155,40,310,58),GameLanguage.T("Knock your opponent out of the ring!"),34,DuelCream,true);
+                Label(Box(147,43,218,54),GameLanguage.T("Viewer")+" · "+GameLanguage.T("Automatic"),24,new Color(1,.74f,.28f),true);
+            }
+            void Medal(float x,float width,string result,Texture2D icon,string title,string reward,Color color)
+            {
+                bool selected=vacuumResult==result;
+                float y=(preparing ? 108 : 118)-(selected ? 7 : 0);
+                void Fill(float dy,float h,Color tint) => GUI.DrawTexture(Box(x,y+dy,width,h),
+                    Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,tint,0,23*u);
+                Fill(0,79,DuelInk);
+                Fill(3,73,selected ? new Color(1,.68f,.05f) : new Color(.84f,.65f,.4f));
+                Fill(3,67,selected ? new Color(1,.87f,.35f) : DuelCream);
+                if (icon) GUI.DrawTexture(Box(x-19,y-4,78,78),icon,ScaleMode.ScaleToFit);
+                Label(Box(x+53,y+2,width-62,31),title,18,DuelInk);
+                Label(Box(x+53,y+29,width-62,38),reward,25,color);
+            }
+            Medal(-344,239,"WIN",duelCup,GameLanguage.T("Knock the viewer out"),$"+{RingOutSheep} {GameLanguage.T("Sheep")}",new Color(.73f,.31f,.01f));
+            Medal(-72,194,"DRAW",duelHappy,GameLanguage.T("Stay inside")+$" {DuelDuration}s",$"+{DrawSheep} {GameLanguage.T("Sheep")}",new Color(.02f,.42f,.61f));
+            Medal(155,211,"LOSE",duelAngry,GameLanguage.T("Shepherdess out"),$"-{RingOutSheep} {GameLanguage.T("Sheep")}",new Color(.79f,.13f,.2f));
+        }
+
         void DrawVacuumCountdown()
         {
+            if (Event.current.type != EventType.Repaint) return;
             float left = VacuumStart-duelAge;
             int number = Mathf.CeilToInt(left);
             float beat = 1-Mathf.SmoothStep(0,1,(number-left)/.28f);
@@ -543,6 +676,13 @@ namespace ToyDash
             Rect Box(float x,float y,float w,float h) => new Rect(cx+x*unit,cy+y*unit,w*unit,h*unit);
             void Panel(Rect rect,Color color,float radius) =>
                 GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,radius*unit);
+            var rules = new GUIStyle(style) { font=GameLanguage.Font, wordWrap=false };
+            void Caption(float x,float y,float width,int size,string text,Color color)
+            {
+                rules.fontSize = Mathf.RoundToInt(size*unit);
+                rules.normal.textColor = color;
+                GUI.Label(Box(x,y,width,42),text,rules);
+            }
             var digit = Box(-100,-142,200,200);
             string label = number.ToString();
             style.normal.textColor = ink;
@@ -567,40 +707,95 @@ namespace ToyDash
                 GUI.Label(key,"WASD"[i].ToString(),style);
             }
             style.normal.textColor = gold;
-            GUI.Label(Box(54,89,98,53),"MOVE",style);
+            Caption(54,94,98,25,GameLanguage.T("Move"),gold);
             Panel(Box(-145,157,193,42),new Color(.15f,.44f,.68f),8);
             Panel(Box(-145,153,193,42),new Color(.55f,.91f,1),8);
             style.normal.textColor = ink;
             GUI.Label(Box(-145,153,193,42),"SHIFT",style);
             style.normal.textColor = gold;
-            GUI.Label(Box(54,149,98,53),"DASH",style);
+            Caption(54,154,98,25,GameLanguage.T("Sprint"),gold);
         }
 
+        private GUIStyle vacuumNameStyle;
         void DrawViewerName()
         {
+            if (Event.current.type != EventType.Repaint) return;
             Vector3 at = view.WorldToScreenPoint(viewerDisc.position+Vector3.up*discSize*ViewerScale*.77f);
             if (at.z <= 0) return;
-            at.x = Mathf.Clamp(at.x,70,Screen.width-70);
-            float y = Mathf.Clamp(Screen.height-at.y-42,4,Screen.height-30);
-            GUI.DrawTexture(new Rect(at.x-68,y,136,28),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.17f,.075f,.04f,.92f),0,14);
-            GUI.DrawTexture(new Rect(at.x-68,y,136,28),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(1,.59f,.13f),1,14);
+            float u = Mathf.Min(Screen.width/390f,Screen.height/520f);
+            vacuumNameStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(), wordWrap = false, richText = false,
+                clipping = TextClipping.Clip, normal = { textColor = Color.white }
+            };
+            vacuumNameStyle.fontSize = Mathf.Max(1,Mathf.RoundToInt(18*u));
+            float width = Mathf.Min(176*u,52*u+vacuumNameStyle.CalcSize(new GUIContent(vacuumName)).x);
+            float x = Mathf.Clamp(at.x-width*.5f,4*u,Screen.width-width-4*u);
+            float y = Mathf.Clamp(Screen.height-at.y-44*u,4*u,Screen.height-40*u);
+            var badge = new Rect(x,y,width,36*u);
+            GUI.DrawTexture(badge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.17f,.075f,.04f,.96f),0,18*u);
+            GUI.DrawTexture(badge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(1,.59f,.13f),1.5f*u,18*u);
             if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
             var portrait = vacuumPortrait ? vacuumPortrait : defaultViewerPortrait;
-            if (portrait) GUI.DrawTexture(new Rect(at.x-65,y+3,22,22),portrait,ScaleMode.ScaleAndCrop,true,0,Color.white,0,11);
-            GUI.Label(new Rect(at.x-40,y+2,104,23),vacuumName);
+            if (portrait) GUI.DrawTexture(new Rect(x+4*u,y+4*u,28*u,28*u),portrait,ScaleMode.ScaleAndCrop,true,0,Color.white,0,14*u);
+            GUI.Label(new Rect(x+38*u,y,width-48*u,36*u),vacuumName,vacuumNameStyle);
         }
 
         void DrawVacuumScore()
         {
-            var style = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter,
-                fontSize = Mathf.Clamp(Screen.height/28,22,55) };
-            string label = vacuumResult ?? $"{Mathf.CeilToInt(vacuumSeconds):00}s   +{Round.PreviewSheepDelta(SurvivalPoints)}";
-            var box = new Rect(0,Screen.height*.035f,Screen.width,style.fontSize*1.6f);
-            style.normal.textColor = new Color(.18f,.06f,.02f);
-            GUI.Label(box,label,style);
-            box.y -= 3;
-            style.normal.textColor = vacuumSeconds<=3 && vacuumResult==null ? new Color(1,.28f,.15f) : new Color(1,.82f,.35f);
-            GUI.Label(box,label,style);
+            if (Event.current.type != EventType.Repaint) return;
+            float u = Mathf.Min(Screen.width/780f,Screen.height/920f);
+            float left = Screen.width*.5f-158*u, top = 18*u;
+            Rect Box(float x,float y,float w,float h) => new Rect(left+x*u,top+y*u,w*u,h*u);
+            void Panel(Rect rect, Color tint, float radius) =>
+                GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,tint,0,radius*u);
+
+            bool finished = vacuumResult != null;
+            var ink = DuelCream;
+            var gold = new Color(.74f,.32f,.01f);
+            var coral = new Color(.83f,.13f,.19f);
+            var clock = vacuumSeconds<=3 ? coral : new Color(.02f,.43f,.64f);
+            var track = new Color(.83f,.77f,.64f);
+            var style = new GUIStyle(GUI.skin.label) { fontStyle=FontStyle.Bold, alignment=TextAnchor.MiddleCenter,
+                padding=new RectOffset(), fontSize=Mathf.RoundToInt(34*u) };
+            Panel(Box(-3,-3,322,finished ? 73 : 91),DuelInk,23);
+            Panel(Box(0,0,316,finished ? 64 : 82),ink,20);
+            Panel(Box(157,14,2,36),track,1);
+            if (finished)
+            {
+                style.normal.textColor = vacuumResult=="LOSE" ? coral : gold;
+                style.font=GameLanguage.Font; GUI.Label(Box(0,0,157,64),vacuumResult=="WIN" ? GameLanguage.T("Win") : vacuumResult=="DRAW" ? GameLanguage.T("Draw") : GameLanguage.T("Defeat"),style);
+            }
+            else
+            {
+                // Stopwatch and one segment per remaining second.
+                Panel(Box(31,12,12,5),clock,2);
+                Panel(Box(21,17,32,32),clock,16);
+                Panel(Box(25,21,24,24),ink,12);
+                Panel(Box(35,24,4,11),clock,2);
+                Panel(Box(35,31,10,4),clock,2);
+                style.normal.textColor = clock;
+                GUI.Label(Box(56,0,92,64),$"{Mathf.CeilToInt(vacuumSeconds):00}s",style);
+                float step = 280f/DuelDuration;
+                for (int i=0; i<DuelDuration; i++)
+                {
+                    Rect segment = Box(20+i*step,61,step-4,8);
+                    Panel(segment,track,3);
+                    segment.width *= Mathf.Clamp01(vacuumSeconds-i);
+                    if (segment.width>0) Panel(segment,clock,3);
+                }
+                style.font=GameLanguage.Font;
+                style.fontSize=Mathf.RoundToInt(24*u);
+                style.normal.textColor=DuelInk;
+                GUI.Label(Box(159,0,157,64),GameLanguage.T("Draw"),style);
+                return;
+            }
+            if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
+            if (catchPortraits) GUI.DrawTextureWithTexCoords(Box(174,7,50,50),catchPortraits,new Rect(0,0,.5f,1));
+            int delta = Round.PreviewSheepDelta(duelPayout);
+            style.normal.textColor = delta<0 ? coral : gold;
+            GUI.Label(Box(223,0,80,64),delta.ToString("+0;-0;+0"),style);
         }
     }
 }

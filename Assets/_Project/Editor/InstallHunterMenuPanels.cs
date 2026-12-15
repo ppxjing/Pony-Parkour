@@ -24,7 +24,7 @@ public static class InstallHunterMenuPanels
     [Serializable] private class Layer { public string group, layer; public int x, y, width, height; }
     private static readonly Dictionary<string, string> Words = new Dictionary<string, string>
     {
-        {"Settings_title", "SETTINGS"}, {"Audio_caption", "AUDIO"}, {"music_note_Label", "Music"},
+        {"Settings_title", "SETTINGS"}, {"Audio_caption", "Language"}, {"music_note_Label", "Music"},
         {"speaker_Label", "Sound Effects"}, {"music_note_Percent", "65%"}, {"speaker_Percent", "80%"},
         {"Graphics_label", "Graphics"}, {"Graphics_value", "HIGH"}, {"Controls_label", "Controls"},
         {"Controls_button_text", "VIEW"}, {"BACK TO GAME_Text", "BACK TO GAME"}, {"MAIN MENU_Text", "MAIN MENU"},
@@ -113,6 +113,26 @@ public static class InstallHunterMenuPanels
             if (Words.TryGetValue(l.layer, out var words)) parts[l.layer] = NativeText(l.layer, design, words, l).gameObject;
             else parts[l.layer] = Picture(l.layer,design,AssetDatabase.LoadAssetAtPath<Sprite>(Art+"/"+kind+$"/{i:00}_{l.layer}.png"),new Vector2(l.x,-l.y),new Vector2(l.width,l.height)).gameObject;
         }
+        if (kind == "settings")
+        {
+            // Adapt the original PSD layers to the five settings rows.
+            parts["Audio_caption_plate"].SetActive(false);
+            parts["Audio_caption"].name = "Language_label";
+            foreach (var pair in parts)
+            {
+                var rect = (RectTransform)pair.Value.transform;
+                if (pair.Key.StartsWith("music_note_") || pair.Key.StartsWith("speaker_"))
+                    rect.anchoredPosition += Vector2.up * 56;
+                if (pair.Key == "Divider") rect.anchoredPosition += Vector2.up * 66;
+                if (pair.Key is "Audio_caption" or "Graphics_label" or "Controls_label")
+                {
+                    rect.anchoredPosition = new Vector2(665, pair.Key == "Audio_caption" ? -370 : rect.anchoredPosition.y);
+                    rect.sizeDelta = new Vector2(157,rect.sizeDelta.y);
+                    var label = rect.GetComponent<Text>();
+                    label.resizeTextMaxSize = label.fontSize = 28;
+                }
+            }
+        }
         return root.gameObject;
     }
     private static void Click(GameObject go, UnityAction action, HunterMenuAudio audio)
@@ -145,8 +165,8 @@ public static class InstallHunterMenuPanels
         var settings=Modal("Settings Panel",root.transform,settingsData,"settings",out var s);
         var quit=Modal("Quit Confirmation",root.transform,quitData,"quit",out var q);
         var parent=s["music_note_Track"].transform.parent;
-        var musicSlider=AudioSlider(parent,s,"music_note",279,controller.SetMusicVolume);
-        var effectsSlider=AudioSlider(parent,s,"speaker",345,controller.SetEffectsVolume);
+        var musicSlider=AudioSlider(parent,s,"music_note",223,controller.SetMusicVolume);
+        var effectsSlider=AudioSlider(parent,s,"speaker",289,controller.SetEffectsVolume);
         Click(s["Close_button"],controller.ClosePanels,audio);Click(s["Graphics_left"],controller.LowerQuality,audio);Click(s["Graphics_right"],controller.HigherQuality,audio);
         Click(s["Controls_button"],controller.OpenControls,audio);Click(s["BACK TO GAME_Button"],controller.ClosePanels,audio);Click(s["MAIN MENU_Button"],controller.ClosePanels,audio);Click(s["QUIT GAME_Button"],controller.OpenQuitConfirmation,audio);
         Click(q["CANCEL_Button"],controller.ClosePanels,audio);Click(q["QUIT_Button"],controller.ConfirmQuit,audio);

@@ -232,6 +232,7 @@ namespace ToyDash
 
         internal void ResetProtectionBubble(bool keepWaiting = false)
         {
+            LiveMetrics.Current?.Done(ToyGiftQueue.BubbleSlot, BubbleCombo, interrupted: true);
             BubbleSender = BubbleAvatar = null;
             if (!keepWaiting) bubbleQueue.Clear();
             if (pearls) pearls.Clear();
@@ -252,9 +253,12 @@ namespace ToyDash
             ProtectionSeconds = Mathf.Max(0, ProtectionSeconds - dt);
             BubbleFlightSeconds = Mathf.Max(0, BubbleFlightSeconds - dt);
             flockFlight = Mathf.Max(0, flockFlight - dt);
-            if (ProtectionSeconds <= 0 && BubbleFlightSeconds <= 0 && bubbleQueue.Count > 0)
+            if (ProtectionSeconds <= 0 && BubbleCombo > 0) LiveMetrics.Current?.Done(ToyGiftQueue.BubbleSlot, BubbleCombo);
+            bool startingBubble = ProtectionSeconds <= 0 && BubbleFlightSeconds <= 0 && bubbleQueue.Count > 0;
+            if (startingBubble)
             {
                 var gift = bubbleQueue.Dequeue();
+                GiftStarted?.Invoke(ToyGiftQueue.BubbleSlot, gift.Count);
                 GiftCue(ToyGiftQueue.BubbleSlot);
                 BubbleCombo = gift.Count;
 #if UNITY_EDITOR
@@ -264,7 +268,7 @@ namespace ToyDash
                 bubbleBirth = Time.time;
                 dentTime = palmDentTime = float.NegativeInfinity;
                 bool ocean = gift.Count >= SheepProtectionBubble.OceanThreshold;
-                bubbleSizeScale = ocean && gift.Count < MaxBubbleCombo ? .5f : 1f;
+                bubbleSizeScale = ocean ? .5f : 1f;
                 BubbleSender = gift.Name;
                 BubbleAvatar = gift.Avatar;
                 BubbleFlightSeconds = SheepProtectionBubble.FlightDuration(gift.Count);
@@ -276,7 +280,7 @@ namespace ToyDash
                     reefOrigin = player.FootPosition;
                 }
             }
-            player.SetBubbleFlight(BubbleFlightSeconds > 0, manual: flockFlight <= 0);
+            player.SetBubbleFlight(BubbleFlightSeconds > 0, manual: flockFlight <= 0, startingBubble: startingBubble);
             TickWaterLight();
             if (flockFlight > 0 || (reefSchool && reefSchool.activeSelf)) DrawReefFish();
             if (flockFlight > 0)
@@ -359,14 +363,6 @@ namespace ToyDash
                 }
                 Vector3 contact = (center - capsule.center).normalized;
                 BurstFilm(center, contact);
-                BubbleCombo--;
-                if (BubbleCombo == 0)
-                {
-                    ProtectionSeconds = 0;
-                    protectionShell.gameObject.SetActive(false);
-                    return;
-                }
-                diameter = Diameter(BubbleCombo);
                 break;
             }
             protectionShell.position = capsule.center;

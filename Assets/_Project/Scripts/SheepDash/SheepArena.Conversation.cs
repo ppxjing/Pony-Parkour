@@ -24,11 +24,16 @@ namespace ToyDash
             sampledFeet = player.FootPosition;
             nextLine = Time.time + 1;
             taunting = false;
+            HideConversationBubbles();
+            HideFollowerFeedback();
+        }
+
+        private void HideConversationBubbles()
+        {
             for (int i = 0; i < bubbles.Length; i++)
                 if (bubbles[i]) bubbles[i].enabled = false;
             System.Array.Clear(speakers, 0, speakers.Length);
             HideFollowerCalls();
-            HideFollowerFeedback();
         }
 
         private void HideFollowerCalls()

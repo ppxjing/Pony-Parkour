@@ -22,10 +22,10 @@ internal static class SheepGiftChecks
             else
                 Test(name == "Trigger" && avatar == "https://example.com/avatar.png" &&
                      count == SheepProtectionBubble.OceanThreshold && count == 10 &&
-                     SheepProtectionBubble.FlightDuration(count) == 5, "ten bubbles unlock five seconds of ocean");
+                     SheepProtectionBubble.FlightDuration(count) == 10, "ten bubbles unlock ten seconds of ocean");
         });
         Test(batches == 2, "both bubble batches dispatched");
-        Test(SheepProtectionBubble.FlightDuration(9) == 4 && SheepProtectionBubble.FlightDuration(49) == 5 &&
+        Test(SheepProtectionBubble.FlightDuration(9) == 4 && SheepProtectionBubble.FlightDuration(49) == 10 &&
              SheepProtectionBubble.FlightDuration(50) == 10, "bubble tier boundaries");
         var shows = new ToyGiftQueue();
         foreach (var (command, file) in new[]{("Purify Flock L","PurifyL.mp4"), ("Darken L","DarkenL.mp4"),

@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Unity.Services.Analytics;
+using UnityEngine;
+using UnityEngine.Profiling;
+
+namespace ToyDash
+{
+    // Main thread only. Inputs are counters, game enums and fixed reason codes.
+    internal sealed class LiveMetrics
+    {
+        private const string DirtyKey = "hunter.live.unclosed";
+        internal static LiveMetrics Current { get; private set; }
+        private static double Now => Time.realtimeSinceStartupAsDouble;
+        private readonly string session = Guid.NewGuid().ToString("N");
+        private readonly bool probe;
+        private readonly Action<string,string> emit;
+        private readonly Gift[] gifts = new Gift[ToyGiftQueue.Commands.Length];
+        private readonly double launch;
+        private double connectedAt, window, lastFrame, worst, firstMemory, initialFps;
+        private int frames, slow, errors, exceptions, assets, videos, duplicates, rejected, requests;
+        private int peakQueue, peakSheep, seq, roundId, switches, reversals, lead, score;
+        private long light, dark;
+        private bool connected, closed, playing, paused;
+        private double roundStart, sample, hunter, prey;
+        private Polarity side;
+        private SheepRound currentRound;
+
+        internal LiveMetrics(double now, bool test, Action<string,string> output)
+        {
+            launch = now;
+            probe = test;
+            emit = output;
+            for (int i = 0; i < gifts.Length; i++) gifts[i] = new Gift();
+        }
+
+        internal static void Begin(Action<string,string> output)
+        {
+            if (Current != null) return;
+            Current = new LiveMetrics(Now, false, output);
+            bool unclosed = PlayerPrefs.GetInt(DirtyKey) != 0;
+            PlayerPrefs.SetInt(DirtyKey, 1);
+            PlayerPrefs.Save();
+            Current.Row("launch", new { previous_unclosed = unclosed });
+            Application.logMessageReceived += Current.Log;
+        }
+
+        internal static void Stop(string reason)
+        {
+            var m = Current;
+            if (m == null) return;
+            Current = null;
+            Application.logMessageReceived -= m.Log;
+            if (reason != null && LiveHitchAnalytics.Share) m.Close(reason, Now);
+            PlayerPrefs.DeleteKey(DirtyKey);
+            PlayerPrefs.Save();
+        }
+
+        private void Log(string message, string stack, LogType type)
+        {
+            if (type == LogType.Exception) exceptions++;
+            else if (type == LogType.Error || type == LogType.Assert) errors++;
+        }
+
+        private void Row(string kind, object data)
+        {
+            try
+            {
+                emit(session, JsonConvert.SerializeObject(new {
+                    kind, seq = ++seq, round = playing ? roundId : 0, is_test = probe, data
+                }));
+            }
+            catch (Exception e) { Debug.LogWarning("Live metrics: " + e.GetType().Name); }
+        }
+
+        internal void Connected(double now)
+        {
+            if (connected || closed) return;
+            connected = true;
+            connectedAt = window = lastFrame = now;
+            firstMemory = Memory();
+            Row("connected", new { auth_ms = (now - launch) * 1000 });
+        }
+
+        internal void Close(string reason, double now)
+        {
+            if (closed) return;
+            if (playing)
+            {
+                if (currentRound.IsComplete) Round(currentRound, now);
+                else FinishRound("interrupted", now);
+            }
+            closed = true;
+            Flush(now, true);
+            Row("session_end", new { reason, elapsed_s = now - launch, connected_s = connected ? now - connectedAt : 0 });
+        }
+
+        private static double Memory() => Profiler.GetTotalAllocatedMemoryLong() / 1048576d;
+        internal void Frame(double now, int queued, int sheep)
+        {
+            if (!connected || closed) return;
+            double dt = now - lastFrame;
+            lastFrame = now;
+            if (dt > 0)
+            {
+                frames++;
+                worst = Math.Max(worst, dt);
+                if (dt > .05) slow++;
+            }
+            peakQueue = Math.Max(peakQueue, queued);
+            peakSheep = Math.Max(peakSheep, sheep);
+            if (now - window >= 60) Flush(now, false);
+        }
+
+        private void Flush(double now, bool final)
+        {
+            double elapsed = connected ? now - window : 0;
+            if (connected && elapsed > 0)
+            {
+                double fps = frames / elapsed, memory = Memory();
+                if (initialFps == 0 && elapsed >= 60) initialFps = fps;
+                Row("health", new {
+                    elapsed_s = elapsed, connected_s = now - connectedAt, frames, fps,
+                    min_fps = worst > 0 ? 1 / worst : 0, slow_frames = slow,
+                    fps_delta = initialFps > 0 ? fps - initialFps : 0,
+                    memory_mb = memory, growth_mb = memory - firstMemory,
+                    peak_queue = peakQueue, peak_sheep = peakSheep, requests, duplicates, rejected
+                });
+            }
+            if (errors + exceptions + videos + assets > 0)
+                Row("errors", new { errors, exceptions, video_failures = videos, asset_failures = assets });
+            FlushGifts(now, final);
+            window = now;
+            frames = slow = peakQueue = peakSheep = requests = duplicates = rejected = 0;
+            worst = 0;
+            errors = exceptions = videos = assets = 0;
+        }
+
+        private void FlushGifts(double now, bool final)
+        {
+            for (int i = 0; i < gifts.Length; i++)
+            {
+                var g = gifts[i];
+                g.Expire(now);
+                if (!g.dirty && (!final || g.pending + g.active == 0)) continue;
+                Row("gift", new {
+                    key = ToyGiftQueue.Commands[i], g.received, g.queued, g.dispatched, g.started, g.finished,
+                    g.failed, g.duplicates, g.overdue, g.pending, g.active, g.interrupted, g.points,
+                    max_wait_ms = g.maxWait, max_handler_ms = g.maxHandler, max_start_wait_ms = g.maxStartWait, asset_retries = g.assetRetries, final
+                });
+                g.ResetWindow();
+            }
+        }
+
+        internal void Round(SheepRound r, double now)
+        {
+            if (!connected || closed || r == null) return;
+            if (playing && (r != currentRound || r.Status == RoundStatus.Setup))
+                FinishRound("interrupted", now);
+            if (!playing)
+            {
+                if (r.Status != RoundStatus.Playing && r.Status != RoundStatus.Paused) return;
+                FlushGifts(now, false);
+                playing = true;
+                currentRound = r;
+                roundId++;
+                roundStart = sample = now;
+                side = r.Side;
+                hunter = prey = 0;
+                switches = reversals = lead = 0;
+                Row("round_start", new { mode = side.ToString(), score = r.Score });
+            }
+            Accumulate(now);
+            paused = r.Status == RoundStatus.Paused;
+            if (side != r.Side) { switches++; side = r.Side; }
+            int sign = Math.Sign(r.GiftBalance);
+            if (sign != 0)
+            {
+                if (lead != 0 && lead != sign) reversals++;
+                lead = sign;
+            }
+            score = r.Score;
+            light = r.CatchGiftScore;
+            dark = r.RunGiftScore;
+            if (r.IsComplete) FinishRound(r.Status.ToString(), now);
+        }
+
+        private void Accumulate(double now)
+        {
+            if (!paused)
+            {
+                if (side == Polarity.Catch) hunter += now - sample;
+                else prey += now - sample;
+            }
+            sample = now;
+        }
+
+        private void FinishRound(string result, double now)
+        {
+            Accumulate(now);
+            FlushGifts(now, false);
+            Row("round_end", new { result, duration_s = now - roundStart, hunter_s = hunter, prey_s = prey,
+                switches, reversals, score, light, dark });
+            playing = paused = false;
+            currentRound = null;
+        }
+
+        // Pending quantities are aged in one-second buckets. A slow gift stays eligible to play.
+        private sealed class Gift
+        {
+            internal bool dirty;
+            internal long received, queued, dispatched, started, finished, failed, duplicates, overdue,
+                pending, active, interrupted, points, assetRetries;
+            internal float maxWait, maxHandler, maxStartWait;
+            private long expired;
+            private double oldestExpired = -1;
+            private readonly Queue<(double time,long end)> ages = new();
+            private double bucket = -1;
+            private long total, consumed;
+            internal void Add(int n, double now)
+            {
+                Expire(now);
+                queued += n;
+                pending += n;
+                if (bucket < 0 || now >= bucket + 1)
+                {
+                    if (bucket >= 0 && total > consumed) ages.Enqueue((bucket, total));
+                    bucket = now;
+                }
+                total += n;
+                dirty = true;
+            }
+
+            internal void Expire(double now)
+            {
+                if (bucket >= 0 && now - bucket >= 60)
+                {
+                    ages.Enqueue((bucket, total));
+                    bucket = -1;
+                }
+                while (ages.Count > 0 && (ages.Peek().end <= consumed || now - ages.Peek().time >= 60))
+                {
+                    var group = ages.Dequeue();
+                    long end = group.end;
+                    long count = Math.Max(0, end - Math.Max(consumed, expired));
+                    expired = end;
+                    if (count > 0)
+                    {
+                        if (expired - count <= consumed) oldestExpired = group.time;
+                        overdue += count;
+                        dirty = true;
+                    }
+                }
+            }
+
+            internal long Take(int n, double now, bool started = false)
+            {
+                Expire(now);
+                long count = Math.Min(pending, n);
+                if (count > 0 && started)
+                {
+                    double oldest = consumed < expired ? oldestExpired : ages.Count > 0 ? ages.Peek().time : bucket;
+                    maxStartWait = Math.Max(maxStartWait, (float)((now - oldest) * 1000));
+                }
+                pending -= count;
+                consumed += count;
+                dirty |= count != 0;
+                return count;
+            }
+
+            internal void ResetWindow()
+            {
+                received = queued = dispatched = started = finished = failed = duplicates = overdue = 0;
+                interrupted = points = assetRetries = 0;
+                maxWait = maxHandler = maxStartWait = 0;
+                dirty = false;
+            }
+        }
+
+        internal void Request(int slot, int count, bool duplicate)
+        {
+            requests++;
+            if (duplicate) duplicates++;
+            if (slot < 0) return;
+            var g = gifts[slot];
+            g.dirty = true;
+            if (duplicate) g.duplicates++;
+            else g.received += Math.Max(0, count);
+        }
+
+        internal void Reject(int slot, int count)
+        {
+            rejected++;
+            if (slot < 0) return;
+            var g = gifts[slot];
+            g.failed += Math.Max(0, count);
+            g.dirty = true;
+        }
+
+        internal void Enqueue(int slot, int count, double now) => gifts[slot].Add(count, now);
+        internal void Dispatch(int slot, int count, float wait, float handler)
+        {
+            var g = gifts[slot];
+            g.dispatched += count;
+            g.maxWait = Math.Max(g.maxWait, wait);
+            g.maxHandler = Math.Max(g.maxHandler, handler);
+            g.dirty = true;
+        }
+        internal void Started(int slot, int count = 1, double? at = null)
+        {
+            var g = gifts[slot];
+            long n = g.Take(count, at ?? Now, true);
+            g.active += n;
+            g.started += n;
+        }
+        internal void Done(int slot, int count = 1, long points = 0, bool interrupted = false)
+        {
+            var g = gifts[slot];
+            long n = Math.Min(g.active, count);
+            if (n == 0) return;
+            g.active -= n;
+            if (interrupted) g.interrupted += n;
+            else g.finished += n;
+            g.points += points;
+            g.dirty = true;
+        }
+        internal void Failed(int slot, int count = 1)
+        {
+            var g = gifts[slot];
+            g.failed += g.Take(count, Now);
+        }
+        internal void Instant(int slot, int n = 1)
+        {
+            Started(slot, n);
+            Done(slot, n);
+        }
+
+        internal void VideoError() => videos++;
+        internal void AssetError(int slot)
+        {
+            assets++;
+            gifts[slot].assetRetries++;
+            gifts[slot].dirty = true;
+        }
+    }
+}
+

@@ -21,11 +21,7 @@ namespace ToyDash
             runPin = RoleArt("RunPin");
             var g = gameplay.transform;
             BuildHunterBoard();
-            countHome = score.transform.parent.parent;
-            clawCountDock = Dock(g.parent, "Claw goal", .5f, 1);
-            var overlay = clawCountDock.gameObject.AddComponent<Canvas>();
-            overlay.overrideSorting = true;
-            overlay.sortingOrder = 91;
+            BuildClawGoal();
             roleOverlay = new GameObject("Field cues", typeof(RectTransform)).GetComponent<RectTransform>();
             // Project into the entire viewport, regardless of the fixed-height top HUD.
             roleOverlay.SetParent(g.parent, false);
@@ -44,6 +40,24 @@ namespace ToyDash
 
         private Transform countHome;
         private RectTransform clawCountDock;
+
+        private void BuildClawGoal()
+        {
+            countHome = score.transform.parent.parent;
+            clawCountDock = Dock(gameplay.transform.parent, "Claw goal", .5f, 1);
+            var overlay = clawCountDock.gameObject.AddComponent<Canvas>();
+            overlay.overrideSorting = true;
+            overlay.sortingOrder = 91;
+        }
+
+        private bool PlaceClawGoal(RoundStatus status)
+        {
+            bool show = arena.ClawPlaying && status == RoundStatus.Playing;
+            var parent = show ? clawCountDock : countHome;
+            if (score.transform.parent.parent != parent)
+                score.transform.parent.SetParent(parent, false);
+            return show;
+        }
 
         private void DrawRoleHud(SheepRound round)
         {

@@ -40,7 +40,7 @@ public sealed class LevelCountdownHud : MonoBehaviour
         hud.secondsText.resizeTextMinSize = 12;
         hud.secondsText.resizeTextMaxSize = 34;
         Text label = CreateText(panel.transform, "Time Label", 21, new Vector2(0f, -72f), new Vector2(220f, 32f));
-        label.text = "SECONDS LEFT";
+        label.text = ToyDash.GameLanguage.T("Seconds left");
         label.color = new Color(0.98f, 0.88f, 0.65f);
         return hud;
     }

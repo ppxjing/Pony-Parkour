@@ -13,14 +13,16 @@ namespace ToyDash
             internal int A, B, C;
             internal bool Triple => A != 0 && A == B && B == C;
             internal static bool Darkens(int points) => points > 0;
-            internal bool Paid;
+            internal bool ResultShown;
+            public bool Announced;
+            internal long Count = 1, Started = 1;
             internal float Age;
         }
 
         private readonly Queue<SlotMachine> waitingMachines = new();
         private readonly SlotMachine[] machines = new SlotMachine[3];
         private readonly RawImage[] finalScores = new RawImage[3];
-        private readonly Text[] machineLabels = new Text[3];
+        private readonly Receipt[] machineCards = new Receipt[3];
         private readonly Image[] machinePlates = new Image[3];
         private static readonly int[] ReelFaces = { -600, -300, -200, 200, 300, 600 };
         // Draw once when the machine leaves the queue. A resumed spin keeps its original faces.
@@ -207,6 +209,10 @@ namespace ToyDash
             texture.Apply(false, true);
             return texture;
         }
+        // Show purification as a gain for the shepherdess. Settlement uses the original darkening delta.
+        private static string FormatSlotPoints(int delta) =>
+            (-(long)delta).ToString("+0;-0;0", System.Globalization.CultureInfo.InvariantCulture);
+
         private struct JackpotDigits
         {
             private Vector4 first, middle, last;
@@ -215,7 +221,7 @@ namespace ToyDash
             public JackpotDigits(int? points)
             {
                 first = middle = last = default;
-                string digits = points.HasValue ? points.Value.ToString("+0;-0;0", System.Globalization.CultureInfo.InvariantCulture) : "...";
+                string digits = points.HasValue ? FormatSlotPoints(points.Value) : "...";
                 count = digits.Length;
                 for (int i = 0; i < count; i++)
                 {
@@ -260,7 +266,8 @@ namespace ToyDash
             part.layer = DicePreviewLayer;
             var collider = part.GetComponent<Collider>();
             collider.enabled = false;
-            Destroy(collider);
+            if (Application.isPlaying) Destroy(collider);
+            else DestroyImmediate(collider);
             part.transform.SetParent(slotStage, false);
             part.transform.localPosition = position;
             part.transform.localScale = size;
@@ -309,7 +316,7 @@ namespace ToyDash
             float age = machine.Age;
             float elapsed = age - ReelStop(2) - (machine.Triple ? DoubleBeat : 0);
             const float floor = -.87f;
-            float flash = machine.Paid ? Mathf.Exp(-elapsed * 5) : 0;
+            float flash = machine.ResultShown ? Mathf.Exp(-elapsed * 5) : 0;
             slotSpot.intensity = 2 + flash * 9;
             slotSpot.transform.LookAt(slotStage.TransformPoint(new Vector3(.72f * Mathf.Sin(age * 5),0,0)));
             for (int j = 0; j < flyingToys.Length; j++)
@@ -554,7 +561,7 @@ namespace ToyDash
             bannerTexture = CreateCelebrationArt(false);
             beamTexture = CreateBeam();
             BuildCabinetPreview();
-            for (int i = 0; i < machineLabels.Length; i++)
+            for (int i = 0; i < machineCards.Length; i++)
             {
                 var plate = new GameObject("Toy Slot Machine", typeof(RectTransform), typeof(Image), typeof(Outline));
                 plate.transform.SetParent(gameplay.transform, false);
@@ -588,26 +595,20 @@ namespace ToyDash
                 var sparkle = Resources.Load<Texture2D>("ToyDash/SlotMachine/Glint");
                 for (int j = 0; j < 12; j++)
                     glints[i,j] = Artwork(plate.transform, sparkle, "Golden flare");
-                var label = Instantiate(sideLabel, plate.transform);
-                Place(label.rectTransform, 0, 65, 110, 25);
+                var banner = banners[i] = Artwork(plate.transform,bannerTexture,"Double ribbon");
+                Place(banner.rectTransform,0,-125,200,50);
+                var label = multipliers[i] = Instantiate(sideLabel,banner.transform);
+                Place(label.rectTransform,0,3,136,30);
                 label.resizeTextForBestFit = true;
                 label.resizeTextMinSize = 11;
-                label.resizeTextMaxSize = 16;
-                label.fontSize = 19;
+                label.resizeTextMaxSize = 26;
+                label.fontSize = 26;
                 label.alignment = TextAnchor.MiddleCenter;
                 label.fontStyle = FontStyle.Bold;
-                label.color = new Color(1f, .92f, .69f);
+                label.color = new Color(1,.97f,.68f);
                 AddGiftTextOutline(label);
                 label.supportRichText = false;
                 label.raycastTarget = false;
-                machineLabels[i] = label;
-                var banner = banners[i] = Artwork(plate.transform,bannerTexture,"Double ribbon");
-                Place(banner.rectTransform,0,-125,200,50);
-                var multiplier = multipliers[i] = Instantiate(label,banner.transform);
-                Place(multiplier.rectTransform,0,3,136,30);
-                multiplier.resizeTextMaxSize = 26;
-                multiplier.fontSize = 26;
-                multiplier.color = new Color(1,.97f,.68f);
                 var score = finalScores[i] = Artwork(plate.transform, (Texture2D)badgePaint.mainTexture, "Flock total");
                 score.material = new Material(badgePaint);
                 stagePaints.Add(score.material);
@@ -629,6 +630,7 @@ namespace ToyDash
                 plate.SetActive(false);
             }
             arena.OwnerFootImpact += OnOwnerFootImpact;
+            arena.OuterFootImpact += LandOwnerPoints;
             arena.GiantGiftLanded += OnGiantGiftLanded;
             arena.SpectacleStarted += ShowSpectacleToast;
         }
@@ -652,7 +654,7 @@ namespace ToyDash
             var carry = keepWaiting ? new List<SlotMachine>() : null;
             for (int i = 0; i < machines.Length; i++)
             {
-                if (keepWaiting && machines[i] != null && !machines[i].Paid)
+                if (keepWaiting && machines[i] != null)
                 {
                     if (machines[i].Revealed == 0) machines[i].Age = 0f;
                     carry.Add(machines[i]);
@@ -679,9 +681,9 @@ namespace ToyDash
             lastSpectacleSlot = slot;
             lastSpectacleSender = name;
             spectacleToastUntil = Time.time + 2.2f;
-            string controls = slot == 13 ? "   ·   Click LMB" : "";
+            string controls = slot == 13 ? "   ·   "+GameLanguage.T("Click the left mouse button") : "";
             string combo = spectacleCombo > 1 ? $"  ×{spectacleCombo}" : "";
-            spectacleToast.text = $"{AudienceName(name)}  ·  {ToyGiftQueue.Effects[slot]}{combo}{controls}";
+            spectacleToast.text = $"{AudienceName(name)}  ·  {GameLanguage.T(ToyGiftQueue.Effects[slot])}{combo}{controls}";
             spectacleToast.color = new Color(1f, .83f, .38f);
             spectacleToast.gameObject.SetActive(true);
         }
@@ -703,8 +705,8 @@ namespace ToyDash
 
         private void AnimateSlotBits(int slot, float elapsed, SlotMachine machine)
         {
-            bool hit = machine.Paid && machine.Triple;
-            if (machine.Paid && !hit)
+            bool hit = machine.ResultShown && machine.Triple;
+            if (machine.ResultShown && !hit)
             {
                 for (int j = 0; j < slotBits.GetLength(1); j++) slotBits[slot,j].enabled = false;
                 return;
@@ -725,6 +727,27 @@ namespace ToyDash
             }
         }
 
+        private void BindSlotReceipt(int i, SlotMachine machine)
+        {
+            if (!machine.Announced)
+            {
+                var notice = playback[14]?.First?.Value;
+                LiveMetrics.Current?.Started(14);
+                AdvanceReceipt(14, 1);
+                machine.Announced = true;
+                if (notice != null)
+                {
+                    machine.Count = notice.count;
+                    machine.Started = notice.started;
+                }
+            }
+            var card = machineCards[i] ??= CreateVideoReceipt(machinePlates[i].rectTransform);
+            card.root.name = "Slot sender";
+            card.root.anchorMin = card.root.anchorMax = card.root.pivot = new Vector2(.5f,.5f);
+            card.root.localScale = Vector3.one * .8f;
+            ShowReceipt(card, 14, machine.Count, machine.Name, 0, machine.Started);
+        }
+
         private void UpdateSlotMachines(SheepRound round)
         {
             if (spectacleToastUntil <= Time.time) spectacleToast.gameObject.SetActive(false);
@@ -738,7 +761,11 @@ namespace ToyDash
             float shade = 0;
             int order = 0;
             // Reserve the bottom HUD lane for the corruption title and direction pulses.
-            float scale = Mathf.Min(screen.x / 565f, (screen.y - 96f) / 401f, screen.x / (active * 415f));
+            // Keep the outer sender cards clear of the side HUD in landscape.
+            float availableWidth = screen.x >= screen.y ? screen.x - 480f : screen.x;
+            float scale = Mathf.Min(screen.x / 565f, (screen.y - 96f) / 460f, availableWidth / (active * 395f));
+            // Keep three simultaneous cabinets, their ribbons and names inside the side HUD columns.
+            if (active == 3) scale = Mathf.Min(scale, (screen.x - 480f) / (3f * 381f));
             Vector2 center = gameplay.transform.InverseTransformPoint(slotCanvas.transform.TransformPoint(((RectTransform)slotCanvas.transform).rect.center));
             slotShade.rectTransform.sizeDelta = screen;
             slotShade.rectTransform.anchoredPosition = center;
@@ -748,6 +775,7 @@ namespace ToyDash
                 if (!arena.HoldFieldStarts && machine == null && waitingMachines.Count > 0)
                 {
                     machine = machines[i] = waitingMachines.Dequeue();
+                    BindSlotReceipt(i, machine);
                     arena.GiftCue(14);
                     if (machine.A == 0) RollSlot(machine, round);
                 }
@@ -761,32 +789,25 @@ namespace ToyDash
                     machine.Subtotal += next;
                     machine.Revealed++;
                 }
-                if (!machine.Paid && machine.Revealed == 3 && revealTime >= 0)
-                {
-                    machine.Paid = true;
-                    LaunchPush(machine.Points, machine.Name, machine.Avatar);
-
-#if UNITY_EDITOR
-                    executed[14]++;
-#endif
-                }
+                machine.ResultShown = machine.Revealed == 3 && revealTime >= 0;
 
                 var plate = machinePlates[i];
                 plate.gameObject.SetActive(true);
-                var label = machineLabels[i];
+                var card = machineCards[i];
                 DrawCabinet(i, machine, active == 1);
-                label.enabled = machine.Age >= .65f;
+                card.root.gameObject.SetActive(machine.Age >= .65f);
                 Vector2 Window(float height, float depth)
                 {
                     var pos = cabinetModel.transform.TransformPoint(0, height, depth);
                     Vector3 uv = cabinetCamera.WorldToViewportPoint(pos);
                     return new Vector2((uv.x - .5f) * StageAspect, uv.y - .5f) * 458;
                 }
-                label.rectTransform.anchoredPosition = Window(.793f, -.669f);
                 finalScores[i].rectTransform.anchoredPosition = Window(-.523f,-.684f);
-                label.text = AudienceName(machine.Name);
                 bool celebration = machine.Revealed == 3 && machine.Triple;
-                bool doubled = machine.Paid && machine.Triple;
+                bool doubled = machine.ResultShown && machine.Triple;
+                // Leave room for the expanding double ribbon below the cabinet.
+                float ribbonSpace = celebration ? Mathf.SmoothStep(0, 1, (revealTime + .2f) / .2f) : 0;
+                card.root.anchoredPosition = new Vector2(0, -138 - 40 * ribbonSpace);
                 AnimateDoubleStamp(i,revealTime,celebration);
                 rainbows[i].enabled = doubled;
                 banners[i].gameObject.SetActive(doubled);
@@ -794,7 +815,7 @@ namespace ToyDash
                 {
                     float unfold = Mathf.SmoothStep(0,1,revealTime/.25f);
                     float bounce = Pulse(revealTime,.39f);
-                    multipliers[i].text = $"{machine.Subtotal:+0;-0;0}  ×2";
+                    multipliers[i].text = $"{FormatSlotPoints(machine.Subtotal)}  ×2";
                     banners[i].rectTransform.localScale = Vector3.one * (unfold + .22f*bounce);
                     float rise = Mathf.SmoothStep(0,1,revealTime/.32f);
                     var arch = rainbows[i].rectTransform;
@@ -803,18 +824,18 @@ namespace ToyDash
                     rainbows[i].color = new Color(1,1,1,.84f+.13f*Mathf.Sin(revealTime*8));
                 }
                 var scorePaint = finalScores[i].material;
-                new JackpotDigits(machine.Revealed == 0 ? null : machine.Paid && revealTime >= 0 ? machine.Points : machine.Subtotal).Apply(scorePaint);
-                scorePaint.SetFloat("_Sweep", machine.Paid ? revealTime * 2 - .5f : -1);
+                new JackpotDigits(machine.Revealed == 0 ? null : machine.ResultShown && revealTime >= 0 ? machine.Points : machine.Subtotal).Apply(scorePaint);
+                scorePaint.SetFloat("_Sweep", machine.ResultShown ? revealTime * 2 - .5f : -1);
                 finalScores[i].gameObject.SetActive(machine.Age >= .65f);
                 float beat = machine.Revealed > 0 ? ReelStop(machine.Revealed - 1) : machine.Age >= PullTime ? PullTime : 0f;
                 float elapsed = machine.Age - beat;
                 float windUp = WindUp(machine.Age);
-                float winPulse = machine.Paid ? Pulse(revealTime, .31f) : 0;
+                float winPulse = machine.ResultShown ? Pulse(revealTime, .31f) : 0;
                 float impact = Pulse(elapsed, .17f);
                 for (int side = 0; side < 2; side++)
                 {
                     var ribbon = silk[i,side];
-                    ribbon.enabled = machine.Paid && revealTime >= 0 && revealTime < 1.55f;
+                    ribbon.enabled = machine.ResultShown && revealTime >= 0 && revealTime < 1.55f;
                     if (!ribbon.enabled) continue;
                     float sign = side == 0 ? -1 : 1;
                     float phase = revealTime / 1.55f;
@@ -826,7 +847,7 @@ namespace ToyDash
                     rect.localRotation = Quaternion.Euler(0,0,sign * (24 - 49 * phase + 8 * Mathf.Sin(phase * 12)));
                     ribbon.color = new Color(1,1,1,Mathf.Clamp01((1-phase)*3));
                 }
-                float glow = machine.Paid ? Mathf.Exp(-Mathf.Abs(revealTime) * (celebration ? .53f : .86f)) :
+                float glow = machine.ResultShown ? Mathf.Exp(-Mathf.Abs(revealTime) * (celebration ? .53f : .86f)) :
                     .65f * Mathf.Exp(-elapsed * 6) + .35f * windUp;
                 for (int j = 0; j < 4; j++)
                 {
@@ -840,8 +861,8 @@ namespace ToyDash
                 {
                     float phase = Mathf.Repeat(machine.Age * 1.3f + j * .618f, 1);
                     float angle = j * 2.4f;
-                    float size = (machine.Paid ? 23 + 19 * winPulse : 12) * Mathf.Sin(phase * Mathf.PI);
-                    float radius = 114 + phase * (machine.Paid ? (active == 1 ? 188 : 93) : 24);
+                    float size = (machine.ResultShown ? 23 + 19 * winPulse : 12) * Mathf.Sin(phase * Mathf.PI);
+                    float radius = 114 + phase * (machine.ResultShown ? (active == 1 ? 188 : 93) : 24);
                     float sparkX = radius * Mathf.Cos(angle);
                     float sparkY = radius * Mathf.Sin(angle) * .78f;
                     glints[i,j].enabled = Mathf.Abs(sparkY) > 60 && Mathf.Abs(sparkX) > 70;
@@ -850,7 +871,7 @@ namespace ToyDash
                 bursts[i].color = new Color(1,1,1,glow);
                 bursts[i].rectTransform.localRotation = Quaternion.Euler(0,0,machine.Age * 18);
                 float rayScale = Mathf.Lerp(.72f,1.25f,Mathf.Clamp01(elapsed * 4)) + .42f * winPulse - .32f * windUp;
-                float fan = machine.Paid && active == 1 ? Mathf.SmoothStep(0, 1, elapsed / .18f) : 0;
+                float fan = machine.ResultShown && active == 1 ? Mathf.SmoothStep(0, 1, elapsed / .18f) : 0;
                 bursts[i].rectTransform.localScale = new Vector3(1 + .83f * fan, 1 + .36f * fan, 1) * rayScale;
                 float entry = Mathf.SmoothStep(0,1,machine.Age / .26f);
                 float exit = Mathf.SmoothStep(0,1,(revealTime - 2.32f) / .26f);
@@ -871,7 +892,7 @@ namespace ToyDash
                     + 14 * Pulse(machine.Age - .09f, .28f) + 6 * impact - 72 * exit
                     - (doubled ? 14 * Pulse(revealTime,.42f) : 0));
                 plate.rectTransform.anchoredPosition = center + new Vector2(x,y);
-                float scoreScale = celebration && !doubled ? .65f + .14f*Pulse(elapsed,.31f) : machine.Paid
+                float scoreScale = celebration && !doubled ? .65f + .14f*Pulse(elapsed,.31f) : machine.ResultShown
                     ? 1 - (doubled ? .35f : .67f) * Mathf.Clamp01(1 - revealTime / .09f) + (doubled ? .32f : .19f) * Pulse(revealTime - .06f,.18f)
                     : (1 + .55f * impact) / 3f;
                 float squash = doubled ? Pulse(revealTime,.105f) : 0;
@@ -881,6 +902,21 @@ namespace ToyDash
                 if (revealTime < 2.58f) continue;
                 plate.gameObject.SetActive(false);
                 machines[i] = null;
+                // Keep each cabinet's score separate until it reaches the bar.
+                if (machine.Points != 0)
+                {
+                    int side = machine.Points > 0 ? 1 : 0;
+                    var flight = flights[side, SlotFlightStart + i];
+                    flight.PopupOrigin = flight.Label.transform.parent.InverseTransformPoint(plate.rectTransform.position);
+                    pushButtons[side].Press();
+                    StartFlight(flight, machine.Points, machine.Name, machine.Avatar, false);
+                    flight.Label.gameObject.SetActive(true);
+                    DrawFlight(flight, side);
+                }
+                LiveMetrics.Current?.Done(14, points: machine.Points);
+#if UNITY_EDITOR
+                executed[14]++;
+#endif
             }
             slotShade.color = new Color(.07f,.025f,.12f,.33f * shade);
         }

@@ -18,7 +18,8 @@ namespace ToyDash
 
         private void BuildSwitchHud()
         {
-            switchRoot=Group(pkBar,"Continuous lead",0,-110,480,150);
+            // Leave room below the CAUGHT plate for both switch banners.
+            switchRoot=Group(pkBar,"Continuous lead",0,-170,480,150);
             switchRoot.localScale=Vector3.one*.84f;
             switchRoot.gameObject.SetActive(false);
             toRun=PkArt("ToRun");

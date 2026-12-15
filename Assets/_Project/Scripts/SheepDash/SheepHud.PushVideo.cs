@@ -19,14 +19,20 @@ namespace ToyDash
         private static readonly int[] pushPoints = { 40, 480, 1500 };
         private static readonly float[] pushSeconds = { 3, 10, 15 };
         private readonly List<TimedPush>[] activePushes = { new(), new(), new(), new(), new(), new() };
+        private const float PushNumberInterval = .25f;
+        private readonly int[] pendingPushNumbers = new int[2];
+        private readonly float[] pushNumberAge = new float[2];
 
         private bool PushLaneFull(int lane) =>
             lane >= 0 && activePushes[lane].Count >= pushCapacity[lane / 2];
 
         private void StartTimedPush(int lane, string name, string avatar, int combo)
         {
+            LiveMetrics.Current?.Started(pushSlots[lane]);
             activePushes[lane].Add(new TimedPush { Name = name, Avatar = avatar });
-            PlayPushGift(lane);
+            int visualLane = combo >= ToyGiftQueue.FlockL ? 4 + lane % 2 :
+                combo >= ToyGiftQueue.FlockM ? 2 + lane % 2 : lane;
+            PlayPushGift(visualLane, name, pushSlots[lane]);
             arena.QueueFlockPose(lane, pushSeconds[lane / 2], combo);
             arena.GiftCue(pushSlots[lane]);
         }
@@ -47,19 +53,41 @@ namespace ToyDash
                     int delta = (total - gift.Applied) * (lane % 2 == 0 ? -1 : 1);
                     gift.Applied = total;
                     QueuePressure(delta, gift.Name, gift.Avatar);
+                    pendingPushNumbers[lane % 2] += delta;
                     if (gift.Elapsed < duration) continue;
 #if UNITY_EDITOR
                     executed[pushSlots[lane]]++;
 #endif
+                    LiveMetrics.Current?.Done(pushSlots[lane], points: lane % 2 == 0 ? -total : total);
                     active.RemoveAt(i);
                 }
             }
+
+            // Batch each side independently. QueuePressure already credited these points.
+            for (int side = 0; side < 2; side++)
+            {
+                if (pendingPushNumbers[side] == 0) continue;
+                pushNumberAge[side] += Time.deltaTime;
+                if (pushNumberAge[side] < PushNumberInterval && HasActivePush(side)) continue;
+                LaunchPush(pendingPushNumbers[side], null, null, visualOnly: true);
+                pendingPushNumbers[side] = 0;
+                pushNumberAge[side] = 0;
+            }
+        }
+
+        private bool HasActivePush(int side)
+        {
+            for (int lane = side; lane < activePushes.Length; lane += 2)
+                if (activePushes[lane].Count > 0) return true;
+            return false;
         }
 
         private void ResetTimedPushes(bool keepWaiting)
         {
             giftQueue.ClearFlockStreaks();
             if (keepWaiting) return;
+            System.Array.Clear(pendingPushNumbers, 0, pendingPushNumbers.Length);
+            System.Array.Clear(pushNumberAge, 0, pushNumberAge.Length);
             foreach (var lane in activePushes) lane.Clear();
             for (int side = 0; side < clips.Length; side++) StopPushGift(side);
         }
@@ -68,6 +96,7 @@ namespace ToyDash
         {
             internal VideoPlayer player;
             internal RawImage image, beam, core;
+            internal Receipt receipt;
             internal RenderTexture target;
             internal int lane = -1;
             internal bool waiting;
@@ -90,6 +119,8 @@ namespace ToyDash
             {
                 var clip=clips[i];
                 var image=clip.image=Artwork(pkBar,null,"Push effect");
+                clip.receipt = CreateVideoReceipt(pkBar);
+                clip.receipt.root.anchoredPosition = new Vector2(i == 0 ? -285 : 285, -88);
                 image.enabled=false;
                 clip.beam=Badge(pkBar,"Disc",0,0,1,1);
                 clip.core=Badge(clip.beam.transform,"Disc",0,0,1,1);
@@ -103,17 +134,18 @@ namespace ToyDash
                 player.aspectRatio=VideoAspectRatio.Stretch;
                 int side = i;
                 player.loopPointReached += _ => StopPushGift(side);
-                player.errorReceived += (_,message) => { StopPushGift(side); Debug.LogWarning(message); };
+                player.errorReceived += (_,message) => { LiveMetrics.Current?.VideoError(); StopPushGift(side); Debug.LogWarning(message); };
             }
         }
 
-        private void PlayPushGift(int lane)
+        private void PlayPushGift(int lane, string name, int receiptSlot)
         {
             int side = lane % 2;
             var clip = clips[side];
             if (clip.lane >= lane) return;
             StopPushGift(side);
             clip.lane = lane;
+            ShowReceipt(clip.receipt, receiptSlot, null, name, 0);
             if(!clip.target)
             {
                 clip.target=new RenderTexture(640,360,0);
@@ -150,6 +182,7 @@ namespace ToyDash
                     (other.lane >= 0 && !other.waiting && other.player.time < DockTime)) return;
                 clip.waiting = false;
                 clip.started = Time.time;
+                clip.receipt.root.gameObject.SetActive(true);
                 p.Play();
             }
             if(round.Status==RoundStatus.Paused && p.isPlaying) p.Pause();
@@ -185,8 +218,9 @@ namespace ToyDash
             Vector2 center=origin+delta*.5f;
             Place(clip.beam.rectTransform,center.x,center.y,delta.magnitude,13*fade);
             clip.beam.rectTransform.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
-            clip.beam.color=side==1?new Color(1,.28f,.58f):new Color(1,.79f,.18f);
-            Place(clip.core.rectTransform,0,0,delta.magnitude,5*fade);
+            clip.beam.color=PkColor(1-side);
+            clip.core.color=PkColor(side);
+            Place(clip.core.rectTransform,0,0,delta.magnitude,9*fade);
         }
 
         private void StopPushGift(int side)
@@ -195,6 +229,7 @@ namespace ToyDash
             if (!clip.player) return;
             clip.player.Stop();
             clip.lane=-1;
+            clip.receipt.root.gameObject.SetActive(false);
             clip.beam.gameObject.SetActive(false);
             clip.image.enabled=false;
         }

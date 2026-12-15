@@ -5,6 +5,8 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
+        private static Color PkColor(int side) => side == 0 ? Color.white : Color.black;
+
         private RectTransform pkBar, pursuit;
         private RawImage shepherdess, flock, pinLight;
         private readonly RawImage[] modeFaces = new RawImage[2];
@@ -37,7 +39,10 @@ namespace ToyDash
             {
                 modePose[i]=new HudPose(modeNames[i]=v.modes[i]);
                 facePose[i]=new HudPose(modeFaces[i]=v.faces[i]);
-                totalPose[i]=new HudPose(pkScore[i]=v.totals[i]);
+                pkScore[i]=v.totals[i];
+                pkScore[i].color=PkColor(i);
+                pkScore[i].GetComponent<Outline>().effectColor=PkColor(1-i);
+                totalPose[i]=new HudPose(pkScore[i]);
             }
             BuildPushImpact();
             BuildPushGifts();
@@ -108,7 +113,7 @@ namespace ToyDash
                 var number=pkScore[i].rectTransform;
                 number.localScale=Vector3.Scale(totalPose[i].scale,new Vector3(1+.36f*punch,1+.68f*punch,1));
                 number.anchoredPosition=totalPose[i].position+Vector2.up*(10*punch);
-                pkScore[i].color=Color.Lerp(totalPose[i].color,i==0?new Color32(87,255,255,255):new Color32(255,140,181,255),pop[i]/.56f);
+                pkScore[i].color=Color.Lerp(PkColor(i),Color.gray,.45f*pop[i]/.56f);
                 modeFaces[i].rectTransform.localScale*=1+.17f*punch;
             }
             impact.Step(x,hudRect);
@@ -123,7 +128,7 @@ namespace ToyDash
             bool boost=dir!=0 && pop[dir>0?0:1]>0;
             // Even a one-point difference must be readable when the pin covers the midline.
             pinLight.enabled=r.RunLead!=0;
-            pinLight.color=r.RunLead<0?new Color32(0,180,194,255):new Color32(243,67,107,255);
+            pinLight.color=PkColor(r.RunLead<0 ? 0 : 1);
             float reach=Mathf.Min(122,430-dir*x);
             for(int i=0;i<3;i++)
             {
@@ -141,7 +146,7 @@ namespace ToyDash
                 if(!boost) continue;
                 float v=Mathf.Repeat(t*2+i*.382f,1);
                 star.rectTransform.anchoredPosition=new Vector2(x-dir*(15+Mathf.Min(150,435+dir*x)*(1-v)),Mathf.Sin(i*8)*18);
-                star.color=new Color(1,1,.88f,Mathf.Sin(v*Mathf.PI));
+                star.color=PkColor(dir>0 ? 1 : 0)*new Color(1,1,1,Mathf.Sin(v*Mathf.PI));
             }
 
             shepherdess.uvRect=hunt?SwitchCell(26,630,600,604):SwitchCell(42,10,584,604);

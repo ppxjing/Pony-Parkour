@@ -40,6 +40,15 @@ namespace ToyDash
         bool Golden => cycle>0 ? goldenInFlight :
             !goldenSpent && clawSeconds>0 && clawSeconds<=PlaySeconds-GoldenAfter;
         internal bool ClawActive => usingClaw;
+        internal bool ClawPlaying => usingClaw && summary<=0;
+        internal bool TryGetClawHud(out Vector2 center)
+        {
+            center = default;
+            if (!ClawPlaying || !cabinet || !view) return false;
+            var point = view.WorldToViewportPoint(cabinet.Grip.position);
+            center = point;
+            return point.z > 0;
+        }
 
         bool autoEnterClaw;
         internal void QueueClaw()
@@ -88,8 +97,12 @@ namespace ToyDash
             if(king!=null && phase!=Ram.Follow) FinishDash(true);
             foreach(var sheep in flock) sheep.NextPathUpdate=0;
             aimPoint=new(-5,roomFloorY ?? .15f,8);
+            // Stage the flock against the final aiming camera before the opening pan.
+            entry=1;
+            FrameClaw(0);
+            FillClawField(true);
             entry=0;
-            if(clawSeconds<=0) { clawSeconds=PlaySeconds; clawTotal=clawBest=clawStreak=0; goldenSpent=false; }
+            if(clawSeconds<=0) { LiveMetrics.Current?.Started(ToyGiftQueue.ClawSlot); clawSeconds=PlaySeconds; clawTotal=clawBest=clawStreak=0; goldenSpent=false; }
             GiftCue(ToyGiftQueue.ClawSlot);
         }
 
@@ -128,6 +141,58 @@ namespace ToyDash
 
         bool EligibleForClaw(Sheep sheep) => !sheep.Follows && sheep!=king && !sheep.NameTag &&
             sheep.Trap==null && !sheep.MagnetPull && !sheep.BubbleBouncing && sheep.Visual;
+
+        const int ClawFieldTarget=64;
+        float nextClawFill;
+        readonly List<Sheep> clawReserves=new();
+
+        bool InClawField(Vector3 p)
+        {
+            if(p.x < -13 || p.x > 7 || p.z < -3 || p.z > 15 ||
+                Mathf.Abs(p.y-(roomFloorY ?? .15f)) > .65f) return false;
+            var v=view.WorldToViewportPoint(p+Vector3.up*.4f);
+            return v.z>0 && v.x>.05f && v.x<.95f && v.y>.16f && v.y<.76f &&
+                (v.y>.41f || Mathf.Abs(v.x-.5f)>.11f);
+        }
+
+        void FillClawField(bool opening)
+        {
+            nextClawFill=Time.time+.3f;
+            clawReserves.Clear();
+            int missing=ClawFieldTarget;
+            foreach(var sheep in flock)
+            {
+                if(!EligibleForClaw(sheep) || driftingFlock.ContainsKey(sheep) ||
+                    sheep.JumpDuration>0 || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink) continue;
+                var p=sheep.Agent.transform.position;
+                if(InClawField(p))
+                {
+                    if(--missing==0) return;
+                }
+                else
+                {
+                    var v=view.WorldToViewportPoint(p);
+                    if(!opening && v.z>0 && v.x>=0 && v.x<=1 && v.y>=0 && v.y<=1) continue;
+                    clawReserves.Add(sheep);
+                }
+            }
+            var filter=new NavMeshQueryFilter { agentTypeID=sheepPrefab.agentTypeID, areaMask=sheepPrefab.areaMask };
+            int index=0;
+            for(int i=0;i<320 && missing>0 && index<clawReserves.Count;i++)
+            {
+                var point=new Vector3(Random.Range(-12.8f,6.8f),roomFloorY ?? .15f,Random.Range(-2.8f,14.8f));
+                if(!NavMesh.SamplePosition(point,out var hit,.65f,filter) || !InClawField(hit.position) ||
+                    SpawnClearance(hit.position,Station)<.9f*.9f) continue;
+                var sheep=clawReserves[index++];
+                if(!sheep.Agent.Warp(hit.position)) continue;
+                sheep.Agent.ResetPath();
+                sheep.Agent.velocity=Vector3.zero;
+                if(sheep.Trail) sheep.Trail.Clear();
+                sheep.PreviousPosition=hit.position;
+                sheep.NextPathUpdate=0;
+                missing--;
+            }
+        }
 
         void RunFromClaw(Sheep sheep, Vector3 position)
         {
@@ -394,10 +459,13 @@ namespace ToyDash
                 if(Golden) reveal=Mathf.SmoothStep(0,1,Mathf.Min((cycle-.4f)/.44f,(GrabDuration-cycle)/.34f));
             }
             FrameClaw(reveal);
+            if(entry>=1 && !settling && !(cycle>0 && goldenInFlight) && Time.time>=nextClawFill)
+                FillClawField(false);
             cabinet.Celebrate(clawPrizes.Count==0 ? 0 : (cycle-.4f)/(Golden ? 1.55f : .5f),
                 view.transform.rotation,Golden);
             if(settling)
             {
+                LiveMetrics.Current?.Done(ToyGiftQueue.ClawSlot, points: clawTotal);
                 credits--;
 #if UNITY_EDITOR
                 LabApplied[ToyGiftQueue.ClawSlot]++;
@@ -440,7 +508,7 @@ namespace ToyDash
                 alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold, fontSize=Mathf.RoundToInt(size)
             };
             var rect=new Rect(0,Screen.height*.84f-size,Screen.width,size*2);
-            string text=$"[E]   Claw Machine   × {credits}";
+            string text=$"[E]   {GameLanguage.T("Claw Machine")}   × {credits}";
             style.normal.textColor=new Color(.14f,.035f,.015f);
             GUI.Label(rect,text,style);
             rect.y-=2;

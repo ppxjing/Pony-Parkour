@@ -120,8 +120,6 @@ namespace ToyDash
         private readonly ResourceRequest[] warmup = new ResourceRequest[Commands.Length];
         private readonly float[] reloadAt = new float[Commands.Length];
         private int retryCount;
-        // Give an exclusive mini-game a turn even under a continuous stream of short effects.
-        private float nextExclusive;
         private bool leavingExclusive;
         private int reservedExclusive = -1;
         private int counterShow = -1;
@@ -174,14 +172,9 @@ namespace ToyDash
             }
             // The foot and the last disco landing still have to reach the meter.
             if (leavingExclusive && Premium(lastExclusive) && HudEffectsBusy()) return;
-            if (leavingExclusive)
-            {
-                // Give the field a turn after a duel, rather than timing the gap during it.
-                leavingExclusive = false;
-                nextExclusive = Time.time + 8f;
-            }
+            leavingExclusive = false;
 #if UNITY_EDITOR
-            // Skip only the idle rotation gap for an explicit preview. Keep field and HUD locks.
+            // Prioritize an explicit preview while keeping field and HUD locks.
             if (panelFootPending && presentedSlot < 0 && reservedExclusive < 0 &&
                 cinematicGifts.WaitingAtPrice(19) > 0 && cinematicGifts.Group(19).First.Value.slot == 19)
             {
@@ -191,7 +184,7 @@ namespace ToyDash
                 return;
             }
 #endif
-            if (presentedSlot >= 0 || reservedExclusive >= 0 || Time.time < nextExclusive) return;
+            if (presentedSlot >= 0 || reservedExclusive >= 0) return;
             bool vacuum = giftQueue.Pending[VacuumSlot] > 0;
             bool claw = cinematicGifts.WaitingAtPrice(ClawSlot) > 0;
             bool owner = cinematicGifts.WaitingAtPrice(19) > 0;
@@ -199,7 +192,11 @@ namespace ToyDash
             if (lastExclusive == VacuumSlot && claw) reservedExclusive = ClawSlot;
             else if (owner && (lastExclusive == ClawSlot || lastExclusive == VacuumSlot || (!vacuum && !claw)))
                 reservedExclusive = cinematicGifts.Group(19).First.Value.slot;
-            else if (vacuum) reservedExclusive = VacuumSlot;
+            else if (vacuum)
+            {
+                reservedExclusive = VacuumSlot;
+                retryAt[VacuumSlot] = 0;
+            }
             else if (claw) reservedExclusive = ClawSlot;
         }
 
@@ -244,6 +241,7 @@ namespace ToyDash
                 {
                     if (Time.unscaledTime >= reloadAt[slot])
                     {
+                        LiveMetrics.Current?.AssetError(slot);
                         reloadAt[slot] = Time.unscaledTime + 2f;
                         warmup[slot] = null;
                         PreloadGift(slot);
@@ -256,7 +254,6 @@ namespace ToyDash
                 if ((presentedSlot >= 0 && presentedSlot != 17) || (presentedSlot == 17 && slot == VacuumSlot) ||
                     (reservedExclusive >= 0 && reservedExclusive != slot))
                     return "Waiting for the current event to end";
-                if (slot == VacuumSlot && Time.time < nextExclusive) return "Waiting for the next arena event";
             }
             if (ChannelOf(slot) == Channel.Cinema && cinematicGifts.WaitingAtPrice(slot) >= 12 &&
                 (slot != counterShow || Staged(slot)))
@@ -298,7 +295,7 @@ namespace ToyDash
             ReserveExclusive();
             // Reserve the arrival frame too, before the cinema lane has staged its first ticket.
             bool incoming = reservedExclusive < 0 && presentedSlot < 0 && !arena.MiniGame &&
-                Time.time >= nextExclusive && (giftQueue.Pending[ClawSlot] > 0 ||
+                (giftQueue.Pending[ClawSlot] > 0 ||
                 giftQueue.Pending[WakeSlot] > 0 || (giftQueue.Pending[19] > 0 && warmup[19] != null && warmup[19].isDone && warmup[19].asset));
             arena.HoldFieldStarts = counterShow >= 0 || incoming || arena.PremiumActive || Premium(reservedExclusive) ||
                 Premium(presentedSlot) || (leavingExclusive && Premium(lastExclusive));
@@ -319,7 +316,7 @@ namespace ToyDash
             Array.Clear(retryAt, 0, retryAt.Length);
             Array.Clear(blockedBy, 0, blockedBy.Length);
             retryCount = 0;
-            nextExclusive = nextIntroAt = 0;
+            nextIntroAt = 0;
             leavingExclusive = false;
             arena.HoldFieldStarts = false;
             selectedShow = null;

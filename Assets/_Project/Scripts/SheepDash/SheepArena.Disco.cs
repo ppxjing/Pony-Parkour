@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using Adventure.Player;
@@ -33,19 +32,9 @@ namespace ToyDash
         }
 
         private static Texture2D danceBubble;
-        private Texture2D discoPortrait;
-        private string discoSender;
+        private SheepHud discoHud;
 
-        private System.Collections.IEnumerator LoadDiscoPortrait(DiscoStage stage, string url)
-        {
-            using var request = UnityWebRequestTexture.GetTexture(url);
-            request.timeout = 8;
-            yield return request.SendWebRequest();
-            if (stage && stage == disco && request.result == UnityWebRequest.Result.Success)
-                discoPortrait = DownloadHandlerTexture.GetContent(request);
-        }
-
-        public void WakeOwner(string sender = null, string avatar = null)
+        public void WakeOwner(string sender = null)
         {
             if (disco || Round.Status != RoundStatus.Playing) return;
             if (!view) view = Camera.main;
@@ -62,11 +51,10 @@ namespace ToyDash
                 roomWasMuted = roomMusic.mute;
                 roomMusic.mute = true;
             }
-            disco.Begin(view, sheepModel, wildModelMaterial, FindFirstObjectByType<SheepHud>());
+            discoHud = FindFirstObjectByType<SheepHud>();
+            disco.Begin(view, sheepModel, wildModelMaterial, discoHud);
+            if (discoHud) discoHud.BindDiscoReceipt(sender);
             FrameConcert();
-            discoSender = SheepHud.AudienceName(sender);
-            if (System.Uri.TryCreate(avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
-                disco.StartCoroutine(LoadDiscoPortrait(disco, avatar));
             dancer = player.GetComponentInChildren<ShepherdAnimator>();
             GiftRipple(origin, new Color(1,.2f,.78f));
         }
@@ -146,6 +134,8 @@ namespace ToyDash
             var stage = disco.transform;
             orbit.FrameConcert(stage.TransformPoint(disco.Kick,10.6f,0),stage.rotation,concertDepth*stage.localScale.x);
             view.fieldOfView = BaseFov;
+            if (discoHud) discoHud.PositionDiscoReceipt(disco.LeaderVisible
+                ? view.WorldToViewportPoint(disco.HeadAnchor) : default);
         }
 
         private void PauseDisco(bool paused)
@@ -157,7 +147,7 @@ namespace ToyDash
         {
             if (!disco) return;
             PauseDisco(false);
-            if (!disco.Advance()) StopDisco();
+            if (!disco.Advance()) { LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot); StopDisco(); }
             else FrameConcert();
             if (!disco || !dancer || usingClaw || !player.enabled) return;
             if (!ManualBubbleFlight && Keyboard.current?.eKey.wasPressedThisFrame == true) dancer.ToggleDance();
@@ -176,23 +166,6 @@ namespace ToyDash
                 clipping = TextClipping.Clip, fontStyle = FontStyle.Bold,
                 fontSize = Mathf.RoundToInt(h * .43f), normal = { textColor = ink }
             };
-            if (disco.LeaderVisible)
-            {
-                var head = view.WorldToScreenPoint(disco.HeadAnchor);
-                if (head.z > view.nearClipPlane && head.x >= 0 && head.x <= Screen.width && head.y > 0)
-                {
-                    float width = Mathf.Clamp(style.CalcSize(new GUIContent(discoSender)).x + 1.4f*h, 2*h, 6*h);
-                    var tag = new Rect(Mathf.Clamp(head.x - width/2, 0, Screen.width - width),
-                        Mathf.Max(Screen.height * .175f, Screen.height - head.y - h), width, h);
-                    GUI.DrawTexture(tag, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, ink, 0, h/2);
-                    if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
-                    var face = discoPortrait ? discoPortrait : defaultViewerPortrait;
-                    if (face) GUI.DrawTexture(new Rect(tag.x+.08f*h, tag.y+.08f*h, .84f*h, .84f*h),
-                        face, ScaleMode.ScaleAndCrop, true, 0, Color.white, 0, .42f*h);
-                    style.normal.textColor = Color.white;
-                    GUI.Label(new Rect(tag.x+h, tag.y, width-1.25f*h, h), discoSender, style);
-                }
-            }
             if (!dancer || !player.enabled || usingClaw) return;
             if (!danceBubble) danceBubble = CreateSpeechBubble(490);
             var box = new Rect(Mathf.Min(Screen.width*.58f, Screen.width-5*h), Screen.height*.69f, 4.8f*h, h);
@@ -202,7 +175,7 @@ namespace ToyDash
             style.normal.textColor = ink;
             GUI.Label(new Rect(box.x+.22f*h, box.y, .72f*h, h), "E", style);
             GUI.Label(new Rect(box.x+h, box.y, box.width-1.16f*h, h),
-                dancer.Dancing ? "Stop dancing" : "Join the dance", style);
+                dancer.Dancing ? GameLanguage.T("Stop dancing") : GameLanguage.T("Join the dance"), style);
         }
 
         private void DanceSheep(Sheep sheep)
@@ -264,10 +237,10 @@ namespace ToyDash
         {
             if (dancer && dancer.Dancing) dancer.ToggleDance();
             dancer = null;
-            if (discoPortrait) Destroy(discoPortrait);
-            discoPortrait = null;
-            discoSender = null;
+            if (discoHud) discoHud.PositionDiscoReceipt(default);
+            discoHud = null;
             if (!disco) return;
+            LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot, interrupted: true);
             disco.Restore();
             Destroy(disco.gameObject);
             disco = null;

@@ -48,7 +48,7 @@ namespace ToyDash
             FitBoard(board);
             bool won = round.Status == RoundStatus.Cleared;
             bool lost = round.Status == RoundStatus.Failed;
-            board.Title.text = won ? "VICTORY!" : lost ? "ALL SHEEP LOST!" : "ROUND ENDED";
+            board.Title.text = GameLanguage.T(won ? "VICTORY!" : lost ? "ALL SHEEP LOST!" : "ROUND ENDED");
             board.Score.color = lost ? new Color32(165, 46, 45, 255) : new Color32(4, 35, 40, 255);
             board.Score.text = round.FlockText;
 
@@ -59,7 +59,7 @@ namespace ToyDash
                 supporterRows[i].SetActive(i < leaders.Length);
                 if (i >= leaders.Length) continue;
                 supporterNames[i].text = leaders[i].Name;
-                contributions[i].text = leaders[i].Contribution.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " coins";
+                contributions[i].text = leaders[i].Contribution.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + GameLanguage.T("coins");
             }
         }
 
@@ -70,12 +70,14 @@ namespace ToyDash
         {
             if (!visible)
             {
+                if(pauseSettings) pauseSettings.gameObject.SetActive(false);
                 pause.SetActive(false);
                 return;
             }
 
             if (!pauseBoard) BuildRoundPanel(pause);
             pause.SetActive(true);
+            pauseBoard.gameObject.SetActive(!pauseSettings || !pauseSettings.gameObject.activeSelf);
             var area = ((RectTransform)pause.transform).rect;
             float scale = Mathf.Min(.765f, Mathf.Min(area.width / 750f, area.height / 680f));
             pauseBoard.localScale = Vector3.one * scale;
@@ -114,6 +116,15 @@ namespace ToyDash
                 var image = Artwork(parent ? parent : board, texture, name);
                 Place(image.rectTransform, x + texture.width * .5f - 836, 470.5f - y - texture.height * .5f,
                     texture.width, texture.height);
+                string key = name switch {
+                    "Next_round_label"=>"Next round", "Main_menu_label"=>"Main menu",
+                    "End_round_label"=>"End Round", "Resume_label"=>"Resume", "Paused_label"=>"Paused",
+                    "MVP_subtitle"=>"Top supporters", "List_heading"=>"Top supporters", _=>null };
+                if(key!=null && (!GameLanguage.English || panel==pause))
+                {
+                    image.enabled=false;
+                    GameLanguage.Plate(image.transform,key,0,0,texture.width,texture.height+8,Mathf.RoundToInt(texture.height*.83f),Color.clear);
+                }
                 return image;
             }
 
@@ -122,12 +133,13 @@ namespace ToyDash
                 var text = new GameObject(name, typeof(RectTransform), typeof(Text)).GetComponent<Text>();
                 text.transform.SetParent(parent ? parent : board, false);
                 Place(text.rectTransform, x - 836, 470.5f - y, w, h);
-                text.font = result.font;
+                text.font = GameLanguage.English ? result.font : GameLanguage.Font;
                 text.fontStyle = FontStyle.BoldAndItalic;
                 text.alignment = TextAnchor.MiddleCenter;
                 text.color = new Color32(4, 35, 40, 255);
                 text.supportRichText = false;
                 text.raycastTarget = false;
+                if (!GameLanguage.English) GameLanguage.Fit(text);
                 text.resizeTextForBestFit = true;
                 text.resizeTextMinSize = 14;
                 text.resizeTextMaxSize = text.fontSize = size;
@@ -178,7 +190,7 @@ namespace ToyDash
                 }
                 pauseBoard = board;
                 Art("Paused_label", 636, 221);
-                Label("Flock", 900, 344, 358, 40, 30).text = "SHEEP AT HOME";
+                GameLanguage.Bind(Label("Flock", 900, 344, 358, 40, 30), "SHEEP AT HOME");
                 pauseScore = Label("Paused flock", 900, 406, 358, 78, 66);
                 Art("Progress_track", 616, 455);
                 // Slice the caps so a short fill does not squash the rounded ends.
@@ -194,7 +206,18 @@ namespace ToyDash
                 pauseProgress.pivot = new Vector2(0, .5f);
                 pauseProgress.anchoredPosition = new Vector2(-216, 3.5f);
                 ActionButton("Next_round", 542, 535, 676, 547, Resume, "Resume");
-                ActionButton("Main_menu", 668, 648, 706, 651, RequestEnd, "End_round");
+                void Secondary(string key, int x, UnityEngine.Events.UnityAction click)
+                {
+                    var face=Art("Main_menu_button",x,648);
+                    face.rectTransform.sizeDelta=new Vector2(278,face.rectTransform.sizeDelta.y);
+                    face.raycastTarget=true;
+                    var button=face.gameObject.AddComponent<Button>();
+                    button.targetGraphic=face;
+                    button.onClick.AddListener(click);
+                    GameLanguage.Plate(face.transform,key,0,5,248,51,36,Color.clear);
+                }
+                Secondary("Settings",514,OpenPauseSettings);
+                Secondary("End Round",822,RequestEnd);
                 return;
             }
 

@@ -34,9 +34,40 @@ namespace ToyDash
             return false;
         }
 
+        private Vector3 SpreadBananaLanding(Vector3 target, float width)
+        {
+            if (bananaRoots.Count == 0) return target;
+            Vector3 forward = ViewForward();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            // Fill the centre first, then alternate sides in camera space.
+            // Include falling peels by comparing their horizontal positions only.
+            for (int i = 0; i < 35; i++)
+            {
+                int column = i % 5;
+                int side = (column + 1) / 2 * (column % 2 == 0 ? -1 : 1);
+                Vector3 point = target + width * (right * (.30f * side) +
+                    forward * (.42f * (i / 5) + .10f * (column % 2)));
+                bool occupied = false;
+                foreach (var peel in bananaRoots)
+                {
+                    if (!peel) continue;
+                    Vector3 delta = peel.position - point;
+                    delta.y = 0f;
+                    if (delta.sqrMagnitude >= width * width * .28f * .28f) continue;
+                    occupied = true;
+                    break;
+                }
+                if (occupied) continue;
+                if (i == 0) return target;
+                if (TryGroundBelow(point, out var floor) && Mathf.Abs(floor.y - target.y) < .3f)
+                    return floor;
+            }
+            return target;
+        }
+
         internal void DropBanana()
         {
-            if (!TryBananaLanding(out var target)) return;
+            if (!TryBananaLanding(out var target)) { LiveMetrics.Current?.Failed(ToyGiftQueue.BananaSlot); return; }
             var root = new GameObject("Banana Peel").transform;
             root.SetParent(transform, true);
             var model = Instantiate(Resources.Load<GameObject>("ToyDash/BananaPeel"), root);
@@ -51,9 +82,11 @@ namespace ToyDash
             }
             renderer.sharedMaterial = peelSurface;
             float width = playerCapsule.bounds.size.x * 5f;
+            target = SpreadBananaLanding(target, width);
             model.transform.localScale *= width / Mathf.Max(.01f, renderer.bounds.size.x, renderer.bounds.size.z);
             model.transform.position += root.position - new Vector3(renderer.bounds.center.x, renderer.bounds.min.y, renderer.bounds.center.z);
             bananaRoots.Add(root);
+            LiveMetrics.Current?.Started(ToyGiftQueue.BananaSlot);
 #if UNITY_EDITOR
             LabApplied[ToyGiftQueue.BananaSlot] += 1;
 #endif
@@ -296,6 +329,7 @@ namespace ToyDash
             }
             if (!root) yield break;
             PeelDust(root.position, .08f);
+            LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot);
             bananaRoots.Remove(root);
             Destroy(root.gameObject);
         }

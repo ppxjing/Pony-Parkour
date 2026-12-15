@@ -15,8 +15,8 @@ namespace ToyDash
         readonly int[] ranks = new int[4];
         readonly float[] levels = new float[4];
         readonly AudioSource theme, hit;
-        readonly float effects = HunterOrPrey.HunterSettings.Effects;
-        internal readonly float Music = HunterOrPrey.HunterSettings.Music;
+        float effects;
+        internal float Music { get; private set; }
         internal readonly AudioClip Stomp, Unbox, Grip, Miss, Net;
         AudioSource room;
         float baseline, duck = 1;
@@ -42,11 +42,10 @@ namespace ToyDash
             hit=host.AddComponent<AudioSource>();
             hit.playOnAwake=false;
             hit.priority=64;
-            hit.volume=.62f*effects;
             theme=host.AddComponent<AudioSource>();
             theme.playOnAwake=false;
             theme.priority=48;
-            theme.volume=.48f*Music;
+            ApplySettings();
             for (int i=0; i<voices.Length; i++)
             {
                 voices[i]=host.AddComponent<AudioSource>();
@@ -60,6 +59,15 @@ namespace ToyDash
             if (!clip || paused || effects<=0) return;
             hit.clip=clip;
             hit.Play();
+        }
+
+        internal void ApplySettings()
+        {
+            baseline=Music=HunterOrPrey.HunterSettings.Music;
+            effects=HunterOrPrey.HunterSettings.Effects;
+            hit.volume=.62f*effects;
+            theme.volume=.48f*Music;
+            if(room) room.volume=baseline*duck*(1f-FootHush);
         }
 
         internal void Bind(AudioSource music)
@@ -97,8 +105,8 @@ namespace ToyDash
             if (pick<0) return;
             var source=voices[pick];
             ranks[pick]=rank;
-            levels[pick]=Mathf.Min(.46f,gain)*effects;
-            source.volume=levels[pick];
+            levels[pick]=Mathf.Min(.46f,gain);
+            source.volume=levels[pick]*effects;
             source.priority=140-25*rank;
             source.pitch=pitch;
             source.clip=clip;
@@ -121,7 +129,7 @@ namespace ToyDash
             foreach(var v in voices) if (v.isPlaying) active++;
             float headroom=(stage ? .64f : theme.isPlaying ? .78f : 1f)/Mathf.Sqrt(Mathf.Max(1,active));
             for (int i=0;i<voices.Length;i++)
-                voices[i].volume=levels[i]*headroom;
+                voices[i].volume=levels[i]*headroom*effects;
             float target=stage ? .08f : theme.isPlaying ? .26f : active>=3 ? .65f : 1;
             duck=Mathf.MoveTowards(duck,target,dt*(target<duck ? 10 : 2));
             if (room) room.volume=baseline*duck*(1f-FootHush);

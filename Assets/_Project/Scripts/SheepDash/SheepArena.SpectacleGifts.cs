@@ -114,7 +114,8 @@ namespace ToyDash
                 if (gift.Deliveries != null)
                     foreach (var delivery in gift.Deliveries)
                         if (delivery != null && delivery.Sheep.Visual) delivery.Sheep.Visual.gameObject.SetActive(true);
-                if (gift.Root) Destroy(gift.Root.gameObject);
+                if (gift.Slot < 18 || gift.Applied || clearQueue) LiveMetrics.Current?.Done(gift.Slot, interrupted: true);
+                if (gift.Root) ReleaseGiftRoot(gift);
                 if (carry != null && gift.Slot >= 18 && !gift.Applied)
                     carry.Enqueue(new GiftEffect { Slot = gift.Slot, Name = gift.Name, Avatar = gift.Avatar, PaidStomps = gift.PaidStomps });
             }
@@ -259,7 +260,8 @@ namespace ToyDash
                     default: TickGiant(gift); duration = 1.05f; break;
                 }
                 if (gift.Age < duration) continue;
-                Destroy(gift.Root.gameObject);
+                ReleaseGiftRoot(gift);
+                LiveMetrics.Current?.Done(gift.Slot);
                 spectacle.RemoveAt(i--);
             }
             if (orbit) orbit.TrainFocus = Mathf.SmoothStep(0, 1, midnight);
@@ -279,7 +281,7 @@ namespace ToyDash
             EnsureGiftMaterials();
             var gift = waiting.Dequeue();
             gift.Origin = feet;
-            gift.Root = GiftRoot(ToyGiftQueue.Effects[gift.Slot]);
+            if (slot != 19) gift.Root = GiftRoot(ToyGiftQueue.Effects[gift.Slot]);
             if (slot == 9)
             {
                 BuildClones(gift, feet);
@@ -293,6 +295,8 @@ namespace ToyDash
             else if (slot == 19) BuildFoot(gift);
             else BuildGiant(gift);
             spectacle.Add(gift);
+            if (slot is 17 or 19) LiveMetrics.Current?.Started(slot);
+            if (slot is 9 or 13) GiftStarted?.Invoke(slot, 1);
             if (slot != 18) GiftCue(slot);
             if (slot < 18) spectacleDone[slot]++;
             SpectacleStarted?.Invoke(slot, gift.Name);
@@ -1247,12 +1251,26 @@ namespace ToyDash
             };
             return Quaternion.LookRotation(ViewForward()) * local;
         }
-        private void BuildFoot(GiftEffect gift)
+        // Slot 19 is exclusive, so one rig covers queued and interrupted gifts.
+        private Transform footRig;
+        private Transform[] footActors;
+
+        private void ReleaseGiftRoot(GiftEffect gift)
         {
+            if (gift.Slot == 19) gift.Root.gameObject.SetActive(false);
+            else Destroy(gift.Root.gameObject);
+        }
+
+        private void PrepareOwnerFoot()
+        {
+            if (footRig) return;
+            EnsureGiftMaterials();
+            footRig = GiftRoot(ToyGiftQueue.Effects[19]);
+            footRig.gameObject.SetActive(false);
             if (!ownerLaugh) ownerLaugh = MakeOwnerLaugh();
             if (!footWarning) footWarning = new Material(Resources.Load<Shader>("ToyDash/FootWarning"));
             var warning = new GameObject("Foot warning").AddComponent<Projector>();
-            warning.transform.SetParent(gift.Root, false);
+            warning.transform.SetParent(footRig, false);
             warning.transform.localPosition = Vector3.up * 1.6f;
             warning.transform.localRotation = Quaternion.Euler(90f, 0, 0);
             warning.orthographic = true;
@@ -1261,10 +1279,23 @@ namespace ToyDash
             warning.nearClipPlane = .01f;
             warning.farClipPlane = 3.2f;
             warning.material = footWarning;
-            var opposite = CreateSneaker(gift.Root);
+            var opposite = CreateSneaker(footRig);
             opposite.name = "67 opposite foot";
             opposite.gameObject.SetActive(false);
-            gift.Actors = new[] { warning.transform, CreateSneaker(gift.Root), BuildStompWave(gift.Root), opposite };
+            footActors = new[] { warning.transform, CreateSneaker(footRig), BuildStompWave(footRig), opposite };
+            PrepareFootStorm();
+        }
+
+        private void BuildFoot(GiftEffect gift)
+        {
+            PrepareOwnerFoot();
+            gift.Root = footRig;
+            gift.Actors = footActors;
+            footActors[0].localPosition = Vector3.up * 1.6f;
+            footActors[0].gameObject.SetActive(true);
+            footActors[2].gameObject.SetActive(false);
+            footActors[3].gameObject.SetActive(false);
+            footRig.gameObject.SetActive(true);
             gift.Root.rotation = Quaternion.LookRotation(ViewForward()) * Quaternion.Euler(0, 108f, 0);
             BeginFootStorm(gift);
         }
@@ -1345,9 +1376,10 @@ namespace ToyDash
                 LabFootScoreDelta = Round.Score - previousScore;
 #endif
                 // The final fivefold shoe delivers the remainder, including any rounding.
-                int regular = ToyGiftQueue.OwnerPrice / (FootHits.Length + 4);
+                int mainPoints = ToyGiftQueue.OwnerPrice - StormHits * StormPoints;
+                int regular = mainPoints / (FootHits.Length + 4);
                 int points = gift.StompIndex == FootHits.Length
-                    ? ToyGiftQueue.OwnerPrice - regular * (FootHits.Length - 1) : regular;
+                    ? mainPoints - regular * (FootHits.Length - 1) : regular;
                 Vector3 screen = view ? view.WorldToScreenPoint(feet + Vector3.up * .8f) : Vector3.zero;
                 int hit = gift.StompIndex;
                 int icons = hit == FootHits.Length ? 15 : hit == SkyKick + 1 ? 9 :
@@ -1531,7 +1563,11 @@ namespace ToyDash
                 var sheep = flock[i];
                 if (sheep.Trap == null && !sheep.NameTag && (sheep.Agent.transform.position - gift.Origin).sqrMagnitude <= 6.25f) RemoveGiftSheep(sheep);
             }
-            if (gift.Slot == 18) Round.ApplyModeGift(Polarity.Catch);
+            if (gift.Slot == 18)
+            {
+                GiftStarted?.Invoke(18, 1);
+                Round.ApplyModeGift(Polarity.Catch);
+            }
             GiftCue(gift.Slot);
             spectacleDone[gift.Slot]++;
             GiantGiftLanded?.Invoke(gift.Slot, gift.Name, gift.Avatar);
@@ -1543,6 +1579,7 @@ namespace ToyDash
             if (sheep.Portrait) Destroy(sheep.Portrait);
             if (sheep.NameTag) namedSheep.Remove(sheep.Viewer);
             if (sheep.Follows) followers--;
+            knownFollowers.Remove(sheep);
             flock.Remove(sheep);
             sheep.Agent.gameObject.SetActive(false);
             Destroy(sheep.Agent.gameObject);

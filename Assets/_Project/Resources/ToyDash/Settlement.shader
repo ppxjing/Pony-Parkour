@@ -19,7 +19,7 @@ Shader "ToyDash/Settlement"
    }
    fixed4 frag(v2f i):SV_Target
    {
-       float2 p=i.uv*_ScreenParams.xy/min(_ScreenParams.y,_ScreenParams.x*.9);
+       float2 p=i.uv*_ScreenParams.xy/min(_ScreenParams.y,_ScreenParams.x*.5625);
        float r=length(p);
        float a=frac(atan2(p.x,p.y+.00001)/6.2831853+1);
        float edge=smoothstep(.38,1.28,length(i.uv));
@@ -27,7 +27,7 @@ Shader "ToyDash/Settlement"
        float impact=step(.13,_Beat.x)*exp(-8*t);
        float3 hot=lerp(float3(1,.09,.035),float3(1,.62,.035),_Beat.z);
        float3 baseColor=lerp(float3(.085,.018,.09),float3(.023,.012,.04),edge);
-       float radius=.515+.05*impact;
+       float radius=.396+.043*impact;
        float d=abs(r-radius);
        float tick=step(.76,frac(a*60+.38))*step(d,.019);
        float segment=step(.035,frac(a*10+.0175))*step(d,.009);
@@ -40,7 +40,7 @@ Shader "ToyDash/Settlement"
        float shade=.15+edge*(.58+.12*_Beat.w)+impact*.1;
        float3 col=lerp(baseColor,hot,saturate(flare+.13*edge*_Beat.w));
        // Tapered bands keep the two captions legible over the live score and gifts.
-       float band=(1-smoothstep(.066,.083,abs(abs(p.y)-.644)))*
+       float band=(1-smoothstep(.066,.083,abs(p.y-(p.y>0?.483:-.636))))*
                   (1-smoothstep(.35,.66,abs(p.x+.2*p.y-.129*sign(p.y))));
        col=lerp(col,baseColor,band*.94);
        return fixed4(col,max(max(shade,flare),band*.92));

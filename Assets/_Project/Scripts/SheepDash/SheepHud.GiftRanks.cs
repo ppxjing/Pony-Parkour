@@ -89,6 +89,7 @@ namespace ToyDash
                 row.medalRotation=row.Medal.localRotation;
                 row.coinScale=row.Coins.rectTransform.localScale;
                 row.nameFont=row.Name.font;
+                LayoutRankName(row,i<3);
                 row.Coins.text="";
                 var copy=Instantiate(row.Content,row.Content.parent,false);
                 copy.name="Departing viewer";
@@ -104,15 +105,60 @@ namespace ToyDash
             }
         }
 
+        // Extend the card toward the play area, keeping the outside edge and score column clear.
+        // Configure before cloning so departing viewers retain the same layout.
+        private static void LayoutRankName(RankRow row,bool left)
+        {
+            const float extra=156f;
+            var viewport=row.Content.GetComponentInParent<RectMask2D>(true);
+            if(viewport) viewport.padding=left ? new Vector4(0,0,-extra,0) : new Vector4(-extra,0,0,0);
+            var background=(RectTransform)row.Content.GetChild(0);
+            var name=row.Name.rectTransform;
+            var coins=row.Coins.rectTransform;
+            float shift=left ? 0 : -extra;
+            foreach(RectTransform child in row.Content)
+            {
+                if(child==background)
+                {
+                    child.sizeDelta+=Vector2.right*extra;
+                    child.anchoredPosition+=Vector2.right*(shift+extra/2);
+                }
+                else if(child==coins) child.anchoredPosition+=Vector2.right*(shift+extra);
+                else child.anchoredPosition+=Vector2.right*shift;
+            }
+            float start=name.anchoredPosition.x-name.rect.width*name.localScale.x/2;
+            float end=coins.anchoredPosition.x-coins.rect.width*coins.localScale.x/2-8;
+            name.anchoredPosition=new Vector2((start+end)/2,1);
+            name.sizeDelta=new Vector2((end-start)/name.localScale.x,80);
+            row.Name.supportRichText=false;
+            row.Name.horizontalOverflow=HorizontalWrapMode.Wrap;
+            row.Name.verticalOverflow=VerticalWrapMode.Truncate;
+            row.Name.resizeTextForBestFit=true;
+            row.Name.resizeTextMinSize=1;
+        }
+
+        private static string WrapRankName(Text label,string name)
+        {
+            // Best Fit shrinks unbroken handles to one line. Break at a text element boundary.
+            if(label.preferredWidth<=label.rectTransform.rect.width*1.6f) return name;
+            var offsets=StringInfo.ParseCombiningCharacters(name);
+            return offsets.Length<2 ? name : name.Insert(offsets[offsets.Length/2],"\n");
+        }
+
         private static bool FitsRank(Text t,string s) =>
             t.cachedTextGeneratorForLayout.GetPreferredWidth(s,t.GetGenerationSettings(Vector2.zero))
                 <= t.rectTransform.rect.width*t.pixelsPerUnit;
 
-        private void SetRankName(Text label,string name,Font font)
+        private void SetViewerFont(Text label,string name,Font font)
         {
             label.font = font;
             foreach (char c in name)
                 if (!label.font.HasCharacter(c) && countFont) { label.font = countFont; break; }
+        }
+
+        private void SetRankName(Text label,string name,Font font)
+        {
+            SetViewerFont(label,name,font);
             if (FitsRank(label,name)) { label.text=name; return; }
             var chars = StringInfo.GetTextElementEnumerator(name);
             string part="";
@@ -147,7 +193,9 @@ namespace ToyDash
                 var v=arena.Gifts.Leader(i/3,i%3,out row.Id);
                 row.Url=v?.Avatar;
                 string name=v?.Name.Replace('\n',' ').Replace('\r',' ') ?? "-";
-                SetRankName(row.Name,name,row.nameFont);
+                SetViewerFont(row.Name,name,row.nameFont);
+                row.Name.text=name;
+                row.Name.text=WrapRankName(row.Name,name);
                 row.Initial.font=row.Name.font;
                 row.Initial.text=v==null ? "" : StringInfo.GetNextTextElement(name).ToUpperInvariant();
                 row.Coins.text=v==null ? "" : RankAmount(row.Coins,v.Score(i/3));

@@ -18,14 +18,31 @@ namespace ToyDash
         private bool ending;
         private int displayedGiftVersion = -1;
 
+        private void TrackEffect(int slot, int count)
+        {
+            var metrics = LiveMetrics.Current;
+            if (metrics == null) return;
+            if (slot == ToyGiftQueue.HammerSlot) metrics.Instant(slot, count);
+            else metrics.Started(slot, count);
+        }
+
         private void Awake()
         {
 #if UNITY_EDITOR
             BuildGiftPanel();
 #endif
+            arena.GiftStarted += TrackEffect;
+            arena.GiftStarted += AdvanceReceipt;
+            giftQueue.Dispatched = (slot, count, wait, elapsed) =>
+            {
+                LiveMetrics.Current?.Dispatch(slot, count, wait, elapsed);
+                DispatchReceipt(slot, count);
+                string key = ToyGiftQueue.Commands[slot];
+                LiveHitchAnalytics.Mark("gift_dispatch", "game", key, count, wait);
+                LiveHitchAnalytics.Mark("gift_handler_completed", "game", key, count, elapsed);
+            };
             BuildMeter();
             BuildLikeBox();
-            BuildBubbleHud();
             BuildAudienceEffects();
             BuildSlotMachines();
             hudRect = (RectTransform)gameplay.transform;
@@ -90,6 +107,14 @@ namespace ToyDash
             var confirm = MenuBoard(endConfirmation, "End_panel", 0, 20.5f);
             MenuButton(confirm, cancel, RoundTexture("Cancel_face"), -149, -110.5f);
             MenuButton(confirm, end, RoundTexture("End_face"), 149, -110.5f);
+            {
+                var gold=new Color32(255,211,12,255);
+                var cream=new Color32(251,227,194,255);
+                GameLanguage.Plate(confirm,"End this round?",0,131,380,49,42,gold);
+                GameLanguage.Plate(confirm,"This round will count as not cleared.",0,18,494,96,36,cream);
+                GameLanguage.Plate(cancel.transform,"Cancel",0,4,226,42,32,gold);
+                GameLanguage.Plate(end.transform,"End Round",0,4,226,42,32,cream);
+            }
         }
 
         private static void Place(RectTransform rect, float x, float y, float width, float height)
@@ -192,14 +217,16 @@ namespace ToyDash
             }
             bool final=t>=14.24f;
             bool hold=t>12.92f && !final;
-            footCredit.text=string.IsNullOrWhiteSpace(arena.FootSender) ? "OWNER 67" : arena.FootSender;
-            footCounter.text=hold ? "?" : final ? "67 HIT!" : arena.FootCombo==0 ? "READY" : arena.FootCombo+" HIT";
+            footCredit.text=string.IsNullOrWhiteSpace(arena.FootSender) ? GameLanguage.T("Owner")+" 67" : arena.FootSender;
+            footCounter.text=hold ? "?" : final ? "67 "+GameLanguage.T("Hits")+"!" : arena.FootCombo==0 ? GameLanguage.T("Ready") : arena.FootCombo+ " "+GameLanguage.T("Hits");
             footCounter.color=final ? Color.white : Color.Lerp(new Color32(255,173,33,255),new Color32(255,244,133,255),arena.FootPulse);
             footBadge.localScale=Vector3.one*(final ? 1.25f : .88f+.17f*arena.FootPulse);
             footBadge.anchoredPosition=final ? new Vector2(0,-112) : new Vector2(hudRect.rect.width*.30f,-75);
         }
         private void OnDestroy()
         {
+            if (arena) arena.GiftStarted -= TrackEffect;
+            if (arena) arena.GiftStarted -= AdvanceReceipt;
             if (countdownInk) Destroy(countdownInk);
             if (countdownSlam) Destroy(countdownSlam);
             if (footOverlay) Destroy(footOverlay);
@@ -214,11 +241,11 @@ namespace ToyDash
             if (ringSprite) Destroy(ringSprite);
             if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
-            ClearBubbleAvatar();
             DestroyDiceRenderer();
             if (arena)
             {
                 arena.OwnerFootImpact -= OnOwnerFootImpact;
+                arena.OuterFootImpact -= LandOwnerPoints;
                 arena.GiantGiftLanded -= OnGiantGiftLanded;
                 arena.SpectacleStarted -= ShowSpectacleToast;
             }
@@ -234,6 +261,7 @@ namespace ToyDash
             if (!arena.StartRound(balance))
                 return;
 
+            LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
             ApplyNextRoundCredits();
             ReleaseEndingFrame();
             endingShown = false;
@@ -250,6 +278,30 @@ namespace ToyDash
             if (fromIntro) arena.RestoreIntroCamera();
         }
 
+        [SerializeField] private HunterOrPrey.HunterStartPageController settingsPrefab;
+        private HunterOrPrey.HunterStartPageController pauseSettings;
+
+        internal void ApplyAudioSettings() => arena.ApplyAudioSettings();
+
+        private void OpenPauseSettings()
+        {
+            if(!pauseSettings)
+            {
+                // Configure before Awake so opening settings never resets the paused clock.
+                var holder=new GameObject("Settings staging");
+                holder.SetActive(false);
+                pauseSettings=Instantiate(settingsPrefab,holder.transform,false);
+                pauseSettings.ConfigurePause(this);
+                pauseSettings.transform.SetParent(null,false);
+                if(Application.isPlaying) Destroy(holder);
+                else DestroyImmediate(holder);
+                GameLanguage.ApplySettings(pauseSettings.gameObject);
+            }
+            pauseSettings.gameObject.SetActive(true);
+            pauseSettings.OpenSettings();
+            pauseBoard.gameObject.SetActive(false);
+        }
+
         public void Resume()
         {
             ending = false;
@@ -263,12 +315,15 @@ namespace ToyDash
         {
             ending = false;
             arena.EndRound();
+            LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
         }
 
         public void NextRound() => StartRound();
 
         private void Update()
         {
+            if ((LiveHitchAnalytics.Recording || LiveMetrics.Current != null) && arena && arena.Round != null)
+                LiveHitchAnalytics.Snapshot(giftQueue.Pending, arena.FlockCount, arena.Round, currentVideo != null, arena.MiniGame);
             FitGameplayViewport();
             if (introRoot) { TickIntro(); return; }
             SheepRound round = arena.Round;
@@ -292,7 +347,9 @@ namespace ToyDash
                     if (GiftPanelOpen) ShowGiftPanel(false);
                     else
 #endif
-                    if (ending)
+                    if (pauseSettings && pauseSettings.gameObject.activeSelf)
+                        pauseSettings.Back();
+                    else if (ending)
                         CancelEnd();
                     else if (round.Status == RoundStatus.Playing)
                         arena.SetPaused(true);
@@ -316,16 +373,13 @@ namespace ToyDash
                 if (round.Status == RoundStatus.Playing) AdvanceMeter(round);
                 UpdateLikeBox(round.Status == RoundStatus.Playing);
             }
-            UpdateBubbleHud(round.Status == RoundStatus.Playing);
             if (BeginCinematic(round)) return;
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;
-            bool clawGoal = arena.ClawActive && round.Status == RoundStatus.Playing;
-            var countParent = clawGoal ? clawCountDock : countHome;
-            if (score.transform.parent.parent != countParent)
-                score.transform.parent.SetParent(countParent, false);
+            bool clawGoal = PlaceClawGoal(round.Status);
             gameplay.SetActive(!complete && !arena.ClawActive && !arena.VacuumActive);
+            RefreshClawReceipt(clawGoal);
             if (clawGoal) DrawFlockCount(round);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
             arena.SetPillowVisible(round.Status == RoundStatus.Playing);
