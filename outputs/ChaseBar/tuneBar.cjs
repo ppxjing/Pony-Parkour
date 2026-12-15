@@ -1,0 +1,8 @@
+const fs=require('fs')
+let s=fs.readFileSync('impact.js','utf8')
+s=s.replace('252,.32,.78,1.70','252,.31,.81,1.94').replace('307,.43','293,.43').replace('309,.5','293,.5').replace('339,.31','308,.31').replace('392,.52','363,.52').replace('space*.57','space*.55').replace('cy=bar-9-height*.46','cy=bar-(id===3?9:3)-height*.438').replace('sign*Math.atan2(bar-cy,dist)*(.48+.52*impact)','sign*Math.min(id===0?.087:.19,Math.atan2(bar-cy,dist))*(.6+.4*impact)').replace('const from=id===3?0:.28','const from=id===3?0:.06').replace('id===3?.08:.28','id===3?.12:.28')
+fs.writeFileSync('impact.js',s)
+let g=fs.readFileSync('barGifts.cjs','utf8').replace('raw=1650','raw=1740').replace('showGifts(c,hits,t,pt,bar)','showGifts(c,hits,t,pt,bar)').replace('const bar=171','c.save();c.translate(0,32)\nconst bar=171').replace('chaseTag(640,304,run,t)','c.restore();chaseTag(640,304,run,t)').replace('fy=260','fy=234').replace('hits.length===2?pt+443','hits.length===2?pt+434')
+fs.writeFileSync('barGifts.cjs',g)
+let f=fs.readFileSync('checkBar.cjs','utf8').replace('2.14,5.93,10.77,21.91,35.52,47.88,63.98,40.05','2.36,5.93,10.77,21.91,35.52,47.88,64.32,40.05')
+fs.writeFileSync('checkBar.cjs',f)

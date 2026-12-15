@@ -109,6 +109,8 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         public bool ArenaControls { get; set; }
         /// <summary>Hold Shift to sprint for as long as it is held: no duration or cooldown (Toy Dash sheep game).</summary>
         public bool UnlimitedSprint { get; set; }
+        internal Vector2? TutorialMove { get; set; }
+        internal bool TutorialJump { get; set; }
 
         private void Awake()
         {
@@ -164,7 +166,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             if (UnlimitedSprint)
             {
                 sprintCooldownRemaining = 0f;
-                bool wantSprint = input.SprintHeld && input.Move.sqrMagnitude > .01f;
+                bool wantSprint = !TutorialMove.HasValue && input.SprintHeld && input.Move.sqrMagnitude > .01f;
                 if (wantSprint && !IsSprinting) TryStartSprint();
                 if (IsSprinting && !wantSprint) EndSprint();
                 if (IsSprinting) sprintRemaining = float.PositiveInfinity;
@@ -177,7 +179,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 if (input.SprintPressed) TryStartSprint();
             }
             bool movementLocked = !bubbleFlight && (bananaAirborne || IsSlipping || Time.time < racerControlLockUntil);
-            Vector2 stick = movementLocked ? Vector2.zero : Vector2.ClampMagnitude(input.Move, 1f);
+            Vector2 stick = movementLocked ? Vector2.zero : Vector2.ClampMagnitude(TutorialMove ?? input.Move, 1f);
             Vector3 forward = bubbleFlight ? cameraTransform.forward : Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
             Vector3 right = bubbleFlight ? cameraTransform.right : Vector3.Cross(Vector3.up, forward);
             float speedMultiplier = IsSprinting ? sprintSpeedMultiplier : 1f;
@@ -204,7 +206,9 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             {
                 if (controller.isGrounded && verticalVelocity <= 0f)
                 { lastGrounded = Time.time; verticalVelocity = -2f; }
-                if (!bananaAirborne && !IsSlipping && Time.time >= racerControlLockUntil && input.JumpPressed) jumpRequested = Time.time;
+                if (!bananaAirborne && !IsSlipping && Time.time >= racerControlLockUntil &&
+                    (TutorialMove.HasValue ? TutorialJump : input.JumpPressed)) jumpRequested = Time.time;
+                TutorialJump = false;
                 if (Time.time - jumpRequested <= jumpBufferTime && Time.time - lastGrounded <= coyoteTime)
                 {
                     if (standingTurntable != null)

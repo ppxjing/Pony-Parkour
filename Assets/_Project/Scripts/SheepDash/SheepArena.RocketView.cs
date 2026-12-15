@@ -29,6 +29,13 @@ namespace ToyDash
                 }
             }
             view.transform.position = feet + Vector3.up * (playerCapsule.bounds.size.y * .9f);
+            // The gift can take over while the shepherdess is still standing inside the station.
+            if (toyModel)
+            {
+                var offset = view.transform.position - (toyBase.position + Vector3.up * .63f);
+                bool visible = !toySeated && offset.sqrMagnitude > 1.15f * 1.15f;
+                if (toyModel.gameObject.activeSelf != visible) toyModel.gameObject.SetActive(visible);
+            }
         }
 
         private void EndRocketView()
@@ -44,6 +51,7 @@ namespace ToyDash
             hiddenShepherd.Clear();
             if (!RocketViewActive) return;
             orbit.RocketView = false;
+            if (toyModel) toyModel.gameObject.SetActive(true);
             view.nearClipPlane = originalNear;
             if (orbit.enabled) orbit.SnapToTarget();
         }

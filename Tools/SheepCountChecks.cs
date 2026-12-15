@@ -20,9 +20,9 @@ internal static class SheepCountChecks
         var r = new SheepRound();
         void Start()
         {
-            Check(r.TryStart(SheepRound.StartingBalanceLimit / 2) && !r.IsComplete &&
+            Check(r.TryStart(0) && !r.IsComplete &&
                 r.Side == Polarity.Catch && r.FlockText == "1000 / 2000" &&
-                r.Darkness == 1000 && r.ImmunityRemaining == 0 && r.Combo == 0, "fresh catch round");
+                r.Meter == .5f && r.SwitchRemaining == 0 && r.ImmunityRemaining == 0 && r.Combo == 0, "fresh catch round");
         }
         void Finish(bool win, int rounds, int wins)
         {
@@ -36,7 +36,7 @@ internal static class SheepCountChecks
         }
         Start();
         Check(r.TryCatch() && r.SheepCount == 1001, "ordinary catch");
-        r.ApplyGift(Polarity.Chase, 1000);
+        r.ApplyGift(Polarity.Chase, 100);
         r.Tick(5);
         Check(r.Darkness == 2100 && r.SheepCount == 1001 && !r.TryCatch(), "mood independent");
         Check(r.TryTakeHit() && r.SheepCount == 1000 && !r.TryTakeHit(5), "ordinary hit and immunity");

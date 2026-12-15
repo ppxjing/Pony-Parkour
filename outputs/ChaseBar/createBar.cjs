@@ -1,0 +1,15 @@
+const fs=require('fs')
+let s=fs.readFileSync('giftDemo.cjs','utf8')
+s=s.replace(';showGifts(c,hits,t)','').replace('let bob=[','showGifts(c,hits,t,pt,bar)\nlet bob=[')
+s=s.replace('const valueX=pt+(pt<280?169:-165)','const valueX=hits.length===2?pt+443:pt+((hits[0]?.p>0||(!hits.length&&pt<280))?173:-173)')
+s=s.replace("pt+((hits[0]?.p>0||(!hits.length&&pt<280))?173:-173)","pt+(t<4.35?-173:t<8.35?173:t<19.35?-173:t<30.35?173:t<46.35&&pt>280?-173:173)")
+s=s.replace('hits.length===2?pt+443','hits.length===2?pt+443')
+s=s.replace('playerAI.js','barAI.js').replace('LiveGifts.html','BarGifts.html')
+let orig=fs.readFileSync('playerAI.js','utf8')
+orig=orig.slice(0,orig.indexOf('function showGifts'))+fs.readFileSync('impact.js','utf8')+orig.slice(orig.indexOf('function sync'))
+fs.writeFileSync('barAI.js',orig)
+fs.writeFileSync('barGifts.cjs',s)
+for(const [input,output] of [['testDemo','checkBar'],['reel','barReel'],['reviewAI','barReview']]){
+ let f=fs.readFileSync(input+'.cjs','utf8').replaceAll('LiveGifts','BarGifts').replaceAll('GiftReel','BarReel').replaceAll('GiftReview','BarReview').replace('AIGifts/test','AIGifts/bar').replace('AIGifts/check','AIGifts/compose').replace('1.87,5.66,10.77,21.91,35.52,47.88,63.8,54','2.14,5.93,10.77,21.91,35.52,47.88,63.98,40.05')
+ fs.writeFileSync(output+'.cjs',f)
+}

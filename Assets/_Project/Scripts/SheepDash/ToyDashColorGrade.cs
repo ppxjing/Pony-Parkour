@@ -136,7 +136,7 @@ namespace ToyDash
         {
             if (!arena) return;
             if (material) material.SetFloat("_Vacuum",arena.VacuumActive ? 1 : 0);
-            var round = arena.Round;
+            var round = arena.IntroRound ?? arena.Round;
             bool playing = round.Status != RoundStatus.Setup;
             float target = playing && (round.Side == Polarity.Chase || arena.DiscoPlaying) ? 1 : 0;
             float next = started ? Mathf.MoveTowards(blend, target, Time.unscaledDeltaTime / .65f) : target;

@@ -13,7 +13,6 @@ namespace ToyDash
             if (!string.Equals(command, "web_like", System.StringComparison.OrdinalIgnoreCase))
             {
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
-                if (arena) arena.Round.NotifyGift();
                 ShowReceipt(giftQueue.LastAcceptedSlot, count, name);
                 return true;
             }
@@ -194,8 +193,8 @@ namespace ToyDash
 
             BindPreview(Control("Likes", 318, 735, 322, 60).gameObject, PreviewLikeBox);
             Control("Spring shoes", 673, 735, 300, 60).onClick.AddListener(() => PreviewLikeBox(1, true));
-            Control("Purify", 1010, 735, 288, 60).onClick.AddListener(() => PreviewComment("6"));
-            Control("Blacken", 1358, 735, 315, 60).onClick.AddListener(() => PreviewComment("8"));
+            Control("Purify", 1010, 735, 288, 60).onClick.AddListener(() => PreviewComment("CATCH"));
+            Control("Blacken", 1358, 735, 315, 60).onClick.AddListener(() => PreviewComment("RUN"));
 
             Caption(board, "连送", -665, -366, 90, 32, GiftInk);
             for (int i = 0; i < giftMultipliers.Length; i++)
@@ -280,11 +279,11 @@ namespace ToyDash
             if (slot == ToyGiftQueue.BubbleSlot) count = Mathf.Min(count, SheepArena.MaxBubbleCombo);
             ShowGiftPanel(false);
             if (slot == ToyGiftQueue.WakeSlot)
-                ReceiveGift("WakeOwner", 1);
+                ReceiveGift(ToyGiftQueue.Commands[slot], 1);
             else if (slot == 2)
             {
                 bool repeat = count >= 50;
-                ReceiveLiveGift("named_sheep", count, repeat ? "Test Rancher" : "Test Shepherd", null,
+                ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, repeat ? "Test Rancher" : "Test Shepherd", null,
                     repeat ? "test-rancher" : $"preview-shepherd-{++previewShepherdNumber}");
             }
             else
@@ -323,8 +322,8 @@ namespace ToyDash
             if (keyboard.f10Key.wasPressedThisFrame) PreviewMagnet();
             if (keyboard.tKey.wasPressedThisFrame || keyboard.f8Key.wasPressedThisFrame)
                 ShowGiftPanel(!giftPanel.activeSelf);
-            if (keyboard.f6Key.wasPressedThisFrame) PreviewComment("6");
-            if (keyboard.f7Key.wasPressedThisFrame) PreviewComment("8");
+            if (keyboard.f6Key.wasPressedThisFrame) PreviewComment("CATCH");
+            if (keyboard.f7Key.wasPressedThisFrame) PreviewComment("RUN");
             for (int i = 0; i < 10; i++)
             {
                 Key key = i == 9 ? Key.Digit0 : (Key)((int)Key.Digit1 + i);

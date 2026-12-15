@@ -14,8 +14,7 @@ namespace ToyDash
             new (int, string, string, int)[10];
         private Text commentNotice;
         private readonly Text[] diceCaptions = new Text[2];
-        private readonly Text[] dicePrompts = new Text[2];
-        private readonly RawImage[] lastDieSlots = new RawImage[2];
+        private readonly RawImage[,] emptyDiceSlots = new RawImage[2, 4];
         private readonly Queue<DiceHand>[] diceHands = { new(), new() };
         private readonly DiceHand[] collecting = new DiceHand[2];
         private readonly RawImage[] diceWatches = new RawImage[2];
@@ -51,8 +50,8 @@ namespace ToyDash
             if (string.IsNullOrWhiteSpace(message)) return false;
             string command = message.Trim();
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
-            bool purify = command.Equals("CATCH", ignoreCase) || command.Equals("HUNTER", ignoreCase) || command.IndexOf('6') >= 0;
-            bool rage = command.Equals("RUN", ignoreCase) || command.Equals("PREY", ignoreCase) || command.IndexOf('8') >= 0;
+            bool purify = command.Equals("CATCH", ignoreCase) || command.Equals("HUNTER", ignoreCase);
+            bool rage = command.Equals("RUN", ignoreCase) || command.Equals("PREY", ignoreCase);
             if (purify == rage) return false;
             if (purify) pendingPurifyComments++;
             else pendingRageComments++;
@@ -123,17 +122,16 @@ namespace ToyDash
                 outline.effectColor = lane == 0 ? new Color32(89, 47, 14, 255) : new Color32(65, 12, 94, 255);
                 outline.effectDistance = new Vector2(2, -2);
                 diceCaptions[lane] = caption;
-                var prompt = Instantiate(caption, gameplay.transform);
-                Place(prompt.rectTransform, x, -224, 320, 42);
-                prompt.fontSize = 22;
-                dicePrompts[lane] = prompt;
-                prompt.enabled = false;
-                var slot = Art(gameplay.transform, "Last die slot", 384, row, 128, 128);
-                var position = DiceOffsets[4] + new Vector2(x, 0);
-                Place(slot.rectTransform, position.x, position.y, 98, 98);
-                slot.color = lane == 0 ? new Color32(255, 222, 135, 255) : new Color32(228, 176, 255, 255);
-                slot.enabled = false;
-                lastDieSlots[lane] = slot;
+                // The first die opens the hand, so only positions two through five can be vacant.
+                for (int j = 0; j < emptyDiceSlots.GetLength(1); j++)
+                {
+                    var slot = Art(gameplay.transform, "Empty die slot", 384, row, 128, 128);
+                    var position = DiceOffsets[j + 1] + new Vector2(x, 0);
+                    Place(slot.rectTransform, position.x, position.y, 98, 98);
+                    slot.color = lane == 0 ? new Color32(255, 222, 135, 255) : new Color32(228, 176, 255, 255);
+                    slot.enabled = false;
+                    emptyDiceSlots[lane, j] = slot;
+                }
             }
             for (int i = 0; i < diceTiles.Length; i++)
             {
@@ -186,9 +184,9 @@ namespace ToyDash
                 collecting[lane] = null;
                 if (diceRibbons[lane]) diceRibbons[lane].gameObject.SetActive(false);
                 if (diceWatches[lane]) diceWatches[lane].gameObject.SetActive(false);
-                if (dicePrompts[lane]) dicePrompts[lane].enabled = false;
-                if (lastDieSlots[lane]) lastDieSlots[lane].enabled = false;
             }
+            foreach (var slot in emptyDiceSlots)
+                if (slot) slot.enabled = false;
             foreach (var tile in diceTiles)
                 if (tile) tile.transform.parent.gameObject.SetActive(false);
         }
@@ -202,8 +200,8 @@ namespace ToyDash
                 if (commentSeconds == 0f) displayedPurify = displayedRage = 0;
                 displayedPurify += pendingPurifyComments;
                 displayedRage += pendingRageComments;
-                frameRun += pendingRageComments;
-                frameCatch += pendingPurifyComments;
+                chatRun = pendingRageComments;
+                chatCatch = pendingPurifyComments;
                 pendingPurifyComments = pendingRageComments = 0;
                 commentSeconds = 2.5f;
                 commentNotice.text = $"Comments  ·  CATCH +{displayedPurify}  ·  RUN +{displayedRage}";
@@ -211,7 +209,6 @@ namespace ToyDash
             commentNotice.gameObject.SetActive(commentSeconds > 0f);
 
             if (diceHands[0].Count == 0 && diceHands[1].Count == 0 && pendingDice.Count == 0) return;
-            round.NotifyGift();
             UpdateDice(round, dt);
         }
 
@@ -272,7 +269,6 @@ namespace ToyDash
             var hand = queue.Peek();
             int start = lane * 5;
             var caption = diceCaptions[lane];
-            var prompt = dicePrompts[lane];
             while (hand.shown < hand.count)
             {
                 int i = start + hand.shown;
@@ -294,14 +290,13 @@ namespace ToyDash
                 if (motion.age < motion.delay + motion.duration) landed = false;
             }
             bool waiting = hand.count < 5 && diceClock < hand.deadline;
-            lastDieSlots[lane].enabled = waiting && hand.count == 4;
-            prompt.enabled = waiting && hand.count < 4;
+            for (int j = 0; j < emptyDiceSlots.GetLength(1); j++)
+                emptyDiceSlots[lane, j].enabled = waiting && j + 1 >= hand.count;
             var watch = diceWatches[lane].gameObject;
             if (watch.activeSelf != waiting) watch.SetActive(waiting);
             if (waiting)
             {
                 UpdateDiceWatch(lane, hand.deadline - diceClock);
-                if (prompt.enabled) prompt.text = $"还差 {5 - hand.count} 颗";
                 return;
             }
             if (!landed) return;

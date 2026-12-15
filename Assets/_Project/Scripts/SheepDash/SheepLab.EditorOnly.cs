@@ -10,9 +10,7 @@ namespace ToyDash
 
         public void LabSetDarkness(int value)
         {
-            Darkness = Math.Clamp(value, 0, MeterMax);
-            fractionalPoints = 0;
-            Resolve(force: true);
+            SetLead(Math.Clamp(value, 0, MeterMax) - StartingBalanceLimit);
         }
     }
 

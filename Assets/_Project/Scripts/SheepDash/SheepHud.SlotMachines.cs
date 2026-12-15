@@ -753,7 +753,6 @@ namespace ToyDash
             Vector2 center = gameplay.transform.InverseTransformPoint(slotCanvas.transform.TransformPoint(((RectTransform)slotCanvas.transform).rect.center));
             slotShade.rectTransform.sizeDelta = screen;
             slotShade.rectTransform.anchoredPosition = center;
-            round.NotifyGift();
             for (int i = 0; i < machines.Length; i++)
             {
                 var machine = machines[i];

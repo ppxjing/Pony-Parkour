@@ -131,9 +131,11 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            ReleaseCallSlices();
             StopGiftVideo();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
-            if (switchPanels) Destroy(switchPanels);
+            DisposePushGifts();
+            if (ringSprite) Destroy(ringSprite);
             if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
             ClearBubbleAvatar();
@@ -148,7 +150,7 @@ namespace ToyDash
         }
         public void PressStartRound()
         {
-            if (!starting)
+            if (!starting && !introRoot && configuring)
                 StartCoroutine(ShowStartFeedback());
         }
 
@@ -157,11 +159,12 @@ namespace ToyDash
             starting = true;
             startArt.color = new Color(.67f, .74f, .62f);
             yield return new WaitForSecondsRealtime(.12f);
-            StartRound();
+            if (!introSeen) OpenIntro();
+            else StartRound();
             startArt.color = Color.white;
             starting = false;
         }
-        public void StartRound() => BeginRound(SheepRound.StartingBalanceLimit / 2);
+        public void StartRound() => BeginRound(0);
 
         private void BeginRound(int balance)
         {
@@ -175,7 +178,7 @@ namespace ToyDash
             CreditKing(!arena.Round.King,arena.Round,null,null);
             flash = 0;
             System.Array.Clear(giftPulse, 0, giftPulse.Length);
-            foreach (var arrow in giftArrows) arrow.enabled = false;
+            ResetPkBar();
             ResetSlotMachines(keepWaiting: true);
             catchRanks.text = "";
             chaseRanks.text = "";
@@ -203,6 +206,7 @@ namespace ToyDash
         private void Update()
         {
             FitGameplayViewport();
+            if (introRoot) { TickIntro(); return; }
             SheepRound round = arena.Round;
             if (currentVideo != null)
             {

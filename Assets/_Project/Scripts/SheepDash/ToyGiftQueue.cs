@@ -5,7 +5,13 @@ namespace ToyDash
 {
     public sealed partial class ToyGiftQueue
     {
-        public static readonly string[] Commands = {
+        // Slot order is shared with gameplay and existing live integrations.
+        public static readonly string[] Effects = {
+            "Hammer", "Star Boost", "Name a Sheep", "Bounce Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Light Dice", "Dark Dice", "Shadow Clones", "Tornado",
+            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Meadow Music Box", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Giant Stomp", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner"
+        };
+        public static readonly string[] Commands = Array.ConvertAll(Effects, name => name.Replace(" ", ""));
+        private static readonly string[] LegacyCommands = {
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
             "HayBlower", "HayVacuum", "Yeet", "HayRover", "Jail", "Tornado",
             "HarvestFlamethrower", "TralaleroTralala", "StreamerClones", "HayRain",
@@ -22,7 +28,7 @@ namespace ToyDash
             var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < Commands.Length; i++)
             {
-                map.Add(Commands[i], i);
+                map.Add(LegacyCommands[i], i);
                 map.Add("Gift" + (i + 1).ToString("00"), i);
             }
             map["ToySlots"] = 14;
@@ -63,21 +69,21 @@ namespace ToyDash
             map["Clones"] = 13;
             map["MeteorCrash"] = 17;
             map["StrawSpotlight"] = 19;
+            map["OwnerFoot"] = 19;
+            for (int i = 0; i < Commands.Length; i++)
+            {
+                if (map.TryGetValue(Commands[i], out int existing) && existing != i)
+                    throw new InvalidOperationException("Gift command conflicts with an existing slot: " + Commands[i]);
+                map[Commands[i]] = i;
+            }
             return map;
         }
 
-        public static readonly string[] Effects = {
-            "Hammer", "Star Boost", "Named Sheep", "Bounce Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Hunter Dice", "Prey Dice", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Meadow Music Box", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Owner Foot", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake Owner"
-        };
         internal int LastAcceptedSlot { get; private set; }
         public bool Enqueue(string instruction, int count, string name = null, string avatar = null, string viewerId = null)
         {
             if (count < 1 || string.IsNullOrEmpty(instruction)) return false;
             string key = instruction.Replace(" ", "").Replace("_", "");
-            for (int i=0;i<Effects.Length;i++)
-                if (Effects[i].Length>0 && string.Equals(key,Effects[i].Replace(" ",""),StringComparison.OrdinalIgnoreCase))
-                    key = Commands[i];
             if (!routes.TryGetValue(key, out int slot) &&
                 !(key.StartsWith("gift", StringComparison.OrdinalIgnoreCase) &&
                   routes.TryGetValue(key.Substring(4), out slot))) return false;

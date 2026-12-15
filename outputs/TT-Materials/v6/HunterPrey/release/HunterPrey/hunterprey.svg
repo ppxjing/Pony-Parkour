@@ -1,0 +1,5 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="day" x1="0" y1="0" x2="0.2" y2="1"><stop stop-color="#50BEFF"/><stop offset=".55" stop-color="#B6EDFF"/><stop offset="1" stop-color="#FFE39E"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#day)"/><path fill="#FFFDF5" opacity=".88" d="M480 186 Q526 114 600 139 Q646 50 719 112 Q760 97 793 139 Q845 148 848 178 Q711 202 480 186 M0 637 Q57 591 100 611 Q174 555 241 609 L360 635 L0 680 Z"/>
+<image href="layers/02-chase.png" width="1024" height="1024"/>
+</svg>

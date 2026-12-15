@@ -61,8 +61,8 @@ public static class ToyDashSmoke
             UnityEngine.Object.FindFirstObjectByType<SheepHud>().StartRound();
             Require(arena.Round.Status == RoundStatus.Playing, "Scene failed to start through HUD");
             var round = arena.Round;
-            Require(round.Score == 0 && round.GiftBalance == SheepRound.StartingBalanceLimit / 2, "Catch opening");
-            Require(arena.Gifts.Apply(round, "a", "viewer", "Milo", Polarity.Chase, 1100), "Chase gift");
+            Require(round.Score == 0 && round.GiftBalance == 0 && round.Meter == .5f && round.Side == Polarity.Catch, "Catch opening");
+            Require(arena.Gifts.Apply(round, "a", "viewer", "Milo", Polarity.Chase, 100), "Chase gift");
             round.Tick(SheepRound.WarningSeconds);
             Require(round.Side == Polarity.Chase, "Countdown flip");
             Require(arena.Gifts.Apply(round, "b", "viewer", "Milo", Polarity.Catch, 420), "Catch gift");
@@ -70,7 +70,7 @@ public static class ToyDashSmoke
             Require(round.Side == Polarity.Catch, "Countdown purification");
             Require(!arena.Gifts.Apply(round, "b", "viewer", "Milo", Polarity.Catch, 1), "Gift dedup");
             Require(arena.Gifts.TopThree(Polarity.Catch).Single().Contribution == 420 &&
-                arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 1100, "Independent rankings");
+                arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 100, "Independent rankings");
             var rules = new SheepRound();
             Require(rules.TryStart(-10), "Chase start");
             Require(rules.TryTakeHit() && !rules.TryTakeHit() && rules.Score == -1, "Immunity");

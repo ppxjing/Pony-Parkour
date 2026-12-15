@@ -1,0 +1,14 @@
+begin
+0.6027352 queued True
+3.000819 entry 2
+4.563393 trial=0 out=16/16 meanRadius=7.711501
+5.145648 trial=1 out=16/16 meanRadius=7.83563
+5.716167 trial=2 out=16/16 meanRadius=7.855833
+7.500092 eligible=16 matched=True
+7.500092 drop=1 running=100/100 warped=16 locks=16 removed=16 prizes=16 total=16
+9.997106 eligible=30 matched=True
+9.997106 drop=2 running=98/100 warped=30 locks=30 removed=30 prizes=30 total=46
+14.45052 eligible=55 matched=True
+14.45052 drop=3 running=100/100 warped=55 locks=55 removed=55 prizes=55 total=101
+17.45526 summary 101 best 55 combo 3
+18.98068 exit, restored gameplay=True clawUI=False

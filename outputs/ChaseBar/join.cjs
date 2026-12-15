@@ -1,0 +1,5 @@
+const fs=require('fs')
+let s=fs.readFileSync('barGifts.cjs','utf8')
+let impact=fs.readFileSync('impact.js','utf8')
+s=s.slice(0,s.indexOf('function showGifts'))+impact+s.slice(s.indexOf('function sync()'))
+fs.writeFileSync('barGifts.cjs',s)

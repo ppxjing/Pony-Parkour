@@ -1,0 +1,8 @@
+const fs=require('fs')
+let s=fs.readFileSync('pk.cjs','utf8')
+let a=s.indexOf('for(const'+' [pos,label'),i=s.indexOf('for(let i=0;i<2;i++){\n const dark='),j=s.indexOf('mood(136',i)
+if(i<0)throw Error()
+let score=s.slice(i,j).replace('center,217','center,224')
+s=s.slice(0,i)+s.slice(j)
+s=s.replace('pt=198+884*level','pt=198+884*(1-level)').replace('direction=Math.sign(net)','direction=-Math.sign(net)').replace('showGifts(c,hits,t,pt,bar)','c.save();c.translate(1280,0);c.scale(-1,1);showGifts(c,hits,t,1280-pt,bar);c.restore()').replace('anchor=hits.length>1?(sign>0?191:1089):(pt<640?1089:191),fy=316','anchor=sign>0?1089:191,fy=Math.abs(anchor-pt)<340?439:318').replace('// Mode always',score+'// Mode always').replace('Math.sign(h.p)*Math.sin(h.a','-Math.sign(h.p)*Math.sin(h.a')
+fs.writeFileSync('pk.cjs',s)

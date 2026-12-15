@@ -66,7 +66,6 @@ namespace ToyDash
             });
         }
 
-        private readonly Text[] giftArrows = new Text[2];
         private readonly float[] giftPulse = new float[2];
 
         private void ShowGiftDirection(long delta)
@@ -77,26 +76,8 @@ namespace ToyDash
             giftPulse[i] = .85f;
         }
 
-        private void AnimateGiftDirections()
-        {
-            for (int i = 0; i < giftArrows.Length; i++)
-            {
-                float left = giftPulse[i] = Mathf.Max(0, giftPulse[i] - Time.deltaTime);
-                Text arrow = giftArrows[i];
-                arrow.enabled = left > 0;
-                if (!arrow.enabled) continue;
-                // Keep both pulses clear of the moving thumb and the active role's larger text.
-                float phase = Mathf.Repeat(Time.time * 2.6f, 1);
-                float x = Mathf.Lerp(135, 166, phase);
-                arrow.rectTransform.anchoredPosition = new Vector2(-19 + (i == 0 ? x : -x), 65);
-                Color color = i == 0 ? new Color(.48f, 1, .78f) : new Color(1, .63f, .7f);
-                color.a = Mathf.Clamp01(left * 4) * (.65f + .35f * Mathf.Sin(phase * Mathf.PI));
-                arrow.color = color;
-            }
-        }
-
         // A single settlement prevents opposing gifts from triggering an intermediate switch.
-        private long frameRun, frameCatch;
+        private long frameRun, frameCatch, chatRun, chatCatch;
         private string frameName, frameAvatar;
 
         private void QueuePressure(long delta, string name, string avatar)
@@ -109,10 +90,9 @@ namespace ToyDash
 
         private void AdvanceMeter(SheepRound round)
         {
-            frameRun = frameCatch = 0;
+            chatRun = chatCatch = frameRun = frameCatch = 0;
             frameName = frameAvatar = null;
-            if (giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch) > 0)
-                round.NotifyGift();
+            giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch);
             bubbleSender = arena.BubbleSender;
             bubbleSenderAvatar = arena.BubbleAvatar;
 #if UNITY_EDITOR
@@ -129,10 +109,11 @@ namespace ToyDash
                 var active = activeWings[lane];
                 while (active.Count < WingCapacity[tier] && streams[lane].Count > 0)
                 {
-                    active.Add(streams[lane].Dequeue());
+                    var next = streams[lane].Dequeue();
+                    active.Add(next);
+                    PlayPushGift(lane, next);
                     arena.GiftCue(WingSlots[lane]);
                 }
-                if (active.Count > 0) round.NotifyGift();
                 for (int i = active.Count - 1; i >= 0; i--)
                 {
                     Wing wing = active[i];
@@ -161,8 +142,7 @@ namespace ToyDash
             bool wasKing = round.King;
             if (lightTier > 0) giftPulse[0] = .85f;
             if (darkTier > 0) giftPulse[1] = .85f;
-            AnimateGiftDirections();
-            round.ApplyPressure(frameRun, frameCatch);
+            round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch);
             CreditKing(wasKing, round, frameName, frameAvatar);
 #if UNITY_EDITOR
             if (giftPanel.activeSelf) RefreshGiftLabels();
@@ -199,21 +179,6 @@ namespace ToyDash
         private void BuildMeter()
         {
             polarity.gameObject.SetActive(false);
-            for (int i = 0; i < giftArrows.Length; i++)
-            {
-                var arrow = Instantiate(sideLabel, polarity.transform);
-                Place(arrow.rectTransform, 0, 0, 48, 26);
-                arrow.text = i == 0 ? ">>>" : "<<<";
-                arrow.gameObject.AddComponent<Outline>().effectColor = BoardInk;
-                arrow.alignment = TextAnchor.MiddleCenter;
-                arrow.resizeTextForBestFit = false;
-                arrow.fontSize = 20;
-                arrow.fontStyle = FontStyle.Bold;
-                arrow.raycastTarget = false;
-                arrow.supportRichText = false;
-                arrow.enabled = false;
-                giftArrows[i] = arrow;
-            }
             meterText=Instantiate(sideLabel,gameplay.transform);
             Place(meterText.rectTransform,0,255,510,22);
             meterText.fontSize=17;
@@ -230,17 +195,11 @@ namespace ToyDash
         private void DrawMeter(SheepRound r)
         {
             if (kingDisplayed!=r.King) CreditKing(kingDisplayed,r,null,null);
-            DrawCorruption(Mathf.Clamp01(r.Meter));
+            DrawPkBar(r);
             string state=r.King ? "KING -5  ·  "+arena.KingAction : r.Enraged ? "RAGE II" : "";
             warning.rectTransform.sizeDelta=new Vector2(390,90);
             sideLabel.text=state+(r.King && !string.IsNullOrEmpty(summoner) ? "  ·  "+summoner : "");
-            string value=$"DARKNESS  {r.Darkness}";
-            driftFlow.Refresh(r, marker.anchoredPosition.x);
-            float pulse = Mathf.Clamp01(1f - (Time.time-roleChanged)/.55f);
-            // Keep the top of the thumb clear of the fixed switch pointer.
-            float breath = r.ShowDrift && r.DriftRate == 0 ? .08f * (1 - Mathf.Cos(Time.time * 3f)) : 0;
-            marker.localScale = new Vector3(1f + breath + .28f * Mathf.Sin(pulse*Mathf.PI),1f,1f);
-            meterText.text=value+(flash>0 ? "   "+change : "");
+            meterText.text = flash > 0 ? change : "";
             warning.text=string.Empty;
         }
     }

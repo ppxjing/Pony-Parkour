@@ -162,7 +162,7 @@ public sealed class SheepLabWindow : EditorWindow
             dark=EditorGUILayout.IntField(dark);
             if(Button("设置黑化值"))SetDark(dark);
         }
-        foreach(var row in new[]{new[]{0,1980,1981,2000},new[]{2019,2020,3199,3200},new[]{3599,3600,3999,4000}})
+        foreach(var row in new[]{new[]{0,1000,1999,2000},new[]{2001,2500,3199,3200},new[]{3599,3600,3999,4000}})
             using(new EditorGUILayout.HorizontalScope())
                 foreach(int v in row)if(Button(v.ToString()))SetDark(v);
         EditorGUILayout.HelpBox("中间区保留身份。先点 4000，再点 3600、3599 可检查羊王退出。直接设置不清除持续礼物。",MessageType.None);

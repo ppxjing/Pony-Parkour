@@ -1,0 +1,112 @@
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.AI;
+using System.Reflection;
+using System.Collections;
+using System.IO;
+using ToyDash;
+[InitializeOnLoad]
+static class ClawMagnetCheck {
+ const string key="magnet-test", marker="Temp/check-magnet", path="outputs/claw/free";
+ static ClawMagnetCheck(){EditorApplication.update+=Tick;}
+ static SheepArena a;
+ static Camera cam;
+ static int phase,shot,frame;
+ static float next;
+ static int trial;
+ static readonly System.Collections.Generic.List<NavMeshAgent> runners=new();
+ static NavMeshAgent Agent(object o)=>(NavMeshAgent)o.GetType().GetField("Agent").GetValue(o);
+ static bool snap;
+ const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ static object F(string k)=>typeof(SheepArena).GetField(k,flags).GetValue(a);
+ static void Call(string k,params object[] args)=>typeof(SheepArena).GetMethod(k,flags).Invoke(a,args);
+ static void Log(string s)=>File.AppendAllText(path+".txt",Time.time+" "+s+"\n");
+ public static void Begin(){ AssetDatabase.ImportAsset("Assets/_Project/Scripts",ImportAssetOptions.ForceUpdate|ImportAssetOptions.ImportRecursive|ImportAssetOptions.ForceSynchronousImport); UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/_Project/Scenes/ToyDash_Playtest.unity"); File.WriteAllText(marker,"test"); }
+ static void End(){EditorApplication.Exit(0);SessionState.SetBool(key,false);EditorApplication.isPlaying=false;}
+ static void Tick(){
+ if(!SessionState.GetBool(key,false)){
+ if(!File.Exists(marker)||(EditorApplication.isPlayingOrWillChangePlaymode&&!Application.isPlaying)||EditorApplication.isCompiling||UnityEngine.SceneManagement.SceneManager.GetActiveScene().name!="ToyDash_Playtest")return;
+ File.Delete(marker);File.WriteAllText(path+".txt","begin\n");SessionState.SetBool(key,true);if(!Application.isPlaying)EditorApplication.isPlaying=true;return;}
+ if(!Application.isPlaying||Time.frameCount==frame)return;
+ frame=Time.frameCount;
+ try{Run();}catch(System.Exception e){Log(e.ToString());End();}
+ }
+ static void Run(){
+ if(Time.time>60){Log("timeout phase="+phase);End();return;}
+ if(phase==0){
+ var h=Object.FindFirstObjectByType<SheepHud>();if(!h && Time.time>1 && phase==0 && !snap){snap=true;Log("reload");UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode("Assets/_Project/Scenes/ToyDash_Playtest.unity",new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));return;} if(!h||Time.time<.6f)return;
+ h.StartRound();a=Object.FindFirstObjectByType<SheepArena>();Log("queued "+h.ReceiveGift("ClawMachine",1));phase++;return;}
+ if(phase==1||phase==3){
+ if((int)F("credits")==0 || (bool)F("usingClaw") || Time.time<3)return;
+ cam=(Camera)F("view");cam.aspect=16f/9;Call("EnterClaw");Call("FrameClaw",0f);phase++;shot=0;next=Time.time+1.65f;Log("entry "+phase);return;}
+ float sum=(float)F("summary");
+ if(sum>0){
+ if(sum<1.5f && shot==3){shot=4;Capture();Log("summary "+F("clawTotal")+" best "+F("clawBest")+" combo "+F("clawStreak"));}
+ return;}
+ if(shot==4){
+ if((bool)F("usingClaw"))return;
+ var panel=(GameObject)typeof(SheepHud).GetField("gameplay",flags).GetValue(Object.FindFirstObjectByType<SheepHud>());
+ if(!panel.activeInHierarchy)return;
+ Log("exit, restored gameplay="+panel.activeInHierarchy+" clawUI="+((Behaviour)F("clawShow")).enabled);
+ End();return;}
+ float cycle=(float)F("cycle");
+ float elapsed=15-(float)F("clawSeconds");
+ if(snap&&cycle>(shot==3?1.01f:.50f)){snap=false;Capture();}
+ if(cycle>0 || (float)F("entry")<1 || shot>=3)return;
+ var flock=(IList)F("flock");var p=new Vector3(3.1f,.15f,6.5f);int n=0,running=0;
+ Call("AimClaw",(Vector2)cam.WorldToScreenPoint(p));
+ var center=(Vector3)F("aimPoint");
+ if(trial<3){
+ if(runners.Count==0){
+ Random.InitState(77+trial);
+ foreach(var s in flock){
+ var agent=Agent(s);
+ if(!agent.isOnNavMesh || agent.isOnOffMeshLink)continue;
+ var pos=center+Quaternion.Euler(0,runners.Count*22.5f+trial*5,0)*Vector3.right*3.65f;
+ if(!agent.Warp(pos))continue;
+ agent.ResetPath();agent.velocity=Vector3.zero;
+ s.GetType().GetField("NextPathUpdate").SetValue(s,0f);
+ runners.Add(agent);
+ if(runners.Count==16)break;
+ }
+ next=Time.time+.56f;
+ }
+ foreach(var s in flock)if(runners.Contains(Agent(s)))Call("RunFromClaw",s,Agent(s).transform.position);
+ if(Time.time<next)return;
+ int escaped=0;float dist=0;
+ foreach(var agent in runners){var r=Vector3.Distance(agent.transform.position,center);dist+=r;if(r>5)escaped++;}
+ Log("trial="+trial+" out="+escaped+"/"+runners.Count+" meanRadius="+dist/runners.Count);runners.Clear();trial++;return;
+ }
+ if(elapsed<(shot==0?3.5f:shot==1?6f:10.45f))return;
+ foreach(var s in flock){
+ var agent=Agent(s);
+ if(agent.velocity.sqrMagnitude>.1f)running++;
+ if(n<(shot==0?16:shot==1?30:55) && agent.Warp(p+Quaternion.Euler(0,137.5f*n,0)*Vector3.right*(.36f*Mathf.Sqrt(n))))n++;
+ }
+ Call("AimClaw",(Vector2)cam.WorldToScreenPoint(p));
+ int count=((IList)F("clawLocks")).Count;
+ int eligible=0;
+ foreach(var s in flock) if((bool)typeof(SheepArena).GetMethod("EligibleForClaw",flags).Invoke(a,new[]{s}) && Vector3.Distance(Agent(s).transform.position,(Vector3)F("aimPoint"))<=(shot==2?7.5f:5f))eligible++;
+ Log("eligible="+eligible+" matched="+(count==eligible));
+ int before=flock.Count;
+ Call("StartGrab");shot++;
+ Log("drop="+shot+" running="+running+"/"+before+" warped="+n+" locks="+count+" removed="+(before-flock.Count)+" prizes="+((IList)F("clawPrizes")).Count+" total="+F("clawTotal"));
+ next=Time.time+1.65f;snap=phase==2;
+ }
+ static void Capture(){
+ var old=RenderTexture.active;var prev=cam.targetTexture;var rt=RenderTexture.GetTemporary(1280,720,24);cam.targetTexture=rt;
+ var canvases=Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None);
+ foreach(var c in canvases)if(c.isRootCanvas && c.renderMode==RenderMode.ScreenSpaceOverlay){c.renderMode=RenderMode.ScreenSpaceCamera;c.worldCamera=cam;c.planeDistance=cam.nearClipPlane+.2f;}
+ Canvas.ForceUpdateCanvases();cam.Render();RenderTexture.active=rt;
+ var t=new Texture2D(1280,720,TextureFormat.RGB24,false);t.ReadPixels(new Rect(0,0,1280,720),0,0);t.Apply();
+ File.WriteAllBytes(path+shot+".png",t.EncodeToPNG());Object.Destroy(t);cam.targetTexture=prev;RenderTexture.active=old;RenderTexture.ReleaseTemporary(rt);}
+}
+
+
+
+
+
+
+
+
+

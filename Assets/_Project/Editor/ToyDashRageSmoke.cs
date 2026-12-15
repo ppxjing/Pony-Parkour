@@ -83,6 +83,7 @@ public static class ToyDashRageSmoke
                     Assert(h.ReceiveGift("Owner Hand",1),"Hand rejected");
                     step++;break;
                 case 5:
+                    if(r.RunLead==0 && r.Side==Polarity.Chase) r.Push(0,2000);
                     if(r.Side!=Polarity.Catch || a.KingAction!="")return;
                     Assert(!r.King && r.Darkness==0 && a.WildCount==agents.Length,"Release followers");
                     ToyDashSmoke.Capture("purified");

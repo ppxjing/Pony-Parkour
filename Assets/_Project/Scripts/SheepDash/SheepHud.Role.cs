@@ -9,7 +9,6 @@ namespace ToyDash
         private RectTransform roleOverlay;
         private Texture2D catchPin, runPin;
         private Polarity? shownRole;
-        private float roleChanged;
         private int? shownCount;
 
         private static Texture2D RoleArt(string id) => Resources.Load<Texture2D>("ToyDash/RoleHUD/" + id);
@@ -41,10 +40,8 @@ namespace ToyDash
         {
             if (shownRole != round.Side)
             {
-                roleChanged = shownRole.HasValue ? Time.time : float.NegativeInfinity;
                 shownRole = round.Side;
                 bool catching = round.Side == Polarity.Catch;
-                SetIdentity(catching);
                 rolePin.texture = catching ? catchPin : runPin;
             }
             RefreshHunterBoard(round);

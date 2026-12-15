@@ -206,3 +206,10 @@ Unity 6000.3.23f1 隔离工程，存档 ToyDashQA14/PreyVerify14，证据 output
 
 最终版六轮各 100 只。五轮不输入移动的前 9 秒，5 单位内黑羊峰值 6、8、11、8、9；相同三组起始种子基线 19、43、21，终版 6、8、11。停留阶段抽样 900 帧中 704 帧选中出口内无羊，仍可能被经过的羊暂时占据。普通攻击名额最多 5。两轮压力测试在墙角和斜坡旁各重排 16 只，虚拟键盘朝外移动，不用礼物，2 秒后附近从 22 到 7、35 到 8，各扣 1，位移含受击惯性。星星撞飞 3 只，保护期无扣羊，3.57 秒恢复补位。Hunter 收羊 +1。场景、编译、计分回归通过。SheepPolarityChecks 仍在既有 63.34 秒断言失败。相机画面已检查，未做完整人工物理试玩、UI 验收、其他礼物逐项联测、设备与导出验证。
 2026-12-14 · 娃娃机取消普通和黄金爪数量限制，动态扩展箭头及羊群位置，UI 只显示预测抓取数。预警范围为半径外 1.5 米，受威胁速度 1.38 倍、加速度 2.2 倍，退出恢复。Unity 独立副本脚本三组各 16 只从半径 3.65 米起跑，约 0.56 秒出圈旧 44/48、新 48/48。预置密集羊群抓 16+30+55=101，退出正常，非手动均值。outputs/claw/free.txt、free3.png、free4.png、free-manifest.json。
+
+2026-12-14 · 反转条与连续领先切换。SheepRound.CatchGiftScore / RunGiftScore 仅累计每局礼物，含模式礼物 4000 分。CatchTotal / RunTotal 也记录弹幕和玩家操作产生的推力。指针横坐标由 Darkness / 4000 确定，净化向左，黑化向右。越过 2000 且连续领先 3 秒才切换，回到中线或反超立即取消并短暂打勾。首局和下一局均从中线 Darkness 2000 开始，默认抓羊。SheepHud.PkBar、Switch、PushVideo 使用 HunterHUD/PK 与 StreamingAssets/Push，单侧一个视频层，同侧重叠时大档优先，推力按原队列完整结算。
+Unity 6000.3.23f1 独立副本 Temp/PkVisualQA 的 ToyDash_Playtest 已编译，56 项规则通过。640×360 相机采样覆盖六个礼物视频、双向变身、剩约 0.23 秒时打断、满条反推、弹幕及重开。outputs/PKUnity/PK.mp4、final.log、manifest.json。录屏用本地脚本模拟礼物与直接推力，末尾手动设极值检查布局。编辑器出现 Rider 插件路径缺失和 SearchDatabase 异常，未阻断。未接真实直播间，未做真机、完整人工试玩、打包验收。
+2026-12-14 · PK 条保留原宽和指针行程，条身高度减 25%，缩小表情、分牌与追逐区，移除追逐箭头。推力箭头与切换方向保留。Unity 6000.3.23f1 独立副本 640×360 场景回归通过，56 项规则通过，未做真机、人工整局或导出。证据见 outputs/Compact/compare.png、PK.gif、compact.log。
+2026-12-14 · 指针修正为情绪升高向右，CATCH 向左，RUN 向右。箭头、脉冲配色、礼物视频及光束同步，分牌与切换规则保持原样。独立 Unity 6000.3.23f1 Logs/MoodAxisQA 场景验证，56 项规则通过，23 个指针坐标采样通过。中线起步送两份 RUN 共 80 分，Darkness 2080，连续领先 3 秒后 Prey。未做真机、直播间或完整人工试玩。见 outputs/MoodAxis/check.log、PK.gif。
+2026-12-15 · 移除反转条每秒 3 点的自动推力、端点折返和空闲箭头。保留实际推力与越线 3 秒倒计时。Unity 6000.3.23f1 独立副本 Logs/MoodAxisQA，56 项规则通过，ToyDash_Playtest 静置 6 秒中线不动，无方向箭头，随后送礼及双向切换通过。未做真机或打包。见 outputs/IdleBar/idle.log。
+2026-12-15 · 反转条改用屏幕总分 RunTotal 减 CatchTotal，左右各 2000，固定渐变。总分含礼物、弹幕与清羊。礼物分另记。模式礼物计 4000，等分不强制换边，超出的分差仍有效。独立 Unity 6000.3.23f1 Logs/MoodAxisQA，70 项规则及 17 次实景指针采样通过，640×360 核对三组图。编辑器 Rider 与 SearchDatabase 仍有异常，未阻断。未做真实观众或真机测试。见 outputs/ScoreAxis/final.log 与 Score.gif。

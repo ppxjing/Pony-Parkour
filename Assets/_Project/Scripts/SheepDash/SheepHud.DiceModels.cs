@@ -230,7 +230,9 @@ namespace ToyDash
                 if (preview) preview.enabled = false;
             for (int i = 0; i < diceModels.Length; i++)
             {
-                if (diceModels[i]) Destroy(diceModels[i].gameObject);
+                if (!diceModels[i]) continue;
+                diceModels[i].gameObject.SetActive(false);
+                Destroy(diceModels[i].gameObject);
                 diceModels[i] = null;
             }
         }

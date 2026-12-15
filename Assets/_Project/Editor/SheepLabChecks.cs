@@ -17,31 +17,31 @@ internal static class SheepLabChecks
         var r=new SheepRound();
         r.TryStart(0);
         r.TryCatch();
-        r.Push(59,40);
-        Check(r.Darkness==2019 && r.SwitchRemaining==0 && r.RunTotal==59 && r.CatchTotal==40,"抵消后在缓冲区，双方全额累计");
-        r.Push(1,0);
-        Check(r.Side==Polarity.Catch && r.SwitchRemaining==2,"2020 开始两秒预警");
+        r.Push(40,40);
+        Check(r.Darkness==2000 && r.SwitchRemaining==0 && r.RunGiftScore==40 && r.CatchGiftScore==40,"平线双方全额累计");
+        r.Push(20,0);
+        Check(r.Side==Polarity.Catch && r.SwitchRemaining==3,"越线开始三秒预警");
         r.Tick(1);
         r.SetPaused(true);
         r.Tick(10);
         r.SetPaused(false);
-        r.Push(0,39);
-        Check(r.SwitchRemaining==1 && r.Darkness==1981,"暂停冻结，反推不取消");
-        r.Tick(1);
-        Check(r.Side==Polarity.Chase && r.SwitchRemaining==0,"1981 保留逃跑");
-        r.Push(0,1);
-        Check(r.Side==Polarity.Chase && r.SwitchRemaining==2,"1980 立即反向预警");
+        r.Push(0,19);
+        Check(r.SwitchRemaining==2 && r.Darkness==2001,"暂停冻结，仍领先继续倒计时");
         r.Tick(2);
+        Check(r.Side==Polarity.Chase && r.SwitchRemaining==0,"连续领先三秒切换逃跑");
+        r.Push(0,21);
+        Check(r.Side==Polarity.Chase && r.SwitchRemaining==3,"反向预警");
+        r.Tick(3);
         Check(r.Side==Polarity.Catch && r.Score==1 && r.Purifications==1,"净化保留羊数");
 
         r.ApplyModeGift(Polarity.Chase);
-        Check(r.Side==Polarity.Catch && !r.King && r.SwitchRemaining==2 && r.Darkness==4000,"大脚结算立即预警");
-        r.Tick(2);
+        Check(r.Side==Polarity.Catch && !r.King && r.SwitchRemaining==3 && r.Darkness==4000,"大脚结算立即预警");
+        r.Tick(3);
         Check(r.Side==Polarity.Chase && r.King && r.SwitchRemaining==0,"大脚预警结束召唤羊王");
         Check(r.TryTakeHit(5) && !r.TryTakeHit() && r.Score==-4,"羊王撞掉五只羊且立即免疫");
         r.Tick(SheepRound.ImmunitySeconds);
         Check(r.TryTakeHit() && r.Combo==2,"无敌结束后再次命中");
-        r.Push(0,400);
+        r.Push(0,2380);
         Check(r.King,"3600 保留羊王");
         r.Push(0,1);
         Check(!r.King && r.Enraged,"3599 解除羊王");
@@ -52,39 +52,51 @@ internal static class SheepLabChecks
         r.Push(10000,0);
         Check(r.King && r.Darkness==4000 && r.RunTotal==14060,"端点只限制位置");
         r.ApplyModeGift(Polarity.Catch);
-        Check(r.Side==Polarity.Chase && r.SwitchRemaining==2 && r.Darkness==0,"娃娃机结算后预警两秒");
-        r.Tick(2);
+        Check(r.Side==Polarity.Chase && r.SwitchRemaining==0 && r.RunLead==7199 && r.Darkness==4000,"大比分领先时单次净化不会覆盖比分");
+        r.Push(0,7200);
+        Check(r.SwitchRemaining==3 && r.Darkness==1999,"反超一分后才开始倒计时");
+        r.Tick(3);
         Check(r.Side==Polarity.Catch && !r.King,"娃娃机预警结束进入抓羊模式");
         r.ApplyModeGift(Polarity.Catch);
         Check(r.SwitchRemaining==0,"抓羊模式不重复预警");
         r.Push(0,10000);
-        Check(r.Darkness==0 && r.CatchTotal==18881,"净化贡献保留溢出");
+        Check(r.Darkness==0 && r.CatchTotal==28061,"净化贡献保留溢出");
         for(int i=0;i<10;i++) r.Push(1,0);
-        Check(r.Darkness==10,"反向推力立即生效且无倍率");
+        Check(r.Darkness==0 && r.RunLead==-13991,"超过量程时仍保留分差");
         var hold = new SheepRound();
         hold.TryStart(1000);
-        hold.NotifyGift();
-        hold.Tick(4);
-        hold.NotifyGift();
-        hold.Tick(5);
-        Check(hold.Darkness==1000,"连送刷新五秒暂停");
-        hold.Tick(1);
-        Check(hold.Darkness==1003 && hold.RunTotal==3,"恢复独立摆动并累计");
+        hold.Tick(600);
+        Check(hold.Darkness==1000 && hold.RunTotal==0,"无人互动不向右推进");
         hold.ApplyModeGift(Polarity.Chase);
-        hold.Tick(2);
-        hold.NotifyGift();
-        hold.Tick(28);
-        Check(hold.Darkness==4000,"普通礼物不缩短三十秒暂停");
-        hold.Tick(1);
-        Check(hold.Darkness==3997 && hold.CatchTotal==3,"端点反射后向左");
+        hold.Tick(3);
+        Check(hold.Side==Polarity.Chase && hold.Darkness==4000,"模式礼物仍能切换");
+        hold.Tick(600);
+        Check(hold.Darkness==4000 && hold.CatchTotal==1000,"满条不自动回推");
+        hold.Push(0,1);
+        hold.Tick(600);
+        Check(hold.Darkness==4000 && hold.RunLead==2999 && hold.CatchGiftScore==1,"反推后停在新的位置");
         var locked = new SheepRound();
         locked.TryStart(0);
         locked.Push(20,0);
-        locked.Push(0,40);
-        locked.Tick(2);
-        Check(locked.Side==Polarity.Chase,"反推跨越两端仍完成锁定切换");
-        locked.Tick(.01f);
-        Check(locked.SwitchRemaining==2,"无额外保护期");
+        locked.Tick(2.99f);
+        locked.Push(0,20);
+        Check(locked.Side==Polarity.Catch && locked.SwitchRemaining==0 && locked.SwitchFeedback>0,"最后一刻平线打断");
+        locked.Push(1,0);
+        Check(locked.SwitchRemaining==3 && locked.SwitchFeedback==0,"重新领先从三秒开始");
+        locked.Push(0,2);
+        Check(locked.SwitchRemaining==0 && locked.Side==Polarity.Catch,"反超取消");
+        Check(hold.RunGiftScore==4000 && hold.CatchTotal==1001,"空闲时间不增加双方累计分");
+        Check(r.CatchGiftScore==28061 && r.RunGiftScore==14070,"满条保留全部礼物分");
+        var pk=new SheepRound();
+        pk.TryStart(0);
+        foreach (var (left,right,position) in new (int,int,int)[]{
+            (0,0,2000),(0,80,2080),(80,80,2000),(1080,80,1000),(1080,2080,3000),
+            (1080,4080,4000),(2080,4080,4000),(2081,4080,3999),(4080,4080,2000),
+            (9000,4080,0),(9000,7001,1),(9000,9000,2000),(9000,9001,2001)})
+        {
+            pk.Push(right-pk.RunTotal,left-pk.CatchTotal);
+            Check(pk.Darkness==position && pk.RunLead==right-left && Math.Abs(pk.Meter-position/4000f)<0.0000001f,$"分差定位 {left} 对 {right}");
+        }
         r.LabSetSheep(SheepRound.MaxSheep - 1);
         Check(r.TryCatch() && r.Status==RoundStatus.Cleared && !r.TryCatch() && r.Wins==1,$"{SheepRound.MaxSheep} 只羊只结算一次");
         var station = new SheepRound();
@@ -104,44 +116,51 @@ internal static class SheepLabChecks
         Check(station.ToyAmmo == 0, "补弹前仍然不可用");
         station.Tick(1);
         Check(station.ToyAmmo == 5, "十分钟补满五发");
-        var drift=new SheepRound();
-        drift.TryStart(0);
-        drift.Tick(6.67f);
-        drift.Tick(1);
-        Check(drift.SwitchRemaining==1 && drift.Side==Polarity.Catch,"自动过线留足两秒");
-        var cycle = new SheepRound();
-        cycle.TryStart(2000);
-        cycle.Tick(1);
-        Check(cycle.Darkness==3, "自然摆动每秒3点");
-        for (int i=1; i<1333; i++) cycle.Tick(1);
-        cycle.Tick(1f/3);
-        Check(cycle.Darkness==4000 && cycle.Side==Polarity.Chase, "自然摆动到黑化端");
-        for (int i=0; i<1333; i++) cycle.Tick(1);
-        cycle.Tick(1f/3);
-        Check(cycle.Darkness==0 && cycle.RunTotal==4000 && cycle.CatchTotal==4000 && cycle.Side==Polarity.Catch, "自然摆动完整往返");
-        drift.Force(Polarity.Catch);
-        Check(drift.SwitchRemaining==0 && drift.SwitchFeedback==0 && drift.Darkness==0,"主人之手取消预警");
-        drift.Push(2200,0);
-        drift.SetPaused(true);
-        drift.TryEnd();
-        Check(drift.TryStart(-1) && drift.RunTotal==0 && drift.CatchTotal==0 && drift.SwitchRemaining==0 && drift.Side==Polarity.Chase,"结束后重开清除预警");
+        var idle=new SheepRound();
+        idle.TryStart(0);
+        for(int i=0;i<3600;i++) idle.Tick(1f/60);
+        Check(idle.Darkness==2000 && idle.Side==Polarity.Catch && idle.SwitchRemaining==0,"中线静置一分钟保持抓羊");
+        Check(idle.CatchTotal==0 && idle.RunTotal==0 && idle.CatchGiftScore==0 && idle.RunGiftScore==0,"无人参与不计分");
+        idle.Push(1,0);
+        idle.Tick(2);
+        Check(idle.Darkness==2001 && idle.SwitchRemaining==1,"实际推力越线才倒计时");
+        idle.Tick(1);
+        Check(idle.Side==Polarity.Chase && idle.Darkness==2001,"切换后情绪不变");
+        idle.Push(0,2);
+        idle.Force(Polarity.Catch);
+        Check(idle.SwitchRemaining==0 && idle.SwitchFeedback==0 && idle.Darkness==0,"主人之手取消预警");
+        idle.Push(2200,0);
+        idle.SetPaused(true);
+        idle.TryEnd();
+        Check(idle.TryStart(-1) && idle.RunTotal==1 && idle.CatchTotal==0 && idle.SwitchRemaining==0 && idle.Side==Polarity.Chase,"结束后重开清除预警");
         var gifts = new SheepRound();
         gifts.TryStart(-1);
         gifts.Push(0, 604);
-        Check(gifts.Darkness == 1397 && gifts.Side == Polarity.Chase && gifts.Predict(0) == 2,
+        Check(gifts.Darkness == 1397 && gifts.Side == Polarity.Chase && gifts.Predict(0) == 3,
             "1397 立即预警，仍保持逃跑");
         gifts.Tick(1);
         gifts.Push(0, 20);
-        Check(gifts.SwitchRemaining == 1, "追加净化不重置倒计时");
-        gifts.Tick(1);
-        Check(gifts.Side == Polarity.Catch && gifts.Purifications == 1, "满两秒切换抓羊");
+        Check(gifts.SwitchRemaining == 2, "追加净化不重置倒计时");
+        gifts.Tick(2);
+        Check(gifts.Side == Polarity.Catch && gifts.Purifications == 1, "满三秒切换抓羊");
         gifts.Push(643, 0);
         gifts.Tick(1.5f);
         gifts.Push(0, 1);
-        Check(gifts.SwitchRemaining == .5f, "反向礼物不打断倒计时");
+        Check(gifts.SwitchRemaining == 1.5f, "反向礼物不打断倒计时");
         gifts.Push(1, 0);
         gifts.Force(Polarity.Catch);
         Check(gifts.Side == Polarity.Catch && gifts.SwitchFeedback == 0, "强制换边仍立即生效");
+        foreach (var (slot, command, legacy) in new[] {
+            (2, "NameaSheep", "NamedSheep"), (7, "LightDice", "HunterDice"),
+            (8, "DarkDice", "PreyDice"), (19, "GiantStomp", "OwnerFoot"),
+            (25, "WaketheOwner", "WakeOwner")
+        })
+        {
+            var queue = new ToyGiftQueue();
+            Check(ToyGiftQueue.Commands[slot] == command && queue.Enqueue(command, 1) &&
+                queue.Enqueue(legacy, 1) && queue.Dispatch(2, null) == 2 && queue.Counts[slot] == 2,
+                $"新旧礼物指令一致 {command} / {legacy}");
+        }
         var q=new ToyGiftQueue();
         q.Enqueue("Owner Foot",1);
         q.Enqueue("Gift19",100);
@@ -315,11 +334,11 @@ internal static class SheepLabChecks
         Require(Array.Exists(namedTags, tag => tag.text.Contains("First Viewer  ×3")) &&
             Array.Exists(namedTags, tag => tag.text.Contains("Second Viewer  ×1")), "同人续送原羊，不同观众分别认领");
         long initialDarkness = r.Darkness;
-        Require(h.ReceiveLiveComment("888") && !h.ReceiveLiveComment("6 8") && !h.ReceiveLiveComment("hello"),
-            "重复数字仅一条，混合方向拒绝");
+        Require(h.ReceiveLiveComment(" rUn ") && !h.ReceiveLiveComment("888") && !h.ReceiveLiveComment("6") && !h.ReceiveLiveComment("8") && !h.ReceiveLiveComment("2016") && !h.ReceiveLiveComment("I have 8 cats") && !h.ReceiveLiveComment("6 8") && !h.ReceiveLiveComment("hello"),
+            "英文指令忽略大小写和首尾空格，数字及普通消息不触发");
         yield return "评论黑化";
         Require(r.Darkness == initialDarkness + 1, "评论黑化恰好一点");
-        Require(h.ReceiveLiveComment("66"), "评论净化接收");
+        Require(h.ReceiveLiveComment("CATCH"), "评论净化接收");
         yield return "评论净化";
         Require(r.Darkness == initialDarkness, "评论净化恰好一点");
         Require(h.ReceiveLiveGift("hunter_dice", 1, "Hunter Tester", null) &&
@@ -354,7 +373,10 @@ internal static class SheepLabChecks
         ToyDashSmoke.Capture("gift-spectacle-stomp");
         h.ReceiveLiveGift("Owner Hand",1,"测试观众",null);
         while(h.LabDone(18)<1 || a.KingAction!="") yield return "等待净化";
-        Require(r.Side==Polarity.Catch && !r.King && a.LabFollowers==0,"主人之手越过锁定并散队");
+        Require(r.RunLead==0 && !r.King && r.Side==Polarity.Chase,"双方模式礼物等分时保留原模式");
+        r.Push(0,2000);
+        while (r.SwitchRemaining>0) yield return "等待净化领先三秒";
+        Require(r.Side==Polarity.Catch && a.LabFollowers==0,"净化领先后散队");
         h.ReceiveLiveGift("Blacken Flock S",2,"测试观众",null);
         while(h.LabDone(6)<2) yield return "两份小黑化翅膀并行生效，约 3 秒";
         Require(r.Darkness==80 && h.LabAccepted(6)==2 && h.LabDone(6)==2,"两份翅膀完整执行，黑化值 80");

@@ -21,7 +21,7 @@ namespace ToyDash
             internal Renderer[] Charges;
             internal Transform[] Fins;
             internal Light Flash;
-            internal LineRenderer AimRing;
+            internal Renderer AimRing;
             internal LineRenderer RocketTrail;
             internal Renderer[] BurstLayers;
             internal TextMesh HitCount;
@@ -177,6 +177,7 @@ namespace ToyDash
             Destroy(catchBowl);
             Destroy(netThreads);
             Destroy(rocketArmor);
+            Destroy(guideMaterial);
             Destroy(rocketBurstInk);
             Destroy(rocketThump);
             Destroy(rocketBoom);
@@ -694,7 +695,7 @@ namespace ToyDash
             var rocket = Mark(gift.Root, PrimitiveType.Sphere, Vector3.zero, Vector3.one, giftGold);
             rocket.gameObject.SetActive(false);
             gift.Actors = new[] { tube, rocket };
-            gift.AimRing = RocketLine(gift.Root, 40, true);
+            gift.AimRing = BuildLandingGuide(gift.Root, RocketRadius);
             BuildRocketImpact(gift);
         }
 
@@ -705,7 +706,6 @@ namespace ToyDash
             gift.Flash.color = new Color(1,.35f,.06f);
             gift.Flash.range = 4;
             gift.Flash.intensity = 0;
-            gift.Shockwave = RocketLine(gift.Root, 40, true);
             gift.RocketTrail = RocketLine(gift.Root, 12, false);
             BuildRocketBurst(gift);
             gift.HitCount = new GameObject("Rocket hits").AddComponent<TextMesh>();
@@ -794,13 +794,41 @@ namespace ToyDash
                 PlayRocketImpact(gift, hits, catchMode, finale);
             }
             DrawRocketImpact(gift, elapsed, finale, kick, RocketRadius);
-            gift.AimRing.enabled = armed && gift.Age >= gift.NextTick;
-            gift.AimRing.sharedMaterial = catchMode ? lightImpact : darkImpact;
-            for (int i = 0; i < gift.AimRing.positionCount; i++)
+            float ready = gift.FiredAt < 0 ? 1 : Mathf.SmoothStep(0,1,(gift.Age-gift.NextTick)/.1f);
+            ShowLandingGuide(gift.AimRing, aim, Vector3.up, catchMode ? lightImpact.color : darkImpact.color,
+                armed ? ready : 0);
+        }
+
+        private Material guideMaterial;
+        private MaterialPropertyBlock guideProperties;
+        private static readonly int GuideTint = Shader.PropertyToID("_Guide");
+
+        private Renderer BuildLandingGuide(Transform parent, float radius)
+        {
+            if (!guideMaterial)
             {
-                Vector3 radial = Quaternion.Euler(0,360f*i/gift.AimRing.positionCount,0) * Vector3.forward;
-                gift.AimRing.SetPosition(i, aim + radial * RocketRadius);
+                guideMaterial = new Material(Resources.Load<Shader>("ToyDash/LandingGuide"));
+                guideProperties = new MaterialPropertyBlock();
             }
+            var quad = Mark(parent, PrimitiveType.Quad, Vector3.zero, Vector3.one, guideMaterial);
+            quad.name = "Landing guide";
+            // Allow a margin for the glow outside the actual effect radius.
+            var scale = parent.lossyScale;
+            quad.localScale = new Vector3(1/scale.x,1/scale.y,1/scale.z) * (2.32f*radius);
+            var guide = quad.GetComponent<Renderer>();
+            guide.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            guide.enabled = false;
+            return guide;
+        }
+
+        private void ShowLandingGuide(Renderer guide, Vector3 center, Vector3 normal, Color tint, float visibility)
+        {
+            guide.enabled = visibility > 0;
+            if (!guide.enabled) return;
+            guide.transform.SetPositionAndRotation(center + normal*.045f,
+                Quaternion.FromToRotation(Vector3.up,normal) * Quaternion.Euler(90,0,0));
+            guideProperties.SetVector(GuideTint,new Vector4(tint.r,tint.g,tint.b,visibility));
+            guide.SetPropertyBlock(guideProperties);
         }
 
         private void PlayRocketImpact(GiftEffect gift, int hits, bool catchMode, bool finale)
@@ -818,15 +846,6 @@ namespace ToyDash
             gift.Flash.transform.position = impact ? gift.Landing + Vector3.up*.6f : gift.Muzzle;
             gift.Flash.intensity = (impact ? Mathf.Pow(1-pulse,3) : kick) * (finale ? 13 : 8);
             gift.Flash.enabled = gift.Flash.intensity > .02f;
-            var ring = gift.Shockwave;
-            ring.enabled = impact;
-            ring.widthMultiplier = (1-pulse) * (finale ? .38f : .18f);
-            ring.sharedMaterial = finale ? rocketPaint[ArmorMesh.Amber] : gift.Applied ? lightImpact : darkImpact;
-            for (int i = 0; i < ring.positionCount; i++)
-            {
-                Vector3 radial = Quaternion.Euler(0,360f*i/ring.positionCount,0) * Vector3.forward;
-                if (impact) ring.SetPosition(i, gift.Landing + radial * radius * Mathf.Lerp(.12f,1f,pulse));
-            }
             gift.HitCount.gameObject.SetActive(impact);
             gift.HitCount.transform.position = gift.Landing + Vector3.up * (1.1f + pulse);
             if (view) gift.HitCount.transform.rotation = view.transform.rotation;
@@ -1540,4 +1559,3 @@ namespace ToyDash
         }
     }
 }
-
