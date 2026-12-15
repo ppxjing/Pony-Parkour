@@ -11,7 +11,7 @@ namespace ToyDash
     {
         private sealed class GiftEffect
         {
-            internal int Slot, StompIndex;
+            internal int Slot, StompIndex, PaidStomps;
             internal bool SuperActive;
             internal MirrorBurst Mirror;
             internal float FiredAt = -1f;
@@ -23,7 +23,6 @@ namespace ToyDash
             internal Renderer AimRing;
             internal LineRenderer RocketTrail;
             internal Renderer[] BurstLayers;
-            internal TextMesh HitCount;
             internal float Age, NextTick;
             internal string Name, Avatar;
             internal Vector3 Origin;
@@ -109,9 +108,6 @@ namespace ToyDash
         {
             ReleaseOwnerFoot();
             EndRocketView();
-            foreach (var net in netCatches) if (net.Root) Destroy(net.Root.gameObject);
-            netCatches.Clear();
-            NetGlow = 0;
             var carry = clearQueue ? null : new Queue<GiftEffect>();
             foreach (var gift in spectacle)
             {
@@ -120,7 +116,7 @@ namespace ToyDash
                         if (delivery != null && delivery.Sheep.Visual) delivery.Sheep.Visual.gameObject.SetActive(true);
                 if (gift.Root) Destroy(gift.Root.gameObject);
                 if (carry != null && gift.Slot >= 18 && !gift.Applied)
-                    carry.Enqueue(new GiftEffect { Slot = gift.Slot, Name = gift.Name, Avatar = gift.Avatar });
+                    carry.Enqueue(new GiftEffect { Slot = gift.Slot, Name = gift.Name, Avatar = gift.Avatar, PaidStomps = gift.PaidStomps });
             }
             if (carry != null && carry.Count > 0)
             {
@@ -170,8 +166,6 @@ namespace ToyDash
 
         private void DestroySpectacleMaterials()
         {
-            Destroy(catchBowl);
-            Destroy(netThreads);
             Destroy(rocketArmor);
             Destroy(guideMaterial);
             Destroy(rocketBurstInk);
@@ -226,10 +220,12 @@ namespace ToyDash
             trainHitClock += dt;
             if (!HoldFieldStarts && !PremiumActive)
             {
-                StartQueuedSpectacle(cloneGifts, 30, feet);
+                // Keep successive mirror pulses distinct even on consecutive dispatch frames.
+                if (cloneGifts.Count > 0 && !spectacle.Exists(g => g.Slot == 9 && g.Age < .32f))
+                    StartQueuedSpectacle(cloneGifts, 30, feet);
                 StartQueuedSpectacle(blasterGifts, 1, feet);
             }
-            StartQueuedSpectacle(trainGifts, 3, feet);
+            StartQueuedSpectacle(trainGifts, MaxTrainGroups, feet);
             StartQueuedSpectacle(giantGifts, 4, feet);
             float midnight = 0;
             for (int i = 0; i < spectacle.Count; i++)
@@ -289,8 +285,8 @@ namespace ToyDash
                 BuildClones(gift, feet);
                 gift.Mirror = gift.Root.gameObject.AddComponent<MirrorBurst>();
                 gift.Mirror.Setup(view, gift.Actors, feet);
-                if (gift.Mirror.enabled && view && view.TryGetComponent<ToyDashColorGrade>(out var grade))
-                    grade.TryPlayMirrorPulse(gift.Mirror);
+                if (view && view.TryGetComponent<ToyDashColorGrade>(out var grade))
+                    grade.PlayMirrorPulse(gift.Mirror);
             }
             else if (slot == 13) BuildBlaster(gift);
             else if (slot == 17) BuildTrain(gift);
@@ -648,10 +644,6 @@ namespace ToyDash
             gift.Flash.intensity = 0;
             gift.RocketTrail = RocketLine(gift.Root, 12, false);
             BuildRocketBurst(gift);
-            gift.HitCount = new GameObject("Rocket hits").AddComponent<TextMesh>();
-            gift.HitCount.transform.SetParent(gift.Root, false);
-            gift.HitCount.anchor = TextAnchor.MiddleCenter;
-            gift.HitCount.characterSize = .13f;
         }
 
         private LineRenderer RocketLine(Transform parent, int points, bool loop)
@@ -693,7 +685,6 @@ namespace ToyDash
                 gift.Muzzle = grip + gift.Root.forward * (RocketTip * height);
                 gift.Landing = aim;
                 gift.RocketLanded = false;
-                gift.HitCount.text = "";
                 if (feedbackAudio != null) feedbackAudio.PlayOneShot(rocketThump,.78f);
             }
             float elapsed = gift.Age - gift.FiredAt;
@@ -773,7 +764,6 @@ namespace ToyDash
 
         private void PlayRocketImpact(GiftEffect gift, int hits, bool catchMode, bool finale)
         {
-            gift.HitCount.text = hits > 0 && !catchMode ? "+" + hits : "";
             if (hits > 0) { LastContactWasCatch = catchMode; FeedbackTime = Time.time; }
             if (feedbackAudio != null) feedbackAudio.PlayOneShot(rocketBoom,finale ? .46f : hits > 0 ? .4f : .3f, 2);
         }
@@ -786,15 +776,11 @@ namespace ToyDash
             gift.Flash.transform.position = impact ? gift.Landing + Vector3.up*.6f : gift.Muzzle;
             gift.Flash.intensity = (impact ? Mathf.Pow(1-pulse,3) : kick) * (finale ? 13 : 8);
             gift.Flash.enabled = gift.Flash.intensity > .02f;
-            gift.HitCount.gameObject.SetActive(impact);
-            gift.HitCount.transform.position = gift.Landing + Vector3.up * (1.1f + pulse);
-            if (view) gift.HitCount.transform.rotation = view.transform.rotation;
         }
 
         private int ResolveRocket(GiftEffect gift, bool catchMode)
         {
             int hits = 0;
-            var net = catchMode ? new NetCatch { Center = gift.Landing } : null;
             for (int i = flock.Count - 1; i >= 0; i--)
             {
                 var sheep = flock[i];
@@ -804,18 +790,17 @@ namespace ToyDash
                 if (!(catchMode ? Round.TryCatch() : Round.TryScoreGiftDefeat())) break;
                 gift.Contacts[0].Add(sheep);
                 hits++;
+                SpawnCatchPop(sheep);
                 if (!catchMode)
                 {
-                    LaunchDefeatedSheep(sheep, gift.Landing);
+                    RemoveGiftSheep(sheep);
                     continue;
                 }
-                net.Members.Add((sheep,sheep.Visual.position));
-                knownFollowers.Add(sheep); // One combo label replaces overlapping individual +1 popups.
+                knownFollowers.Add(sheep); // Already emitted from the impact position.
                 JoinFollowerChain(sheep);
                 flock.RemoveAt(i);
                 flock.Add(sheep);
             }
-            if (catchMode && hits > 0) LaunchNet(net,hits);
             return hits;
         }
 
@@ -841,6 +826,7 @@ namespace ToyDash
             if (visual) Destroy(visual.gameObject);
         }
 
+        private const int MaxTrainGroups = 6;
         private const float TrainDuration = 10f;
         private const float TrainWarning = .45f;
         private const float TrainStagger = 1.05f;
@@ -1013,11 +999,13 @@ namespace ToyDash
         {
             gift.TrainEnd = TrainDuration;
             gift.Trains = new Express[3];
+            // Offset successive convoys even when the camera and player stay still.
+            float heading = 8f + (spectacleDone[17] % MaxTrainGroups) * 10f;
             Vector3 across = view ? Vector3.ProjectOnPlane(view.transform.right, Vector3.up).normalized : Vector3.right;
             for (int i = 0; i < 3; i++)
             {
                 var train = gift.Trains[i] = CreateExpress(gift.Root, i);
-                Vector3 direction = Quaternion.Euler(0, i * 120 + 8, 0) * across;
+                Vector3 direction = Quaternion.Euler(0, i * 120 + heading, 0) * across;
                 train.Lane.rotation = Quaternion.LookRotation(direction);
             }
         }
@@ -1206,7 +1194,7 @@ namespace ToyDash
             if (JumpArcIsClear(origin, end, lift)) BeginSheepJump(sheep, origin, end, direction, .57f, lift);
         }
 
-        internal event Action<int> OwnerFootImpact;
+        internal event Action<int, Vector3, int, string, string> OwnerFootImpact;
         private Material shoeLeather, shoeWhite, waveBlue;
         private AudioClip ownerLaugh;
         private static AudioClip MakeOwnerLaugh()
@@ -1344,15 +1332,28 @@ namespace ToyDash
             {
                 gift.StompIndex++;
                 impact = true;
+                // Queued gifts can replay their animation across a round boundary.
+                if (gift.StompIndex <= gift.PaidStomps) continue;
+                gift.PaidStomps = gift.StompIndex;
+                if (gift.StompIndex == FootHits.Length) gift.Applied = true;
 #if UNITY_EDITOR
                 int previousScore = Round.Score;
 #endif
-                Round.PenalizeGiftHit(3);
+                Round.PenalizeGiftHit(ToyGiftQueue.OwnerSheep / FootHits.Length);
 #if UNITY_EDITOR
                 LabFootContacts = gift.StompIndex;
                 LabFootScoreDelta = Round.Score - previousScore;
 #endif
-                OwnerFootImpact?.Invoke(gift.StompIndex);
+                // The final fivefold shoe delivers the remainder, including any rounding.
+                int regular = ToyGiftQueue.OwnerPrice / (FootHits.Length + 4);
+                int points = gift.StompIndex == FootHits.Length
+                    ? ToyGiftQueue.OwnerPrice - regular * (FootHits.Length - 1) : regular;
+                Vector3 screen = view ? view.WorldToScreenPoint(feet + Vector3.up * .8f) : Vector3.zero;
+                int hit = gift.StompIndex;
+                int icons = hit == FootHits.Length ? 15 : hit == SkyKick + 1 ? 9 :
+                    IsOwnerKick(hit) ? 3 + (hit - 1) / 3 : 5 + (hit - SkyKick - 2) / 4;
+                FlyGiftSheep(screen, true, icons);
+                OwnerFootImpact?.Invoke(gift.StompIndex, screen, points, gift.Name, gift.Avatar);
             }
             int count = gift.StompIndex;
             float elapsed = age - FootHits[count - 1];
@@ -1449,7 +1450,7 @@ namespace ToyDash
             }
             TickFootStorm(gift, last ? gift.Origin : feet, last ? gift.Origin : target);
             DrawKickEffects(gift, feet, elapsed, interval, kick, nextKick, impact);
-            if (age < FootDuration || gift.Applied) return;
+            if (age < FootDuration) return;
             ReleaseOwnerFoot();
             gift.Applied = true;
             spectacleDone[19]++;

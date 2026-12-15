@@ -13,7 +13,7 @@ namespace ToyDash
             public string Name, Avatar;
             public long P, D, C;
             public readonly long[] Reached = new long[3];
-            public long Score(int board) => board == 0 ? P+C : board == 1 ? D+C : P+D+C;
+            public long Score(int board) => board == 0 ? P : board == 1 ? D : P+D+C;
         }
 
         private readonly Dictionary<string, ViewerStats> viewers = new(StringComparer.Ordinal);
@@ -41,11 +41,13 @@ namespace ToyDash
             if (category == GiftCategory.Purify) v.P += coins;
             else if (category == GiftCategory.Darken) v.D += coins;
             else v.C += coins;
+            // Keep neutral spending for the total, but require a side gift to qualify for MVP.
+            if (v.P == 0 && v.D == 0) return;
             order++;
             bool dirty = false;
             for (int b=0; b<3; b++)
             {
-                bool affected = b == 2 || category == GiftCategory.Common || (int)category == b;
+                bool affected = b == 2 || (int)category == b;
                 if (affected) v.Reached[b] = order;
                 // Scores only increase. Remove the previous position before reinserting.
                 for (int i=0; i<3; i++)

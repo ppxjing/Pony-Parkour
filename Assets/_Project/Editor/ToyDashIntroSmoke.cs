@@ -143,6 +143,7 @@ public static class ToyDashIntroSmoke
             else
             {
                 if(arena.Round.Status!=RoundStatus.Playing || arena.Round.Side!=Polarity.Catch ||
+                    arena.Round.CatchTotal!=0 || arena.Round.RunTotal!=0 ||
                     arena.Round.SheepCount!=SheepRound.StartingSheep || arena.Round.ToyAmmo!=5 || arena.Round.ToyReload!=0 ||
                     hud.GetComponentInChildren<IntroArt>() || typeof(SheepArena).GetProperty("IntroRound",Flags).GetValue(arena)!=null)
                     throw new System.Exception("Round restoration");
@@ -163,7 +164,7 @@ public static class ToyDashIntroSmoke
         if(cue>=46.5f ? gain<1 || gain>6 : gain!=(cue>=21.5f && cue<31.5f ? 1 : 0))
             throw new System.Exception($"Unexpected flock at {cue}, gain={gain}");
         if(cue==46.5f) Record("Sheep recovered "+gain);
-        if(demo.ToyAmmo!=(cue<45.5f ? 5 : 4) || demo.CatchTotal<1000)
+        if(demo.ToyAmmo!=(cue<45.5f ? 5 : 4) || demo.CatchTotal!=0)
             throw new System.Exception("Missing toy demonstration at "+cue);
         var motor=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonMotor>();
         bool controls=cue>=11 && cue<21.5f || cue==41.8f;

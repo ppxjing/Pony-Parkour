@@ -30,11 +30,12 @@ namespace ToyDash
         {
             public RectTransform root;
             public Text sender, gift, seconds;
+            [System.NonSerialized] public RawImage icon;
             [System.NonSerialized] public Font senderFont;
             [System.NonSerialized] public float until;
             [System.NonSerialized] public int previous;
         }
-        private Receipt[] receipts = { new(), new() };
+        private readonly Receipt[] receipts = { new(), new(), new(), new() };
 
         private RectTransform Group(Transform parent, string title, float x, float y, float w, float h)
         {
@@ -143,9 +144,28 @@ namespace ToyDash
             likes=v.likes;
             likePanel=v.likePanel;
             likeFill=v.likeFill;
-            receipts=v.receipts;
+            // Mirror the prefab's right dock without flipping the lettering.
+            var rightDock = (RectTransform)v.receipts[0].root.parent;
+            var leftDock = Group(rightDock.parent,"Left receipts",0,0,0,0);
+            leftDock.anchorMin = leftDock.anchorMax = new Vector2(0,rightDock.anchorMin.y);
+            leftDock.pivot = new Vector2(0,rightDock.pivot.y);
+            leftDock.sizeDelta = rightDock.sizeDelta;
+            leftDock.localScale = rightDock.localScale;
+            leftDock.anchoredPosition = Vector2.Scale(rightDock.anchoredPosition,new Vector2(-1,1));
+            for (int i=0;i<2;i++)
+            {
+                var source = receipts[i+2] = v.receipts[i];
+                var copy = receipts[i];
+                copy.root = Instantiate(source.root,leftDock,false);
+                copy.root.anchoredPosition = Vector2.Scale(source.root.anchoredPosition,new Vector2(-1,1));
+                Text CopyLabel(Text label) => copy.root.GetChild(label.transform.GetSiblingIndex()).GetComponent<Text>();
+                copy.sender = CopyLabel(source.sender);
+                copy.gift = CopyLabel(source.gift);
+                copy.seconds = CopyLabel(source.seconds);
+            }
             foreach(var card in receipts)
             {
+                card.icon = Sticker(card.root,16,-190,5,34,30);
                 card.senderFont = card.sender.font;
                 card.root.gameObject.SetActive(false);
             }
@@ -189,7 +209,12 @@ namespace ToyDash
         private void ShowReceipt(int slot,int count,string viewer)
         {
             if (!receipts[0].root) return;
-            var card = receipts[0].until <= receipts[1].until ? receipts[0] : receipts[1];
+            // Keep two rows per side. Other gifts retain their original right-hand stack.
+            int lane = System.Array.IndexOf(pushSlots, slot);
+            int row = lane >= 0 && lane % 2 == 0 ? 0 : 2;
+            var card = receipts[row].until <= receipts[row+1].until ? receipts[row] : receipts[row+1];
+            var icon = slot switch {3=>16,4=>20,_=>26};
+            card.icon.texture = Resources.Load<Texture2D>("HunterHUD/g"+slot) ?? StickerTexture(icon);
             SetRankName(card.sender, AudienceName(viewer), card.senderFont);
             string title = slot switch {3=>"Bubble",4=>"Pillow",_=>ToyGiftQueue.Effects[slot]};
             card.gift.text = $"sent {title} x{count}";

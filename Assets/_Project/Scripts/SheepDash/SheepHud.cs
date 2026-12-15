@@ -200,6 +200,8 @@ namespace ToyDash
         }
         private void OnDestroy()
         {
+            if (countdownInk) Destroy(countdownInk);
+            if (countdownSlam) Destroy(countdownSlam);
             if (footOverlay) Destroy(footOverlay);
             if (footFace && footFace.texture) Destroy(footFace.texture);
             DisposePushGifts();
@@ -207,6 +209,7 @@ namespace ToyDash
             if (countFont) Destroy(countFont);
             ReleaseCallSlices();
             StopGiftVideo();
+            ReleaseEndingFrame();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
             if (ringSprite) Destroy(ringSprite);
             if (progressSprite) Destroy(progressSprite);
@@ -231,6 +234,8 @@ namespace ToyDash
             if (!arena.StartRound(balance))
                 return;
 
+            ApplyNextRoundCredits();
+            ReleaseEndingFrame();
             endingShown = false;
             shownRole = null;
             foreach (var card in receipts) card.until = 0;
@@ -316,7 +321,12 @@ namespace ToyDash
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;
-            gameplay.SetActive(!complete && (!arena.ClawActive || arena.ClawResultFlying) && !arena.VacuumActive);
+            bool clawGoal = arena.ClawActive && round.Status == RoundStatus.Playing;
+            var countParent = clawGoal ? clawCountDock : countHome;
+            if (score.transform.parent.parent != countParent)
+                score.transform.parent.SetParent(countParent, false);
+            gameplay.SetActive(!complete && !arena.ClawActive && !arena.VacuumActive);
+            if (clawGoal) DrawFlockCount(round);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
             arena.SetPillowVisible(round.Status == RoundStatus.Playing);
             UpdatePausePanel(paused && !ending, round);

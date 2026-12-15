@@ -9,13 +9,26 @@ namespace ToyDash
         private Material material, sky;
         private Skybox background;
         private MirrorBurst mirror;
-        private const float MirrorPulseCooldown = 1.5f;
+        private float previousMirrorPulse;
 
-        internal void TryPlayMirrorPulse(MirrorBurst burst)
+        internal void PlayMirrorPulse(MirrorBurst burst)
         {
-            if (mirror && mirror.enabled && mirror.Age < MirrorPulseCooldown) return;
+            previousMirrorPulse = MirrorPulse();
             mirror = burst;
         }
+
+        private float MirrorPulse()
+        {
+            if (!mirror) return 0;
+            float t = mirror.Age;
+            // Ease back before another close-up on overlapping gifts.
+            if (previousMirrorPulse <= 0)
+                return Mathf.SmoothStep(0, 1, t / .23f) * Mathf.SmoothStep(1, 0, (t - .51f) / .85f);
+            float dip = previousMirrorPulse * .65f;
+            if (t < .10f) return Mathf.SmoothStep(previousMirrorPulse, dip, t / .10f);
+            return Mathf.SmoothStep(dip, 1, (t - .10f) / .18f) * Mathf.SmoothStep(1, 0, (t - .51f) / .85f);
+        }
+
         Camera lens;
         float originalFov;
         bool zoomed;
@@ -38,8 +51,7 @@ namespace ToyDash
                     material.SetMatrix("_SeaCamera", lens.cameraToWorldMatrix);
                 }
             }
-            float t = mirror && mirror.enabled ? mirror.Age : 2f;
-            float pulse = Mathf.SmoothStep(0,1,t/.23f) * Mathf.SmoothStep(1,0,(t-.51f)/.85f);
+            float pulse = MirrorPulse();
             if (material) material.SetFloat("_Mirror", pulse);
             float kick = .075f * Mathf.SmoothStep(1,0,flipAge/.34f);
             if ((pulse <= 0 && kick <= 0) || zoomed) return;
@@ -195,7 +207,6 @@ namespace ToyDash
             }
             if (material) material.SetFloat("_RocketPunch",arena && arena.RocketViewActive ? arena.RocketPunch : 0);
             if (material) material.SetVector("_SheepContact", arena && arena.isActiveAndEnabled && flipAge > .48f ? arena.ContactScreen : Vector4.zero);
-            if (material) material.SetFloat("_RocketCatch", arena && arena.RocketViewActive ? arena.NetGlow : 0);
             if (material) Graphics.Blit(source, destination, material);
             else Graphics.Blit(source, destination);
         }

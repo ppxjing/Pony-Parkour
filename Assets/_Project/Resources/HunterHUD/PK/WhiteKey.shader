@@ -30,8 +30,10 @@ Shader "ToyDash/PushWhiteKey"
                 rgb=LinearToGammaSpace(rgb);
                 #endif
                 float diff=1-min(rgb.r,min(rgb.g,rgb.b));
-                float a=saturate((diff-.05)/.21);
-                rgb=saturate(1-(1-rgb)/max(.001,a));
+                // Key only the near-white video backdrop. Cream fleece and faces
+                // must reach full opacity before removing white from soft edges.
+                float a=smoothstep(.025,.085,diff);
+                rgb=saturate(1-(1-rgb)/max(diff,max(.001,a)));
                 #ifndef UNITY_COLORSPACE_GAMMA
                 rgb=GammaToLinearSpace(rgb);
                 #endif

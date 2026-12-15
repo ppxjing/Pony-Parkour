@@ -47,6 +47,8 @@ namespace ToyDash
         public int Combo { get; private set; }
         public int Wins { get; private set; }
         public int FinishedRounds { get; private set; }
+        public const float SettlementSeconds = 10f;
+        public float SettlementRemaining { get; private set; }
 
         public const int StartingBalanceLimit = 2000;
         public const int MeterMax = StartingBalanceLimit * 2;
@@ -129,6 +131,7 @@ namespace ToyDash
                 return false;
 
             Score = 0;
+            SettlementRemaining = 0;
             ChaseCapacity = ChaseSheepCount;
             ToyAmmo = 5;
             ToyReload = 0;
@@ -188,11 +191,24 @@ namespace ToyDash
             return (float)(PointsToSwitch / Math.Abs(rate)) + WarningSeconds;
         }
 
-        public void Tick(float elapsed)
+        public void Tick(float elapsed, bool holdSettlement = false)
         {
             if (Status != RoundStatus.Playing || elapsed <= 0)
                 return;
 
+            if (!holdSettlement && SettlementRemaining > 0)
+            {
+                SettlementRemaining -= elapsed;
+                if (SettlementRemaining <= .00001f)
+                {
+                    SettlementRemaining = 0;
+                    Status = SheepCount == MaxSheep ? RoundStatus.Cleared : RoundStatus.Failed;
+                    if (Status == RoundStatus.Cleared) Wins++;
+                    FinishedRounds++;
+                    SwitchRemaining = SwitchFeedback = 0;
+                    return;
+                }
+            }
             if (ToyReload > 0)
             {
                 ToyReload = Math.Max(0, ToyReload - elapsed);
@@ -222,6 +238,7 @@ namespace ToyDash
             ChangeSheep(-10);
             return before - SheepCount;
         }
+        internal void ApplyGiftSheep(int delta) => ChangeSheep(delta);
         internal void ApplyVacuumScore(int delta) => ChangeSheep(delta);
         internal bool TryScoreGiftDefeat() => ChangeSheep(1);
 
@@ -237,14 +254,11 @@ namespace ToyDash
             if (Status != RoundStatus.Playing) return false;
 
             // Keep signed progress for existing simulations. Clamp before narrowing to int.
-            Score += PreviewSheepDelta(delta);
-            if (SheepCount == 0 || SheepCount == MaxSheep)
-            {
-                Status = SheepCount == MaxSheep ? RoundStatus.Cleared : RoundStatus.Failed;
-                if (Status == RoundStatus.Cleared) Wins++;
-                FinishedRounds++;
-                SwitchRemaining = SwitchFeedback = 0;
-            }
+            int change = PreviewSheepDelta(delta);
+            // Repeated hits at the same cap must never extend the countdown.
+            if (change == 0) return false;
+            Score += change;
+            SettlementRemaining = SheepCount == 0 || SheepCount == MaxSheep ? SettlementSeconds : 0;
             return true;
         }
 
@@ -275,6 +289,7 @@ namespace ToyDash
 
             FinishedRounds++;
             Status = RoundStatus.Ended;
+            SettlementRemaining = 0;
             SwitchRemaining = SwitchFeedback = 0;
             return true;
         }

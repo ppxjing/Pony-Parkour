@@ -186,7 +186,7 @@ namespace ToyDash
         }
         private void FinishIntro()
         {
-            if (introRoot) BeginRound(1000);
+            if (introRoot) BeginRound(0);
         }
 
         private void CloseIntroOverlay()

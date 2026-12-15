@@ -524,7 +524,7 @@ namespace ToyDash
             if (cabinetPaint) Destroy(cabinetPaint);
 
         }
-        private Text spectacleToast, blasterReadout, blasterReticle;
+        private Text spectacleToast, blasterReticle;
         private float spectacleToastUntil;
         private int lastSpectacleSlot = -1, spectacleCombo;
         private string lastSpectacleSender;
@@ -538,10 +538,6 @@ namespace ToyDash
             spectacleToast.supportRichText = false;
             spectacleToast.raycastTarget = false;
             spectacleToast.gameObject.SetActive(false);
-            blasterReadout = Instantiate(spectacleToast, gameplay.transform);
-            blasterReadout.color = new Color(.76f, .98f, 1f);
-            AddGiftTextOutline(blasterReadout);
-            Place(blasterReadout.rectTransform, 0, -248, 450, 30);
             blasterReticle = Instantiate(spectacleToast, gameplay.transform);
             Place(blasterReticle.rectTransform, 0, 0, 50, 46);
             blasterReticle.text = "+";
@@ -671,7 +667,6 @@ namespace ToyDash
                 foreach (var machine in carry) waitingMachines.Enqueue(machine);
             }
             if (spectacleToast) spectacleToast.gameObject.SetActive(false);
-            if (blasterReadout) blasterReadout.gameObject.SetActive(false);
             if (blasterReticle) blasterReticle.gameObject.SetActive(false);
             spectacleCombo = 0;
             lastSpectacleSlot = -1;
@@ -691,19 +686,16 @@ namespace ToyDash
             spectacleToast.gameObject.SetActive(true);
         }
 
-        private void OnOwnerFootImpact(int streak)
+        private void OnOwnerFootImpact(int streak, Vector3 screen, int points, string sender, string avatar)
         {
-            change = SheepArena.IsOwnerKick(streak) ? $"Flying Kick ×{streak}! -3" : $"Stomp ×{streak}! -3";
+            LandOwnerPoints(screen, points, sender, avatar);
+            change = $"{(SheepArena.IsOwnerKick(streak) ? "Flying Kick" : "Stomp")} ×{streak}! -{points}";
             flash = .8f;
         }
 
         private void OnGiantGiftLanded(int slot, string name, string avatar)
         {
-            if (slot == 19)
-            {
-                LaunchPush(OwnerPrice, name, avatar);
-                return;
-            }
+            if (slot == 19) return; // Each impact already sent its share.
             change = "GIANT HAND  •  PURIFIED";
             flash = 1.6f;
             CreditKing(kingDisplayed, arena.Round, name, avatar);
@@ -736,15 +728,7 @@ namespace ToyDash
         private void UpdateSlotMachines(SheepRound round)
         {
             if (spectacleToastUntil <= Time.time) spectacleToast.gameObject.SetActive(false);
-            bool armed = arena.TryGetBlasterState(out float seconds, out bool super);
-            blasterReadout.gameObject.SetActive(armed);
-            blasterReticle.gameObject.SetActive(armed && arena.RocketViewActive);
-            if (armed)
-            {
-                string mode = super ? "SUPER" : "ROCKET";
-                blasterReadout.color = super ? new Color(1f, .78f, .24f) : new Color(.76f, .98f, 1f);
-                blasterReadout.text = $"{mode}  ·  UNLIMITED  ·  {Mathf.Ceil(seconds * 10f) / 10f:0.0}s  ·  LMB";
-            }
+            blasterReticle.gameObject.SetActive(arena.RocketViewActive && arena.TryGetBlasterState(out _, out _));
             Vector2 screen = slotCanvas.pixelRect.size / slotCanvas.scaleFactor;
             int active = arena.HoldFieldStarts ? 0 : waitingMachines.Count;
             foreach (var running in machines) if (running != null) active++;

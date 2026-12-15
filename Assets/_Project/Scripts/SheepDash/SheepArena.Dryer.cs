@@ -14,7 +14,13 @@ namespace ToyDash
         private const int FieldBands = 18;
         private const int FeatherStart = FieldStart + FieldBands;
         private readonly LineRenderer[] dryerLines = new LineRenderer[FeatherStart + 16];
-        private float dryerAge, dryerSign = -1f, dryerPulse, dryerDustAt;
+        private float dryerAge, dryerPulse;
+        private int dryerDirection = -1;
+        private int WindAxis => dryerDirection % 2 == 0 ? 0 : 2;
+        private int CrossAxis => 2 - WindAxis;
+        private float DryerSign => dryerDirection < 2 ? 1f : -1f;
+        private Vector3 WindAxisVector => WindAxis == 0 ? Vector3.right : Vector3.forward;
+        private Vector3 DryerTiltAxis => Vector3.Cross(WindAxisVector * DryerSign, Vector3.up);
         private bool dryerHit, checkedLanding;
         private float dryerScreenSide;
         private Quaternion dryerLean = Quaternion.identity;
@@ -43,9 +49,9 @@ namespace ToyDash
         private void BuildDryer()
         {
             dryerAge = carriedDryerAge ?? 0f;
-            if (!carriedDryerAge.HasValue) dryerSign = -dryerSign;
+            if (!carriedDryerAge.HasValue) dryerDirection = (dryerDirection + 1) % 4;
             carriedDryerAge = null;
-            dryerPulse = dryerDustAt = 0;
+            dryerPulse = 0;
             dryerHit = checkedLanding = false;
             dryerModel = GiftRoot("Giant hair dryer");
             var body = Instantiate(Resources.Load<GameObject>("ToyDash/SalonDryer"), dryerModel, false).transform;
@@ -55,7 +61,9 @@ namespace ToyDash
             var basis = Quaternion.LookRotation(dryerOutlet.position - body.position, body.Find("Top").position - body.position);
             body.rotation = dryerModel.rotation * Quaternion.Inverse(basis);
             body.localScale *= 3.35f / Vector3.Distance(body.position, dryerOutlet.position);
-            dryerScreenSide = view && view.transform.right.x < 0 ? dryerSign : -dryerSign;
+            // Wind framing snaps the orbit yaw to 0 or 180.
+            dryerScreenSide = view && view.transform.right.x < 0 ? DryerSign : -DryerSign;
+            if (orbit) orbit.WindAlongDepth = WindAxis == 2;
             dryerSound = dryerModel.gameObject.AddComponent<AudioSource>();
             dryerSound.clip = Resources.Load<AudioClip>("ToyDash/DryerMotor");
             dryerSound.volume = .42f * HunterOrPrey.HunterSettings.Effects;
@@ -71,7 +79,7 @@ namespace ToyDash
                 line.loop = i == 0;
                 line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 line.receiveShadows = false;
-                line.widthCurve = i == 0 || i >= FeatherStart ? AnimationCurve.Constant(0,1,1) :
+                line.widthCurve = i == 0 ? AnimationCurve.Constant(0,1,1) :
                     new AnimationCurve(new Keyframe(0,0),new Keyframe(.42f,1),new Keyframe(1,0));
                 dryerLines[i] = line;
             }
@@ -125,21 +133,10 @@ namespace ToyDash
             float arrive = Mathf.SmoothStep(1,0,dryerAge/.4f);
             float leave = Mathf.SmoothStep(0,1,(dryerAge-DryerStop)/.5f);
             float speed = Mathf.SmoothStep(0,1,(dryerAge-.32f)/.48f) * (1-leave);
-            Vector3 forward = Vector3.right * dryerSign;
             float recoil = Mathf.Max(0,1-Mathf.Abs(wind-.09f)*10);
             FrameDryer(arrive,leave,recoil);
             dryerRotor.Rotate(dryerModel.forward, 1260f*speed*dt, Space.World);
             DrawDryerWind(wind,speed);
-            if (dryerAge >= dryerDustAt && dryerAge < DryerStop)
-            {
-                dryerDustAt = dryerAge+.055f;
-                if (wind < 0) EmitActionBurst(dryerOutlet.position,Color.yellow,3,-forward,.09f,.22f);
-                else
-                {
-                    EmitActionBurst(dryerOutlet.position,Color.white,4,forward*19+Vector3.down*6,.09f,.65f);
-                    EmitActionBurst(player.FootPosition,Color.white,2,forward*5+Vector3.up,.12f,.35f);
-                }
-            }
         }
 
         private void FrameDryer(float arrive, float leave, float recoil)
@@ -147,8 +144,11 @@ namespace ToyDash
             if (!view) return;
             // The orbit camera has already shortened its boom for furniture this frame.
             // Keep the body inside the HUD margins even at the shortest camera distance.
-            float x = .5f + dryerScreenSide * (.29f + .025f*recoil + .38f*(arrive+leave));
-            float y = .63f + .009f*Mathf.Sin(6*dryerAge) + .38f*(arrive+leave);
+            bool vertical = WindAxis == 2;
+            float travel = .025f*recoil + .38f*(arrive+leave);
+            float x = vertical ? .57f : .5f + dryerScreenSide * (.29f + travel);
+            float y = (vertical ? .50f + dryerScreenSide*(.245f+travel) : .63f + .38f*(arrive+leave))
+                + .009f*Mathf.Sin(6*dryerAge);
             float depth = Mathf.Clamp(view.WorldToViewportPoint(player.FootPosition).z*.7f, 1f, 10f);
             float halfHeight = Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f);
             float scalePerMeter = halfHeight*Mathf.Min(.098f, .067f*view.aspect);
@@ -164,8 +164,10 @@ namespace ToyDash
             depth = Mathf.Max(depth, view.nearClipPlane*2.5f, .65f);
             dryerModel.localScale = Vector3.one*(depth*scalePerMeter);
             dryerModel.position = view.ViewportToWorldPoint(new Vector3(x,y,depth));
-            Vector3 aim = -view.transform.right*dryerScreenSide - view.transform.up*.2f + view.transform.forward*.16f;
-            dryerModel.rotation = Quaternion.LookRotation(aim,view.transform.up)
+            Vector3 aim = vertical
+                ? -view.transform.up*dryerScreenSide - view.transform.right*.21f + view.transform.forward*.28f
+                : -view.transform.right*dryerScreenSide - view.transform.up*.2f + view.transform.forward*.16f;
+            dryerModel.rotation = Quaternion.LookRotation(aim, vertical ? view.transform.right : view.transform.up)
                 * Quaternion.Euler(22*arrive-35*leave,0,45*arrive-60*leave);
         }
 
@@ -220,6 +222,24 @@ namespace ToyDash
             {
                 var feather = dryerLines[i];
                 float phase = Mathf.Repeat(time*(.69f+i%4*.08f)+i*.618f,1);
+                if (i < FeatherStart + 6 && dryerPulse > 0)
+                {
+                    // Curl six tapered gusts out from the impact instead of billboard particles.
+                    feather.enabled = true;
+                    float a = (i - FeatherStart) * Mathf.PI / 3;
+                    feather.widthMultiplier = .24f * dryerPulse;
+                    feather.startColor = feather.endColor = new Color(.6f,.95f,1,dryerPulse);
+                    for (int j = 0; j < feather.positionCount; j++)
+                    {
+                        float u = j / 6f;
+                        float r = .3f + (1-dryerPulse)*1.8f + u*.94f;
+                        float theta = a + u*.65f;
+                        feather.SetPosition(j, player.FootPosition + Vector3.up*1.15f
+                            + r*(DryerTiltAxis*Mathf.Cos(theta)+Vector3.up*Mathf.Sin(theta))
+                            - WindAxisVector*DryerSign*(.2f+u*u));
+                    }
+                    continue;
+                }
                 feather.enabled = time > phase && time < 5f;
                 if (!feather.enabled) continue;
                 float angle = i*2.4f+time*6;
@@ -246,7 +266,7 @@ namespace ToyDash
                 band.enabled = strength > 0;
                 if (!band.enabled) continue;
                 float lane = (i+.5f)/FieldBands;
-                float z = Mathf.Lerp(roomBounds.min.z, roomBounds.max.z, lane);
+                float cross = Mathf.Lerp(roomBounds.min[CrossAxis], roomBounds.max[CrossAxis], lane);
                 bool low = i%3 == 0;
                 float height = low ? .45f : 1.8f+Mathf.Repeat(i*1.73f,4f);
                 float pulse = .75f+.25f*Mathf.Sin(time*5+i*2.4f);
@@ -256,10 +276,13 @@ namespace ToyDash
                 for (int j = 0; j < band.positionCount; j++)
                 {
                     float t = (float)j/(band.positionCount-1);
-                    float x = roomBounds.center.x+dryerSign*(2*t-1)*roomBounds.extents.x;
-                    float wave = dryerSign*x*.42f-time*7+i*2.4f;
+                    float x = roomBounds.center[WindAxis]+DryerSign*(2*t-1)*roomBounds.extents[WindAxis];
+                    float wave = DryerSign*x*.42f-time*7+i*2.4f;
                     float y = roomFloorY.Value+height+Mathf.Sin(wave)*(low ? .22f : .75f);
-                    band.SetPosition(j,new Vector3(x,y,z+.55f*Mathf.Cos(wave)));
+                    Vector3 point = Vector3.up * y;
+                    point[WindAxis] = x;
+                    point[CrossAxis] = cross + .55f*Mathf.Cos(wave);
+                    band.SetPosition(j,point);
                 }
             }
         }
@@ -268,13 +291,15 @@ namespace ToyDash
         private void FinishDryerSlide(float target)
         {
             Vector3 feet = player.FootPosition;
-            float radius = playerCapsule.bounds.extents.x;
+            float radius = playerCapsule.bounds.extents[WindAxis];
             float height = playerCapsule.bounds.size.y;
-            for (int i = 0; i <= Mathf.CeilToInt(roomBounds.size.z)*2; i++)
+            for (int i = 0; i <= Mathf.CeilToInt(roomBounds.size[CrossAxis])*2; i++)
             {
-                float z = feet.z + (i%2 == 0 ? i/2 : -(i+1)/2);
-                if (z < roomBounds.min.z+radius || z > roomBounds.max.z-radius) continue;
-                Vector3 spot = new Vector3(target-dryerSign*.12f,roomFloorY.Value+.06f,z);
+                float z = feet[CrossAxis] + (i%2 == 0 ? i/2 : -(i+1)/2);
+                if (z < roomBounds.min[CrossAxis]+radius || z > roomBounds.max[CrossAxis]-radius) continue;
+                Vector3 spot = Vector3.up * (roomFloorY.Value+.06f);
+                spot[WindAxis] = target-DryerSign*.12f;
+                spot[CrossAxis] = z;
                 if (!NavMesh.SamplePosition(spot,out var floor,1.2f,NavMesh.AllAreas) ||
                     Mathf.Abs(floor.position.y-spot.y)>.3f) continue;
                 spot.y = floor.position.y+.08f;
@@ -289,28 +314,27 @@ namespace ToyDash
 
         private void PushDryerTargets(float dt)
         {
-            float edge = dryerSign > 0 ? roomBounds.max.x : roomBounds.min.x;
-            float step = (roomBounds.size.x/5f+12f)*dt;
+            float edge = DryerSign > 0 ? roomBounds.max[WindAxis] : roomBounds.min[WindAxis];
+            float step = (roomBounds.size[WindAxis]/5f+12f)*dt;
             if (playerCapsule.enabled)
             {
-                float x = player.FootPosition.x;
-                float target = edge-dryerSign*playerCapsule.bounds.extents.x;
-                playerCapsule.Move(Vector3.right*(Mathf.MoveTowards(x,target,step)-x));
+                float x = player.FootPosition[WindAxis];
+                float target = edge-DryerSign*playerCapsule.bounds.extents[WindAxis];
+                playerCapsule.Move(WindAxisVector*(Mathf.MoveTowards(x,target,step)-x));
                 if (!checkedLanding && dryerAge >= DryerStop-.55f)
                 {
                     checkedLanding = true;
-                    if (Mathf.Abs(player.FootPosition.x-target)>1f) FinishDryerSlide(target);
+                    if (Mathf.Abs(player.FootPosition[WindAxis]-target)>1f) FinishDryerSlide(target);
                 }
                 if (player.GiftVisuals && !player.IsSlipping)
                 {
-                    dryerLean = Quaternion.AngleAxis(dryerSign*WindStrength*(21+4*Mathf.Sin(15*dryerAge)),Vector3.forward);
+                    dryerLean = Quaternion.AngleAxis(WindStrength*(21+4*Mathf.Sin(15*dryerAge)),DryerTiltAxis);
                     player.GiftVisuals.rotation = dryerLean * player.GiftVisuals.rotation;
                 }
-                if (!dryerHit && Mathf.Abs(player.FootPosition.x-target)<.35f)
+                if (!dryerHit && Mathf.Abs(player.FootPosition[WindAxis]-target)<.35f)
                 {
                     dryerHit = true;
                     dryerPulse = 1;
-                    EmitActionBurst(player.FootPosition+Vector3.up,Color.yellow,20,Vector3.up*3);
                 }
             }
             dryerPulse = Mathf.MoveTowards(dryerPulse,0,dt*3);
@@ -319,9 +343,9 @@ namespace ToyDash
                 var agent = sheep.Agent;
                 if (!agent || !agent.isActiveAndEnabled || !agent.isOnNavMesh || sheep.JumpDuration>0 ||
                     sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing) continue;
-                float x = agent.transform.position.x;
-                float target = edge-dryerSign*agent.radius;
-                agent.Move(Vector3.right*(Mathf.MoveTowards(x,target,step)-x));
+                float x = agent.transform.position[WindAxis];
+                float target = edge-DryerSign*agent.radius;
+                agent.Move(WindAxisVector*(Mathf.MoveTowards(x,target,step)-x));
             }
         }
     }

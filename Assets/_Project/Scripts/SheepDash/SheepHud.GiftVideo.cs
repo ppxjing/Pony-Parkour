@@ -13,17 +13,58 @@ namespace ToyDash
         private string currentVideo, preparingVideo;
         private int presentedSlot = -1;
         private float handoffRetryAt;
-        private (int slot, string name, string avatar) presentedGift;
-        private bool endingShown, playingEnding;
+        private (int slot, string name, string avatar, int combo) presentedGift;
+        private bool endingShown, playingEnding, previousSkipOnDrop;
+        private RenderTexture endingStill;
+        private RawImage endingBackdrop;
+
+        // Stop releases the decoder's texture. Keep a GPU copy for the results screen.
+        private void SaveEndingFrame(VideoPlayer player)
+        {
+            if (!playingEnding || currentVideo == null || endingStill || !player.texture) return;
+            var source = player.texture;
+            endingStill = new RenderTexture(source.width, source.height, 0);
+            var previous = RenderTexture.active;
+            Graphics.Blit(source, endingStill);
+            RenderTexture.active = previous;
+        }
+
+        private void ShowEndingFrame(bool won)
+        {
+            if (!endingStill) return;
+            endingBackdrop = Artwork(results.transform.parent, Texture2D.blackTexture, "Ending backdrop");
+            var rect = endingBackdrop.rectTransform;
+            rect.SetSiblingIndex(results.transform.GetSiblingIndex());
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var still = Artwork(rect, null, "Final video frame");
+            still.texture = endingStill;
+            var fit = still.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectRatio = (float)endingStill.width / endingStill.height;
+            fit.aspectMode = won ? AspectRatioFitter.AspectMode.FitInParent : AspectRatioFitter.AspectMode.EnvelopeParent;
+        }
+
+        private void ReleaseEndingFrame()
+        {
+            if (endingBackdrop)
+            {
+                endingBackdrop.gameObject.SetActive(false);
+                Destroy(endingBackdrop.gameObject);
+            }
+            if (endingStill) Destroy(endingStill);
+            endingBackdrop = null;
+            endingStill = null;
+        }
         private Text endingCaption;
         private float previousScale, stalledSeconds;
         private long lastVideoFrame;
         private bool videoFinished, previousAudioPause;
-        private readonly ToyGiftQueue.Lane<(int slot, string name, string avatar)> cinematicGifts = new();
+        private readonly ToyGiftQueue.Lane<(int slot, string name, string avatar, int combo)> cinematicGifts = new();
 
         private void QueueCinematic(int slot, string name, string avatar)
         {
-            cinematicGifts.Group(slot).AddLast((slot, name, avatar));
+            cinematicGifts.Group(slot).AddLast((slot, name, avatar, giftQueue.DispatchCombo));
         }
 
         private void BuildVideoOverlay()
@@ -62,7 +103,11 @@ namespace ToyDash
             giftVideo.renderMode = VideoRenderMode.APIOnly;
             giftVideo.timeUpdateMode = VideoTimeUpdateMode.UnscaledGameTime;
             giftVideo.audioOutputMode = VideoAudioOutputMode.Direct;
-            giftVideo.loopPointReached += _ => videoFinished = true;
+            giftVideo.loopPointReached += player =>
+            {
+                SaveEndingFrame(player);
+                videoFinished = true;
+            };
             giftVideo.errorReceived += (_, message) =>
             {
                 Debug.LogWarning($"Gift video {currentVideo ?? preparingVideo}: {message}");
@@ -71,19 +116,20 @@ namespace ToyDash
         }
 
         // Decode ahead while another control owns the camera. Keep the overlay hidden.
-        private LinkedListNode<(int slot, string name, string avatar)> selectedShow;
+        private LinkedListNode<(int slot, string name, string avatar, int combo)> selectedShow;
         private float nextIntroAt;
 
-        private LinkedListNode<(int slot, string name, string avatar)> NextPlayableShow()
+        private LinkedListNode<(int slot, string name, string avatar, int combo)> NextPlayableShow()
         {
             // Scan price groups in priority order. Blocked shows retain their place.
             foreach (var group in cinematicGifts.Groups.Values)
                 for (var node = group.First; node != null; node = node.Next)
                 {
                     int slot = node.Value.slot;
+                    if (counterShow >= 0 && slot != counterShow) continue;
                     if (reservedExclusive >= 0 && slot != reservedExclusive) continue;
-                    if (arena.HoldFieldStarts && !Premium(slot)) continue;
-                    if (Premium(slot) && (reservedExclusive != slot || HudEffectsBusy())) continue;
+                    if (arena.HoldFieldStarts && !Premium(slot) && slot != counterShow) continue;
+                    if (Premium(slot) && (reservedExclusive != slot || HudEffectsBusy(slot == counterShow))) continue;
                     // Several L gifts may already be queued while the previous pushes are active.
                     if (PushLaneFull(System.Array.IndexOf(pushSlots, slot))) continue;
                     if (!arena.ConflictsWithGift(slot)) return node;
@@ -123,7 +169,7 @@ namespace ToyDash
                 }
                 if (cinematicGifts.Count == 0) return false;
                 selectedShow = NextPlayableShow();
-                if (selectedShow == null || Time.time < nextIntroAt)
+                if (selectedShow == null || (counterShow < 0 && Time.time < nextIntroAt))
                 {
                     PrepareNextVideo(selectedShow?.Value.slot ?? cinematicGifts.Peek().slot);
                     return false;
@@ -136,11 +182,16 @@ namespace ToyDash
             videoImage.enabled = false;
             videoFrame.transform.parent.gameObject.SetActive(true);
             playingEnding = isEnding;
+            if (isEnding)
+            {
+                previousSkipOnDrop = giftVideo.skipOnDrop;
+                giftVideo.skipOnDrop = false;
+            }
             endingCaption.enabled = false;
             if (playingEnding)
             {
                 currentVideo = won ? "Victory.mp4" : "Defeat.mp4";
-                endingCaption.text = won ? "Finally off the clock!" : $"You owe me {SheepRound.StartingSheep} sheep. That's another 131 years on the job!";
+                endingCaption.text = won ? "Finally off the clock!" : string.Empty;
             }
             else currentVideo = ToyGiftQueue.CinematicFile(selectedShow.Value.slot);
             previousScale = Time.timeScale;
@@ -179,6 +230,7 @@ namespace ToyDash
             if (videoImage) videoImage.enabled = false;
             if (videoFrame) videoFrame.transform.parent.gameObject.SetActive(false);
             if (giftVideo) giftVideo.Stop();
+            if (giftVideo && playingEnding) giftVideo.skipOnDrop = previousSkipOnDrop;
             if (videoImage) videoImage.texture = null;
         }
 
@@ -203,7 +255,7 @@ namespace ToyDash
                 if (!videoFrame.gameObject.activeSelf) videoFrame.gameObject.SetActive(true);
                 videoImage.enabled = true;
                 var viewport = videoFrame.rectTransform.rect;
-                if (playingEnding)
+                if (playingEnding && endingCaption.text.Length > 0)
                 {
                     int size = Mathf.Clamp(Mathf.RoundToInt(viewport.height * .055f), 18, 112);
                     endingCaption.resizeTextMaxSize = size;
@@ -211,12 +263,19 @@ namespace ToyDash
                     endingCaption.enabled = giftVideo.time >= .4;
                 }
                 float aspect = (float)giftVideo.texture.width / giftVideo.texture.height;
-                // Cover the entire viewport, cropping symmetrically instead of stretching.
-                float width = Mathf.Max(viewport.width, viewport.height * aspect);
+                // Keep the whole victory shot visible even in a portrait stream.
+                float width = playingEnding && round.Status == RoundStatus.Cleared
+                    ? Mathf.Min(viewport.width, viewport.height * aspect)
+                    : Mathf.Max(viewport.width, viewport.height * aspect);
                 Place(videoImage.rectTransform, 0, 0, width, width / aspect);
             }
             if (!videoFinished && stalledSeconds < 8f) return;
             if (!videoFinished) Debug.LogWarning($"Gift video stalled: {currentVideo}");
+            if (playingEnding)
+            {
+                if (videoImage.enabled) SaveEndingFrame(giftVideo);
+                ShowEndingFrame(round.Status == RoundStatus.Cleared);
+            }
             StopGiftVideo();
 
             if (playingEnding) return;
@@ -239,7 +298,7 @@ namespace ToyDash
             if (lane >= 0)
             {
                 if (PushLaneFull(lane)) return;
-                StartTimedPush(lane, presentedGift.name, presentedGift.avatar);
+                StartTimedPush(lane, presentedGift.name, presentedGift.avatar, presentedGift.combo);
             }
             else if (slot == ToyGiftQueue.WakeSlot)
             {
@@ -250,20 +309,9 @@ namespace ToyDash
                 executed[slot]++;
 #endif
             }
-            else
-            {
-                // Limit each train convoy to the arena's simultaneous train capacity.
-                int limit = slot == 17 ? arena.FreeTrainLanes : 1;
-                for (int i = 0; i < limit; i++)
-                {
-                    if (slot == ToyGiftQueue.ClawSlot) arena.QueueClaw();
-                    else if (!arena.QueueSpectacleGift(slot, presentedGift.name, presentedGift.avatar)) return;
-                    if (i + 1 == limit || cinematicGifts.WaitingAtPrice(slot) == 0) break;
-                    var next = cinematicGifts.Group(slot).First;
-                    presentedGift = next.Value;
-                    cinematicGifts.Remove(next, slot);
-                }
-            }
+            else if (slot == ToyGiftQueue.ClawSlot) arena.QueueClaw();
+            // Each train ticket owns its own intro and three locomotives.
+            else if (!arena.QueueSpectacleGift(slot, presentedGift.name, presentedGift.avatar)) return;
             if (Premium(slot)) ExclusiveStarted(slot);
             presentedGift = default;
             presentedSlot = -1;

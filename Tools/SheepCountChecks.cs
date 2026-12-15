@@ -17,17 +17,38 @@ internal static class SheepCountChecks
         Check(train.TryStart(0) && train.PenalizeTrainHit() == 10 && train.SheepCount == start - 10, "train hit costs 10");
         Check(train.PenalizeTrainHit() == 10 && train.SheepCount == start - 20, "each new train hit costs 10");
         train.ApplyVacuumScore(7 - train.SheepCount);
-        Check(train.PenalizeTrainHit() == 7 && train.Status == RoundStatus.Failed &&
+        Check(train.PenalizeTrainHit() == 7 && train.SettlementRemaining == 10 &&
             train.SheepCount == 0 && train.PenalizeTrainHit() == 0, "train loss capped at remaining flock");
+        train.Tick(9);
+        train.TryScoreGiftDefeat();
+        train.Tick(2);
+        Check(!train.IsComplete && train.SettlementRemaining == 0, "saved at zero");
+        train.ApplyVacuumScore(max);
+        train.Tick(9);
+        train.PenalizeGiftHit();
+        train.Tick(2);
+        Check(!train.IsComplete && train.SettlementRemaining == 0, "saved at full");
+        train.TryScoreGiftDefeat();
+        train.Tick(9);
+        train.ApplyVacuumScore(-max);
+        Check(train.SettlementRemaining == 10, "opposite endpoint gets a fresh timer");
         var r = new SheepRound();
         void Start()
         {
             Check(r.TryStart(0) && !r.IsComplete &&
                 r.Side == Polarity.Catch && r.FlockText == $"{start} / {max}" &&
-                r.Meter == .5f && r.SwitchRemaining == 0 && r.ImmunityRemaining == 0 && r.Combo == 0, "fresh catch round");
+                r.CatchTotal == 0 && r.RunTotal == 0 && r.Meter == .5f && r.SwitchRemaining == 0 && r.ImmunityRemaining == 0 && r.Combo == 0, "fresh catch round");
         }
         void Finish(bool win, int rounds, int wins)
         {
+            Check(!r.IsComplete && r.SettlementRemaining == 10, "countdown starts");
+            r.Tick(9.5f);
+            r.ApplyVacuumScore(win ? 10 : -10);
+            r.SetPaused(true);
+            r.Tick(10);
+            r.SetPaused(false);
+            Check(!r.IsComplete && r.SettlementRemaining == .5f, "pause and capped hits preserve time");
+            r.Tick(.5f);
             Check(r.Status == (win ? RoundStatus.Cleared : RoundStatus.Failed) &&
                 r.SheepCount == (win ? max : 0) && r.IsComplete, "endpoint " + r.FlockText);
             r.ApplyVacuumScore(win ? -100 : 100);

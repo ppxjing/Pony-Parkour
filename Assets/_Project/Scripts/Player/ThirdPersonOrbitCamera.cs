@@ -44,6 +44,7 @@ namespace Adventure.Player
         internal float MagnetFocus { get; set; }
         internal float WindFocus { get; set; }
         private float windYaw;
+        internal bool WindAlongDepth { get; set; }
         internal float PillowFocus { get; set; }
         internal float ParcelFocus { get; set; }
         internal Vector3 ParcelOffset { get; set; }
@@ -177,7 +178,7 @@ namespace Adventure.Player
             if (WindFocus <= 0)
                 windYaw = Mathf.Cos(yaw * Mathf.Deg2Rad) >= 0 ? 0 : 180;
             else
-                aim = Quaternion.Slerp(aim, Quaternion.Euler(Mathf.Lerp(16f, 46f, TrainFocus), windYaw, 0), WindFocus);
+                aim = Quaternion.Slerp(aim, Quaternion.Euler(Mathf.Lerp(WindAlongDepth ? 38f : 16f, 46f, TrainFocus), windYaw, 0), WindFocus);
             aim = Quaternion.Slerp(aim, StageAim, StageBlend);
             smoothedRotation = DirectLook ? aim :
                 Quaternion.Slerp(smoothedRotation, aim, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));

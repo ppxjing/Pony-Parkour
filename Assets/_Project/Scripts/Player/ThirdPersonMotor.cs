@@ -90,6 +90,7 @@ namespace Adventure.Player
         internal Transform RocketVisuals => visuals;
         internal float RocketKick { get; set; }
         public float MoveSpeed => moveSpeed;
+        internal float FlockPace = 1f;
         public float SprintSpeed => moveSpeed * sprintSpeedMultiplier;
         /// <summary>Where the sprint trail is emitted, relative to Visuals (per-game override).</summary>
         public Vector3 SprintEffectOffset { get => sprintEffectOffset; set => sprintEffectOffset = value; }
@@ -228,6 +229,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             float speedMultiplier = IsSprinting ? sprintSpeedMultiplier : 1f;
             if (bubbleFlight && !IsSprinting) speedMultiplier = 1.25f;
             if (RocketEquipped) speedMultiplier *= .9f;
+            if (!bubbleFlight && !RocketEquipped) speedMultiplier *= FlockPace;
             if (PillowPressed) speedMultiplier *= .22f;
             if (StarBoostActive) speedMultiplier *= 3f;
             if (Time.time < bananaUntil) speedMultiplier *= .5f;

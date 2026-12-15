@@ -649,18 +649,6 @@ namespace ToyDash
         private bool FlockPoseBlocked => vacuumRoot || usingClaw || toySeated || disco ||
             dryerModel || player.Swimming || player.BananaAirborne || player.RocketEquipped;
 
-        internal void QueueFlockPose(bool dark, float seconds)
-        {
-            if (dark) dropRemaining = Mathf.Max(dropRemaining, seconds);
-            else
-            {
-                rideCombo = rideRemaining > 0 ? Mathf.Min(rideCombo + 1, 6) : 1;
-                rideRemaining = Mathf.Max(rideRemaining, seconds);
-            }
-            if (dark) QueueCrownSheep();
-            dropNext = dark;
-        }
-
         private void BeginFlockPose(bool dark)
         {
             poseRider = player.GetComponentInChildren<Adventure.Player.ShepherdAnimator>();
@@ -696,8 +684,9 @@ namespace ToyDash
 
         private void StopFlockPose()
         {
-            rideCombo = 0;
-            EndCrown();
+            System.Array.Clear(flockTimes, 0, flockTimes.Length);
+            if (player) player.FlockPace = 1f;
+            nextFlockTrail = nextFlockNova = 0;
             rideRemaining = dropRemaining = 0;
             nextMintRing = nextRoseRing = 0;
             HideFlockPose();
@@ -713,34 +702,37 @@ namespace ToyDash
         {
             if (!sheepModel || FlockPoseBlocked)
             {
+                player.FlockPace = 1f;
                 if (poseSheep && poseSheep.activeSelf) HideFlockPose();
                 return;
             }
+            TickFlockPower();
             if (!poseSheep || !poseSheep.activeSelf)
             {
-                if (rideRemaining <= 0 && dropRemaining <= 0) return;
-                BeginFlockPose(dropRemaining > 0 && (dropNext || rideRemaining <= 0));
+                if (rideRemaining <= 0 && dropRemaining < .65f) return;
+                BeginFlockPose(dropRemaining >= .65f && (dropNext || rideRemaining <= 0));
                 if (!poseRider) return;
                 dropNext = !poseDark;
             }
-            rideRemaining = Mathf.Max(0, rideRemaining - Time.deltaTime);
-            dropRemaining = Mathf.Max(0, dropRemaining - Time.deltaTime);
+            var power = powers[poseDark ? 1 : 0];
             float before = poseAge;
-            float t = poseAge += Time.deltaTime;
-            if (!poseRider || (poseDark ? t >= 1.32f : rideRemaining <= 0 || (dropRemaining > 0 && t >= 1.2f)))
+            float t = poseAge += Time.deltaTime * (poseDark ? 1 + .42f * power.Strength : 1);
+            if (!poseRider || (poseDark ? t >= 1.32f : rideRemaining <= 0 || (dropRemaining >= .65f && t >= 1.2f)))
             {
                 HideFlockPose();
-                if (poseDark && dropRemaining < .65f) dropRemaining = 0;
                 return;
             }
             var root = poseSheep.transform;
             var facing = player.GiftVisuals.rotation;
+            FlockTrail(feet, facing, height, power, poseDark);
             if (!poseDark)
             {
-                float left = dropRemaining > 0 ? Mathf.Min(rideRemaining, 1.2f-t) : rideRemaining;
+                float left = dropRemaining >= .65f ? Mathf.Min(rideRemaining, 1.2f-t) : rideRemaining;
                 float mount = Mathf.SmoothStep(0, 1, t / .28f) * Mathf.SmoothStep(0, 1, left/.36f);
-                float bob = .018f * (1 + Mathf.Sin(Time.time * 15));
-                float size = .87f + .095f * (rideCombo - 1);
+                float bob = (.014f + .032f * power.Strength) * (1 + Mathf.Sin(Time.time * (14 + 5 * power.Strength)));
+                float size = .78f + .51f * power.Strength;
+                if (feedbackBurst && before < .25f && t >= .25f)
+                    GiftRipple(feet, new Color(.1f,1,.8f));
                 root.localScale = Vector3.one * (size * height * mount);
                 root.SetPositionAndRotation(feet + Vector3.up * (bob * height) +
                     facing * Vector3.forward * (.31f * height), facing);
@@ -756,10 +748,15 @@ namespace ToyDash
             Vector3 offset = new Vector3(1.22f*bounce, y, .45f*bounce);
             root.SetPositionAndRotation(feet + facing * offset * height,
                 facing * Quaternion.Euler(0, 128, 24*(1-fall) + 300*bounce));
-            root.localScale = Vector3.one * (.63f * height * Mathf.SmoothStep(1, 0, (bounce-.62f)/.38f));
-            poseRider.PoseFlock(true, squash, 0);
+            root.localScale = Vector3.one * ((.53f + .43f * power.Strength) * height * Mathf.SmoothStep(1, 0, (bounce-.62f)/.38f));
+            poseRider.PoseFlock(true, squash * (.74f + .42f * power.Strength), 0);
             if (before < hit && t >= hit && feedbackBurst)
-                EmitActionBurst(feet + Vector3.up * height, new Color(1,.72f,.19f), 12, Vector3.up, .035f, .23f);
+            {
+                EmitActionBurst(feet + Vector3.up * height, new Color(1,.42f,.18f),
+                    10 + 4 * power.Tier + 6 * power.Stage, Vector3.up, .045f + .055f * power.Strength, .31f);
+                if (power.Tier + power.Stage > 0) GiftRipple(feet, new Color(1,.08f,.36f), true);
+                if (power.Stage >= 2) GiftRipple(feet + Vector3.up * (.53f * height), new Color(.74f,.24f,1));
+            }
         }
 
         // Expanding mint rings and contracting rose rings share the HUD track colors.

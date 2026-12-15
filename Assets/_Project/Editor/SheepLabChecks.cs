@@ -295,7 +295,9 @@ internal static class SheepLabChecks
             }
         }
         r.LabSetSheep(SheepRound.MaxSheep - 1);
-        Check(r.TryCatch() && r.Status==RoundStatus.Cleared && !r.TryCatch() && r.Wins==1,$"{SheepRound.MaxSheep} 只羊只结算一次");
+        Check(r.TryCatch() && r.SettlementRemaining==10 && !r.IsComplete,"满羊进入结算倒计时");
+        r.Tick(10);
+        Check(r.Status==RoundStatus.Cleared && !r.TryCatch() && r.Wins==1,$"{SheepRound.MaxSheep} 只羊只结算一次");
         var station = new SheepRound();
         station.TryStart(1000);
         Check(!station.UseToyShot(), "善良阶段不可使用玩具炮");
@@ -380,9 +382,9 @@ internal static class SheepLabChecks
         var order = new List<string>();
         for (int i = 0; i < 7; i++)
             q.DispatchNamed(1, (_, sender, avatar) => order.Add(sender));
-        Check(string.Concat(order) == "ADEACAC" && q.LabWaiting == 9998,
+        Check(string.Concat(order) == "ADEADAD" && q.LabWaiting == 10002,
             "万连送跨帧轮转，高价全屏礼物优先");
-        q.DispatchNamed(10000, (_, sender, avatar) => order.Add(sender));
+        q.DispatchNamed(10002, (_, sender, avatar) => order.Add(sender));
         Check(order[order.Count - 1] == "B" && q.LabWaiting == 0 && q.Counts[1] == 10001,
             "同类礼物保留发送者顺序和总数");
         q.Enqueue("StarBoost", 100);
@@ -578,6 +580,8 @@ internal static class SheepLabChecks
             h.ReceiveLiveGift("toy_slots", 4, "Slot Tester", null), "新礼物送出");
         while (h.LabDone(9) < 2 || h.LabDone(13) < 1 || h.LabDone(17) < 2)
             yield return "等待两组分身、发射器和两组火车出场";
+        Require(a.LabTrainCount == 2 && a.LabTrainGroupsDeparted == 1,
+            "首批三辆发车后另一批独立入场，两批火车同时在场");
         int cloneActors = 0, trains = 0;
         foreach (var sceneTransform in a.GetComponentsInChildren<Transform>(true))
         {
@@ -646,10 +650,17 @@ internal static class SheepLabChecks
         Require(r.Side==Polarity.Catch && a.LabFollowers==0,"净化领先后散队");
         Require(h.ReceiveLiveGift("Blacken Flock S",2,"测试观众",null),"黑化推力连送");
         while (h.LabDone(6)<2) yield return "等待两份黑化推力";
+        h.LabRestart();
+        r.LabSetSheep(SheepRound.MaxSheep - 100);
+        long beforeTriple = r.RunGiftScore;
         h.ReceiveLiveGift("Owner Foot",3,"测试观众",null);
+        while (h.LabDone(19)<3 || r.RunGiftScore < beforeTriple + 9000)
+            yield return "等待三轮大脚与最后一次推力到账";
+        Require(h.LabDone(19)==3 && r.RunGiftScore == beforeTriple + 9000, "三轮大脚累计提供 9000 点推力");
         h.ReceiveLiveGift("Owner Hand",3,"测试观众",null);
-        while(h.LabDone(18)<4) yield return "等待十五秒追踩结束后净化";
-        Require(h.LabDone(19)==2 && h.LabDone(18)==4 && r.Darkness==0 && !r.King,"大脚批次只执行一轮，随后三次净化");
+        while (h.LabDone(18)<3) yield return "等待三次净化";
+        Require(h.LabDone(18)==3 && r.Darkness==0 && !r.King,"三轮大脚后净化三次");
+        h.LabRestart();
         r.LabSetSheep(SheepRound.MaxSheep - 1);
         while(r.Status==RoundStatus.Playing)
         {
@@ -657,6 +668,17 @@ internal static class SheepLabChecks
             yield return $"{SheepRound.MaxSheep - 1} 只羊实抓最后一只羊";
         }
         Require(r.Score==SheepRound.TargetScore && r.Status==RoundStatus.Cleared,$"{SheepRound.MaxSheep} 只羊胜利结算");
+        while (SheepHud.CinematicPlaying) yield return "等待结算演出";
+        long previousCoins = a.Gifts.TotalCoins;
+        Require(h.ReceiveLiveGift("StarBoost",3,"A",null,"a",paid:true) &&
+            a.Gifts.TotalCoins == previousCoins,"结算页收礼不改变本局贡献");
+        h.NextRound();
+        Require(a.Gifts.TotalCoins == 3 && a.Gifts.OverallTopThree().Length == 0,
+            "中立礼物带入新局总额，未推条不入榜");
+        h.ReceiveLiveGift("HunterDice",1,"A",null,"a",paid:true);
+        var leaders = a.Gifts.OverallTopThree();
+        Require(leaders.Length == 1 && leaders[0].Contribution == 23,
+            "推条后个人总额包含之前的中立礼物");
         h.LabRestart();
         while (a.WildCount < 10) yield return "等待礼物目标生成";
         string[] actions = { "SheepSlow", "star_boost", "pillow_cover", "owner_sneeze" };

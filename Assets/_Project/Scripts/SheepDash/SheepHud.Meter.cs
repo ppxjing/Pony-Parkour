@@ -39,7 +39,7 @@ namespace ToyDash
             int lane = System.Array.IndexOf(pushSlots, slot);
             if (lane >= 0)
             {
-                StartTimedPush(lane, name, avatar);
+                StartTimedPush(lane, name, avatar, giftQueue.DispatchCombo);
                 return;
             }
             if (arena.QueueActionGift(slot) || arena.QueueSpectacleGift(slot, name, avatar)) return;
@@ -138,13 +138,21 @@ namespace ToyDash
             foreach (var button in pushButtons) button.Reset();
         }
 
-        internal void LandDiscoSheep(Vector3 screen, int points)
+        internal void LandDiscoSheep(Vector3 screen, int points, int sheep)
         {
+            arena.Round.ApplyGiftSheep(sheep);
+            arena.FlyGiftSheep(screen, false);
+            LandOwnerPoints(screen, -points, null, null);
+        }
+
+        private void LandOwnerPoints(Vector3 screen, int delta, string sender, string avatar)
+        {
+            int side = delta > 0 ? 1 : 0;
             // Dedicated pool so ordinary pushes and dice cannot steal a sheep's origin.
-            var flight = flights[0,ButtonFlights+5];
+            var flight = flights[side,ButtonFlights+5];
             for (int i=ButtonFlights+5;i<flights.GetLength(1);i++)
             {
-                var candidate = flights[0,i];
+                var candidate = flights[side,i];
                 if (candidate.Delta==0) { flight=candidate; break; }
                 if (candidate.Age<flight.Age) flight=candidate;
             }
@@ -153,9 +161,9 @@ namespace ToyDash
             RectTransformUtility.ScreenPointToLocalPointInRectangle(board,screen,
                 canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera,out var origin);
             flight.SheepOrigin = origin;
-            StartFlight(flight,-points,null,null,false);
+            StartFlight(flight,delta,sender,avatar,false);
             flight.Label.gameObject.SetActive(true);
-            DrawFlight(flight,0);
+            DrawFlight(flight,side);
         }
 
         private const float PressLead = .12f, PopTime = .22f, FlightTime = .7f;
@@ -210,7 +218,7 @@ namespace ToyDash
                 rect.anchoredPosition = Vector2.Lerp(f.SheepOrigin.Value+Vector2.up*43*rise,end,fly*fly)
                     + new Vector2(45,95)*arc;
                 rect.localScale = Vector3.one*(.46f+.19f*Mathf.Sin(rise*Mathf.PI)-.20f*fly);
-                f.Label.color = Color.Lerp(new Color(1,.89f,.24f),new Color(.35f,1,.95f),rise);
+                f.Label.color = Color.Lerp(new Color(1,.89f,.24f),side == 0 ? new Color(.35f,1,.95f) : new Color(1,.44f,.42f),rise);
                 return;
             }
             float pop = Mathf.Clamp01((f.Age - (die ? 0 : PressLead)) / PopTime);

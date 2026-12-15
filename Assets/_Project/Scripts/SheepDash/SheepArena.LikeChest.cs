@@ -122,8 +122,9 @@ namespace ToyDash
                 if (openParcel) openParcel.gameObject.SetActive(true);
                 revealedPrize = MakeLikePrize(chestPrize);
                 if (chestPrize == 1) FindShoeBones();
-                EmitActionBurst(chestLanding + Vector3.up * .7f, new Color(1f, .79f, .26f), 23, Vector3.up * 3f);
+                BeginLikeSparkles();
             }
+            UpdateLikeSparkles(chestAge - .85f);
 
             Vector3 showcase = chestLanding + Vector3.up * Mathf.SmoothStep(.55f, 1.65f, (chestAge - .85f) / .38f);
             float travel = Mathf.SmoothStep(0f, 1f, (chestAge - 2f) / .48f);
@@ -160,6 +161,108 @@ namespace ToyDash
             else PlaySpringPulse(.24f);
             Destroy(likeChest.gameObject);
             likeChest = null;
+        }
+
+        // One camera-facing mesh per arena, reused across queued boxes.
+        private enum SparkleShape { Flash, Heart, Star }
+        private Mesh likeSparkles;
+        private Material likeSparkleInk;
+        private Transform likeSparklePlane;
+        private readonly System.Collections.Generic.List<Vector3> sparklePoints = new(768);
+        private readonly System.Collections.Generic.List<Color32> sparkleColors = new(768);
+        private readonly System.Collections.Generic.List<int> sparkleIndices = new(2048);
+
+        private void BeginLikeSparkles()
+        {
+            if (!likeSparkles)
+            {
+                likeSparkles = new Mesh { name = "Like hearts and starlight" };
+                likeSparkles.MarkDynamic();
+                likeSparkleInk = new Material(lightImpact) { color = Color.white };
+            }
+            likeSparklePlane = new GameObject("Like sparkles").transform;
+            likeSparklePlane.SetParent(likeChest, false);
+            likeSparklePlane.localPosition = Vector3.up * .72f;
+            likeSparklePlane.gameObject.AddComponent<MeshFilter>().sharedMesh = likeSparkles;
+            var renderer = likeSparklePlane.gameObject.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = likeSparkleInk;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private void UpdateLikeSparkles(float age)
+        {
+            if (age >= 1.1f)
+            {
+                if (likeSparklePlane.gameObject.activeSelf) likeSparklePlane.gameObject.SetActive(false);
+                return;
+            }
+            if (view) likeSparklePlane.rotation = view.transform.rotation;
+            sparklePoints.Clear();
+            sparkleColors.Clear();
+            sparkleIndices.Clear();
+
+            float flash = Mathf.Clamp01(age / .46f);
+            if (flash < 1f)
+                AddSparkle(Vector2.up * (.32f * flash), .38f + .82f * flash, 0,
+                    new Color(1f, .76f, .24f, .92f * (1f - flash)), SparkleShape.Flash);
+
+            // Paired outward arcs leave the rising prize clear in the middle.
+            for (int i = 0; i < 16; i++)
+            {
+                float side = i % 2 == 0 ? -1f : 1f;
+                float seed = Mathf.Repeat(i * .618f, 1f);
+                float t = (age - seed * .14f) / (.74f + .22f * seed);
+                if (t <= 0f || t >= 1f) continue;
+                float spread = t * (2f - t);
+                var p = new Vector2(side * (.13f + (.58f + .76f * seed) * spread),
+                    (.78f + (i / 2 % 4) * .47f) * spread - .72f * t * t);
+                float fade = Mathf.SmoothStep(1f, 0f, (t - .56f) / .44f);
+                float size = Mathf.SmoothStep(0f, 1f, t * 6f) * (.55f + .45f * fade);
+                if (i % 4 < 2)
+                {
+                    float tilt = -side * (.36f + .22f * Mathf.Sin(t * 7f));
+                    float radius = (.09f + .055f * seed) * size;
+                    AddSparkle(p, radius * 1.16f, tilt, new Color(1f, .94f, .8f, fade), SparkleShape.Heart);
+                    AddSparkle(p, radius, tilt, new Color(1f, .16f + .25f * seed, .4f, fade), SparkleShape.Heart);
+                }
+                else
+                {
+                    float radius = (.12f + .06f * Mathf.Sin(t * 13f + i)) * size;
+                    AddSparkle(p, radius, t * side, new Color(1f, .69f, .08f, fade), SparkleShape.Star);
+                    AddSparkle(p, radius * .62f, t * side, new Color(1f, 1f, .87f, fade), SparkleShape.Star);
+                }
+            }
+            likeSparkles.Clear();
+            likeSparkles.SetVertices(sparklePoints);
+            likeSparkles.SetColors(sparkleColors);
+            likeSparkles.SetTriangles(sparkleIndices, 0);
+        }
+
+        // Triangle fans for the soft flash, four-point glints and curved hearts.
+        private void AddSparkle(Vector2 center, float radius, float tilt, Color color, SparkleShape shape)
+        {
+            int segments = shape == SparkleShape.Heart ? 32 : shape == SparkleShape.Star ? 8 : 24;
+            int start = sparklePoints.Count;
+            sparklePoints.Add(center);
+            sparkleColors.Add(color);
+            float c = Mathf.Cos(tilt) * radius, s = Mathf.Sin(tilt) * radius;
+            if (shape == SparkleShape.Flash) color.a = 0f;
+            for (int j = 0; j < segments; j++)
+            {
+                float a = j * (2f * Mathf.PI / segments);
+                float x = Mathf.Sin(a), y = Mathf.Cos(a);
+                if (shape == SparkleShape.Heart)
+                {
+                    x = x * x * x;
+                    y = (13f * y - 5f * Mathf.Cos(2f*a) - 2f * Mathf.Cos(3f*a) - Mathf.Cos(4f*a) + 2f) / 16f;
+                }
+                else if (shape == SparkleShape.Star && j % 2 != 0) { x *= .29f; y *= .29f; }
+                sparklePoints.Add(center + new Vector2(c*x - s*y, s*x + c*y));
+                sparkleColors.Add(color);
+                sparkleIndices.Add(start);
+                sparkleIndices.Add(start + 1 + j);
+                sparkleIndices.Add(start + 1 + (j + 1) % segments);
+            }
         }
 
         private Transform MakeLikePrize(int prize)

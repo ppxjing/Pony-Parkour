@@ -20,7 +20,7 @@ namespace ToyDash
         internal void PrepareIntro()
         {
             IntroRound = new SheepRound();
-            IntroRound.TryStart(1000);
+            IntroRound.TryStart(0);
             player.TeleportAndReset(playerStart,playerFacing);
             orbit.RestorePlayerControl();
             Cursor.lockState = CursorLockMode.None;

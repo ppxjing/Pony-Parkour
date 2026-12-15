@@ -135,7 +135,7 @@ namespace ToyDash
             {
                 float t = (beat - i*.45f)/2.05f;
                 var letter = letters[i];
-                bool visible = camera && t>0 && t<1 && !(arena && arena.DiscoPlaying);
+                bool visible = camera && t>0 && t<1 && round?.IsComplete != true && !(arena && arena.DiscoPlaying);
                 if (letter.gameObject.activeSelf != visible) letter.gameObject.SetActive(visible);
                 if (!visible) continue;
                 float alpha = Fade(t*6)*Fade((1-t)*4);

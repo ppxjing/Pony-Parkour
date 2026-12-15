@@ -21,7 +21,11 @@ namespace ToyDash
             runPin = RoleArt("RunPin");
             var g = gameplay.transform;
             BuildHunterBoard();
-
+            countHome = score.transform.parent.parent;
+            clawCountDock = Dock(g.parent, "Claw goal", .5f, 1);
+            var overlay = clawCountDock.gameObject.AddComponent<Canvas>();
+            overlay.overrideSorting = true;
+            overlay.sortingOrder = 91;
             roleOverlay = new GameObject("Field cues", typeof(RectTransform)).GetComponent<RectTransform>();
             // Project into the entire viewport, regardless of the fixed-height top HUD.
             roleOverlay.SetParent(g.parent, false);
@@ -38,6 +42,9 @@ namespace ToyDash
             arena.SetRingVisible(false);
         }
 
+        private Transform countHome;
+        private RectTransform clawCountDock;
+
         private void DrawRoleHud(SheepRound round)
         {
             if (shownRole != round.Side)
@@ -52,8 +59,6 @@ namespace ToyDash
 
         private void DrawFlockCount(SheepRound round)
         {
-            // Claw catches already scored during play. Reveal them together on arrival.
-            if (arena.ClawResultFlying) return;
             if (shownCount != round.SheepCount)
             {
                 if (shownCount.HasValue)

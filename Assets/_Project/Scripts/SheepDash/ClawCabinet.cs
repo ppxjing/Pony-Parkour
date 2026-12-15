@@ -11,7 +11,7 @@ namespace ToyDash
         Transform celebration;
         [SerializeField] Transform[] jaws = new Transform[3];
         [SerializeField] Transform[] sleeves = new Transform[4];
-        Material shell, trim, navy, cream, lamp, rubber, violet;
+        Material shell, trim, navy, cream, lamp, rubber, orange;
         bool goldFinish;
         Transform lever, button, rope, swivel, head, dial;
         Renderer ring;
@@ -117,9 +117,9 @@ namespace ToyDash
         void Finish(bool golden)
         {
             goldFinish=golden;
-            shell.color=golden ? new Color(1,.62f,.015f) : new Color(1,.035f,.4f);
-            trim.color=golden ? new Color(1,.91f,.24f) : new Color(.72f,1,.055f);
-            violet.color=golden ? new Color(1,.29f,.015f) : new Color(.43f,.15f,.94f);
+            shell.color=golden ? new Color(1,.82f,.13f) : new Color(1,.67f,.08f);
+            trim.color=golden ? new Color(1,.97f,.56f) : new Color(1,.88f,.14f);
+            orange.color=golden ? new Color(1,.58f,.015f) : new Color(1,.38f,.08f);
         }
 
         // Rounded diamond ears, a dark visor and a pair of slanted LED eyes.
@@ -147,18 +147,18 @@ namespace ToyDash
         {
             shell=Pop(Color.white);
             trim=Pop(Color.white);
-            violet=Pop(Color.white);
+            orange=Pop(Color.white);
             Finish(false);
             cream=Pop(new(1,.96f,.83f));
-            navy=Pop(new(.115f,.048f,.235f));
-            rubber=Pop(new(.046f,.011f,.095f));
+            navy=Pop(new(.21f,.14f,.41f));
+            rubber=Pop(new(.16f,.10f,.25f));
             lamp=Paint(new(1,.7f,.22f));
             lamp.EnableKeyword("_EMISSION");
             var deck = Pivot(transform, "Prize counter", new(0,-.33f,-.4f));
             Case(deck, navy, new(0,.08f,0), new(2.65f,.16f,1.42f),.07f);
             Case(deck, shell, new(0,.46f,0), new(2.58f,.82f,1.38f),.16f);
             Case(deck, trim, new(0,.82f,0), new(2.61f,.15f,1.4f),.07f);
-            Case(deck, violet, new(0,.9f,0), new(2.45f,.12f,1.25f),.055f);
+            Case(deck, orange, new(0,.9f,0), new(2.45f,.12f,1.25f),.055f);
             Case(deck, trim, new(0,.44f,.69f), new(1.04f,.34f,.08f),.038f);
             Case(deck, rubber, new(0,.44f,.74f), new(.86f,.17f,.04f),.019f);
             Case(deck, shell, new(0,1.17f,-.56f), new(2.46f,.75f,.37f),.16f);
@@ -201,7 +201,7 @@ namespace ToyDash
             {
                 sleeves[i] = Pivot(swivel,"Telescoping sleeve",Vector3.zero);
                 float width = .42f-.055f*i;
-                Drum(sleeves[i],i%2==0 ? navy : violet,Vector3.forward*.5f,width,1).localRotation=Quaternion.Euler(90,0,0);
+                Drum(sleeves[i],i%2==0 ? navy : orange,Vector3.forward*.5f,width,1).localRotation=Quaternion.Euler(90,0,0);
                 Drum(sleeves[i],trim,Vector3.forward*.96f,width+.055f,.08f).localRotation=Quaternion.Euler(90,0,0);
             }
             rope = Drum(transform,rubber,Vector3.zero,.05f,1);
@@ -220,7 +220,7 @@ namespace ToyDash
                 var jaw = jaws[i] = Pivot(hinge,"Finger",Vector3.forward*.24f);
                 Case(jaw,shell,new(0,-.23f,.17f),new(.15f,.62f,.16f),.05f);
                 jaw.GetChild(0).localRotation=Quaternion.Euler(-35,0,0);
-                Ball(jaw,violet,new(0,-.46f,.33f),Vector3.one*.205f);
+                Ball(jaw,orange,new(0,-.46f,.33f),Vector3.one*.205f);
                 Case(jaw,trim,new(0,-.68f,.24f),new(.13f,.52f,.135f),.04f);
                 jaw.GetChild(2).localRotation=Quaternion.Euler(24,0,0);
                 Ball(jaw,rubber,new(0,-.91f,.14f),Vector3.one*.17f);
@@ -311,7 +311,7 @@ namespace ToyDash
                 var line=trails[i];
                 line.enabled=progress>0 && progress<1;
                 if(!line.enabled) continue;
-                var color=golden ? new Color(1,.72f,.08f) : i==1 ? new Color(.78f,1,.11f) : new Color(1,.09f,.48f);
+                var color=golden ? new Color(1,.72f,.08f) : i==1 ? trim.color : orange.color;
                 line.startColor=new Color(color.r,color.g,color.b,0);
                 line.endColor=Color.Lerp(color,Color.white,.6f);
                 line.widthMultiplier=radius*.046f*Mathf.Sin(progress*Mathf.PI);

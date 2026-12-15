@@ -15,7 +15,7 @@ namespace ToyDash
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
                 int slot = giftQueue.LastAcceptedSlot;
                 PreloadGift(slot);
-                if (paid && arena && arena.Round != null && (arena.Round.Status == RoundStatus.Playing || arena.Round.Status == RoundStatus.Paused))
+                if (paid && arena && arena.Round != null)
                     RecordPaidGift(slot, count, viewerId, name, avatar);
                 ShowReceipt(slot, count, name);
                 return true;
@@ -199,7 +199,7 @@ namespace ToyDash
                 var tile = lane >= 0 ? Control(gift.Name, 249 + lane % 2 * 293.5f, 320 + lane / 2 * 42, 286, 41)
                     : palm ? Control("Palm", 836, 197, 286, 59) : Control("Gift " + (i + 1), 249 + cell % 5 * 293.5f, rows[cell / 5], 286, 121);
                 tile.interactable = gift.Slot >= 0;
-                tile.onClick.AddListener(() => { selectedGift = index; RefreshGiftLabels(); });
+                tile.onClick.AddListener(() => { selectedGift = index; PreparePanelFoot(); RefreshGiftLabels(); });
                 var frame = new GameObject("Selected", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
                 frame.transform.SetParent(tile.transform, false);
                 Place(frame.rectTransform, 0, 0, 289, lane >= 0 ? 43 : palm ? 61 : 125);
@@ -311,6 +311,14 @@ namespace ToyDash
 
         private long previewShepherdNumber;
 
+        private void PreparePanelFoot()
+        {
+            if (panelGifts[selectedGift].Slot != 19) return;
+            PreloadGift(19);
+            if (currentVideo == null && presentedSlot < 0 && cinematicGifts.Count == 0)
+                PrepareNextVideo(19);
+        }
+
         private void PreviewPanelGift(int index, int count)
         {
             int slot = panelGifts[index].Slot;
@@ -322,6 +330,14 @@ namespace ToyDash
                 bool repeat = count >= 50;
                 ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, repeat ? "Test Rancher" : "Test Shepherd", null,
                     repeat ? "test-rancher" : $"preview-shepherd-{++previewShepherdNumber}");
+            }
+            else if (slot == 19)
+            {
+                bool first = presentedSlot < 0 && reservedExclusive < 0 && cinematicGifts.Count == 0 &&
+                    giftQueue.Pending[19] == 0 && giftQueue.Pending[ToyGiftQueue.WakeSlot] == 0 &&
+                    giftQueue.Pending[ToyGiftQueue.ClawSlot] == 0 && giftQueue.Pending[ToyGiftQueue.VacuumSlot] == 0;
+                if (ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, "Test viewer", null) && first)
+                    panelFootPending = true;
             }
             else
                 ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, "Test viewer", null);
@@ -384,6 +400,7 @@ namespace ToyDash
             if (open)
             {
                 giftPanel.transform.SetAsLastSibling();
+                PreparePanelFoot();
                 selectedMultiplier = 0;
                 giftPanelTimeScale = Time.timeScale;
                 Time.timeScale = 0f;
@@ -404,6 +421,7 @@ namespace ToyDash
 #endif
         private void OnDisable()
         {
+            if (countdownRoot) countdownRoot.gameObject.SetActive(false);
             StopGiftVideo();
 #if UNITY_EDITOR
             if (GiftPanelOpen) ShowGiftPanel(false);

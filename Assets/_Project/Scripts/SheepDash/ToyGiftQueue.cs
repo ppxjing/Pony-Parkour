@@ -19,7 +19,30 @@ namespace ToyDash
         };
         internal const int PalmSlot = 26, WakeSlot = 25, ClawSlot = 24, ParcelSlot = 23, VacuumSlot = 22, HairDryerSlot = 21, BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
-        private sealed class Batch { public int Slot, Remaining; public double Arrived; public string Name, Avatar, ViewerId; }
+        private sealed class Batch { public int Slot, Remaining, Combo; public double Arrived; public string Name, Avatar, ViewerId; }
+        private readonly Dictionary<(int,string), (double At,int Count)> streaks = new();
+        private readonly Queue<(int Slot,string Sender,double At)> expiry = new();
+        internal int DispatchCombo { get; private set; }
+        internal void ClearFlockStreaks() { streaks.Clear(); expiry.Clear(); }
+
+        // Measure at receipt, before the per-tier capacity splits a batch across waves.
+        private int FlockCombo(int slot, string id, string name, int count, double now)
+        {
+            if (slot is not (5 or 6 or 11 or 12 or 15 or 16)) return 0;
+            while (expiry.Count > 0 && now - expiry.Peek().At > 2)
+            {
+                var old = expiry.Dequeue();
+                var key = (old.Slot, old.Sender);
+                if (streaks.TryGetValue(key, out var last) && last.At == old.At) streaks.Remove(key);
+            }
+            if (string.IsNullOrWhiteSpace(id) && string.IsNullOrWhiteSpace(name)) return Math.Min(10,count);
+            string sender = string.IsNullOrWhiteSpace(id) ? "name:"+name : "id:"+id;
+            streaks.TryGetValue((slot,sender), out var prev);
+            int combo = Math.Min(10, prev.Count + Math.Min(10,count));
+            streaks[(slot,sender)] = (now,combo);
+            expiry.Enqueue((slot,sender,now));
+            return combo;
+        }
         internal static string CinematicFile(int slot) => slot switch
         {
             15 => "PurifyL.mp4",
@@ -31,7 +54,7 @@ namespace ToyDash
             _ => null
         };
 
-        internal const int TrainPrice = 500, ClawPrice = 1000, OwnerPrice = 3000;
+        internal const int TrainPrice = 500, ClawPrice = 1000, OwnerPrice = 3000, OwnerSheep = 1000;
         internal const int MaxBubbleCombo = 50;
 
         // One FIFO per price, shared by the intake and the playback backlog.
@@ -151,8 +174,8 @@ namespace ToyDash
             if (!routes.TryGetValue(key, out int slot) &&
                 !(key.StartsWith("gift", StringComparison.OrdinalIgnoreCase) &&
                   routes.TryGetValue(key.Substring(4), out slot))) return false;
-            // One owner-foot notification runs one sequence, regardless of combo size.
-            if (slot == 19) count = 1;
+            // Each copy gets its own cinematic ticket when dispatched.
+
 #if UNITY_EDITOR
             LabAccepted[slot]+=count;
 #endif
@@ -163,17 +186,19 @@ namespace ToyDash
             if (pending.Count == 0) ready.Enqueue(pending);
             var group = pending.Group(slot);
             var tail = group.Last?.Value;
-            // Merge only outstanding copies from an identified viewer. A foot
-            // notification is a separate sequence and bubbles have a size cap.
+            double arrived = Now;
+            int combo = FlockCombo(slot, viewerId, name, count, arrived);
+            // Merge only outstanding copies from an identified viewer.
+            // Bubbles have a size cap.
             int cap = slot == BubbleSlot ? MaxBubbleCombo : int.MaxValue;
-            if (slot != 19 && !string.IsNullOrWhiteSpace(viewerId) && tail != null &&
+            if (!string.IsNullOrWhiteSpace(viewerId) && tail != null &&
                 tail.Slot == slot && tail.ViewerId == viewerId && tail.Name == name &&
-                tail.Avatar == avatar && tail.Remaining <= cap - count)
+                tail.Avatar == avatar && tail.Remaining <= cap - count && tail.Combo == combo)
             {
                 tail.Remaining += count;
                 return true;
             }
-            group.AddLast(new Batch { Arrived = Now, Slot = slot, Remaining = count, Name = name, Avatar = avatar, ViewerId = viewerId });
+            group.AddLast(new Batch { Arrived = arrived, Slot = slot, Remaining = count, Combo = combo, Name = name, Avatar = avatar, ViewerId = viewerId });
             return true;
         }
 
@@ -185,8 +210,18 @@ namespace ToyDash
         public int DispatchNamed(int budget, Action<int,string,string> onGift) =>
             DispatchViewer(budget, (slot, name, avatar, _) => onGift?.Invoke(slot, name, avatar));
 
+        // These shows can change the flock in the required direction. Keep the usual
+        // price order within that subset, including conditional hits and catches.
+        internal static int CounterShow(bool full, Func<int,bool> waiting)
+        {
+            int owner = full ? 19 : WakeSlot;
+            int alternate = full ? 17 : ClawSlot;
+            return waiting(owner) ? owner : waiting(alternate) ? alternate : -1;
+        }
+
         internal int DispatchViewer(int budget, Action<int,string,string,string> onGift, Action<int,string,string> bubble = null,
-            Action<int> pillow = null, int bananaBudget = int.MaxValue, Func<int,bool> canDispatch = null)
+            Action<int> pillow = null, int bananaBudget = int.MaxValue, Func<int,bool> canDispatch = null,
+            int priorityShow = -1)
         {
             int processed = 0, blocked = 0;
             while (processed < budget && ready.Count > 0)
@@ -194,7 +229,16 @@ namespace ToyDash
                 var pending = ready.Dequeue();
                 // A full high-price staging buffer must not hide runnable lower-price shows.
                 LinkedListNode<Batch> selected = null;
-                for (int i = 0; i < pending.Groups.Count; i++)
+                if (priorityShow >= 0 && pending == lanes[WakeSlot] && Pending[priorityShow] > 0)
+                {
+                    // Owner shows share one price group. Take just the first matching
+                    // ticket without reordering the other viewers or splitting batches.
+                    var node = pending.Group(priorityShow).First;
+                    while (node != null && node.Value.Slot != priorityShow) node = node.Next;
+                    if (node != null && (canDispatch == null || canDispatch(priorityShow))) selected = node;
+                    priorityShow = -1;
+                }
+                for (int i = 0; selected == null && i < pending.Groups.Count; i++)
                 {
                     var head = pending.Groups.Values[i].First;
                     int candidate = head.Value.Slot;
@@ -227,6 +271,7 @@ namespace ToyDash
                 Pending[slot] -= count;
                 Counts[slot] += count;
                 processed++;
+                DispatchCombo = batch.Combo;
                 if (groupPillows) pillow(count);
                 else if (groupBubbles) bubble(count, batch.Name, batch.Avatar);
                 else onGift?.Invoke(slot, batch.Name, batch.Avatar, batch.ViewerId);

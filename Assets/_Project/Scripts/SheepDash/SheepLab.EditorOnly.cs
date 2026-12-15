@@ -67,6 +67,7 @@ namespace ToyDash
             StopGiftVideo();
             cinematicGifts.Clear();
             giftQueue.LabClear();
+            nextRoundCredits.Clear();
             arena.ClearGiftControls();
             arena.StopDisco();
             ResetGiftScheduling();
@@ -135,6 +136,8 @@ namespace ToyDash
         public int LabBoxesSent { get; private set; }
         public int LabPacked { get; private set; }
         public int LabEmptyBoxes { get; private set; }
+        public int LabTrainGroupsDeparted => spectacle.FindAll(g => g.Slot == 17 &&
+            g.Trains[2].TargetLocked && g.Age >= 2 * TrainStagger + TrainWarning).Count;
         public int LabTrainCount
         {
             get
@@ -157,7 +160,7 @@ namespace ToyDash
                 return "Invalid camera or player";
             if (!vacuumRoot && !usingClaw && (!player.enabled || !playerCapsule.enabled))
                 return "Player control disabled";
-            if (vacuumRoot && (dryerModel || FreeTrainLanes < 3)) return "Duel overlap";
+            if (vacuumRoot && (dryerModel || TrainsBusy)) return "Duel overlap";
             if (parcels.Count > 3) return "Parcel capacity";
             foreach (var sheep in flock)
                 if (sheep.Trap != null && (!parcels.Contains(sheep.Trap) || sheep.Follows || driftingFlock.ContainsKey(sheep)))
@@ -177,7 +180,7 @@ namespace ToyDash
             }
             if(line!=followers) return "跟随数量与队伍记录不一致";
             if(giants>1) return "场上出现多只羊王";
-            if(Round.Status==RoundStatus.Playing && (Round.SheepCount<=0 || Round.SheepCount>=SheepRound.MaxSheep)) return "达到目标后仍未结算";
+            if(Round.Status==RoundStatus.Playing && (Round.SheepCount==0 || Round.SheepCount==SheepRound.MaxSheep) != (Round.SettlementRemaining>0)) return "结算倒计时与抓羊数量不符";
             return null;
         }
     }

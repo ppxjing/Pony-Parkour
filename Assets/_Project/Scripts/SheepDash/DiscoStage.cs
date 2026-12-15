@@ -371,7 +371,8 @@ namespace ToyDash
                 int points = (landed+1)*ToyGiftQueue.OwnerPrice/Count - landed*ToyGiftQueue.OwnerPrice/Count;
                 var foot = Landing(landed);
                 var point = transform.TransformPoint(foot+Vector3.up*.65f);
-                if (meter) meter.LandDiscoSheep(lensView.WorldToScreenPoint(point),points);
+                int sheep = (landed+1)*ToyGiftQueue.OwnerSheep/Count - landed*ToyGiftQueue.OwnerSheep/Count;
+                if (meter) meter.LandDiscoSheep(lensView.WorldToScreenPoint(point),points,sheep);
                 landed++;
             }
             for (int i=0;i<rings.Length;i++)

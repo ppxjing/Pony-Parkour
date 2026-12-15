@@ -26,7 +26,7 @@ internal static class SheepLabVerification
         EditorApplication.playModeStateChanged+=s=>{
             if(!Application.isBatchMode || s!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key,false))return;
             SessionState.SetBool(Key,false);
-            deadline=EditorApplication.timeSinceStartup+(SessionState.GetBool(StressKey,false)?390:SessionState.GetBool(FieldKey,false)?360:100);
+            deadline=EditorApplication.timeSinceStartup+(SessionState.GetBool(StressKey,false)?390:SessionState.GetBool(FieldKey,false)?360:220);
             EditorApplication.update+=Tick;
         };
     }

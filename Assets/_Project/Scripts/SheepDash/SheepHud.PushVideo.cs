@@ -23,11 +23,11 @@ namespace ToyDash
         private bool PushLaneFull(int lane) =>
             lane >= 0 && activePushes[lane].Count >= pushCapacity[lane / 2];
 
-        private void StartTimedPush(int lane, string name, string avatar)
+        private void StartTimedPush(int lane, string name, string avatar, int combo)
         {
             activePushes[lane].Add(new TimedPush { Name = name, Avatar = avatar });
             PlayPushGift(lane);
-            arena.QueueFlockPose(lane % 2 != 0, pushSeconds[lane / 2]);
+            arena.QueueFlockPose(lane, pushSeconds[lane / 2], combo);
             arena.GiftCue(pushSlots[lane]);
         }
 
@@ -58,6 +58,7 @@ namespace ToyDash
 
         private void ResetTimedPushes(bool keepWaiting)
         {
+            giftQueue.ClearFlockStreaks();
             if (keepWaiting) return;
             foreach (var lane in activePushes) lane.Clear();
             for (int side = 0; side < clips.Length; side++) StopPushGift(side);
@@ -78,6 +79,8 @@ namespace ToyDash
         private static readonly int[] MovieIds={3,4,1,6,0,8};
         private static readonly float[] Contact={1.94f,1.38f,1.62f,2.04f,4.55f,1.08f};
         private static readonly float[] Hold={.22f,.36f,1.48f,.91f,2.94f,1.19f};
+        private const float RevealEnd = .62f;
+        private const float DockTime = 1f; // Earliest contact is at 1.08s.
         private Material whiteKey;
 
         private void BuildPushGifts()
@@ -144,7 +147,7 @@ namespace ToyDash
                 // Share the center reveal without delaying either team's points.
                 var other = clips[1 - side];
                 if (!p.isPrepared || round.Status != RoundStatus.Playing ||
-                    (other.lane >= 0 && !other.waiting && other.player.time < .72)) return;
+                    (other.lane >= 0 && !other.waiting && other.player.time < DockTime)) return;
                 clip.waiting = false;
                 clip.started = Time.time;
                 p.Play();
@@ -157,9 +160,10 @@ namespace ToyDash
             // Use decoded time so loading cannot consume the central reveal.
             float age = (float)p.time;
             int originSide = side == 0 ? -1 : 1;
-            float travel = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.34f, .92f, age));
-            float pop = Mathf.SmoothStep(.65f, 1, age / .16f);
-            float w = Mathf.Lerp(clip.lane == 5 ? 490 : 390,
+            float travel = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(RevealEnd, DockTime, age));
+            float pop = Mathf.SmoothStep(.82f, 1.08f, age / .14f)
+                - .08f * Mathf.SmoothStep(0, 1, (age - .14f) / .16f);
+            float w = Mathf.Lerp(clip.lane == 5 ? 740 : 580,
                 clip.lane < 2 ? 196 : clip.lane == 5 ? 247 : 202, travel) * pop;
             float h = w * (clip.lane == 5 ? 3f/7 : 9f/16);
             Vector2 start = pkBar.InverseTransformPoint(hudRect.TransformPoint(hudRect.rect.center));

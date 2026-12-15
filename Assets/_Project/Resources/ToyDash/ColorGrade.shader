@@ -24,7 +24,6 @@ Shader "Hidden/ToyDash/ColorGrade"
             float _Exposure, _ShadowLift;
 
             float _Mirror, _Delivery, _Vacuum;
-            float _RocketCatch;
             float _RocketPunch;
             float4 _SheepContact;
             float4 _MainTex_TexelSize;
@@ -210,20 +209,6 @@ Shader "Hidden/ToyDash/ColorGrade"
                     half vignette = smoothstep(.18,.92,dot(edge,edge));
                     half3 tint = lerp(half3(.38,.54,.93),half3(.97,.54,.34),input.uv.x);
                     color.rgb *= lerp(half3(1,1,1),tint*.63,vignette);
-                }
-                UNITY_BRANCH if (_RocketCatch>0)
-                {
-                    half fade = smoothstep(.04,.8,dot(edge,edge));
-                    half3 stage = color.rgb * lerp(half3(1.12,1.09,1.04),half3(.32,.41,.67),fade);
-                    half3 bloom = 0;
-                    [unroll] for(int j=0;j<8;j++)
-                    {
-                        float a=j*.785398;
-                        float2 delta=float2(cos(a),sin(a))*_MainTex_TexelSize.xy;
-                        bloom+=BlueGlow(input.uv+delta*3)*.08+BlueGlow(input.uv+delta*9)*.05;
-                    }
-                    half netMask = saturate((color.g-color.r)*3) * saturate((color.b-color.r)*3);
-                    color.rgb = lerp(color.rgb,stage+bloom*half3(.23,.8,.71)*netMask*(1-fade),_RocketCatch);
                 }
                 UNITY_BRANCH if (_DeepSea > 0)
                     color.rgb = lerp(color.rgb, Underwater(color.rgb, input.uv), _DeepSea);

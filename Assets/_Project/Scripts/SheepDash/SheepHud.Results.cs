@@ -6,10 +6,15 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        private Text roundTitle, outcome, finalScore, winRate, mvpName;
+        private sealed class ResultBoard
+        {
+            public GameObject Root;
+            public Text Title, Score;
+        }
+        private readonly ResultBoard compactResults = new(), rankedResults = new();
+        private Text mvpName;
         private readonly Text[] supporterNames = new Text[3], contributions = new Text[3];
         private readonly GameObject[] supporterRows = new GameObject[3];
-        private GameObject mvpDetails;
         private int resultVersion = -1;
 
         private void UpdateResults(bool visible, SheepRound round)
@@ -20,23 +25,35 @@ namespace ToyDash
                 return;
             }
 
-            if (!roundTitle) BuildRoundPanel(results);
-            if (results.activeSelf && resultVersion == arena.Gifts.Version) return;
+            void FitBoard(ResultBoard active)
+            {
+                var area = ((RectTransform)results.transform).rect;
+                float height = active == rankedResults ? 960f : 680f;
+                active.Root.transform.localScale = Vector3.one * Mathf.Min(.74f, Mathf.Min(area.width / 750f, area.height / height));
+            }
+
+            if (results.activeSelf && resultVersion == arena.Gifts.Version)
+            {
+                FitBoard(rankedResults.Root && rankedResults.Root.activeSelf ? rankedResults : compactResults);
+                return;
+            }
+            var leaders = arena.Gifts.OverallTopThree();
+            bool ranked = leaders.Length > 0;
+            var board = ranked ? rankedResults : compactResults;
+            if (!board.Root) BuildRoundPanel(results, board);
+            if (compactResults.Root) compactResults.Root.SetActive(!ranked);
+            if (rankedResults.Root) rankedResults.Root.SetActive(ranked);
             resultVersion = arena.Gifts.Version;
             results.SetActive(true);
+            FitBoard(board);
             bool won = round.Status == RoundStatus.Cleared;
             bool lost = round.Status == RoundStatus.Failed;
-            roundTitle.text = won ? "MISSION COMPLETE!" : lost ? "ALL SHEEP LOST!" : "ROUND ENDED";
-            outcome.text = won ? $"All {SheepRound.MaxSheep} sheep are home!" :
-                lost ? "Lifetime ranch job unlocked!" : "Sheep at the ranch";
-            finalScore.text = round.FlockText;
-            double rate = 100d * round.Wins / round.FinishedRounds;
-            winRate.text = $"Session Win Rate   {round.Wins} / {round.FinishedRounds}   ({rate:0.#}%)";
+            board.Title.text = won ? "VICTORY!" : lost ? "ALL SHEEP LOST!" : "ROUND ENDED";
+            board.Score.color = lost ? new Color32(165, 46, 45, 255) : new Color32(4, 35, 40, 255);
+            board.Score.text = round.FlockText;
 
-            var leaders = arena.Gifts.OverallTopThree();
-            mvpDetails.SetActive(leaders.Length > 0);
-            mvpName.text = leaders.Length > 0 ? leaders[0].Name : "No supporters";
-            Place(mvpName.rectTransform, leaders.Length > 0 ? 55 : -6, leaders.Length > 0 ? 96 : 75, 306, 59);
+            if (!ranked) return;
+            mvpName.text = leaders[0].Name;
             for (int i = 0; i < supporterRows.Length; i++)
             {
                 supporterRows[i].SetActive(i < leaders.Length);
@@ -67,7 +84,7 @@ namespace ToyDash
             pauseProgress.sizeDelta = new Vector2(432 * progress, 16);
         }
 
-        private void BuildRoundPanel(GameObject panel)
+        private void BuildRoundPanel(GameObject panel, ResultBoard summary = null)
         {
             var root = (RectTransform)panel.transform;
             foreach (Transform child in root) child.gameObject.SetActive(false);
@@ -89,6 +106,7 @@ namespace ToyDash
 
             // PSD positions use the top left of the 1672 x 941 artboard.
             var board = Group(root, panel == pause ? "Round Paused" : "Round Results");
+            if (summary != null) summary.Root = board.gameObject;
             board.localScale = Vector3.one * .74f;
             RawImage Art(string name, int x, int y, Transform parent = null)
             {
@@ -127,9 +145,8 @@ namespace ToyDash
                 Art((caption ?? id) + "_label", labelX, labelY);
             }
 
-            if (panel == pause)
+            if (panel == pause || summary == compactResults)
             {
-                pauseBoard = board;
                 // Keep the original corners and remove 308 pixels from the middle.
                 void ShortPanel(string id)
                 {
@@ -149,8 +166,18 @@ namespace ToyDash
                 Art("Header_plate", 589, 196);
                 Art("Happy_sheep", 493, 142);
                 Art("Evil_sheep", 1048, 140);
-                Art("Paused_label", 636, 221);
                 Art("Trophy", 607, 340);
+                Art("Separator_297", 560, 504);
+                if (summary == compactResults)
+                {
+                    summary.Title = Label("Title", 842, 250, 393, 64, 52);
+                    summary.Score = Label("Final flock", 900, 405, 370, 108, 82);
+                    ActionButton("Next_round", 542, 535, 588, 548, NextRound);
+                    ActionButton("Main_menu", 668, 648, 694, 654, () => SceneManager.LoadScene("HunterStartPage"));
+                    return;
+                }
+                pauseBoard = board;
+                Art("Paused_label", 636, 221);
                 Label("Flock", 900, 344, 358, 40, 30).text = "SHEEP AT HOME";
                 pauseScore = Label("Paused flock", 900, 406, 358, 78, 66);
                 Art("Progress_track", 616, 455);
@@ -166,7 +193,6 @@ namespace ToyDash
                 pauseProgress = fill.rectTransform;
                 pauseProgress.pivot = new Vector2(0, .5f);
                 pauseProgress.anchoredPosition = new Vector2(-216, 3.5f);
-                Art("Separator_297", 560, 504);
                 ActionButton("Next_round", 542, 535, 676, 547, Resume, "Resume");
                 ActionButton("Main_menu", 668, 648, 706, 651, RequestEnd, "End_round");
                 return;
@@ -177,15 +203,14 @@ namespace ToyDash
             Art("Header_plate", 586, 65);
             Art("Happy_sheep", 495, 16);
             Art("Evil_sheep", 1041, 12);
-            roundTitle = Label("Title", 839, 119, 393, 64, 50);
+            summary.Title = Label("Title", 839, 119, 393, 64, 50);
             Art("Trophy", 596, 188);
-            outcome = Label("Outcome", 897, 195, 422, 33, 27);
-            finalScore = Label("Final flock", 896, 232, 364, 69, 57);
+            summary.Score = Label("Final flock", 896, 232, 364, 96, 72);
             Art("Separator_297", 557, 297);
             Art("MVP_card", 592, 336);
             Art("MVP_badge", 714, 306);
             Art("MVP_title", 762, 310);
-            mvpDetails = Group(board, "MVP details").gameObject;
+            var mvpDetails = Group(board, "MVP details").gameObject;
             Art("MVP_avatar_ring", 643, 349, mvpDetails.transform);
             Art("MVP_avatar", 648, 359, mvpDetails.transform);
             Art("MVP_subtitle_plate", 771, 408, mvpDetails.transform);
@@ -210,7 +235,6 @@ namespace ToyDash
             }
             ActionButton("Next_round", 541, 734, 587, 747, NextRound);
             ActionButton("Main_menu", 669, 830, 695, 836, () => SceneManager.LoadScene("HunterStartPage"));
-            winRate = Label("Session win rate", 896, 278, 366, 30, 23);
         }
     }
 }

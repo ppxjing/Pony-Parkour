@@ -82,8 +82,9 @@ public static class ToyDashSmoke
             Require(rules.TryStart(10) && rules.Score == 0 && rules.GiftBalance == 10, "Catch start");
             for (int i = 1; i < SheepRound.TargetScore; i++)
                 Require(rules.TryCatch() && rules.Status == RoundStatus.Playing, "Early win");
-            Require(rules.TryCatch() &&
-                rules.FinishedRounds == 2 && rules.Wins == 1, "Cleared result");
+            Require(rules.TryCatch() && rules.SettlementRemaining == 10 && rules.Wins == 0, "Pending win");
+            rules.Tick(10);
+            Require(rules.FinishedRounds == 2 && rules.Wins == 1, "Cleared result");
             deadline = EditorApplication.timeSinceStartup + 12;
             EditorApplication.update += CheckFlock;
         }

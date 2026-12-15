@@ -4,81 +4,90 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        private readonly Transform[] crownSheep = new Transform[6];
-        private Transform riderHips, riderHead;
-        private float crownRemaining;
-        private int rideCombo, crownCombo;
-
-        private void QueueCrownSheep()
+        // Each tier and combo expires independently. A weak refresh cannot extend a stronger buff.
+        private readonly float[,] flockTimes = new float[6, 10];
+        private readonly FlockPower[] powers = new FlockPower[2];
+        private float nextFlockTrail;
+        private float nextFlockNova;
+        private struct FlockPower
         {
-            if (!sheepModel || !player || !player.GiftVisuals) return;
-            if (!riderHead || !riderHips)
+            public int Tier, Combo;
+            public float Strength;
+            public int Stage => Combo >= 10 ? 3 : Combo >= 5 ? 2 : Combo >= 3 ? 1 : 0;
+        }
+
+        internal void QueueFlockPose(int lane, float seconds, int combo)
+        {
+            int index = Mathf.Clamp(combo, 1, 10) - 1;
+            flockTimes[lane,index] = Mathf.Max(seconds, flockTimes[lane,index]);
+            dropNext = lane % 2 != 0;
+        }
+
+        private void TickFlockPower()
+        {
+            powers[0] = powers[1] = default;
+            rideRemaining = dropRemaining = 0;
+            for (int lane = 0; lane < 6; lane++)
+            for (int i = 0; i < 10; i++)
             {
-                foreach (var bone in player.GiftVisuals.GetComponentsInChildren<Transform>(true))
+                float left = flockTimes[lane,i];
+                if (left <= 0) continue;
+                flockTimes[lane,i] = Mathf.Max(0, left - Time.deltaTime);
+                int side = lane % 2;
+                if (side == 0) rideRemaining = Mathf.Max(rideRemaining,left);
+                else dropRemaining = Mathf.Max(dropRemaining,left);
+                float strength = (.20f + .14f * (lane / 2) + .52f * i / 9f);
+                if (strength > powers[side].Strength)
+                    powers[side] = new FlockPower { Tier = lane / 2, Combo = i + 1, Strength = strength };
+            }
+            player.FlockPace = 1 + .25f * (powers[0].Strength - powers[1].Strength);
+        }
+
+        private void FlockTrail(Vector3 feet, Quaternion facing, float height, FlockPower power, bool dark)
+        {
+            if (!feedbackBurst || Time.time < nextFlockTrail || power.Combo == 0) return;
+            nextFlockTrail = Time.time + .095f - .05f * power.Strength;
+            int layers = power.Tier + power.Stage;
+            Color tint = dark ? new Color(1,.09f,.35f) : new Color(.1f,1,.87f);
+            Color accent = dark ? new Color(.73f,.28f,1) : new Color(1,.8f,.15f);
+            // A ten-hit chain traces a five-point star around the player.
+            if (power.Stage == 3 && Time.time >= nextFlockNova)
+            {
+                nextFlockNova = Time.time + .8f;
+                for (int n = 0; n < 40; n++)
                 {
-                    if (bone.name == "mixamorig_Head") riderHead = bone;
-                    if (bone.name == "mixamorig_Hips") riderHips = bone;
+                    float angle = n * Mathf.PI / 20;
+                    Vector3 ray = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle));
+                    float radius = .74f + .3f * Mathf.Cos(5 * angle);
+                    feedbackBurst.Emit(new ParticleSystem.EmitParams {
+                        position = feet + height * (Vector3.up * (dark ? .85f : .09f) + ray * radius),
+                        velocity = height * (dark ? -1 : 1) * (Vector3.up * 1.45f + ray * radius),
+                        startSize = height * (n % 8 == 0 ? .15f : .075f),
+                        startLifetime = .42f, startColor = n % 8 == 0 ? Color.white : accent
+                    }, 1);
                 }
             }
-            crownRemaining = dropRemaining;
-            if (crownCombo >= crownSheep.Length) return;
-            var root = new GameObject("Black sheep crown").transform;
-            var model = Instantiate(sheepModel, root, false);
-            var wool = model.GetComponentInChildren<Renderer>();
-            if (!wool)
+            for (int side = -1; side <= 1; side += 2)
+            for (int j = 0; j <= layers; j++)
             {
-                Destroy(root.gameObject);
-                return;
+                float u = j / (layers + 1f);
+                float phase = Time.time * 6 + u * Mathf.PI;
+                // Paired hoof trails, revolving ribbons, then a fan of wing tips.
+                Vector3 local = power.Tier switch
+                {
+                    0 => new Vector3(side * (.16f + u*.32f), .08f, -.25f - u*.4f),
+                    1 => new Vector3(side * Mathf.Cos(phase)*.53f, .12f + u*.82f, side * Mathf.Sin(phase)*.53f),
+                    _ => new Vector3(side * (.23f + u*.8f), .55f + u*(.9f + .19f*Mathf.Sin(phase)), -.32f)
+                };
+                if (dark) local.y = 1.15f - local.y;
+                feedbackBurst.Emit(new ParticleSystem.EmitParams {
+                    position = feet + facing * local * height,
+                    velocity = facing * new Vector3(side*.34f, dark ? -1.45f : .82f, -1.25f) * height,
+                    startSize = height * (.045f + .044f * power.Strength),
+                    startLifetime = .22f + .16f * power.Strength,
+                    startColor = j % 2 == 0 ? tint : accent
+                }, 1);
             }
-            wool.sharedMaterial = chaseModelMaterial;
-            var bounds = wool.bounds;
-            float scale = 1f / Mathf.Max(.001f, bounds.size.y);
-            model.transform.localScale *= scale;
-            model.transform.localPosition -= new Vector3(bounds.center.x, bounds.min.y, bounds.center.z) * scale;
-            var animator = model.GetComponentInChildren<Animator>();
-            if (animator) animator.enabled = false;
-            root.gameObject.SetActive(false);
-            crownSheep[crownCombo++] = root;
-        }
-
-        private void TickCrown(float height)
-        {
-            if (crownCombo == 0) return;
-            if (!FlockPoseBlocked && (crownRemaining -= Time.deltaTime) <= 0)
-            {
-                EndCrown();
-                return;
-            }
-            // Leave room for the falling sheep until it bounces off the shepherd.
-            bool visible = !FlockPoseBlocked && player.GiftVisuals.gameObject.activeInHierarchy &&
-                !(poseDark && poseSheep && poseSheep.activeSelf && poseAge < .72f);
-            var facing = Quaternion.Euler(0, player.GiftFacing.eulerAngles.y, 0);
-            Vector3 top = riderHead && riderHips
-                ? riderHead.position + (riderHead.position - riderHips.position).normalized * (.19f * height)
-                : player.FootPosition + Vector3.up * (height + springLift);
-            float width = height * (.27f + .025f * (crownCombo - 1));
-            for (int i = 0; i < crownCombo; i++)
-            {
-                var sheep = crownSheep[i];
-                if (!sheep) continue;
-                sheep.gameObject.SetActive(visible);
-                int row = i == 0 ? 0 : i < 3 ? 1 : 2;
-                int start = row * (row + 1) / 2;
-                float column = i - start - .5f * (Mathf.Min(row + 1, crownCombo - start) - 1);
-                var offset = new Vector3(column * .91f, row * .72f - .07f, 0);
-                sheep.localScale = new Vector3(1, .84f, 1) * width;
-                sheep.SetPositionAndRotation(top + facing * offset * width, facing * Quaternion.Euler(-9, 180 + column * 15, 0));
-            }
-        }
-
-        private void EndCrown()
-        {
-            for (int i = 0; i < crownCombo; i++)
-            {
-                if (crownSheep[i]) Destroy(crownSheep[i].gameObject);
-                crownSheep[i] = null;
-            }
-            crownRemaining = crownCombo = 0;
         }
     }
 }

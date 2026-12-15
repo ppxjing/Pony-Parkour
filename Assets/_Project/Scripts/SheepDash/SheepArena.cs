@@ -408,7 +408,8 @@ namespace ToyDash
             if (!dryerModel) TickClaw();
             if (Round.Status != RoundStatus.Playing) { RefreshMovement(); return; }
             TickDisco();
-            Round.Tick(Time.deltaTime);
+            Round.Tick(Time.deltaTime, SettlementBlocked);
+            if (Round.IsComplete) { RefreshMovement(); return; }
             TickSpectacleGifts(player.FootPosition);
             TickToyStation();
             if (seenPurifications != Round.Purifications)
@@ -458,7 +459,6 @@ namespace ToyDash
             float leaderPadding = 0f;
             bool chasing = Round.Side == Polarity.Chase;
             TickFlockPose(feet + Vector3.up * springLift, capsuleHeight);
-            TickCrown(capsuleHeight);
             bool cloneTargetsChanged = RefreshPreyClones(chasing);
             jumpChecksRemaining = 3;
             escapeChecksRemaining = 3;
@@ -637,7 +637,6 @@ namespace ToyDash
             }
             RefreshFollowerOrder();
             if (!frozen && !disco && flockFlight <= 0) SeparateGroundedSheep();
-            UpdateRocketCatches();
             UpdateConversation(feet);
             previousPlayerFeet = feet;
 
@@ -2017,7 +2016,7 @@ namespace ToyDash
                 float angle = dryerAge * 6 + (sheep.Agent.GetInstanceID() & 63);
                 float lift = WindStrength * (.65f + .54f * Mathf.Sin(angle));
                 sheep.Visual.localPosition += Vector3.up * lift;
-                sheep.Visual.rotation = Quaternion.AngleAxis(-dryerSign * lift * 54f, Vector3.forward) * sheep.Visual.rotation;
+                sheep.Visual.rotation = Quaternion.AngleAxis(-lift * 54f, DryerTiltAxis) * sheep.Visual.rotation;
             }
             float width = 1f / Mathf.Sqrt(1f + stretch);
             float lateral = width * (1f + pop * .12f);
@@ -2218,6 +2217,7 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            if (player) player.FlockPace = 1f;
 #if UNITY_EDITOR
             if (reloadLocked)
             {
@@ -2269,6 +2269,8 @@ namespace ToyDash
             Destroy(horseshoe);
             Destroy(fluxPaint);
             Destroy(fluxTexture);
+            Destroy(likeSparkles);
+            Destroy(likeSparkleInk);
             SetImmunityVisual(false);
             if (immunityMaterials != null)
                 for (int i = 0; i < immunityMaterials.Length; i++)

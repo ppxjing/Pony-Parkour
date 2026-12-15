@@ -1,0 +1,138 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ToyDash
+{
+    public sealed partial class SheepHud
+    {
+        private RectTransform countdownRoot;
+        private Text digit, verdict, appeal;
+        private Material countdownInk;
+        private AudioSource countdownAudio;
+        private AudioClip countdownSlam;
+        private int struckSecond, visibleSecond;
+        private static readonly string FullCountdownRule = $"羊数低于 {SheepRound.MaxSheep}，倒计时取消";
+        private bool fullFlock;
+        private const float Landing = .13f;
+
+        private void BuildCountdown()
+        {
+            var layer = Artwork(gameplay.transform.parent, Texture2D.whiteTexture, "Settlement countdown");
+            countdownRoot = layer.rectTransform;
+            countdownRoot.anchorMin = Vector2.zero;
+            countdownRoot.anchorMax = Vector2.one;
+            countdownRoot.offsetMin = countdownRoot.offsetMax = Vector2.zero;
+            var canvas = layer.gameObject.AddComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 110;
+            countdownInk = new Material(Resources.Load<Shader>("ToyDash/Settlement"));
+            layer.material = countdownInk;
+
+            Text Type(string caption, int size, int stroke)
+            {
+                var text = BoardLabel(countdownRoot, caption, 0, 0, 440, size * 2, size);
+                text.resizeTextForBestFit = false;
+                text.fontStyle = FontStyle.Bold;
+                var edge = text.gameObject.AddComponent<Outline>();
+                edge.effectColor = new Color32(34, 9, 33, 255);
+                edge.effectDistance = new Vector2(stroke, -stroke);
+                return text;
+            }
+            digit = Type("10", 200, 11);
+            digit.alignByGeometry = true;
+            digit.gameObject.name = "Countdown digit";
+            digit.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -13);
+            verdict = Type("", 36, 5);
+            appeal = Type("", 30, 4);
+            appeal.rectTransform.sizeDelta = new Vector2(1000, 90);
+            verdict.font = appeal.font = countFont;
+            appeal.color = Color.white;
+            countdownAudio = layer.gameObject.AddComponent<AudioSource>();
+            countdownAudio.playOnAwake = false;
+            countdownAudio.clip = countdownSlam = MakeCountdownSlam();
+        }
+
+        // A descending drum, a short crack and two detuned metallic tails.
+        private static AudioClip MakeCountdownSlam()
+        {
+            const int rate = 32000;
+            float[] samples = new float[rate * 4 / 5];
+            var noise = new System.Random(184);
+            const float tau = 2 * Mathf.PI;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = (float)i / rate;
+                float phase = tau * (53 * t + 3.3f * (1 - Mathf.Exp(-45 * t)));
+                float body = (.55f * Mathf.Sin(phase) + .21f * Mathf.Sin(phase * 2)) * Mathf.Exp(-6 * t);
+                float ring = .105f * (Mathf.Sin(tau * 220 * t) + Mathf.Sin(tau * 227 * t)
+                    + .6f * Mathf.Sin(tau * 447 * t)) * Mathf.Exp(-4.8f * t);
+                float crack = ((float)noise.NextDouble() - .5f) * .72f * Mathf.Exp(-33 * t);
+                samples[i] = Mathf.Clamp(body + ring + crack, -.98f, .98f) *
+                    Mathf.Clamp01(t * 800) * Mathf.Clamp01((.8f - t) * 16);
+            }
+            var clip = AudioClip.Create("Countdown slam", samples.Length, 1, rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private void LateUpdate()
+        {
+            if (!arena) return;
+            var round = arena.Round;
+            float remaining = round.SettlementRemaining;
+            // Sample again after Update so a live gift received on the last frame
+            // can protect the clock before the arena advances it in LateUpdate.
+            arena.SettlementHudBusy = remaining > 0 && (presentedSlot >= 0 || FindCounterShow() >= 0 ||
+                (remaining == SheepRound.SettlementSeconds && HudEffectsBusy(giftsOnly: true)));
+            if (remaining <= 0 || round.Status != RoundStatus.Playing || CinematicPlaying ||
+                Time.timeScale <= 0 || arena.SettlementBlocked)
+            {
+                if (countdownRoot && countdownRoot.gameObject.activeSelf) countdownRoot.gameObject.SetActive(false);
+                if (remaining <= 0) struckSecond = 0;
+                return;
+            }
+            if (!countdownRoot) BuildCountdown();
+            if (!countdownRoot.gameObject.activeSelf) countdownRoot.gameObject.SetActive(true);
+            int seconds = Mathf.CeilToInt(remaining);
+            bool full = round.SheepCount == SheepRound.MaxSheep;
+            if (fullFlock != full || seconds > visibleSecond || verdict.text.Length == 0)
+            {
+                fullFlock = full;
+                struckSecond = 0;
+                verdict.text = full ? "胜 利 倒 计 时" : "失 败 倒 计 时";
+                verdict.color = full ? new Color32(255,225,95,255) : new Color32(255,109,83,255);
+            }
+            // A counter accepted before expiry gets time to finish even in the final second.
+            bool available = presentedSlot < 0 && !arena.MiniGame && !arena.PremiumActive;
+            appeal.text = available
+                ? (full ? "送「主人的大脚」扣羊，阻止胜利" : "送「唤醒主人」加羊，挽回败局")
+                : (full ? FullCountdownRule : "找回 1 只羊，倒计时取消");
+            float age = seconds - remaining;
+            float after = Mathf.Max(0, age - Landing);
+            bool urgent = seconds <= 3;
+            if (age >= Landing && struckSecond != seconds)
+            {
+                struckSecond = seconds;
+                countdownAudio.volume = HunterOrPrey.HunterSettings.Effects * (urgent ? 1f : .82f);
+                countdownAudio.pitch = urgent ? .86f + .04f * seconds : 1.04f;
+                countdownAudio.Play();
+            }
+            float fall = Mathf.Clamp01(age / Landing);
+            float punch = Mathf.Exp(-after * 11);
+            float squash = punch * Mathf.Cos(after * 36) * fall;
+            float scale = Mathf.Min(countdownRoot.rect.height / 720, countdownRoot.rect.width / 800);
+            float settle = Mathf.SmoothStep(0, 1, (after - .16f) / .48f);
+            float zoom = (urgent ? 1.18f : 1.04f) * (1.27f - .27f * fall) * (1 - .57f * settle);
+            if (visibleSecond != seconds) { visibleSecond = seconds; digit.text = seconds.ToString(); }
+            digit.color = Color.Lerp(Color.white, verdict.color, 1 - punch);
+            digit.rectTransform.localScale = scale * zoom * new Vector3(1 + .16f * squash, 1 - .23f * squash, 1);
+            digit.rectTransform.anchoredPosition = scale * new Vector2(
+                12 * punch * Mathf.Sin(110 * after), 600 * (1 - fall * fall) - 15 * squash);
+            verdict.rectTransform.anchoredPosition = scale * new Vector2(0, 232);
+            appeal.rectTransform.anchoredPosition = scale * new Vector2(0, -181);
+            verdict.rectTransform.localScale = appeal.rectTransform.localScale = Vector3.one * (.5f * scale);
+            countdownInk.SetVector("_Beat", new Vector4(age, remaining / SheepRound.SettlementSeconds,
+                full ? 1 : 0, urgent ? 1 : 0));
+        }
+    }
+}

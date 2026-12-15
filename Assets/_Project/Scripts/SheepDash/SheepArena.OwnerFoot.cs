@@ -606,6 +606,10 @@ namespace ToyDash
                     foot.stamp.position=point+Vector3.up*.055f;
                     foot.shoe.rotation=stormFacing*Quaternion.Euler(0,delta.x>0 ? -106 : 106,0);
                 }
+                // The outer shoes illustrate the same penalty as the main beats.
+                // Emit once per landing, even if several cues crossed in this frame.
+                if (t >= 0 && i >= stormLanded && view)
+                    FlyGiftSheep(view.WorldToScreenPoint(foot.stamp.position + Vector3.up * .8f), true);
                 float retract=Ramp(i<23 ? .24f : end-.32f,end,t);
                 float size=i<7 ? 1.08f : i<23 ? 1.26f : 1.44f;
                 float squash=.16f*(1-Ramp(0,.16f,t))*Ramp(-.06f,0,t);

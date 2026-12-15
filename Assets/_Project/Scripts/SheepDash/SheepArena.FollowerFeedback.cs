@@ -18,6 +18,7 @@ namespace ToyDash
             public Text PlusText;
             public RectTransform SheepIcon;
             public Vector2 SheepIconFrom;
+            public Vector2 BurstOffset;
             public float Start;
         }
 
@@ -53,6 +54,8 @@ namespace ToyDash
         private int flashDamage;
 
         // Reuse one accent even if several sheep touch the shepherd in the same frame.
+        private Vector3 HitCenter => player.FootPosition + Vector3.up * .95f;
+
         private void ShowContactFlash(Vector3 origin, int damage)
         {
             if (!view) return;
@@ -89,6 +92,7 @@ namespace ToyDash
                 contactFlash.texture = hitRays;
                 damageLabel.text = "-" + damage;
                 damageLabel.fontSize = damage > 1 ? 54 : 42;
+                FlyGiftSheep(view.WorldToScreenPoint(HitCenter), black: true);
             }
             else
             {
@@ -120,7 +124,7 @@ namespace ToyDash
                 contactFlash.gameObject.SetActive(false);
                 return;
             }
-            Vector3 center = hit ? player.FootPosition + Vector3.up * .95f : flashOrigin + Vector3.up * .55f;
+            Vector3 center = hit ? HitCenter : flashOrigin + Vector3.up * .55f;
             Vector3 p = view.WorldToViewportPoint(center);
             if (p.z <= 0)
             {
@@ -356,18 +360,48 @@ namespace ToyDash
             outline.effectColor = new Color(.12f, .25f, .1f, .9f);
             outline.effectDistance = new Vector2(2, -2);
 
-            var sheepIcon = new GameObject("Catch white sheep", typeof(RectTransform), typeof(RawImage));
+            AttachSheepIcon(canvas,pop,view.WorldToScreenPoint(pop.Head),false);
+        }
+
+        internal void FlyGiftSheep(Vector3 screen, bool black, int count = 1)
+        {
+            var canvas = GameObject.Find("Toy Dash Canvas");
+            if (!canvas) return;
+            for (int i = 0; i < count; i++)
+            {
+                var pop = new CatchPop { Start = Time.time };
+                if (count > 1)
+                {
+                    // Fan out in canvas units before converging on the flock counter.
+                    float angle = Mathf.Lerp(-1.48f, 1.48f, i / (count - 1f));
+                    float radius = 62 + count * 7 + (i % 2) * 48;
+                    pop.BurstOffset = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle) * .8f) * radius;
+                }
+                AttachSheepIcon(canvas, pop, screen, black);
+            }
+        }
+
+        private void AttachSheepIcon(GameObject canvas, CatchPop pop, Vector3 screen, bool black)
+        {
+            var sheepIcon = new GameObject(black ? "Lose black sheep" : "Catch white sheep", typeof(RectTransform), typeof(RawImage));
             sheepIcon.transform.SetParent(canvas.transform, false);
+            if (usingClaw)
+            {
+                var overlay = sheepIcon.AddComponent<Canvas>();
+                overlay.overrideSorting = true;
+                overlay.sortingOrder = 92;
+            }
             pop.SheepIcon = (RectTransform)sheepIcon.transform;
             pop.SheepIcon.sizeDelta = new Vector2(44, 44);
             var image = sheepIcon.GetComponent<RawImage>();
             if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
             image.texture = catchPortraits;
-            image.uvRect = new Rect(0, 0, .5f, 1); // White sheep on the left.
+            image.uvRect = new Rect(black ? .5f : 0, 0, .5f, 1); // White sheep on the left.
             image.raycastTarget = false;
 
-            Vector3 start = view.WorldToViewportPoint(pop.Head);
-            pop.SheepIconFrom = start.z > 0 ? new Vector2(start.x, start.y) : new Vector2(.5f, .35f);
+            pop.SheepIconFrom = screen.z > 0
+                ? new Vector2(Mathf.Clamp(screen.x / Screen.width,.03f,.97f), Mathf.Clamp(screen.y / Screen.height,.04f,.94f))
+                : new Vector2(.5f, .35f);
             catchPops.Add(pop);
             UpdateCatchPop(pop);
         }
@@ -414,7 +448,7 @@ namespace ToyDash
                 }
             }
 
-            // Fly the white sheep to the current count.
+            // Fly the sheep to the current count.
             if (pop.SheepIcon)
             {
                 float t = Mathf.Clamp01(age / SheepIconDuration);
@@ -422,6 +456,11 @@ namespace ToyDash
                 float eased = t * t * (3f - 2f * t);
                 Vector2 p = Vector2.Lerp(pop.SheepIconFrom, to, eased) + Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
                 pop.SheepIcon.anchorMin = pop.SheepIcon.anchorMax = p;
+                if (pop.BurstOffset != Vector2.zero)
+                {
+                    float spread = 1 - Mathf.Pow(1 - Mathf.Clamp01(t * 3), 3);
+                    pop.SheepIcon.anchoredPosition = pop.BurstOffset * (spread * (1 - eased));
+                }
                 pop.SheepIcon.localScale = Vector3.one * (1f + .35f * Mathf.Sin(t * Mathf.PI));
                 if (t >= 1f)
                 {

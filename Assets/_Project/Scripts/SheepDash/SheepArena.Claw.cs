@@ -40,7 +40,7 @@ namespace ToyDash
         bool Golden => cycle>0 ? goldenInFlight :
             !goldenSpent && clawSeconds>0 && clawSeconds<=PlaySeconds-GoldenAfter;
         internal bool ClawActive => usingClaw;
-        internal bool ClawResultFlying => usingClaw && clawTotal>0 && summary>0 && summary<=ClawShow.FlightSeconds;
+
         bool autoEnterClaw;
         internal void QueueClaw()
         {
@@ -234,6 +234,8 @@ namespace ToyDash
             }
             clawLocks.Clear();
             PackPrizes();
+            if (clawPrizes.Count > 0)
+                FlyGiftSheep(view.WorldToScreenPoint(aimPoint + Vector3.up), false, clawPrizes.Count);
             clawTotal+=clawPrizes.Count;
             clawCombo=clawPrizes.Count==0 ? 0 : clawCombo+1;
             clawBest=Mathf.Max(clawBest,clawPrizes.Count);
@@ -412,7 +414,6 @@ namespace ToyDash
             if(!clawShow) clawShow=ClawShow.Create(transform);
             clawShow.Present(new ClawShow.Frame {
                 grip=view.WorldToViewportPoint(cabinet.Grip.position),
-                countTarget=ClawResultFlying ? CatchCountViewport() : default,
                 total=clawTotal, combo=clawCombo, best=clawBest, streak=clawStreak,
                 caught=clawPrizes.Count, locked=clawLocks.Count,
                 seconds=clawSeconds, untilGold=clawSeconds-(PlaySeconds-GoldenAfter),

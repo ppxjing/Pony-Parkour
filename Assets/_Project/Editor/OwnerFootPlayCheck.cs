@@ -154,7 +154,7 @@ internal static class OwnerFootPlayCheck
                             $"kick {n} launch {launch}, speed {launch.magnitude:F1} m/s");
                         if (kicks<=2) Capture("kick"+kicks);
                     }
-                    Check(n==impacts+1 && arena.LabFootScoreDelta==-3 && error<.1f &&
+                    Check(n==impacts+1 && arena.LabFootScoreDelta==-50 && error<.1f &&
                         striker.gameObject.activeSelf && striker.localScale.x>.8f &&
                         (kick ? Vector3.Distance(striker.position+striker.forward*1.55f,motor.FootPosition)<.35f :
                             Mathf.Abs(striker.position.y-motor.FootPosition.y)<.15f) &&
@@ -200,7 +200,7 @@ internal static class OwnerFootPlayCheck
                 Check(impacts == 20 && Mathf.Abs(duration-15f)<.35f, $"20 hits in {duration:F2}s");
                 Check(body.localScale == originalScale && !((bool)typeof(ThirdPersonMotor).GetField("footSquashed",Private).GetValue(motor)) && motor.enabled,"released and scale restored");
                 Check(hud.LabAccepted(19)==1 && !shoe,"single gift settled, shoe removed");
-                Check(Combo(arena)==67 && penalty==-60 && maxFeet>=22,$"{Combo(arena)} combo, {penalty} score, {maxFeet} outer shoes");
+                Check(Combo(arena)==67 && penalty==-1000 && maxFeet>=22,$"{Combo(arena)} combo, {penalty} score, {maxFeet} outer shoes");
                 step = 2;
             }
         }

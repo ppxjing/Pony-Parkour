@@ -11,6 +11,18 @@ namespace ToyDash
     public sealed partial class SheepHud
     {
         private readonly HashSet<int> missingPrices = new();
+        // The old round's leaderboard is frozen while its results are visible.
+        private readonly Queue<(string Id, string Name, string Avatar, GiftCategory Category, long Coins)> nextRoundCredits = new();
+
+        private void ApplyNextRoundCredits()
+        {
+            while (nextRoundCredits.Count > 0)
+            {
+                var gift = nextRoundCredits.Dequeue();
+                arena.Gifts.Credit(gift.Id, gift.Name, gift.Avatar, gift.Category, gift.Coins);
+            }
+        }
+
         private void RecordPaidGift(int slot, int count, string id, string name, string avatar)
         {
             // Command suffixes and push points are not verified purchase prices.
@@ -28,7 +40,11 @@ namespace ToyDash
                 6 or 12 or 16 or 8 or 19 => GiftCategory.Darken,
                 _ => GiftCategory.Common
             };
-            arena.Gifts.Credit(id,name,avatar,category,checked((long)price * count));
+            long coins = checked((long)price * count);
+            if (arena.Round.Status is RoundStatus.Playing or RoundStatus.Paused)
+                arena.Gifts.Credit(id, name, avatar, category, coins);
+            else
+                nextRoundCredits.Enqueue((id, name, avatar, category, coins));
         }
 
         [Serializable]
