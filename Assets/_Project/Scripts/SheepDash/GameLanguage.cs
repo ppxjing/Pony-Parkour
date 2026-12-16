@@ -89,9 +89,6 @@ namespace ToyDash
         internal static string T(string key)
         {
             if(string.IsNullOrEmpty(key)) return key;
-            if(key=="Music Box") key="Meadow Music Box";
-            if(key=="Giant Palm") key="Palm";
-            if(key.StartsWith("Darken Flock ",StringComparison.Ordinal)) key="Blacken Flock "+key[^1];
             return words.TryGetValue(key,out var value) ? value : key;
         }
 

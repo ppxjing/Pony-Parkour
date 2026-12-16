@@ -240,6 +240,9 @@ public static class GameGiftScreens
             {
                 int slot=(first+i)%ToyGiftQueue.Effects.Length;
                 Invoke("ShowReceipt",cards[i],slot,(long?)9999,i%2==0?viewer:"Mia",3f,9998L);
+                string expected=(string)Lang.GetMethod("T",Static).Invoke(null,new object[]{ToyGiftQueue.Effects[slot]});
+                if(!cards[i].gift.text.Contains(expected))
+                    throw new Exception($"Gift title mismatch for {code} slot {slot}: {cards[i].gift.text}");
             }
             Check(board,"combo"+first,save && (first==0 || w==1920));
         }

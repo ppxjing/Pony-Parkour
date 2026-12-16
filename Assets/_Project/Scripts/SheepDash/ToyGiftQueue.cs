@@ -5,12 +5,15 @@ namespace ToyDash
 {
     public sealed partial class ToyGiftQueue
     {
-        // Keep slot IDs stable for live integrations.
+        // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
-            "Hammer", "Star Boost", "Name a Sheep", "Bounce Bubble", "Pillow Cover", "Purify Flock S", "Blacken Flock S", "Light Dice", "Dark Dice", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Blacken Flock M", "Rocket Support", "Meadow Music Box", "Purify Flock L", "Blacken Flock L", "Toy Train", "Owner Hand", "Giant Stomp", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner", "Palm"
+            "Hammer", "Star Accelerator", "Name a Sheep", "Bounce Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Light Dice", "Dark Dice", "Shadow Clones", "Tornado",
+            "Purify Flock M", "Darken Flock M", "Rocket Support", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Owner's Foot", "Banana Peel", "Hair Dryer", "Bumper Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner", "Palm"
         };
-        public static readonly string[] Commands = Array.ConvertAll(Effects, name => name.Replace(" ", ""));
+        public static readonly string[] Commands = {
+            "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",
+            "PurifyFlockM", "BlackenFlockM", "RocketSupport", "MeadowMusicBox", "PurifyFlockL", "BlackenFlockL", "ToyTrain", "OwnerHand", "GiantStomp", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WaketheOwner", "Palm"
+        };
         private static readonly string[] LegacyCommands = {
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
             "HayBlower", "HayVacuum", "Yeet", "HayRover", "Jail", "Tornado",

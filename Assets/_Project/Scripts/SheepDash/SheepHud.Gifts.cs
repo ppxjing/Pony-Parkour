@@ -75,34 +75,36 @@ namespace ToyDash
         private const int FlockMPrice = ToyGiftQueue.FlockM * ToyGiftQueue.FlockUnitPrice;
         private const int FlockLPrice = ToyGiftQueue.FlockL * ToyGiftQueue.FlockUnitPrice;
         // Credit the configured side at receipt, independent of random gameplay outcomes.
-        private static readonly (string Name, int Price, int Slot, GiftCategory Category)[] panelGifts = {
-            ("Banana Peel", 1, ToyGiftQueue.BananaSlot, GiftCategory.Darken),
-            ("Star Boost", 1, 1, GiftCategory.Purify),
-            ("Pillow Cover", 1, ToyGiftQueue.PillowSlot, GiftCategory.Darken),
-            ("Bounce Bubble", 30, ToyGiftQueue.BubbleSlot, GiftCategory.Both),
-            ("Name a Sheep", 30, 2, GiftCategory.Both),
-            ("Light Dice", 20, 7, GiftCategory.Purify),
-            ("Dark Dice", 20, 8, GiftCategory.Darken),
-            ("Shadow Clones", 100, 9, GiftCategory.Purify),
-            ("Hair Dryer", 100, ToyGiftQueue.HairDryerSlot, GiftCategory.Darken),
-            ("Rocket Support", 299, 13, GiftCategory.Purify),
-            ("Music Box", 199, 14, GiftCategory.Both),
-            ("Robot Vacuum", 299, ToyGiftQueue.VacuumSlot, GiftCategory.Both),
-            ("Toy Train", ToyGiftQueue.TrainPrice, 17, GiftCategory.Darken),
-            ("Parcel Trap", 500, ToyGiftQueue.ParcelSlot, GiftCategory.Purify),
-            ("Black Hole", 1000, -1, GiftCategory.Common),
-            ("Claw Machine", ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot, GiftCategory.Purify),
-            ("Giant Stomp", OwnerPrice, 19, GiftCategory.Darken),
-            ("Wake the Owner", OwnerPrice, ToyGiftQueue.WakeSlot, GiftCategory.Purify),
-            ("Giant Palm", 1, ToyGiftQueue.PalmSlot, GiftCategory.Darken),
-            ("Purify Flock S", FlockSPrice, 5, GiftCategory.Purify),
-            ("Darken Flock S", FlockSPrice, 6, GiftCategory.Darken),
-            ("Purify Flock M", FlockMPrice, 11, GiftCategory.Purify),
-            ("Darken Flock M", FlockMPrice, 12, GiftCategory.Darken),
-            ("Purify Flock L", FlockLPrice, 15, GiftCategory.Purify),
-            ("Darken Flock L", FlockLPrice, 16, GiftCategory.Darken),
+        private static readonly (int Price, int Slot, GiftCategory Category)[] panelGifts = {
+            (1, ToyGiftQueue.BananaSlot, GiftCategory.Darken),
+            (1, 1, GiftCategory.Purify),
+            (1, ToyGiftQueue.PillowSlot, GiftCategory.Darken),
+            (30, ToyGiftQueue.BubbleSlot, GiftCategory.Both),
+            (30, 2, GiftCategory.Both),
+            (20, 7, GiftCategory.Purify),
+            (20, 8, GiftCategory.Darken),
+            (100, 9, GiftCategory.Purify),
+            (100, ToyGiftQueue.HairDryerSlot, GiftCategory.Darken),
+            (299, 13, GiftCategory.Purify),
+            (199, 14, GiftCategory.Both),
+            (299, ToyGiftQueue.VacuumSlot, GiftCategory.Both),
+            (ToyGiftQueue.TrainPrice, 17, GiftCategory.Darken),
+            (500, ToyGiftQueue.ParcelSlot, GiftCategory.Purify),
+            (1000, -1, GiftCategory.Common),
+            (ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot, GiftCategory.Purify),
+            (OwnerPrice, 19, GiftCategory.Darken),
+            (OwnerPrice, ToyGiftQueue.WakeSlot, GiftCategory.Purify),
+            (1, ToyGiftQueue.PalmSlot, GiftCategory.Darken),
+            (FlockSPrice, 5, GiftCategory.Purify),
+            (FlockSPrice, 6, GiftCategory.Darken),
+            (FlockMPrice, 11, GiftCategory.Purify),
+            (FlockMPrice, 12, GiftCategory.Darken),
+            (FlockLPrice, 15, GiftCategory.Purify),
+            (FlockLPrice, 16, GiftCategory.Darken),
         };
 #if UNITY_EDITOR
+        private static string GiftTitle(int slot) => slot < 0 ? "Black Hole" : ToyGiftQueue.Effects[slot];
+
         public static bool GiftHidden(int slot) => slot == ToyGiftQueue.PillowSlot;
 
         public static int? LabGiftPrice(int slot)
@@ -205,6 +207,7 @@ namespace ToyDash
             {
                 int index = i;
                 var gift = panelGifts[i];
+                string title = GiftTitle(gift.Slot);
                 // Keep baked icons and shortcuts aligned. Split the two push cells by tier.
                 int lane = System.Array.IndexOf(pushSlots, gift.Slot);
                 int cell = i < 5 ? i : i + 2;
@@ -219,7 +222,7 @@ namespace ToyDash
                     continue;
                 }
                 bool palm = gift.Slot == ToyGiftQueue.PalmSlot;
-                var tile = lane >= 0 ? Control(gift.Name, 249 + lane % 2 * 293.5f, 320 + lane / 2 * 42, 286, 41)
+                var tile = lane >= 0 ? Control(title, 249 + lane % 2 * 293.5f, 320 + lane / 2 * 42, 286, 41)
                     : palm ? Control("Palm", 836, 197, 286, 59) : Control("Gift " + (i + 1), 249 + cell % 5 * 293.5f, rows[cell / 5], 286, 121);
                 tile.interactable = gift.Slot >= 0;
                 tile.onClick.AddListener(() => { selectedGift = index; PreparePanelFoot(); RefreshGiftLabels(); });
@@ -239,7 +242,7 @@ namespace ToyDash
                     tile.colors = ColorBlock.defaultColorBlock;
                     tile.image.color = palm ? new Color32(255, 233, 188, 255) :
                         lane % 2 == 0 ? new Color32(184, 247, 242, 255) : new Color32(255, 205, 222, 255);
-                    Caption(tile.transform, gift.Name, -49, 0, 165, 24, GiftInk);
+                    Caption(tile.transform, title, -49, 0, 165, 24, GiftInk);
                     if (lane >= 0)
                     {
                         Caption(tile.transform, pushPoints[lane / 2].ToString(), 83, 0, 105, 22, GiftInk);
@@ -249,7 +252,7 @@ namespace ToyDash
                     Caption(tile.transform, gift.Price.ToString(), 99, 0, 65, 24, GiftInk);
                     continue;
                 }
-                Caption(tile.transform, gift.Name, 61, 12, 148, 27, GiftInk, true);
+                Caption(tile.transform, title, 61, 12, 148, 27, GiftInk, true);
                 Coin(tile.transform, 4, -30, 34);
                 Caption(tile.transform, gift.Price.ToString(), 75, -30, 99, 30, new Color32(151, 61, 8, 255), true);
                 string key = gift.Slot < 0 ? "Soon" : (cell >= 10 ? "Shift+" : "") + ((cell + 1) % 10);
@@ -296,7 +299,7 @@ namespace ToyDash
                 b.GetComponentInChildren<Text>(true).color = active ? Color.white : b.interactable ? GiftInk : Color.grey;
             }
             int count = giftMultipliers[selectedMultiplier];
-            giftSummary.text = $"{GameLanguage.T(gift.Name)} ×{count}";
+            giftSummary.text = $"{GameLanguage.T(GiftTitle(gift.Slot))} ×{count}";
             giftTotal.text = gift.Price > 0 ? (gift.Price * count).ToString() : "—";
         }
 

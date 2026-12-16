@@ -387,7 +387,7 @@ namespace ToyDash
             sender.horizontalOverflow = HorizontalWrapMode.Overflow;
             sender.verticalOverflow = VerticalWrapMode.Overflow;
             sender.alignment = TextAnchor.MiddleLeft;
-            string title = slot switch {3=>"Bubble",4=>"Pillow",_=>ToyGiftQueue.Effects[slot]};
+            string title = ToyGiftQueue.Effects[slot];
             if(!GameLanguage.English) GameLanguage.Fit(card.gift);
             string sent = GameLanguage.T("Sent"), gift = GameLanguage.T(title);
             string amount = count.HasValue ? $"×{count}" : "";

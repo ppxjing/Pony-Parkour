@@ -88,7 +88,7 @@ public static class GameLanguageScreens
             foreach(var card in view.receipts) card.root.gameObject.SetActive(false);
             foreach(var face in view.faces) if(face && !face.texture) face.enabled=false;
             Call("ApplyRoot",board,"ToyDash_Playtest");
-            string[] keys={"Shepherdess","{0} of our {1} sheep got loose!","Hold to sprint and dodge","Victory countdown","Send Giant Stomp to remove sheep and prevent victory","Next round"};
+            string[] keys={"Shepherdess","{0} of our {1} sheep got loose!","Hold to sprint and dodge","Victory countdown","Send Owner's Foot to remove sheep and prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
             for(int i=0;i<keys.Length;i++)
                 Call("Plate",board.transform,keys[i],0f,145f-i*78,widths[i]*1f,63f,sizes[i],(Color)new Color32(255,234,189,255));
