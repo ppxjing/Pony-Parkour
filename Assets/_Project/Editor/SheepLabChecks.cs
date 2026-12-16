@@ -289,13 +289,19 @@ internal static class SheepLabChecks
         {
             var limit=new SheepRound();
             limit.TryStart(0);
-            foreach(int gap in new[]{3000,6000,7000,6001,6000,5999,3000,0})
+            float previous = 0f;
+            foreach(int gap in new[]{1,2,10,100,3000,5999,6000,7000,6001,6000,0})
             {
                 long change=sign*gap-limit.RunLead;
                 limit.Push(Math.Max(change,0),Math.Max(-change,0));
+                float x = PkGradient.DividerX(limit);
                 Check(limit.RunLead==sign*gap && limit.PointerLead==-sign*Math.Min(gap,6000)
-                    && Math.Abs(limit.Meter-(.5-sign*Math.Min(gap,6000)/12000.0))<1e-7,
+                    && Math.Abs(limit.Meter-(.5-sign*Math.Min(gap,6000)/12000.0))<1e-7
+                    && (gap==0 ? x==0 : gap>=6000 ? x==-sign*PkGradient.Travel
+                        : Math.Abs(x)<PkGradient.Travel && sign*(previous-x)>0),
                     $"六千分量程 {sign*gap}");
+                if(gap==1) Check(x==-sign*PkGradient.HalfWidth/2,"一分领先偏移四分之一条");
+                previous = x;
             }
         }
         r.LabSetSheep(SheepRound.MaxSheep - 1);

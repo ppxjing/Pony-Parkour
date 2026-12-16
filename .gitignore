@@ -105,6 +105,8 @@ InitTestScene*.unity*
 
 # Local Windows player distribution
 /游戏运行包_Windows/
+/HUNTER or PREY/
+/HUNTER or PREY.zip
 
 # Local captures, QA previews, media exports and packaging
 /outputs/

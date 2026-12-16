@@ -12,7 +12,15 @@ namespace ToyDash
  public sealed class TikTokLocalBridge:MonoBehaviour
  {
   [Serializable] class Message {public string type,version="1.0.0",auth_token,session_id,reason,message,error_code;public int reason_code;public long timestamp;public bool success;public Info client_info;public Payload payload;}
-  [Serializable] class Info {public string game_id=Arg("--game-id") ?? Environment.GetEnvironmentVariable("TOY_DASH_GAME_ID");}
+  const string HunterOrPreyGameId = "7715411641969494804";
+  [Serializable] class Info {public string game_id;}
+  static string ResolveGameId()
+  {
+   var id = Arg("--game-id");
+   if (string.IsNullOrWhiteSpace(id) || id.StartsWith("--", StringComparison.Ordinal))
+    id = Environment.GetEnvironmentVariable("TOY_DASH_GAME_ID");
+   return string.IsNullOrWhiteSpace(id) ? HunterOrPreyGameId : id.Trim();
+  }
   [Serializable] class Payload {public string command,@event;public Data data;}
   [Serializable] class Data {public string interaction_id,play_id,instruction,trigger_avatar_url,trigger_nick_name,trigger_encrypted_id,comment_text;public int count;public Ack ack_data;}
   [Serializable] class Ack {public string interaction_id;public bool result;public long ack_timestamp;}
@@ -67,12 +75,13 @@ namespace ToyDash
    LiveHitchAnalytics.StartLive();
    Application.wantsToQuit+=WantsToQuit;Application.runInBackground=true;
    int port;if(!int.TryParse(Arg("--ws-port"),out port)||port<1||port>65535||string.IsNullOrEmpty(Arg("--auth-token"))||string.IsNullOrEmpty(Arg("--play-id"))||string.IsNullOrEmpty(Arg("--language"))){LiveHitchAnalytics.EndLive("invalid_launch");status="Invalid TikTok launch parameters. Restart from TikTok LIVE Studio.";return;}
-   if(string.IsNullOrWhiteSpace(new Info().game_id)){LiveHitchAnalytics.EndLive("missing_game");status="Set the Toy Dash Game ID (--game-id or TOY_DASH_GAME_ID).";return;}
+   var gameId=ResolveGameId();
+   if(string.IsNullOrWhiteSpace(gameId)){LiveHitchAnalytics.EndLive("missing_game");status="Set the Toy Dash Game ID (--game-id or TOY_DASH_GAME_ID).";return;}
    play=Arg("--play-id");
    cancel=new CancellationTokenSource();socket=new ClientWebSocket();socket.Options.KeepAliveInterval=TimeSpan.FromSeconds(15);
    try{
     using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel.Token)){timeout.CancelAfter(4000);await socket.ConnectAsync(new Uri("ws://127.0.0.1:"+port),timeout.Token);}
-    await Send(new Message{type="AUTH",auth_token=Arg("--auth-token"),session_id=Arg("--session-id"),timestamp=Now(),client_info=new Info()});
+    await Send(new Message{type="AUTH",auth_token=Arg("--auth-token"),session_id=Arg("--session-id"),timestamp=Now(),client_info=new Info{game_id=gameId}});
     authDeadline=Time.realtimeSinceStartup+5;
     await Receive();
    }catch(Exception error){if(!closing)Debug.LogWarning("[TikTok] Receive ended: "+error.Message);incoming.Enqueue("END");}

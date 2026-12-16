@@ -341,7 +341,7 @@ namespace ToyDash
                     demo.ApplyPressure(SheepRound.PointerLimit*3/4,0);
                 // The existing wave reaches the divider after .32 s.
                 float travel=Mathf.SmoothStep(0,1,(cueAge-WaveAt-.32f)/.42f);
-                DrawPkBar(demo,Mathf.Lerp(.5f,demo.Meter,travel));
+                DrawPkBar(demo,travel);
             }
             else if(switchVisible) { DrawPkBar(demo); DrawSwitchHud(demo); }
             bool cannonPractice=t>=41.8f && t<51;

@@ -177,6 +177,6 @@ node .\needle-haystack-simulator-main\Tools\TikTok\standard-service.mjs --recove
 
 `ToyDash_Playtest` 进入回合后按 F8 或 T 打开礼物面板。点击格子或按 1–0 测前十格，Shift+1–0 测后十格，按住 Ctrl 每次送 10 份。面板显示本场景累计派发数量。20 个格子共用接收队列，按到达顺序逐份派发，当前游戏效果留空。
 
-平台指令为 Gift01 至 Gift20，也可沿用 Needle 的 20 个礼物指令。标准模式运行 `node Tools/TikTok/standard-service.mjs --game-id <Toy Dash 游戏 ID> --play-id <主播 ID> --game "<新版 Toy Dash Windows 程序路径>"`。凭据使用对应游戏的 ttgame 配置或 TIKTOK_APP_SECRET。快速模式使用 LIVE Studio 的启动参数，并通过 TOY_DASH_GAME_ID 环境变量或 --game-id 指定本游戏 ID。回执表示已接收入队，同一会话重复的 interaction_id 返回已有结果。
+平台指令为 Gift01 至 Gift20，也可沿用 Needle 的 20 个礼物指令。标准模式运行 `node Tools/TikTok/standard-service.mjs --game-id <Toy Dash 游戏 ID> --play-id <主播 ID> --game "<新版 Toy Dash Windows 程序路径>"`。凭据使用对应游戏的 ttgame 配置或 TIKTOK_APP_SECRET。HUNTER or PREY 快速模式使用 LIVE Studio 的启动参数，游戏 ID 依次取 --game-id、TOY_DASH_GAME_ID、包内默认值 7715411641969494804。--play-id 独立用于会话校验。构建后运行 node Tools/TikTok/hunter-auth-smoke.mjs "<游戏 exe 路径>" 检查本地 AUTH。若 ttgame 直连失败且本机 HTTP 代理监听 127.0.0.1:7897，可运行 Tools/TikTok/hunter-console.cmd 启动控制台（Node 26，优先使用已有 HTTPS_PROXY）。回执表示已接收入队，同一会话重复的 interaction_id 返回已有结果。
 
 本次验证通过游戏脚本编译，全部 20 格各测试单份和 50 份，按顺序派发共 1,020 份。尚未验证真实直播或游戏内面板操作。
