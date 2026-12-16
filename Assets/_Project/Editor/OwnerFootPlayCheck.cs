@@ -23,9 +23,8 @@ internal static class OwnerFootPlayCheck
     static int kicks, volleys, pressFrames;
     static bool IsKick(int n) => n >= 1 && n <= 9;
     static int impacts, penalty, capture, maxFeet;
-    static long stormStart;
+    static long lastStormScore;
     static int stormAdvances;
-    static float stormMeter;
     static readonly float[] shots = { 1.52f,3.8f,6.81f,8.4f,10.1f,11.76f,12.19f,12.31f,13.73f,14.19f,14.36f,14.58f };
     static int Combo(SheepArena a) => (int)typeof(SheepArena).GetProperty("FootCombo",Private).GetValue(a);
     static float firstWarning, peak;
@@ -79,7 +78,7 @@ internal static class OwnerFootPlayCheck
                 if (new FileInfo(Output + "/result.txt").Length > 0)
                     throw new Exception("Editor reloaded during check");
                 hud.StartRound();
-                stormStart = -1;
+                lastStormScore = -1;
                 stormAdvances = 0;
                 Check(SheepHud.LabGiftPrice(19)==3000,"3000 coins");
                 Check(hud.ReceiveLiveGift("Owner Foot",1,"Starfall",null),"single accepted");
@@ -110,9 +109,9 @@ internal static class OwnerFootPlayCheck
                 // After the 10.06s main impact has settled, only outer shoes land until 12.61s.
                 if (t >= 11.1f && t < 12.61f)
                 {
-                    if (stormStart < 0) stormStart = arena.Round.RunGiftScore;
-                    else if (arena.Round.Meter < stormMeter) stormAdvances++;
-                    stormMeter = arena.Round.Meter;
+                    // A one-sided score can already be at the end of the PK bar.
+                    if (lastStormScore >= 0 && arena.Round.RunGiftScore > lastStormScore) stormAdvances++;
+                    lastStormScore = arena.Round.RunGiftScore;
                 }
                 if (capture<shots.Length && t>=shots[capture])
                 {
@@ -219,7 +218,7 @@ internal static class OwnerFootPlayCheck
                     $"{kicks} kicks, {volleys} air volleys, max rise {maxRise:F2}m, max travel {maxFlight:F2}m");
                 Check(forwardTravel>1 && backwardTravel>1 && drop>7,$"forward {forwardTravel:F2}m, backward {backwardTravel:F2}m, lob {peak:F2}m, slam {drop:F2}m");
                 Check(impacts == 20 && Mathf.Abs(duration-15f-LeadIn)<.35f, $"20 hits in {duration:F2}s");
-                Check(stormAdvances >= 2, $"RUN meter advanced {stormAdvances} times during outer stomps alone");
+                Check(stormAdvances >= 2, $"RUN gift score advanced {stormAdvances} times during outer stomps alone");
                 Check(body.localScale == originalScale && !((bool)typeof(ThirdPersonMotor).GetField("footSquashed",Private).GetValue(motor)) && motor.enabled,"released and scale restored");
                 Check(hud.LabAccepted(19)==1 && !shoe,"single gift settled, shoe removed");
                 Check(Combo(arena)==67 && penalty==-1000 && maxFeet>=22,$"{Combo(arena)} combo, {penalty} score, {maxFeet} outer shoes");

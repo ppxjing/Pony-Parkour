@@ -59,8 +59,17 @@ namespace ToyDash
         // HUD travel is independent of the gameplay thresholds for rage and king.
         public const int PointerLimit = 6000;
         // CATCH owns the left segment. Its lead pushes the divider to the right.
-        public long PointerLead => Math.Clamp(CatchTotal - RunTotal, -PointerLimit, PointerLimit);
-        public float Meter => (PointerLead + PointerLimit) / (2f * PointerLimit);
+        public double PointerRatio
+        {
+            get
+            {
+                long lead = CatchTotal - RunTotal;
+                if (lead == 0) return 0;
+                if (Math.Abs(lead) > PointerLimit) return Math.Sign(lead);
+                return lead / ((double)CatchTotal + RunTotal);
+            }
+        }
+        public float Meter => (float)((1 + PointerRatio) * .5);
         public long CatchTotal { get; private set; }
         public long RunTotal { get; private set; }
         // These scores exclude live comments and player actions.

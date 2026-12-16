@@ -6,15 +6,9 @@ namespace ToyDash
     {
         public const float HalfWidth = 491f;
         public const float Travel = 430f; // Keep the pin clear of the end portraits.
-        // One point moves a quarter of the painted bar. Full lead reaches the safe limit.
-        private static readonly double Exponent = System.Math.Log(2.0 * Travel / HalfWidth)
-            / System.Math.Log(SheepRound.PointerLimit);
-
         public static float DividerX(SheepRound round)
         {
-            long lead = round.PointerLead;
-            double gap = System.Math.Abs(lead) / (double)SheepRound.PointerLimit;
-            return (float)(System.Math.Sign(lead) * Travel * System.Math.Pow(gap, Exponent));
+            return Mathf.Clamp((float)(round.PointerRatio * HalfWidth), -Travel, Travel);
         }
 
         private float seam;

@@ -283,25 +283,26 @@ internal static class SheepLabChecks
             (9000,4080,0),(9000,7001,1),(9000,9000,2000),(9000,9001,2001)})
         {
             pk.Push(right-pk.RunTotal,left-pk.CatchTotal);
-            Check(pk.Darkness==position && pk.RunLead==right-left && Math.Abs(pk.Meter-(6000+left-right)/12000f)<0.0000001f,$"分差定位 {left} 对 {right}");
+            double share=left+right==0 ? .5 : left/(double)(left+right);
+            Check(pk.Darkness==position && pk.RunLead==right-left && Math.Abs(pk.Meter-share)<1e-7,$"分差定位 {left} 对 {right}");
         }
         foreach(int sign in new[]{-1,1})
         {
             var limit=new SheepRound();
             limit.TryStart(0);
-            float previous = 0f;
-            foreach(int gap in new[]{1,2,10,100,3000,5999,6000,7000,6001,6000,0})
+            // Keep adding votes in the same round, crossing the cap in both directions.
+            foreach(var (high,low,ratio) in new (int,int,double)[]{
+                (0,0,0),(1,0,1),(2,1,1d/3),(101,100,1d/201),(10001,10000,1d/20001),
+                (15999,10000,5999d/25999),(16000,10000,6000d/26000),
+                (16001,10000,1),(17000,10000,1),(17000,11000,6000d/28000),
+                (17000,11001,5999d/28001),(17000,17000,0)})
             {
-                long change=sign*gap-limit.RunLead;
-                limit.Push(Math.Max(change,0),Math.Max(-change,0));
-                float x = PkGradient.DividerX(limit);
-                Check(limit.RunLead==sign*gap && limit.PointerLead==-sign*Math.Min(gap,6000)
-                    && Math.Abs(limit.Meter-(.5-sign*Math.Min(gap,6000)/12000.0))<1e-7
-                    && (gap==0 ? x==0 : gap>=6000 ? x==-sign*PkGradient.Travel
-                        : Math.Abs(x)<PkGradient.Travel && sign*(previous-x)>0),
-                    $"六千分量程 {sign*gap}");
-                if(gap==1) Check(x==-sign*PkGradient.HalfWidth/2,"一分领先偏移四分之一条");
-                previous = x;
+                int catchVotes=sign>0 ? high : low, runVotes=sign>0 ? low : high;
+                limit.Push(runVotes-limit.RunTotal,catchVotes-limit.CatchTotal);
+                double expectedX=sign*Math.Min(PkGradient.Travel,ratio*PkGradient.HalfWidth);
+                Check(limit.RunLead==runVotes-catchVotes && Math.Abs(limit.Meter-(1+sign*ratio)/2)<1e-7
+                    && Math.Abs(PkGradient.DividerX(limit)-expectedX)<.00002,
+                    $"PK 票数比例 {catchVotes} 对 {runVotes}");
             }
         }
         r.LabSetSheep(SheepRound.MaxSheep - 1);

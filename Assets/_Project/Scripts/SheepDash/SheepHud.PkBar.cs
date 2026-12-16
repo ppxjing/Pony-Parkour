@@ -16,7 +16,7 @@ namespace ToyDash
         private readonly Text[] pkScore = new Text[2];
         private readonly long[] previousScore = new long[2];
         private readonly float[] pop = new float[2];
-        private long lastPointerLead;
+        private float lastDividerX;
         private float flowUntil, flowSign;
 
         private static Texture2D PkArt(string name) => Resources.Load<Texture2D>("HunterHUD/PK/" + name);
@@ -66,7 +66,7 @@ namespace ToyDash
 
         private void ResetPkBar()
         {
-            lastPointerLead=arena.Round.PointerLead;
+            lastDividerX=PkGradient.DividerX(arena.Round);
             flowUntil=0;
             impact.ClearWaves();
             for(int i=0;i<2;i++)
@@ -117,11 +117,11 @@ namespace ToyDash
             }
             impact.Step(x,hudRect);
             for (int side = 0; side < 2; side++) DrawPushGift(side, x, r);
-            if(lastPointerLead!=r.PointerLead)
+            if(lastDividerX!=x)
             {
-                flowSign=Mathf.Sign(r.PointerLead-lastPointerLead);
+                flowSign=Mathf.Sign(x-lastDividerX);
                 flowUntil=t+.38f;
-                lastPointerLead=r.PointerLead;
+                lastDividerX=x;
             }
             float dir=r.SwitchFeedback<=0 && t<flowUntil ? flowSign : 0;
             bool boost=dir!=0 && pop[dir>0?0:1]>0;
