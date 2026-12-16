@@ -102,13 +102,14 @@ const http=createServer(async(req,res)=>{
   if(!legacyMock&&(typeof event.game_session_id!=='string'||!/^\d+$/.test(event.game_session_id)))return json(res,400,{error:'Invalid session'});
   const d=event.data;ledger.set(id,{session:legacyMock?undefined:event.game_session_id,result:null,acked:false,at:Date.now()});persist();commands++;
   const name = typeof d.instruction === 'string' ? d.instruction.trim() : '';
-  const isComment = /^(more|audiencecomment)$/i.test(name);
+  const isComment = /^(web_comment|audiencecomment)$/i.test(name);
+  const legacyKeyword = /^(hunter|prey)$/i.test(name);
   const instruction = isComment ? 'AudienceComment' : name;
-  // A standard keyword rule has no chat body. Preserve supplied text for the game's raw-chat filter.
-  const comment = isComment && d.comment_text === undefined ? 'MORE' : d.comment_text;
+  // TT already chose the direction for CATCH/RUN. No raw chat is needed.
+  const comment = isComment || legacyKeyword ? d.comment_text : undefined;
   const maxCount = 2147483647;
   if(closing||!ready||(isComment && typeof comment !== 'string')||(!legacyMock&&event.game_session_id!==platformSession)||!Number.isInteger(d.count)||d.count<1||d.count>maxCount||typeof d.instruction!=='string'||d.instruction.length>128||Math.abs(Date.now()/1000-Number(event.ts_unix))>30){complete(id,false);return json(res,200,{accepted:true});}
-  send({type:'GAME_COMMAND',message_id:randomUUID(),timestamp:Date.now(),version:'1.0.0',payload:{command:'TRIGGER_EFFECT',data:{interaction_id:id,play_id:playId,instruction,comment_text:instruction === 'AudienceComment' && typeof comment === 'string' ? comment : undefined,count:d.count,trigger_avatar_url:String(d.trigger_avatar_url||''),trigger_nick_name:String(d.trigger_nick_name||'Viewer'),trigger_encrypted_id:String(d.trigger_encrypted_id||'')}}});
+  send({type:'GAME_COMMAND',message_id:randomUUID(),timestamp:Date.now(),version:'1.0.0',payload:{command:'TRIGGER_EFFECT',data:{interaction_id:id,play_id:playId,instruction,comment_text:comment,count:d.count,trigger_avatar_url:String(d.trigger_avatar_url||''),trigger_nick_name:String(d.trigger_nick_name||'Viewer'),trigger_encrypted_id:String(d.trigger_encrypted_id||'')}}});
   json(res,200,{accepted:true});
  }catch{if(!res.headersSent)json(res,400,{error:'Invalid request'});}
 });

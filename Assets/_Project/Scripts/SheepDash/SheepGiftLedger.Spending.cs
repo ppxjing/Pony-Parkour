@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace ToyDash
 {
-    public enum GiftCategory { Purify, Darken, Common }
+    public enum GiftCategory { Purify, Darken, Common, Both }
 
     public sealed partial class SheepGiftLedger
     {
@@ -11,9 +11,9 @@ namespace ToyDash
         internal sealed class ViewerStats
         {
             public string Name, Avatar;
-            public long P, D, C;
+            public long P, D, Total;
             public readonly long[] Reached = new long[3];
-            public long Score(int board) => board == 0 ? P : board == 1 ? D : P+D+C;
+            public long Score(int board) => board == 0 ? P : board == 1 ? D : Total;
         }
 
         private readonly Dictionary<string, ViewerStats> viewers = new(StringComparer.Ordinal);
@@ -38,16 +38,19 @@ namespace ToyDash
             bool changed = display != v.Name || (!string.IsNullOrEmpty(avatar) && avatar != v.Avatar);
             v.Name = display;
             if (!string.IsNullOrEmpty(avatar)) v.Avatar = avatar;
-            if (category == GiftCategory.Purify) v.P += coins;
-            else if (category == GiftCategory.Darken) v.D += coins;
-            else v.C += coins;
+            // Both boards receive full credit for a dual gift, but it is one purchase.
+            v.Total += coins;
+            bool purify = category is GiftCategory.Purify or GiftCategory.Both;
+            bool darken = category is GiftCategory.Darken or GiftCategory.Both;
+            if (purify) v.P += coins;
+            if (darken) v.D += coins;
             // Keep neutral spending for the total, but require a side gift to qualify for MVP.
             if (v.P == 0 && v.D == 0) return;
             order++;
             bool dirty = false;
             for (int b=0; b<3; b++)
             {
-                bool affected = b == 2 || (int)category == b;
+                bool affected = b == 0 ? purify : b == 1 ? darken : true;
                 if (affected) v.Reached[b] = order;
                 // Scores only increase. Remove the previous position before reinserting.
                 for (int i=0; i<3; i++)

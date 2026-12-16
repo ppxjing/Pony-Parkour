@@ -134,6 +134,14 @@ namespace ToyDash
                 map.Add("Gift" + (i + 1).ToString("00"), i);
             }
             map["ToySlots"] = 14;
+            // HUNTER or PREY instruction titles alongside their TT command keys.
+            map["LuckySheepSpin"] = 14;
+            map["StarAccelerator"] = StarSlot;
+            map["PurifyFlock"] = 5;
+            map["DarkenFlock"] = 6;
+            map["BumperVacuum"] = VacuumSlot;
+            map["Owner'sFoot"] = 19;
+            map["Owner’sFoot"] = 19;
             map["牧场音乐盒"] = 14;
             map["快递盒捕捉"] = ParcelSlot;
             map["唤醒主人"] = WakeSlot;
@@ -204,7 +212,7 @@ namespace ToyDash
         internal static int ResolveSlot(string instruction)
         {
             if (string.IsNullOrEmpty(instruction)) return -1;
-            string key = instruction.Replace(" ", "").Replace("_", "");
+            string key = instruction.Trim().Replace(" ", "").Replace("_", "");
             if (!routes.TryGetValue(key, out int slot) &&
                 !(key.StartsWith("gift", StringComparison.OrdinalIgnoreCase) &&
                   routes.TryGetValue(key.Substring(4), out slot))) return -1;

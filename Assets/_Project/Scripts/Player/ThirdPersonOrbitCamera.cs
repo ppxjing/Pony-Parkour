@@ -51,6 +51,62 @@ namespace Adventure.Player
         internal float TrainFocus { get; set; }
         internal float FootWide, FootFinal;
         internal float FootFocus { get; set; }
+        internal Transform FootPortrait { get; set; }
+        internal float FootReturn { get; set; }
+        private Pose? beforePortrait;
+        private Light portraitFill;
+
+        // Only change the rendered pose. Movement and the opener both use the orbit's forward axis.
+        private void OnPreCull()
+        {
+            if (!FootPortrait || !HasGiftSubject()) return;
+            Bounds capsule = giftSubject.bounds;
+            Vector3 focus = capsule.center + Vector3.up * (capsule.size.y * .25f);
+            Vector3 front = Vector3.ProjectOnPlane(FootPortrait.forward, Vector3.up).normalized;
+            if (front.sqrMagnitude < .5f) return;
+            Vector3 offset = Quaternion.AngleAxis(12f, Vector3.up) * front + Vector3.up * .12f;
+            float range = capsule.size.y * .41f;
+            if (ClearDistanceFrom(focus, offset.normalized, range) < range)
+            {
+                offset = Quaternion.AngleAxis(-45f, Vector3.up) * offset;
+                if (ClearDistanceFrom(focus, offset.normalized, range) < range) return;
+            }
+            // Orbit around the face instead of crossing through the player on the way back.
+            Vector3 home = transform.position - focus;
+            if (home.sqrMagnitude < .001f) return;
+            Vector3 start = Quaternion.LookRotation(-offset).eulerAngles;
+            Quaternion homeAim = Quaternion.LookRotation(-home);
+            Vector3 end = homeAim.eulerAngles;
+            Quaternion aim = Quaternion.Euler(Mathf.LerpAngle(start.x, end.x, FootReturn),
+                Mathf.LerpAngle(start.y, end.y, FootReturn), 0f);
+            Vector3 back = aim * Vector3.back;
+            float radius = Mathf.Lerp(range, home.magnitude, FootReturn);
+            if (FootReturn > 0f) radius = ClearDistanceFrom(focus, back, radius);
+            if (radius < range * .6f) return;
+            beforePortrait = new Pose(transform.position, transform.rotation);
+            Quaternion correction = transform.rotation * Quaternion.Inverse(homeAim);
+            transform.SetPositionAndRotation(focus + back * radius,
+                Quaternion.Slerp(Quaternion.identity, correction, FootReturn) * aim);
+            if (!portraitFill)
+            {
+                portraitFill = new GameObject("Portrait fill").AddComponent<Light>();
+                portraitFill.transform.SetParent(transform, false);
+                portraitFill.type = LightType.Point;
+                portraitFill.color = new Color(1f, .91f, .82f);
+            }
+            portraitFill.range = range * 3f;
+            portraitFill.intensity = 1.4f * (1f - FootReturn);
+            portraitFill.transform.localPosition = new Vector3(-.32f, .3f, .15f) * range;
+            portraitFill.enabled = true;
+        }
+
+        private void OnPostRender()
+        {
+            if (beforePortrait is not Pose pose) return;
+            portraitFill.enabled = false;
+            transform.SetPositionAndRotation(pose.position, pose.rotation);
+            beforePortrait = null;
+        }
         internal float StageBlend { get; set; }
         internal float StageZoomCompensation => StageBlend < .99f ? 1f :
             Mathf.Clamp(DistanceOverride / Mathf.Max(currentDistance, .1f), 1f, 2.5f);

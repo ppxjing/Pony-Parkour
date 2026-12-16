@@ -29,6 +29,9 @@ internal static class OwnerFootPlayCheck
     static readonly float[] shots = { 1.52f,3.8f,6.81f,8.4f,10.1f,11.76f,12.19f,12.31f,13.73f,14.19f,14.36f,14.58f };
     static int Combo(SheepArena a) => (int)typeof(SheepArena).GetProperty("FootCombo",Private).GetValue(a);
     static float firstWarning, peak;
+    const float LeadIn = .75f;
+    static int introShot;
+    static readonly float[] introTimes = { .45f, .75f, 1f, 1.17f };
     static bool high;
     static Vector3 originalScale;
     static Vector3 previous;
@@ -97,7 +100,13 @@ internal static class OwnerFootPlayCheck
             }
             if (shoe)
             {
-                float t = Time.time - firstWarning;
+                float elapsed = Time.time - firstWarning;
+                if (introShot < introTimes.Length && elapsed >= introTimes[introShot])
+                {
+                    Check(arena.LabFootContacts == 0, $"before first hit at {elapsed:F3}s");
+                    Capture("intro" + introShot++);
+                }
+                float t = elapsed - LeadIn;
                 // After the 10.06s main impact has settled, only outer shoes land until 12.61s.
                 if (t >= 11.1f && t < 12.61f)
                 {
@@ -175,7 +184,7 @@ internal static class OwnerFootPlayCheck
                     if (n==1)
                     {
 
-                        Check(Mathf.Abs(t-.5f)<.07f,"first telegraph");
+                        Check(Mathf.Abs(elapsed-1.25f)<.07f,$"first contact at {elapsed:F3}s");
                         Capture("impact");
                     }
                     else
@@ -209,7 +218,7 @@ internal static class OwnerFootPlayCheck
                 Check(kicks==9 && volleys>=4 && high && peak>7f && maxFlight>8f,
                     $"{kicks} kicks, {volleys} air volleys, max rise {maxRise:F2}m, max travel {maxFlight:F2}m");
                 Check(forwardTravel>1 && backwardTravel>1 && drop>7,$"forward {forwardTravel:F2}m, backward {backwardTravel:F2}m, lob {peak:F2}m, slam {drop:F2}m");
-                Check(impacts == 20 && Mathf.Abs(duration-15f)<.35f, $"20 hits in {duration:F2}s");
+                Check(impacts == 20 && Mathf.Abs(duration-15f-LeadIn)<.35f, $"20 hits in {duration:F2}s");
                 Check(stormAdvances >= 2, $"RUN meter advanced {stormAdvances} times during outer stomps alone");
                 Check(body.localScale == originalScale && !((bool)typeof(ThirdPersonMotor).GetField("footSquashed",Private).GetValue(motor)) && motor.enabled,"released and scale restored");
                 Check(hud.LabAccepted(19)==1 && !shoe,"single gift settled, shoe removed");

@@ -11,19 +11,19 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/ToyDash_Playtest.unity
     guid: 42a22926d90a47cf964c9e8c122a4964
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Project/Scenes/MainMenuScene.unity
     guid: 3107022f8e1d44941810dab7da99cd1f
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Project/Scenes/StartScene.unity
     guid: f46b6b5c09a948439aab7f4a0e1b234c
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Project/Scenes/Beach.unity
     guid: d76c1bdb4e2323a46869fa5f3b457e43
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Project/Scenes/Kitchen_Adventure.unity
     guid: 47d6736ec9fbc4d4e98d65b513b36682
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Project/Scenes/Bedroom.unity
     guid: e56cdedcae0b7094985f06f96f49ea05
   m_configObjects:

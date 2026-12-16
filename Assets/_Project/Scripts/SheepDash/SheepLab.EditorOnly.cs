@@ -56,6 +56,8 @@ namespace ToyDash
         private readonly long[] executed = new long[ToyGiftQueue.Commands.Length], skipped = new long[ToyGiftQueue.Commands.Length];
         public static bool EffectsUnsupported(int slot) => string.IsNullOrEmpty(ToyGiftQueue.Effects[slot]);
         public long LabAccepted(int slot) => giftQueue.LabAccepted[slot];
+        public int LabLikeRemainder => likeRemainder;
+        public long LabLikeBoxes => pendingLikeBoxes + (arena.LikeChestPlaying ? 1 : 0);
         public long LabDone(int slot) => slot is ToyGiftQueue.PalmSlot or 3 or 20 or 22 or 23 or 24 ? arena.LabApplied[slot] : arena.IsSpectacleGift(slot) ? arena.SpectacleDone(slot) : slot == 2 ? arena.NamedSheepApplied : arena.IsActionGift(slot) ? arena.ActionGiftDone(slot) : executed[slot];
         public long LabSkipped(int slot) => skipped[slot];
         public long LabWaiting => giftQueue.LabWaiting;

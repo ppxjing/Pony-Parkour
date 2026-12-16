@@ -1223,6 +1223,10 @@ namespace ToyDash
 #endif
         private const float FootDuration = 15f;
         private const float FootWarningSeconds = .5f;
+        private const float FootSwingStart = FootWarningSeconds - .2f;
+        private const float PortraitHold = .5f;
+        private const float PortraitReturn = .5f;
+        private const float FootLeadIn = PortraitHold + PortraitReturn + .05f - FootSwingStart;
         private const float FootHalfWidth = 1.35f;
         private const float FootHalfLength = 1.9f;
         // Absolute contacts keep the accelerating finish independent of frame rate.
@@ -1289,6 +1293,8 @@ namespace ToyDash
         private void BuildFoot(GiftEffect gift)
         {
             PrepareOwnerFoot();
+            // Pre-roll keeps the existing hits, storm and scoring on their shared clock.
+            gift.Age = -FootLeadIn;
             gift.Root = footRig;
             gift.Actors = footActors;
             footActors[0].localPosition = Vector3.up * 1.6f;
@@ -1328,7 +1334,11 @@ namespace ToyDash
         {
             EndFootStorm();
             if (player) player.ClearFootPress();
-            if (orbit) orbit.FootFocus = 0f;
+            if (orbit)
+            {
+                orbit.FootPortrait = null;
+                orbit.FootFocus = 0f;
+            }
         }
 
         private void TickFoot(GiftEffect gift, Vector3 feet)
@@ -1338,7 +1348,13 @@ namespace ToyDash
             // A tracking warning follows free movement. Only the previous impact stays fixed.
             Vector3 target = GroundBelowPlayer(feet);
             Vector3 shoeOffset = gift.Root.InverseTransformDirection(ViewForward()) * (FootHalfWidth * .94f);
-            if (orbit) orbit.FootFocus = Mathf.Clamp01(Mathf.Min(age / .45f, (FootDuration - age) / .28f));
+            if (orbit)
+            {
+                float intro = age + FootLeadIn;
+                orbit.FootPortrait = intro < PortraitHold + PortraitReturn ? player.GiftVisuals : null;
+                orbit.FootReturn = Mathf.SmoothStep(0f, 1f, (intro - PortraitHold) / PortraitReturn);
+                orbit.FootFocus = Mathf.Clamp01(Mathf.Min(age / .45f, (FootDuration - age) / .28f));
+            }
             if (gift.StompIndex == 0)
             {
                 gift.Root.position = gift.Origin = target;
@@ -1347,7 +1363,7 @@ namespace ToyDash
                 footWarning.SetFloat("_Progress", Mathf.Clamp01(age / FootWarningSeconds));
                 if (age < FootWarningSeconds)
                 {
-                    float fall = Mathf.InverseLerp(FootWarningSeconds - .2f, FootWarningSeconds, age);
+                    float fall = Mathf.InverseLerp(FootSwingStart, FootWarningSeconds, age);
                     Vector3 opener = KickVelocity(1).normalized;
                     shoe.position = feet - opener * (1.55f + 9f * (1f - fall * fall))
                         + Vector3.up * (.24f + opener.y * 9f * (1f - fall * fall));

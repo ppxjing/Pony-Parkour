@@ -27,19 +27,14 @@ namespace ToyDash
         {
             // Command suffixes and push points are not verified purchase prices.
             int price = 0;
+            GiftCategory category = default;
             foreach (var g in panelGifts)
-                if (g.Slot == slot) { price = g.Price; break; }
+                if (g.Slot == slot) { price = g.Price; category = g.Category; break; }
             if (price <= 0)
             {
                 if (missingPrices.Add(slot)) Debug.LogWarning($"No confirmed coin price for gift slot {slot}");
                 return;
             }
-            var category = slot switch
-            {
-                5 or 11 or 15 or 7 or ToyGiftQueue.WakeSlot => GiftCategory.Purify,
-                6 or 12 or 16 or 8 or 19 => GiftCategory.Darken,
-                _ => GiftCategory.Common
-            };
             long coins = checked((long)price * count);
             if (arena.Round.Status is RoundStatus.Playing or RoundStatus.Paused)
                 arena.Gifts.Credit(id, name, avatar, category, coins);

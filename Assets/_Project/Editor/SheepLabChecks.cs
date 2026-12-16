@@ -698,12 +698,13 @@ internal static class SheepLabChecks
         Require(h.ReceiveLiveGift("StarBoost",3,"A",null,"a",paid:true) &&
             a.Gifts.TotalCoins == previousCoins,"结算页收礼不改变本局贡献");
         h.NextRound();
-        Require(a.Gifts.TotalCoins == 3 && a.Gifts.OverallTopThree().Length == 0,
-            "中立礼物带入新局总额，未推条不入榜");
+        Require(a.Gifts.TotalCoins == 3 && a.Gifts.OverallTopThree().Length == 1 &&
+            a.Gifts.OverallTopThree()[0].Contribution == 3,
+            "星星连送带入新局并直接上榜");
         h.ReceiveLiveGift("HunterDice",1,"A",null,"a",paid:true);
         var leaders = a.Gifts.OverallTopThree();
         Require(leaders.Length == 1 && leaders[0].Contribution == 23,
-            "推条后个人总额包含之前的中立礼物");
+            "净化骰子和星星连送合并计入个人总额");
         h.LabRestart();
         while (a.WildCount < 10) yield return "等待礼物目标生成";
         string[] actions = { "SheepSlow", "star_boost", "pillow_cover", "owner_sneeze" };

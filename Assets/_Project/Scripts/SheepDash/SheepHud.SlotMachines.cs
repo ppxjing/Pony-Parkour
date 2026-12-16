@@ -33,46 +33,37 @@ namespace ToyDash
             bool flip = Random.Range(0, 2) == 1;
             bool bonus = flip && Random.Range(0, 10) == 0;
             bool triple = Random.Range(0, 3) == 0;
-            int count = 0;
-            foreach (int a in ReelFaces)
-            foreach (int b in ReelFaces)
-            {
-                // A temporary crossing would lock the mode before the last reel.
-                if (gap > 0 && (a >= gap || a + b >= gap)) continue;
-                foreach (int c in ReelFaces)
-                {
-                    if ((a == b && b == c) != triple) continue;
-                    int total = (a + b + c) * (triple ? 2 : 1);
-                    long margin = total - gap;
-                    if (flip != (margin >= 0)) continue;
-                    if (flip && !bonus && margin >= 200) continue;
-                    if (!flip && total < -600) continue;
-                    if (Random.Range(0, ++count) != 0) continue;
-                    machine.A = direction * a;
-                    machine.B = direction * b;
-                    machine.C = direction * c;
-                }
-            }
-            if (count == 0 && triple)
-            {
-                // Six times a multiple of 25 gives a 150-point step, inside the 200-point band.
-                // A pending switch can have a negative gap. Keep the sign relative to that gap.
-                long face = flip ? (long)System.Math.Ceiling(gap / 150m) * 25
-                                 : System.Math.Min(-25L * Random.Range(2, 5), (long)System.Math.Floor((gap - 1) / 150m) * 25);
-                if (face == 0) face = 25;
-                machine.A = machine.B = machine.C = direction * (int)System.Math.Clamp(face, -357913941L, 357913941L);
-            }
-            else if (count == 0)
-            {
-                // Unbounded audience points can exceed every fixed combination.
-                long target = gap + (flip ? Random.Range(25, 151) : -Random.Range(25, 151));
-                int first = gap > 1500 ? (Random.Range(0, 2) == 0 ? 300 : 600) : -300;
-                int second = gap > 1500 ? 200 : -200;
-                machine.A = direction * first;
-                machine.B = direction * second;
-                machine.C = direction * (int)System.Math.Clamp(target - first - second, -2000000000L, 2000000000L);
-            }
+            // If the target is unreachable, draw from the same fixed faces and keep the triple odds.
+            if (!TryRoll(true)) TryRoll(false);
             machine.Points = (machine.A + machine.B + machine.C) * (machine.Triple ? 2 : 1);
+
+            bool TryRoll(bool preferTarget)
+            {
+                int count = 0;
+                foreach (int a in ReelFaces)
+                foreach (int b in ReelFaces)
+                {
+                    // A temporary crossing would lock the mode before the last reel.
+                    if (gap > 0 && (a >= gap || a + b >= gap)) continue;
+                    foreach (int c in ReelFaces)
+                    {
+                        if ((a == b && b == c) != triple) continue;
+                        if (preferTarget)
+                        {
+                            int total = (a + b + c) * (triple ? 2 : 1);
+                            long margin = total - gap;
+                            if (flip != (margin >= 0)) continue;
+                            if (flip && !bonus && margin >= 200) continue;
+                            if (!flip && total < -600) continue;
+                        }
+                        if (Random.Range(0, ++count) != 0) continue;
+                        machine.A = direction * a;
+                        machine.B = direction * b;
+                        machine.C = direction * c;
+                    }
+                }
+                return count > 0;
+            }
         }
         private readonly RenderTexture[] cabinetFrames = new RenderTexture[3];
         private readonly Transform[] lambs = new Transform[3];

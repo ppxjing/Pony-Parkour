@@ -50,16 +50,37 @@ namespace ToyDash
             return name.Length > 18 ? name.Substring(0, 18) + "…" : name;
         }
 
-        public bool ReceiveLiveComment(string message)
+        private static int CommentSide(string message)
         {
-            if (string.IsNullOrWhiteSpace(message)) return false;
+            if (string.IsNullOrWhiteSpace(message)) return 0;
             string command = message.Trim();
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
-            bool purify = command.Equals("CATCH", ignoreCase) || command.Equals("HUNTER", ignoreCase);
-            bool rage = command.Equals("RUN", ignoreCase) || command.Equals("PREY", ignoreCase);
-            if (purify == rage) return false;
-            if (purify) pendingPurifyComments++;
-            else pendingRageComments++;
+            if (command.Equals("CATCH", ignoreCase) || command.Equals("HUNTER", ignoreCase)) return 1;
+            if (command.Equals("RUN", ignoreCase) || command.Equals("PREY", ignoreCase)) return -1;
+            return 0;
+        }
+
+        public bool ReceiveLiveComment(string message) => ReceiveLiveComment("AudienceComment", message, 1);
+
+        internal bool ReceiveLiveComment(string instruction, string text, int count)
+        {
+            if (count < 1 || string.IsNullOrWhiteSpace(instruction)) return false;
+            const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
+            instruction = instruction.Trim();
+            int side = CommentSide(instruction);
+            if (side == 0)
+            {
+                if (!instruction.Equals("AudienceComment", ignoreCase) && !instruction.Equals("web_comment", ignoreCase))
+                    return false;
+                side = CommentSide(text);
+                if (side == 0) return false;
+            }
+            // TT already matched CATCH/RUN using its "contains" rule. Only legacy
+            // aliases retain the original body consistency check.
+            else if ((instruction.Equals("HUNTER", ignoreCase) || instruction.Equals("PREY", ignoreCase)) &&
+                     !string.IsNullOrWhiteSpace(text) && CommentSide(text) != side) return false;
+            if (side > 0) pendingPurifyComments += count;
+            else pendingRageComments += count;
             return true;
         }
 

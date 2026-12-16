@@ -10,7 +10,8 @@ namespace ToyDash
         private readonly ToyGiftQueue giftQueue = new ToyGiftQueue();
         public bool ReceiveLiveGift(string command,int count,string name,string avatar,string viewerId = null, bool paid = false)
         {
-            if (!string.Equals(command, "web_like", System.StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(command, "web_like", System.StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(command, "AudienceLike", System.StringComparison.OrdinalIgnoreCase))
             {
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
                 int slot = giftQueue.LastAcceptedSlot;
@@ -73,17 +74,33 @@ namespace ToyDash
         private const int FlockSPrice = ToyGiftQueue.FlockS * ToyGiftQueue.FlockUnitPrice;
         private const int FlockMPrice = ToyGiftQueue.FlockM * ToyGiftQueue.FlockUnitPrice;
         private const int FlockLPrice = ToyGiftQueue.FlockL * ToyGiftQueue.FlockUnitPrice;
-        private static readonly (string Name, int Price, int Slot)[] panelGifts = {
-            ("Banana Peel", 1, ToyGiftQueue.BananaSlot), ("Star Boost", 1, 1), ("Pillow Cover", 1, ToyGiftQueue.PillowSlot),
-            ("Bounce Bubble", 30, ToyGiftQueue.BubbleSlot), ("Name a Sheep", 30, 2),
-            ("Light Dice", 20, 7), ("Dark Dice", 20, 8), ("Shadow Clones", 100, 9),
-            ("Hair Dryer", 100, ToyGiftQueue.HairDryerSlot), ("Rocket Support", 299, 13), ("Music Box", 199, 14),
-            ("Robot Vacuum", 299, ToyGiftQueue.VacuumSlot), ("Toy Train", ToyGiftQueue.TrainPrice, 17), ("Parcel Trap", 500, ToyGiftQueue.ParcelSlot),
-            ("Black Hole", 1000, -1), ("Claw Machine", ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot), ("Giant Stomp", OwnerPrice, 19), ("Wake the Owner", OwnerPrice, ToyGiftQueue.WakeSlot),
-            ("Giant Palm", 1, ToyGiftQueue.PalmSlot),
-            ("Purify Flock S", FlockSPrice, 5), ("Darken Flock S", FlockSPrice, 6),
-            ("Purify Flock M", FlockMPrice, 11), ("Darken Flock M", FlockMPrice, 12),
-            ("Purify Flock L", FlockLPrice, 15), ("Darken Flock L", FlockLPrice, 16)
+        // Credit the configured side at receipt, independent of random gameplay outcomes.
+        private static readonly (string Name, int Price, int Slot, GiftCategory Category)[] panelGifts = {
+            ("Banana Peel", 1, ToyGiftQueue.BananaSlot, GiftCategory.Darken),
+            ("Star Boost", 1, 1, GiftCategory.Purify),
+            ("Pillow Cover", 1, ToyGiftQueue.PillowSlot, GiftCategory.Darken),
+            ("Bounce Bubble", 30, ToyGiftQueue.BubbleSlot, GiftCategory.Both),
+            ("Name a Sheep", 30, 2, GiftCategory.Both),
+            ("Light Dice", 20, 7, GiftCategory.Purify),
+            ("Dark Dice", 20, 8, GiftCategory.Darken),
+            ("Shadow Clones", 100, 9, GiftCategory.Purify),
+            ("Hair Dryer", 100, ToyGiftQueue.HairDryerSlot, GiftCategory.Darken),
+            ("Rocket Support", 299, 13, GiftCategory.Purify),
+            ("Music Box", 199, 14, GiftCategory.Both),
+            ("Robot Vacuum", 299, ToyGiftQueue.VacuumSlot, GiftCategory.Both),
+            ("Toy Train", ToyGiftQueue.TrainPrice, 17, GiftCategory.Darken),
+            ("Parcel Trap", 500, ToyGiftQueue.ParcelSlot, GiftCategory.Purify),
+            ("Black Hole", 1000, -1, GiftCategory.Common),
+            ("Claw Machine", ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot, GiftCategory.Purify),
+            ("Giant Stomp", OwnerPrice, 19, GiftCategory.Darken),
+            ("Wake the Owner", OwnerPrice, ToyGiftQueue.WakeSlot, GiftCategory.Purify),
+            ("Giant Palm", 1, ToyGiftQueue.PalmSlot, GiftCategory.Darken),
+            ("Purify Flock S", FlockSPrice, 5, GiftCategory.Purify),
+            ("Darken Flock S", FlockSPrice, 6, GiftCategory.Darken),
+            ("Purify Flock M", FlockMPrice, 11, GiftCategory.Purify),
+            ("Darken Flock M", FlockMPrice, 12, GiftCategory.Darken),
+            ("Purify Flock L", FlockLPrice, 15, GiftCategory.Purify),
+            ("Darken Flock L", FlockLPrice, 16, GiftCategory.Darken),
         };
 #if UNITY_EDITOR
         public static bool GiftHidden(int slot) => slot == ToyGiftQueue.PillowSlot;

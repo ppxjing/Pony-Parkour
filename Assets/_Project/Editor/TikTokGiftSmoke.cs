@@ -35,6 +35,7 @@ internal static class TikTokGiftSmoke
     }
 
     static readonly string capture = Environment.GetEnvironmentVariable("TOYDASH_SMOKE_FRAMES");
+    static readonly bool audience = Environment.GetEnvironmentVariable("TOYDASH_AUDIENCE") == "1";
     static readonly int[][] groups = {
         new[] {17, 21, 23, 3, 9, 13, 20, 1, 4},
         new[] {17, 21, 23, 3},
@@ -57,7 +58,7 @@ internal static class TikTokGiftSmoke
     static RenderTexture target;
     static Texture2D pixels;
     static Canvas canvas;
-    static void RenderFrame(string name)
+    static void RenderFrame(string name, string directory = null)
     {
         var cam = Camera.main;
         if (!canvas) canvas = GameObject.Find("Toy Dash Canvas").GetComponent<Canvas>();
@@ -82,7 +83,7 @@ internal static class TikTokGiftSmoke
             RenderTexture.active = target;
             pixels.ReadPixels(new Rect(0,0,1280,720),0,0,false);
             pixels.Apply(false);
-            File.WriteAllBytes(Path.Combine(capture, name + ".jpg"), pixels.EncodeToJPG(90));
+            File.WriteAllBytes(Path.Combine(directory ?? capture, name + ".jpg"), pixels.EncodeToJPG(90));
         }
         finally
         {
@@ -134,12 +135,36 @@ internal static class TikTokGiftSmoke
         }
     }
 
+    // Expected slots are independent of the command resolver under test.
+    static readonly int[] catalogSlots = {
+        20,1,26,5,6,7,8,2,3,9,21,14,22,13,17,23,24,25,19,
+        1,5,6,14,22,19
+    };
+    static int catalogIndex;
+    static readonly string catalog = Environment.GetEnvironmentVariable("TOYDASH_CATALOG");
+    static float captureAt;
+    static void NextCatalogGift(SheepHud hud)
+    {
+        hud.LabRestart();
+        captureAt = -1;
+        phase = 6;
+        deadline = EditorApplication.timeSinceStartup + 45;
+        Debug.Log($"TT CATALOG READY {catalogIndex} slot={catalogSlots[catalogIndex]}");
+    }
+
     static void Tick()
     {
         var hud = UnityEngine.Object.FindFirstObjectByType<SheepHud>();
         var arena = UnityEngine.Object.FindFirstObjectByType<SheepArena>();
         if (EditorApplication.timeSinceStartup > deadline)
         {
+            if (audience && hud && arena)
+                Debug.LogError($"TT audience timeout likes={hud.LabLikeRemainder} boxes={hud.LabLikeBoxes} catch={arena.Round.CatchTotal} run={arena.Round.RunTotal}");
+            if (phase == 6 && hud)
+            {
+                int slot = catalogSlots[catalogIndex];
+                Debug.LogError($"TT catalog timeout slot={slot} accepted={hud.LabAccepted(slot)} dispatched={hud.LabDispatched(slot)} applied={hud.LabDone(slot)} blocked={hud.LabBlocked(slot)}");
+            }
             Debug.LogError($"TT timeout phase={phase} bubble={hud?.LabDone(3)} train={hud?.LabDone(17)} dryer={hud?.LabDone(21)} waiting={hud?.LabWaiting} accepted={hud?.LabAccepted(7)}/{hud?.LabAccepted(8)} done={hud?.LabDone(7)}/{hud?.LabDone(8)} coins={arena?.Gifts.TotalCoins}");
             EditorApplication.Exit(1);
             return;
@@ -150,6 +175,56 @@ internal static class TikTokGiftSmoke
             hud.LabRestart();
             started = true;
             Debug.Log("TT SCENE READY");
+        }
+        if (audience)
+        {
+            if (phase == 0 && hud.LabLikeRemainder == 299 && hud.LabLikeBoxes == 0)
+            {
+                Directory.CreateDirectory(capture);
+                RenderFrame("likes-299");
+                Debug.Log("TT LIKES 299");
+                phase = 1;
+            }
+            if (phase == 1 && hud.LabLikeRemainder == 2 && hud.LabLikeBoxes == 2)
+            {
+                Debug.Log("TT LIKES 602");
+                phase = 2;
+            }
+            if (phase == 2 && arena.Round.CatchTotal == 18 && arena.Round.RunTotal == 19)
+            {
+                RenderFrame("comments-and-chest");
+                phase = 3;
+            }
+            if (phase == 3 && hud.LabLikeBoxes == 0 && hud.LabLikeRemainder == 2 &&
+                arena.Round.CatchTotal == 18 && arena.Round.RunTotal == 19 &&
+                arena.Round.CatchGiftScore == 0 && arena.Round.RunGiftScore == 0 && arena.Gifts.TotalCoins == 0)
+            {
+                Debug.Log("TT AUDIENCE PASS likes=602 catch=18 run=19 coins=0");
+                EditorApplication.update -= Tick;
+                EditorApplication.Exit(0);
+            }
+            return;
+        }
+        if (phase == 6)
+        {
+            int slot = catalogSlots[catalogIndex];
+            if (hud.LabAccepted(slot) != 1 || hud.LabDispatched(slot) != 1) return;
+            if (captureAt < 0) captureAt = Time.time + .75f;
+            if (Time.time < captureAt || SheepHud.CinematicPlaying) return;
+            if (captureAt > 0)
+            {
+                RenderFrame($"{catalogIndex:D2}-slot{slot}", catalog);
+                captureAt = 0;
+            }
+            if (hud.LabDone(slot) != 1) return;
+            Debug.Log($"TT CATALOG APPLIED {catalogIndex} slot={slot}");
+            if (++catalogIndex < catalogSlots.Length) NextCatalogGift(hud);
+            else
+            {
+                Debug.Log($"TT CATALOG PASS {catalogIndex}");
+                phase = 7;
+            }
+            return;
         }
         if (phase == 5)
         {
@@ -182,9 +257,18 @@ internal static class TikTokGiftSmoke
                 hud.ReceiveLiveGift("ToyTrain", 2, "Test", null, "t");
                 phase = 4;
             }
-            else if (phase == 4 && hud.LabDone(17) == 2)
+            else if ((phase == 4 && hud.LabDone(17) == 2) || phase == 7)
             {
-                Debug.Log($"TT HANDOFF PASS trains=2 prepared={prepared}");
+                if (phase == 4)
+                {
+                    Debug.Log($"TT HANDOFF PASS trains=2 prepared={prepared}");
+                    if (!string.IsNullOrEmpty(catalog))
+                    {
+                        Directory.CreateDirectory(catalog);
+                        NextCatalogGift(hud);
+                        return;
+                    }
+                }
                 if (!string.IsNullOrEmpty(capture))
                 {
                     Directory.CreateDirectory(capture);

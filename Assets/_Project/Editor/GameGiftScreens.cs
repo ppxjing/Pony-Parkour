@@ -129,7 +129,23 @@ public static class GameGiftScreens
         Invoke("BuildReceiptDocks",view);
         if(code=="zh-CN" && (w==1920 || w==1080))
         {
-            Set("arena",host.AddComponent<SheepArena>());
+            var arena=host.AddComponent<SheepArena>();
+            Set("arena",arena);
+            arena.Round.TryStart(0);
+            Invoke("BindRanks",view);
+            model.ReceiveLiveGift("CalmCell10",1,"Mia",null,"a",paid:true);
+            model.ReceiveLiveGift("ToyTrain",2,"Mia",null,"a",paid:true);
+            model.ReceiveLiveGift("Toy Train",1,"Mia",null,"a",paid:true);
+            model.ReceiveLiveGift("StarBoost",3,"Mia",null,"a",paid:true);
+            model.ReceiveLiveGift("BounceBubble",2,"Mia",null,"a",paid:true);
+            Invoke("RefreshGiftRanks",true);
+            if(view.rows[0].Amount!=73 || view.rows[3].Amount!=1560 ||
+                arena.Gifts.TotalCoins!=1573 || arena.Gifts.OverallTopThree().Single().Contribution!=1573)
+                throw new Exception("Mixed gift ranks failed");
+            Check(board,"gift-ranks",true);
+            arena.Gifts.Reset();
+            Invoke("RefreshGiftRanks",true);
+            Invoke("ClearReceipts");
             Invoke("BuildSlotMachines");
             var machines=Field<Array>("machines");
             void ShowSlot(int index,string name,bool triple,float age,string state)
@@ -139,10 +155,10 @@ public static class GameGiftScreens
                 machines.SetValue(machine,index);
                 void Put(string key,object value)=>type.GetField(key,Private).SetValue(machine,value);
                 Put("Name",name);
-                Put("A",300);
-                Put("B",triple?300:200);
-                Put("C",300);
-                Put("Points",triple?1800:800);
+                Put("A",triple?600:300);
+                Put("B",triple?600:200);
+                Put("C",triple?600:300);
+                Put("Points",triple?3600:800);
                 Put("Age",age-Time.deltaTime);
                 Invoke("QueueReceipt",14,3,name,"slot"+index);
                 Invoke("BindSlotReceipt",index,machine);
@@ -460,6 +476,42 @@ public static class GameGiftScreens
         Object.DestroyImmediate(board);
     }
 
+    static void CheckSlotScores()
+    {
+        var roll=typeof(SheepHud).GetMethod("RollSlot",Static);
+        var type=roll.GetParameters()[0].ParameterType;
+        var machine=Activator.CreateInstance(type);
+        int Read(string key)=>(int)type.GetField(key,Private).GetValue(machine);
+        bool Valid(int value)=>Math.Abs(value) is 200 or 300 or 600;
+        var saved=UnityEngine.Random.state;
+        try
+        {
+            UnityEngine.Random.InitState(3600);
+            int min=0,max=0,draws=0;
+            foreach(var side in new[]{Polarity.Catch,Polarity.Chase})
+            foreach(long lead in new long[]{-10000000000,-12000,-3600,-3599,-1,0,1,3599,3600,12000,10000000000})
+            {
+                var round=new SheepRound();
+                typeof(SheepRound).GetMethod("SetLead",Private).Invoke(round,new object[]{lead});
+                typeof(SheepRound).GetProperty("Side").SetValue(round,side);
+                for(int i=0;i<256;i++)
+                {
+                    roll.Invoke(null,new object[]{machine,round});
+                    int a=Read("A"),b=Read("B"),c=Read("C"),points=Read("Points");
+                    if(!Valid(a)||!Valid(b)||!Valid(c)||Math.Abs(points)>3600||
+                        points!=(a+b+c)*(a==b&&b==c?2:1))
+                        throw new Exception($"Slot {side} lead {lead}: {a},{b},{c} => {points}");
+                    min=Math.Min(min,points);
+                    max=Math.Max(max,points);
+                    draws++;
+                }
+            }
+            if(min!=-3600||max!=3600) throw new Exception("Missing slot extremes");
+            log.WriteLine($"Slot scores: {draws} draws, range {min} to {max}");
+        }
+        finally { UnityEngine.Random.state=saved; }
+    }
+
     public static void Run()
     {
         if(!Application.isBatchMode) throw new Exception("Batch mode required");
@@ -470,6 +522,7 @@ public static class GameGiftScreens
         camera.backgroundColor=new Color32(40,80,91,255);
         using var writer=new StreamWriter(Dir+"checks.txt");
         log=writer;
+        CheckSlotScores();
         var codes=Resources.Load<TextAsset>("GameLanguages").text.Split('\n')[0].Trim().Split('\t');
         foreach(var (w,h) in new[]{(1920,1080),(960,540),(1024,768),(2560,1080),(1080,1920),(1366,768),(2560,1440)})
         {

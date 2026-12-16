@@ -110,7 +110,7 @@ namespace ToyDash
             feedbackAudio.PlayOneShot(crash,.24f+strength*.22f,2,Mathf.Lerp(1.18f,.82f,strength));
         }
 
-        float VerdictHold => timedOut ? 1.55f : .85f;
+        float VerdictHold => timedOut ? 3.2f : 1.6f;
         const float BlastDuration = 1.04f;
         const float KnockoutDuration = .855f+BlastDuration;
         Material blastInk;

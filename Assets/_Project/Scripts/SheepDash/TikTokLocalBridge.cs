@@ -115,6 +115,7 @@ namespace ToyDash
     if(m.type=="DISCONNECT"){LiveHitchAnalytics.EndLive("platform_disconnect");BeginClose(false);continue;}
     if(!Authenticated||closing||m.type!="GAME_COMMAND"||m.payload==null||m.payload.command!="TRIGGER_EFFECT"||m.payload.data==null)continue;
     var d=m.payload.data;if(string.IsNullOrEmpty(d.interaction_id)||d.interaction_id.Length>160)continue;
+    d.instruction=d.instruction?.Trim();
     int slot=ToyGiftQueue.ResolveSlot(d.instruction);
     Result result;if(results.TryGetValue(d.interaction_id,out result)){LiveMetrics.Current?.Request(slot,d.count,true);if(result.Completed)AckFor(d.interaction_id,result.Success);else result.Deliveries=Math.Min(32,result.Deliveries+1);continue;}
     // Keep interaction IDs for this session so retries cannot grant a gift twice.
@@ -124,8 +125,8 @@ namespace ToyDash
     Action<bool> complete=ok=>{if(result.Completed)return;if(!ok)LiveMetrics.Current?.Reject(slot,d.count);result.Completed=true;result.Success=ok;for(int n=0;n<result.Deliveries;n++)AckFor(d.interaction_id,ok);};
     if(d.play_id!=play){complete(false);continue;}
     if (!panel) panel = FindFirstObjectByType<SheepHud>();
-    complete(panel && (panel.ReceiveLiveGift(d.instruction, d.count, d.trigger_nick_name, d.trigger_avatar_url, d.trigger_encrypted_id, paid: true)
-      || panel.ReceiveLiveComment(string.IsNullOrWhiteSpace(d.comment_text) ? d.instruction : d.comment_text)));
+    complete(panel && (panel.ReceiveLiveGift(d.instruction, d.count, d.trigger_nick_name, d.trigger_avatar_url, d.trigger_encrypted_id, paid: slot >= 0)
+      || panel.ReceiveLiveComment(d.instruction, d.comment_text, d.count)));
    }
    if(sending!=null&&sending.IsCompleted){if(sending.IsFaulted)End();sending=null;}
    if(!closing&&sending==null&&outgoing.Count>0&&socket!=null&&socket.State==WebSocketState.Open)sending=SendPending();

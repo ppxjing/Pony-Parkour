@@ -2,9 +2,24 @@
 
 ## 调度
 
+### 直播点赞和评论
+
+点赞接受 `AudienceLike` 和 `web_like`，两者共用进度。每 300 赞排入一个宝箱，保留余数。TT 直接下发 `CATCH` 或 `RUN` 时按指令方向计分，忽略评论正文。`AudienceComment` 和 `web_comment` 仍需通过 `comment_text` 判断方向，按整条匹配，忽略首尾空格和大小写。历史别名 `HUNTER`、`PREY` 附带非空正文时，两者须指向同一方。没有方向的空评论不计分。
+
+两种互动都按每个新事件的正整数 `count` 累计，同一事件重投不重复发放。每条有效评论为对应阵营增加 1 点推力。点赞和评论均不计入付费榜。使用 `node Tools/TikTok/gift-smoke.mjs --audience` 单独回归。检查 `TT AUDIENCE PASS` 和本次测试目录的 `frames` 截图。
+
+### 礼物队列
+
 同一游戏场景中，普通换局保留待分发批次和未启动的效果。SheepLab 的清队列、重开测试局会主动清空。退出游戏、销毁场景后不恢复内存队列。
 
 TT 成功回执表示游戏接受了指令。榜单按接收时的局和已配置单价记账。首轮分发、换局续发、资源重试和视频结束都不能再次记账。主人的大脚仍按一条通知启动一轮，计费沿用 TT 原始数量。
+
+有观众 ID 的付费礼物按单价乘本次份数累计。双极礼物在两个阵营各计全额，个人结算和本局总消费均只计一次。阵营和单价一起配置在 SheepHud.Gifts.cs 的 panelGifts 中，实际命中、随机结果和当前模式不改变归属。
+
+- 只计净化榜的礼物包括净化羊群三档、净化骰子、唤醒主人、星星、影分身、火箭炮、快递盒和娃娃机。
+- 只计黑化榜的礼物包括黑化羊群三档、黑化骰子、主人的大脚、香蕉皮、枕头、吹风机、玩具火车和巨掌。
+- 双极礼物包括冠名羊、弹飞泡泡、幸运老虎机（音乐盒）和扫地机器人。连送两份单价 30 的泡泡，两榜各增加 60，个人结算增加 60。
+- 铁锤、龙卷风和主人之手没有配置单价，保留效果且不计榜。Unity 批处理入口 GiftRankChecks.Run 会逐项检查 27 个指令的连送及混送，结果见 Logs/GiftRankChecks.tsv。
 
 | 频道 | 每帧最多分发 | 执行规则 |
 | --- | ---: | --- |
@@ -74,6 +89,10 @@ node Tools/TikTok/gift-smoke.mjs
 ```
 
 第一项启动本机模拟平台与标准服务，验证签名、重投、失败回执、心跳、两种骰子次数、记榜金额。随后在同一 Unity 场景直接注入泡泡、电吹风、黑化骰子和火车，验证跨局及交接。电吹风跨局保留风向和播放进度。
+
+使用 `node Tools/TikTok/gift-smoke.mjs --catalog` 逐项核对 HUNTER or PREY 提交清单中的 19 个正式指令和 6 个展示名。每项都在独立测试局通过本地签名请求发送一份，检查目标槽位的接收、分发和执行次数。日志中的 `TT CATALOG PASS 25` 表示计数检查通过。查看 `Logs/tt-smoke-*/catalog` 的场景采样图可辅助判断画面表现。单帧可能错过瞬时效果，模拟服务也无法验证 TT 线上礼物绑定。
+
+联调时优先使用正式指令。Star Accelerator 对应 `StarBoost`，Purify Flock 对应 `CalmCell10`，Darken Flock 对应 `RageCell10`，Lucky Sheep Spin 对应 `ToySlots`，Bumper Vacuum 对应 `RobotVacuum`，Owner's Foot 对应 `OwnerFoot`。请区分 TT 礼物名和游戏指令，例如清单中名为 Banana Peel 的 TT 礼物绑定净化，游戏指令 `BananaPeel` 本身则触发香蕉皮。
 
 使用 `node Tools/TikTok/gift-smoke.mjs --visual` 追加三轮签名请求，依次测试九种礼物、50 连泡泡与场地礼物、大脚期间排队及恢复。检查 `TT GROUP` 中的金额、装箱及碰撞记录和最终 `TT VISUAL PASS`。每次运行在单独的 `Logs/tt-smoke-*/frames` 目录写入 1280×720 的 JPG 和 frames.csv。表格按顺序记录文件名、游戏帧号、效果位掩码、高价演出状态、本局火车是否命中过玩家、入口待分发数、镜头到角色碰撞体中心的距离、火箭第一人称状态、实体视线遮挡状态。
 

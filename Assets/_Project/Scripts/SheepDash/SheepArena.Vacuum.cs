@@ -128,7 +128,7 @@ namespace ToyDash
             dashLeft = dashCooldown = 0;
             timedOut = launched = landed = false;
             hostMargin = viewerMargin = arenaRadius*.52f;
-            recoilTime = 0;
+            dashKnockback = recoilTime = 0;
             BuildCheeringSection();
             vacuumResult = null;
             player.enabled = false;
@@ -235,7 +235,7 @@ namespace ToyDash
 #endif
         const float HostDriveSpeed = 4.5f; // disc widths per second
         const float DashInterval = 2f;
-        float dashLeft, dashCooldown;
+        float dashLeft, dashCooldown, dashKnockback;
         Vector3 dashHeading;
 
         // One bounded adjustment per completed duel, local to this play session.
@@ -295,7 +295,7 @@ namespace ToyDash
                 viewerDisc.position += viewerVelocity*dt;
                 if (hostVelocity.sqrMagnitude>.01f) hostDisc.forward = hostVelocity.normalized;
                 if (viewerVelocity.sqrMagnitude>.01f) viewerDisc.forward = viewerVelocity.normalized;
-                ResolveVacuumContact();
+                ResolveVacuumContact(rushing);
                 if (rushing && dashLeft <= 0 && !touching)
                     hostVelocity = Vector3.ClampMagnitude(hostVelocity,HostDriveSpeed*discSize);
             }
@@ -325,6 +325,12 @@ namespace ToyDash
 
         void SteerViewer(float dt)
         {
+            // Preserve the dash impulse briefly before the viewer can turn back from the rim.
+            if (dashKnockback > 0)
+            {
+                dashKnockback -= dt;
+                return;
+            }
             Vector3 center = vacuumRoot.position-viewerDisc.position;
             Vector3 gap = hostDisc.position-viewerDisc.position;
             Vector3 pursuit = (gap+hostVelocity*Mathf.Lerp(.04f,.20f,rivalDifficulty)).normalized;
@@ -348,7 +354,7 @@ namespace ToyDash
             viewerVelocity = Vector3.MoveTowards(viewerVelocity,direction*(discSize*pace),dt*discSize*18);
         }
 
-        void ResolveVacuumContact()
+        void ResolveVacuumContact(bool rushing)
         {
             Vector3 gap = viewerDisc.position-hostDisc.position;
             float contact = discSize*(1+ViewerScale)*.5f;
@@ -372,6 +378,13 @@ namespace ToyDash
             recoilTime = Mathf.Lerp(.46f,.26f,rivalDifficulty);
             rebound = Quaternion.AngleAxis(dents%2 == 0 ? 23 : -23,Vector3.up)*normal;
             viewerVelocity += normal*Mathf.Max(0,discSize*4.2f-Vector3.Dot(viewerVelocity,normal));
+
+            if (rushing)
+            {
+                float direct = Mathf.InverseLerp(.6f,1f,Vector3.Dot(dashHeading,normal));
+                dashKnockback = direct*Mathf.Lerp(.46f,.32f,rivalDifficulty);
+                viewerVelocity += normal*(discSize*2.5f*direct);
+            }
 
             strength = Mathf.Max(.35f,strength);
             if (dents < 8)
@@ -574,7 +587,7 @@ namespace ToyDash
             }
             else DrawViewerName();
             if (duelAge < VacuumEntry) return;
-            DrawDuelRules(duelAge < VacuumStart);
+            if (vacuumResult == null) DrawDuelRules(duelAge < VacuumStart);
             if (duelAge < VacuumStart)
             {
                 DrawVacuumCountdown();
@@ -643,22 +656,21 @@ namespace ToyDash
                 Label(Box(-155,40,310,58),GameLanguage.T("Knock your opponent out of the ring!"),34,DuelCream,true);
                 Label(Box(147,43,218,54),GameLanguage.T("Viewer")+" · "+GameLanguage.T("Automatic"),24,new Color(1,.74f,.28f),true);
             }
-            void Medal(float x,float width,string result,Texture2D icon,string title,string reward,Color color)
+            void Medal(float x,float width,Texture2D icon,string title,string reward,Color color)
             {
-                bool selected=vacuumResult==result;
-                float y=(preparing ? 108 : 118)-(selected ? 7 : 0);
+                float y=preparing ? 108 : 118;
                 void Fill(float dy,float h,Color tint) => GUI.DrawTexture(Box(x,y+dy,width,h),
                     Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,tint,0,23*u);
                 Fill(0,79,DuelInk);
-                Fill(3,73,selected ? new Color(1,.68f,.05f) : new Color(.84f,.65f,.4f));
-                Fill(3,67,selected ? new Color(1,.87f,.35f) : DuelCream);
+                Fill(3,73,new Color(.84f,.65f,.4f));
+                Fill(3,67,DuelCream);
                 if (icon) GUI.DrawTexture(Box(x-19,y-4,78,78),icon,ScaleMode.ScaleToFit);
                 Label(Box(x+53,y+2,width-62,31),title,18,DuelInk);
                 Label(Box(x+53,y+29,width-62,38),reward,25,color);
             }
-            Medal(-344,239,"WIN",duelCup,GameLanguage.T("Knock the viewer out"),$"+{RingOutSheep} {GameLanguage.T("Sheep")}",new Color(.73f,.31f,.01f));
-            Medal(-72,194,"DRAW",duelHappy,GameLanguage.T("Stay inside")+$" {DuelDuration}s",$"+{DrawSheep} {GameLanguage.T("Sheep")}",new Color(.02f,.42f,.61f));
-            Medal(155,211,"LOSE",duelAngry,GameLanguage.T("Shepherdess out"),$"-{RingOutSheep} {GameLanguage.T("Sheep")}",new Color(.79f,.13f,.2f));
+            Medal(-344,239,duelCup,GameLanguage.T("Knock the viewer out"),$"+{RingOutSheep} {GameLanguage.T("Sheep")}",new Color(.73f,.31f,.01f));
+            Medal(-72,194,duelHappy,GameLanguage.T("Stay inside")+$" {DuelDuration}s",$"+{DrawSheep} {GameLanguage.T("Sheep")}",new Color(.02f,.42f,.61f));
+            Medal(155,211,duelAngry,GameLanguage.T("Shepherdess out"),$"-{RingOutSheep} {GameLanguage.T("Sheep")}",new Color(.79f,.13f,.2f));
         }
 
         void DrawVacuumCountdown()
@@ -751,51 +763,59 @@ namespace ToyDash
             void Panel(Rect rect, Color tint, float radius) =>
                 GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,tint,0,radius*u);
 
-            bool finished = vacuumResult != null;
+            if (vacuumResult != null)
+            {
+                int delta = Round.PreviewSheepDelta(duelPayout);
+                var accent = delta < 0 ? new Color(.79f,.10f,.16f) : delta > 0 ? new Color(.01f,.43f,.26f) : DuelInk;
+                left = Screen.width*.5f-275*u;
+                top = Screen.height*.12f;
+                Panel(Box(-5,-5,560,140),DuelInk,32);
+                Panel(Box(0,0,550,124),DuelCream,27);
+                Panel(Box(253,20,3,84),accent,1);
+                var label = new GUIStyle(GUI.skin.label) { font=GameLanguage.Font, fontStyle=FontStyle.Bold,
+                    alignment=TextAnchor.MiddleCenter, padding=new RectOffset(), wordWrap=false, fontSize=Mathf.RoundToInt(50*u) };
+                string verdict = vacuumResult=="WIN" ? GameLanguage.T("Win") : vacuumResult=="DRAW" ? GameLanguage.T("Draw") : GameLanguage.T("Defeat");
+                var title = Box(10,0,233,124);
+                var content = new GUIContent(verdict);
+                while (label.fontSize>9 && label.CalcSize(content).x>title.width) label.fontSize--;
+                label.normal.textColor = DuelInk;
+                GUI.Label(title,content,label);
+                if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
+                if (catchPortraits) GUI.DrawTextureWithTexCoords(Box(274,22,80,80),catchPortraits,new Rect(0,0,.5f,1));
+                label.normal.textColor = accent;
+                label.fontSize = Mathf.RoundToInt(80*u);
+                GUI.Label(Box(354,0,186,124),delta.ToString("+0;-0;0"),label);
+                return;
+            }
             var ink = DuelCream;
-            var gold = new Color(.74f,.32f,.01f);
             var coral = new Color(.83f,.13f,.19f);
             var clock = vacuumSeconds<=3 ? coral : new Color(.02f,.43f,.64f);
             var track = new Color(.83f,.77f,.64f);
             var style = new GUIStyle(GUI.skin.label) { fontStyle=FontStyle.Bold, alignment=TextAnchor.MiddleCenter,
                 padding=new RectOffset(), fontSize=Mathf.RoundToInt(34*u) };
-            Panel(Box(-3,-3,322,finished ? 73 : 91),DuelInk,23);
-            Panel(Box(0,0,316,finished ? 64 : 82),ink,20);
+            Panel(Box(-3,-3,322,91),DuelInk,23);
+            Panel(Box(0,0,316,82),ink,20);
             Panel(Box(157,14,2,36),track,1);
-            if (finished)
+            // Stopwatch and one segment per remaining second.
+            Panel(Box(31,12,12,5),clock,2);
+            Panel(Box(21,17,32,32),clock,16);
+            Panel(Box(25,21,24,24),ink,12);
+            Panel(Box(35,24,4,11),clock,2);
+            Panel(Box(35,31,10,4),clock,2);
+            style.normal.textColor = clock;
+            GUI.Label(Box(56,0,92,64),$"{Mathf.CeilToInt(vacuumSeconds):00}s",style);
+            float step = 280f/DuelDuration;
+            for (int i=0; i<DuelDuration; i++)
             {
-                style.normal.textColor = vacuumResult=="LOSE" ? coral : gold;
-                style.font=GameLanguage.Font; GUI.Label(Box(0,0,157,64),vacuumResult=="WIN" ? GameLanguage.T("Win") : vacuumResult=="DRAW" ? GameLanguage.T("Draw") : GameLanguage.T("Defeat"),style);
+                Rect segment = Box(20+i*step,61,step-4,8);
+                Panel(segment,track,3);
+                segment.width *= Mathf.Clamp01(vacuumSeconds-i);
+                if (segment.width>0) Panel(segment,clock,3);
             }
-            else
-            {
-                // Stopwatch and one segment per remaining second.
-                Panel(Box(31,12,12,5),clock,2);
-                Panel(Box(21,17,32,32),clock,16);
-                Panel(Box(25,21,24,24),ink,12);
-                Panel(Box(35,24,4,11),clock,2);
-                Panel(Box(35,31,10,4),clock,2);
-                style.normal.textColor = clock;
-                GUI.Label(Box(56,0,92,64),$"{Mathf.CeilToInt(vacuumSeconds):00}s",style);
-                float step = 280f/DuelDuration;
-                for (int i=0; i<DuelDuration; i++)
-                {
-                    Rect segment = Box(20+i*step,61,step-4,8);
-                    Panel(segment,track,3);
-                    segment.width *= Mathf.Clamp01(vacuumSeconds-i);
-                    if (segment.width>0) Panel(segment,clock,3);
-                }
-                style.font=GameLanguage.Font;
-                style.fontSize=Mathf.RoundToInt(24*u);
-                style.normal.textColor=DuelInk;
-                GUI.Label(Box(159,0,157,64),GameLanguage.T("Draw"),style);
-                return;
-            }
-            if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
-            if (catchPortraits) GUI.DrawTextureWithTexCoords(Box(174,7,50,50),catchPortraits,new Rect(0,0,.5f,1));
-            int delta = Round.PreviewSheepDelta(duelPayout);
-            style.normal.textColor = delta<0 ? coral : gold;
-            GUI.Label(Box(223,0,80,64),delta.ToString("+0;-0;+0"),style);
+            style.font=GameLanguage.Font;
+            style.fontSize=Mathf.RoundToInt(24*u);
+            style.normal.textColor=DuelInk;
+            GUI.Label(Box(159,0,157,64),GameLanguage.T("Draw"),style);
         }
     }
 }
