@@ -122,7 +122,14 @@ public static class ToyDashIntroSmoke
                        skin.sharedMaterials.Length!=(dressed?2:1))
                         throw new System.Exception("Unexpected follower outfit at "+now);
                 }
-                if(now>=29.5f && now<31.5f && !warningShot){warningShot=true; ScreenCapture.CaptureScreenshot("Logs/intro-warning.png");}
+                if(now>=29.5f && now<31.5f && !warningShot)
+                {
+                    if(!Panel("dialogue").gameObject.activeInHierarchy || !Panel("switchRoot").gameObject.activeInHierarchy ||
+                       Panel("advanceArea").gameObject.activeInHierarchy || Panel("marker").anchoredPosition.x>=0)
+                        throw new System.Exception("Missing automatic darkening warning");
+                    warningShot=true;
+                    ScreenCapture.CaptureScreenshot("Logs/intro-warning.png");
+                }
                 if(now>=31.5f && now<34)
                 {
                     var key=(UnityEngine.UI.Text)typeof(SheepHud).GetField("actionKey",Flags).GetValue(hud);
@@ -176,6 +183,8 @@ public static class ToyDashIntroSmoke
                     return;
                 }
                 if(now!=expected) throw new System.Exception($"Expected {expected}, got {now}");
+                if((now==27.5f || now==48.5f) && !Panel("advanceArea").gameObject.activeInHierarchy && Time.time<deadline)
+                    return;
                 VerifyCue(now);
                 if(now==41.8f) { approachFrame=-1; next=Time.time+.6f; }
                 if(now==41.8f || now==44)

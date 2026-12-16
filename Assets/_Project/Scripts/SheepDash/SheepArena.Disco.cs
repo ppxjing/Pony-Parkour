@@ -10,6 +10,7 @@ namespace ToyDash
         private DiscoStage disco;
         private ShepherdAnimator dancer;
         internal bool DiscoPlaying => disco;
+        private bool DiscoEncore => disco && disco.Encore;
         private float previousDistance;
         private int dancePlaces, danceRipples;
 
@@ -40,9 +41,11 @@ namespace ToyDash
             if (!view) view = Camera.main;
             if (!view) return;
             ResetKing();
+            LeaveToyStation();
             var origin = player.FootPosition;
             var stage = new GameObject("Wake Owner 67");
-            PositionConcert(stage.transform, origin);
+            var danceSpot = PositionConcert(stage.transform, origin);
+            player.TeleportAndReset(danceSpot, Quaternion.LookRotation(-stage.transform.forward), keepSpringShoes: true);
             disco = stage.AddComponent<DiscoStage>();
             dancePlaces = danceRipples = 0;
             if (orbit) previousDistance = orbit.DistanceOverride;
@@ -52,18 +55,18 @@ namespace ToyDash
                 roomMusic.mute = true;
             }
             discoHud = FindFirstObjectByType<SheepHud>();
-            disco.Begin(view, sheepModel, wildModelMaterial, discoHud);
+            disco.Begin(view, sheepModel, wildModelMaterial, ConstellationWool(wildModelMaterial), discoHud);
             if (discoHud) discoHud.BindDiscoReceipt(sender);
             FrameConcert();
             dancer = player.GetComponentInChildren<ShepherdAnimator>();
-            GiftRipple(origin, new Color(1,.2f,.78f));
+            GiftRipple(danceSpot, new Color(1,.2f,.78f));
         }
 
         private float concertDepth;
-        private void PositionConcert(Transform stage, Vector3 origin)
+        private Vector3 PositionConcert(Transform stage, Vector3 origin)
         {
             // Choose an open aisle once. Neither the towers nor the camera follow the player into furniture.
-            concertDepth = Mathf.Max(34f, 47f / view.aspect);
+            concertDepth = Mathf.Max(40f, 68f / view.aspect);
             var center = roomBounds.center;
             center.y = roomFloorY ?? origin.y;
             // Mesh-only props (books, shelves) can block the view without a physics collider.
@@ -78,6 +81,13 @@ namespace ToyDash
             }
             float best = float.MaxValue;
             var hits = new Collider[128];
+            var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
+            var bounds = playerCapsule.bounds;
+            float radius = bounds.extents.x;
+            float height = bounds.size.y;
+            // Keep the shepherdess in front of the landing effects, on the center runway.
+            const float runway = 7.8f;
+            Vector3 danceSpot = playerStart;
             for (int size=0;size<5;size++)
             {
                 float scale = .58f - .058f*size;
@@ -94,8 +104,8 @@ namespace ToyDash
                         for (int part=0; part<3 && cost<best;part++)
                         {
                             float length = (concertDepth-6)/2;
-                            var offset = part==0 ? new Vector3(0,12,-1) : new Vector3(0,11,-6-length*(part-.5f));
-                            var half = part==0 ? new Vector3(18,11.6f,5) : new Vector3(part==1?17:10,part==1?10.8f:7,length/2);
+                            var offset = part==0 ? new Vector3(0,16,2) : new Vector3(0,17,-6-length*(part-.5f));
+                            var half = part==0 ? new Vector3(36,15.6f,8) : new Vector3(part==1?30:15,part==1?16.8f:9,length/2);
                             int n = Physics.OverlapBoxNonAlloc(spot+aim*offset*scale,half*scale,hits,aim,
                                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                             for (int i=0;i<n;i++)
@@ -112,27 +122,50 @@ namespace ToyDash
                             Vector3 local = Quaternion.Inverse(aim)*(box.center-spot)/scale;
                             Vector3 ext = box.extents/scale;
                             if ((turn&1)!=0) (ext.x,ext.z)=(ext.z,ext.x);
-                            if (local.z-ext.z>2 || local.z+ext.z < -concertDepth) continue;
+                            if (local.z-ext.z>10 || local.z+ext.z < -concertDepth) continue;
                             float fraction = Mathf.Clamp01((local.z+ext.z+concertDepth)/(concertDepth-3));
-                            if (Mathf.Abs(local.x)-ext.x>17*fraction+.35f ||
-                                Mathf.Abs(local.y-10.6f)-ext.y>10.6f*fraction+.35f) continue;
+                            if (Mathf.Abs(local.x)-ext.x>36*fraction+.35f ||
+                                Mathf.Abs(local.y-17)-ext.y>17*fraction+.35f) continue;
                             cost+=120+Mathf.Min(100,box.size.sqrMagnitude);
                             if (cost>=best) break;
                         }
                         if (cost>=best) continue;
+                        var mark = spot - aim * Vector3.forward * (runway * scale);
+                        if (!NavMesh.SamplePosition(mark, out var floor, .45f, filter) ||
+                            Mathf.Abs(floor.position.y - center.y) > .25f) continue;
+                        var feet = floor.position + Vector3.up * .03f;
+                        var bottom = feet + Vector3.up * radius;
+                        var top = feet + Vector3.up * (height - radius);
+                        var cameraPoint = spot + aim * new Vector3(0,17,-concertDepth) * scale;
+                        int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, hits,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                        bool blocked = false;
+                        for (int i = 0; i < count; i++)
+                            if (!hits[i].transform.IsChildOf(player.transform)) { blocked = true; break; }
+                        if (blocked) continue;
+                        if (Physics.Linecast(cameraPoint, top, out var obstacle, Physics.DefaultRaycastLayers,
+                            QueryTriggerInteraction.Ignore) && !obstacle.transform.IsChildOf(player.transform)) continue;
                         best = cost;
+                        danceSpot = feet;
                         stage.SetPositionAndRotation(spot,aim);
                         stage.localScale = Vector3.one*scale;
                     }
                 }
             }
+            // If no aisle fits, anchor the runway to the known playable spawn.
+            if (best == float.MaxValue)
+            {
+                stage.localScale = Vector3.one * .35f;
+                stage.position = danceSpot + Vector3.forward * (runway * stage.localScale.x);
+            }
+            return danceSpot;
         }
 
         private void FrameConcert()
         {
             if (!orbit || usingClaw) return;
             var stage = disco.transform;
-            orbit.FrameConcert(stage.TransformPoint(disco.Kick,10.6f,0),stage.rotation,concertDepth*stage.localScale.x);
+            orbit.FrameConcert(stage.TransformPoint(disco.Kick,17,0),stage.rotation,concertDepth*stage.localScale.x);
             view.fieldOfView = BaseFov;
             if (discoHud) discoHud.PositionDiscoReceipt(disco.LeaderVisible
                 ? view.WorldToViewportPoint(disco.HeadAnchor) : default);
@@ -147,16 +180,23 @@ namespace ToyDash
         {
             if (!disco) return;
             PauseDisco(false);
-            if (!disco.Advance()) { LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot); StopDisco(); }
-            else FrameConcert();
-            if (!disco || !dancer || usingClaw || !player.enabled) return;
+            bool wasEncore = disco.Encore;
+            if (!disco.Advance())
+            {
+                LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot);
+                StopDisco();
+                return;
+            }
+            if (!disco.Encore) FrameConcert();
+            else if (!wasEncore) ReleaseConcertCamera();
+            if (!dancer || usingClaw || !player.enabled) return;
             if (!ManualBubbleFlight && Keyboard.current?.eKey.wasPressedThisFrame == true) dancer.ToggleDance();
             dancer.DanceSway = disco.Sway;
         }
 
         private void DrawDanceHint()
         {
-            if (!disco || !view || Time.timeScale <= 0 || Round.Status != RoundStatus.Playing ||
+            if (!disco || disco.Encore || !view || Time.timeScale <= 0 || Round.Status != RoundStatus.Playing ||
                 Event.current.type != EventType.Repaint) return;
             float h = Mathf.Min(Screen.width / 6f, Mathf.Clamp(Screen.height * .055f, 34, 62));
             var ink = new Color32(66, 44, 58, 255);
@@ -233,23 +273,27 @@ namespace ToyDash
             sheep.PreviousPosition = sheep.Agent.transform.position;
         }
 
+        private void ReleaseConcertCamera()
+        {
+            if (discoHud) discoHud.PositionDiscoReceipt(default);
+            if (!orbit || orbit.StageBlend <= 0) return;
+            orbit.DistanceOverride = previousDistance;
+            orbit.StageBlend = 0;
+            orbit.SnapToTarget();
+            if (view) view.fieldOfView = BaseFov;
+        }
+
         internal void StopDisco()
         {
             if (dancer && dancer.Dancing) dancer.ToggleDance();
             dancer = null;
-            if (discoHud) discoHud.PositionDiscoReceipt(default);
+            ReleaseConcertCamera();
             discoHud = null;
             if (!disco) return;
             LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot, interrupted: true);
             disco.Restore();
             Destroy(disco.gameObject);
             disco = null;
-            if (orbit)
-            {
-                orbit.DistanceOverride = previousDistance;
-                orbit.StageBlend = 0;
-                orbit.SnapToTarget();
-            }
             if (roomMusic) roomMusic.mute = roomWasMuted;
             foreach (var sheep in flock)
             {

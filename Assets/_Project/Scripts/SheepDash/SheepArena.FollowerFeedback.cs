@@ -303,7 +303,7 @@ namespace ToyDash
         private void UpdateFollowerFeedback()
         {
             var activeRound = IntroRound ?? Round;
-            bool active = activeRound.Status == RoundStatus.Playing && activeRound.Side == Polarity.Catch;
+            bool active = activeRound.Status == RoundStatus.Playing && (activeRound.Side == Polarity.Catch || DiscoEncore);
             foreach (Sheep sheep in flock)
                 if (sheep.Follows && knownFollowers.Add(sheep) && active)
                     SpawnCatchPop(sheep);

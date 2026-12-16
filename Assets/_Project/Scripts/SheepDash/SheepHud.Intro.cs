@@ -15,8 +15,9 @@ namespace ToyDash
             (21.5f,2,"Got one! It'll follow you now."),
             (23.5f,1,"One bump and it follows me? Really?"),
             (26,2,"One tiny detail..."),
-            (27.5f,2,"Angry sheep will charge at you!"),
-            (29.5f,0,""),
+            (27.5f,2,"See that bar? It shows how dark the flock is getting. When it gets high enough, the sheep will charge at you!"),
+            (29.5f,2,"Three seconds left! Run!"),
+            (31.5f,0,""),
             (34,2,"Harder hits cost you more sheep!"),
             (36,1,"You call that a little detail?!"),
             (38,2,"Relax! You've got a toy cannon."),
@@ -46,6 +47,13 @@ namespace ToyDash
         private RawImage hintFace;
         private Transform scoreHome, pkHome;
         private int scoreIndex, pkIndex;
+        private CanvasGroup meterDock, goalDock;
+        private float cueAge;
+        private const float WaveAt = 1.65f;
+        private bool ShowingMeter => Call[line].time == 27.5f;
+        private bool ShowingGoal => Call[line].time == 48.5f;
+        private bool CanAdvanceCall => Call[line].speaker != 0 && Call[line].time != 29.5f &&
+            (!ShowingMeter || cueAge >= WaveAt + .9f) && (!ShowingGoal || cueAge >= 1.85f);
 
         // Preserve the menu artwork's outlines and rounded caps at varying caption widths.
         private Image CallPlate(RectTransform root,string asset,float cap,float edge)
@@ -190,14 +198,14 @@ namespace ToyDash
             speech=Caption(dialogue,"",0,-9,638,29,CallInk);
             girl=CallPart<IntroArt>(introRoot,"Shepherdess",-480,-172,266,266);
             boss=CallPart<IntroArt>(introRoot,"Rancher",480,-172,266,266);
-            var top=Dock(introRoot,"Practice HUD",.5f,1);
             countPlate=(RectTransform)score.transform.parent;
             scoreHome=countPlate.parent;
             pkHome=pkBar.parent;
             scoreIndex=countPlate.GetSiblingIndex();
             pkIndex=pkBar.GetSiblingIndex();
-            countPlate.SetParent(top,false);
-            pkBar.SetParent(top,false);
+            goalDock=PracticeDock(countPlate);
+            meterDock=PracticeDock(pkBar);
+            switchRoot.gameObject.SetActive(false);
 
             BuildPracticePrompts();
             stationArrow=Badge(introRoot,"Arrow",0,0,36,54).rectTransform;
@@ -219,8 +227,9 @@ namespace ToyDash
         }
         private void AdvanceCall()
         {
-            if(!answered || hangingUp || Call[line].speaker==0) return;
+            if(!answered || hangingUp || !CanAdvanceCall) return;
             advanceArea.gameObject.SetActive(false);
+            cueAge=0;
             if(line+1<Call.Length) callTime=Call[++line].time;
             else callTime=59.1f;
         }
@@ -250,15 +259,44 @@ namespace ToyDash
         }
         private float NextIntroTime(float dt)
         {
-            // A spoken line only advances through the full-screen dialogue button.
+            // The rancher's warning runs on the same clock as the three-second switch.
             if(callTime>=59) return callTime+dt;
+            if(callTime>=29.5f && callTime<31.5f) return Mathf.Min(31.5f,callTime+2*dt/SheepRound.WarningSeconds);
             if(Call[line].speaker!=0) return callTime;
             if(callTime<17) return arena.IntroMoved ? 17 : 11;
             if(callTime<21.5f) return arena.IntroCaught ? 21.5f : 17;
-            if(callTime<31.5f) return Mathf.Min(31.5f,callTime+2*dt/SheepRound.WarningSeconds);
             if(callTime<34) return arena.IntroHitComplete ? 34 : Mathf.Min(33.9f,callTime+dt);
             if(!arena.IntroToyReady || arena.IntroShotDone) return 46.5f;
             return arena.IntroSeated ? 44 : 41.8f;
+        }
+
+        private CanvasGroup PracticeDock(RectTransform item)
+        {
+            var dock=Dock(introRoot,"Practice "+item.name,.5f,1);
+            item.SetParent(dock,false);
+            var group=dock.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts=false;
+            return group;
+        }
+
+        // Animate temporary parents so skipping mid-zoom leaves the gameplay prefab untouched.
+        private void FocusPracticeHud(CanvasGroup group, RectTransform item, bool meter)
+        {
+            var dock=(RectTransform)group.transform;
+            float age=cueAge;
+            float enter=Mathf.SmoothStep(0,1,(age-.22f)/.44f);
+            float back=Mathf.SmoothStep(0,1,(age-(meter?1.12f:1.35f))/.5f);
+            float focus=(meter?enter:1)*(1-back);
+            float flash=Mathf.Clamp01((age-(meter?1.62f:.35f))/.96f);
+            float pulse=Mathf.Sin(flash*Mathf.PI*3);
+            float zoom=meter ? Mathf.Lerp(1,1.3f,focus) :
+                Mathf.Lerp(Mathf.SmoothStep(.45f,2.05f,age/.36f),1,back);
+            float fit=introRoot.rect.width*.95f/(item.rect.width*item.localScale.x);
+            dock.localScale=Vector3.one*Mathf.Min(1280f/1678*zoom*(1+.045f*pulse*pulse),fit);
+            dock.anchoredPosition=Vector2.zero;
+            Vector2 center=introRoot.InverseTransformPoint(item.TransformPoint(item.rect.center));
+            dock.anchoredPosition=(introRoot.rect.center-center)*focus;
+            group.alpha=Mathf.SmoothStep(0,1,age/.2f)*(1-.45f*pulse*pulse);
         }
 
         private void TickIntro()
@@ -278,10 +316,11 @@ namespace ToyDash
             if(t>=59 && !hangingUp) { hangingUp=true; receiver.PlayOneShot(hangup); }
             if(t>=29.5f && !reversing) { reversing=true; receiver.PlayOneShot(reverse); }
             arena.ShowIntroScene(t);
-            while(line+1<Call.Length && t>=Call[line+1].time) line++;
+            while(line+1<Call.Length && t>=Call[line+1].time) { line++; cueAge=0; }
+            cueAge+=dt;
             var cue=Call[line];
             bool talking=answered && cue.speaker!=0 && !hangingUp;
-            advanceArea.gameObject.SetActive(talking);
+            advanceArea.gameObject.SetActive(talking && CanAdvanceCall);
             dialogue.gameObject.SetActive(talking);
             girl.gameObject.SetActive(talking && cue.speaker==1);
             boss.gameObject.SetActive(talking && cue.speaker==2);
@@ -294,14 +333,20 @@ namespace ToyDash
             night.color=new Color(.08f,.025f,.19f,!answered?.39f:0);
             var demo=arena.IntroRound;
             bool switchVisible=t>=29.5f && t<34;
-            pkBar.gameObject.SetActive(switchVisible);
-            if(switchVisible)
+            pkBar.gameObject.SetActive(ShowingMeter || switchVisible);
+            if(ShowingMeter)
             {
-                DrawPkBar(demo);
-                DrawSwitchHud(demo);
+                FocusPracticeHud(meterDock,pkBar,true);
+                if(cueAge>=WaveAt && demo.RunTotal==0)
+                    demo.ApplyPressure(SheepRound.PointerLimit*3/4,0);
+                // The existing wave reaches the divider after .32 s.
+                float travel=Mathf.SmoothStep(0,1,(cueAge-WaveAt-.32f)/.42f);
+                DrawPkBar(demo,Mathf.Lerp(.5f,demo.Meter,travel));
             }
+            else if(switchVisible) { DrawPkBar(demo); DrawSwitchHud(demo); }
             bool cannonPractice=t>=41.8f && t<51;
-            countPlate.gameObject.SetActive(t>=17 && t<23.5f || t>=29.5f && t<36 || cannonPractice);
+            countPlate.gameObject.SetActive(t>=17 && t<23.5f || t>=27.5f && t<36 || cannonPractice);
+            if(ShowingGoal) FocusPracticeHud(goalDock,countPlate,false);
             DrawFlockCount(demo);
             bool walking=t>=41.8f && t<46.5f && arena.IntroToyReady && !arena.IntroSeated && !arena.IntroAtToy;
             DrawPracticePrompts(t,walking);

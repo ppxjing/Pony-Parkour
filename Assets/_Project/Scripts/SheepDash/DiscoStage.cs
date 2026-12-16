@@ -29,7 +29,12 @@ namespace ToyDash
         private AudioSource song;
         private ParticleSystem confetti;
         private Color ambient;
+        private const float ShowSeconds = 12f, Duration = ShowSeconds * 2;
+        private const float OriginalScale = 3.94f, LeaderBoost = 1.5f;
+        private readonly Transform[] dancers = new Transform[2];
+        private readonly List<(Transform hoof, Quaternion rest, int sign)> hooves = new();
         private float age;
+        internal bool Encore => age >= ShowSeconds;
         private bool paused, restored, burst;
         public float Sway { get; private set; }
         public float Hop { get; private set; }
@@ -94,7 +99,7 @@ namespace ToyDash
             }
         }
 
-        internal void Begin(Camera lens, GameObject model, Material wool, SheepHud hud)
+        internal void Begin(Camera lens, GameObject model, Material wool, Material constellation, SheepHud hud)
         {
             ambient = RenderSettings.ambientLight;
             foreach (var lamp in FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -110,6 +115,7 @@ namespace ToyDash
             platform = Pivot(transform, "Brick turntable", Vector3.zero);
             BuildLeader();
             BuildFloor();
+            if (model && constellation) BuildDancers(model, constellation);
             lensView = lens;
             concert = Resources.Load<Shader>("ToyDash/Concert");
             BuildLights();
@@ -118,6 +124,7 @@ namespace ToyDash
             song.clip = Resources.Load<AudioClip>("ToyDash/SixSevenChorus") ?? Resources.Load<AudioClip>("ToyDash/WakeOwner");
             song.volume = .76f * HunterOrPrey.HunterSettings.Music;
             song.priority = 32;
+            song.loop = true;
             song.Play();
             AnimateStage();
         }
@@ -127,8 +134,8 @@ namespace ToyDash
 
         private void BuildLeader()
         {
-            var leader = Pivot(platform, "Leader", new(0,-.96f,0));
-            leader.localScale = Vector3.one * 3.94f;
+            var leader = Pivot(platform, "Leader", new(0,-.96f * LeaderBoost,0));
+            leader.localScale = Vector3.one * (OriginalScale * LeaderBoost);
             body = Pivot(leader, "Six Seven", new(0,2.8f,0));
             var loop = new Vector3[17];
             for (int i = 0; i < loop.Length; i++)
@@ -189,7 +196,7 @@ namespace ToyDash
             {
                 int side = i*2-1;
                 var tint = i == 0 ? ice : pink;
-                var tower = Pivot(platform,"Speaker",new(side*12.15f,0,-.35f));
+                var tower = Pivot(platform,"Speaker",new(side*15.5f,0,2));
                 tower.localScale = Vector3.one*2.32f;
                 speakers[i] = tower;
                 tower.localRotation = Quaternion.Euler(0,side*13,0);
@@ -216,7 +223,7 @@ namespace ToyDash
                 lamp.range = 4;
                 lamp.intensity = 1.25f;
             }
-            ball = Oval(platform,white,new(-13,18.35f,1),Vector3.one*6.5f);
+            ball = Oval(platform,white,new(-18,26,4),Vector3.one*6.5f);
             for (int j=0;j<7;j++)
                 for (int k=0;k<16;k++)
                 {
@@ -258,6 +265,37 @@ namespace ToyDash
         private Color flashTint;
         private float hit;
         internal float Kick => hit * Mathf.Sin(age*57)*.42f;
+
+        private static Renderer PlaceSheep(Transform seat, GameObject model, Material wool, float height)
+        {
+            var sheep = Instantiate(model, seat, false);
+            var animator = sheep.GetComponentInChildren<Animator>();
+            if (animator) animator.enabled = false;
+            var renderer = sheep.GetComponentInChildren<Renderer>();
+            renderer.sharedMaterial = wool;
+            var box = renderer.bounds;
+            float scale = height * seat.lossyScale.y / Mathf.Max(.001f, box.size.y);
+            var foot = new Vector3(box.center.x, box.min.y, box.center.z);
+            sheep.transform.localPosition = seat.InverseTransformVector(sheep.transform.position - foot) * scale;
+            sheep.transform.localScale *= scale;
+            return renderer;
+        }
+
+        private void BuildDancers(GameObject model, Material wool)
+        {
+            // Original standing height of 67, from the soles to the top stroke.
+            const float height = (2.8f + 2.14f - .475f) * OriginalScale;
+            for (int i = 0; i < dancers.Length; i++)
+            {
+                var seat = dancers[i] = Pivot(platform, "Constellation dancer", Vector3.zero);
+                if (PlaceSheep(seat, model, wool, height) is not SkinnedMeshRenderer skin) continue;
+                foreach (var bone in skin.bones)
+                {
+                    if (!bone || (bone.name != "Front_L" && bone.name != "Front_R")) continue;
+                    hooves.Add((bone, bone.localRotation, bone.name == "Front_L" ? 1 : -1));
+                }
+            }
+        }
 
         private void BuildShow(GameObject model, Material wool, SheepHud hud)
         {
@@ -301,19 +339,7 @@ namespace ToyDash
             for (int i=0;i<drops.Length;i++)
             {
                 var seat = drops[i] = Pivot(transform,"White sheep",Vector3.zero);
-                if (model && wool)
-                {
-                    var sheep = Instantiate(model,seat,false);
-                    var renderer = sheep.GetComponentInChildren<Renderer>();
-                    renderer.sharedMaterial = wool;
-                    var box = renderer.bounds;
-                    float scale = 2.15f*transform.lossyScale.x/Mathf.Max(.001f,box.size.y);
-                    sheep.transform.localScale *= scale;
-                    var foot = new Vector3(box.center.x,box.min.y,box.center.z);
-                    sheep.transform.localPosition = seat.InverseTransformVector(seat.position-foot)*scale;
-                    var animator = sheep.GetComponentInChildren<Animator>();
-                    if (animator) animator.enabled = false;
-                }
+                if (model && wool) PlaceSheep(seat, model, wool, 2.15f);
                 seat.gameObject.SetActive(false);
             }
         }
@@ -324,11 +350,12 @@ namespace ToyDash
 
         private void AnimateShow()
         {
-            while (nextCue<cues.Length && age>=cues[nextCue])
+            float offset = Encore ? ShowSeconds : 0;
+            while (nextCue<cues.Length && age>=offset+cues[nextCue])
             {
                 bool six = nextCue%2==0;
                 flashTint = six ? ice.color : pink.color;
-                float time = cues[nextCue++];
+                float time = offset+cues[nextCue++];
                 for (int j=0;j<6;j++)
                 {
                     int k = nextNote++%notes.Length;
@@ -337,7 +364,7 @@ namespace ToyDash
                     note.gameObject.SetActive(true);
                 }
             }
-            float elapsed = nextCue==0 ? 1 : age-cues[nextCue-1];
+            float elapsed = nextCue==0 ? 1 : age-offset-cues[nextCue-1];
             hit = Mathf.Exp(-elapsed*12);
             for (int i=0;i<rays.Length;i++)
             {
@@ -411,31 +438,34 @@ namespace ToyDash
 
         internal bool Advance()
         {
+            bool wasEncore = Encore;
             age += Time.deltaTime;
             if (song.isPlaying && song.time > 0 && Mathf.Abs(song.time-age) < .25f)
                 age = song.time;
+            // Replay the music cues only. Landings and rewards are once per gift.
+            if (!wasEncore && Encore) nextCue = 0;
             AnimateShow();
-            if (age >= 12) return false;
+            if (age >= Duration) return false;
             AnimateStage();
             return true;
         }
 
         private void AnimateStage()
         {
-            float night = Mathf.Clamp01((12-age)*2.5f);
+            float night = Mathf.Clamp01((Duration-age)*2.5f);
             RenderSettings.ambientLight = Color.Lerp(ambient,new Color(.045f,.02f,.16f) + flashTint * (hit*.32f),night);
             foreach (var (lamp,color) in daylight)
                 if (lamp) lamp.color = Color.Lerp(color,new Color(.13f,.06f,.36f) + flashTint * (hit*.58f),night);
-            float exit = Mathf.SmoothStep(0,1,(age-11.05f)/.66f);
-            float blast = Mathf.Clamp01((age-11.58f)/.42f);
+            float exit = Mathf.SmoothStep(0,1,(age-Duration+.4f)/.4f);
+            float blast = Mathf.Clamp01((age-Duration+.42f)/.42f);
             platform.localScale = Vector3.one*(1-exit);
             platform.localPosition = Vector3.up*10*exit;
             body.parent.localRotation = Quaternion.Euler(0,360*exit,0);
             platform.localRotation = Quaternion.Euler(0,0,42*exit*exit);
             platform.gameObject.SetActive(exit<.999f);
-            finale.localScale = Vector3.one*(exit*8+blast*92);
+            finale.localScale = Vector3.one*(exit*8+blast*26);
             finaleGlow.color = new Color(.45f,1,1,1-blast);
-            if (!exploded && age>=11.48f)
+            if (!exploded && age>=Duration-.52f)
             {
                 exploded = true;
                 confetti.transform.SetParent(transform,false);
@@ -451,19 +481,26 @@ namespace ToyDash
                 confetti.Emit(340);
             }
             Lift = Mathf.SmoothStep(0,1,(age-1.5f)*2) * night;
-            float phase = Mathf.Min(age,10.25f)*Mathf.PI*2;
+            float phase = age*Mathf.PI*2;
             float pulse = Mathf.Abs(Mathf.Sin(phase));
             Sway = Mathf.Sin(phase) * Lift;
-            Hop = age < 10 ? pulse * Lift * (age >= 8 ? 1.55f : .7f) : 0;
+            Hop = pulse * Lift * (age >= 8 && !Encore ? 1.55f : .7f);
             body.localPosition = new(.22f*Sway,2.8f+.22f*Hop,0);
             body.localRotation = Quaternion.Euler(0,12*Sway,-8*Sway);
             for (int i=0;i<2;i++)
             {
                 int side = i*2-1;
+                if (dancers[i])
+                {
+                    dancers[i].localPosition = new(side * 30.5f + Sway, 2 * Lift + 3 * Hop, 5);
+                    dancers[i].localRotation = Quaternion.Euler(-24 * Lift, 180 + side * 16 + 12 * Sway, 14 * Sway);
+                }
                 arms[i].localRotation = Quaternion.Euler(0,0,39*Sway+side*8);
                 shoes[i].localPosition = new(side*1.17f,.62f+.23f*Mathf.Max(0,Sway*side),0);
                 beams[i].localRotation = Quaternion.Euler(0,0,side*(35+23*Mathf.Sin(age*2.1f)));
             }
+            foreach (var (hoof, rest, sign) in hooves)
+                hoof.localRotation = Quaternion.Euler(0, 0, sign * 48 * Sway) * rest;
             ball.localRotation = Quaternion.Euler(0,age*105,0);
 
             for (int i=0;i<tiles.Length;i++)

@@ -223,9 +223,11 @@ namespace ToyDash
                 Combo = 0;
         }
 
-        public bool TryCatch()
+        public bool TryCatch() => TryCatch(false);
+
+        internal bool TryCatch(bool discoEncore)
         {
-            if (Status != RoundStatus.Playing || Side != Polarity.Catch)
+            if (Status != RoundStatus.Playing || (Side != Polarity.Catch && !discoEncore))
                 return false;
 
             return ChangeSheep(1);

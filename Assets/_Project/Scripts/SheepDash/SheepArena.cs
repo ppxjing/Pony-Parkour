@@ -470,6 +470,9 @@ namespace ToyDash
             Vector3 followTarget = feet;
             float leaderPadding = 0f;
             bool chasing = Round.Side == Polarity.Chase;
+            // The encore allows contact catches without changing polarity or PK totals.
+            bool encore = DiscoEncore;
+            bool canCatch = disco ? encore : !chasing;
             TickFlockPose(feet + Vector3.up * springLift, capsuleHeight);
             bool cloneTargetsChanged = RefreshPreyClones(chasing);
             jumpChecksRemaining = 3;
@@ -505,9 +508,9 @@ namespace ToyDash
             bool rescueActive = RescueActive();
             if (rescueWasActive && !rescueActive) rescueUntil = actionTime + 2f;
             rescueWasActive = rescueActive;
-            if (chasing && !frozen && (flipped || cloneTargetsChanged || actionTime >= nextAttackSelection))
+            if (chasing && !disco && !frozen && (flipped || cloneTargetsChanged || actionTime >= nextAttackSelection))
                 SelectAttackers(feet);
-            if (chasing && !crowded && !rescueActive && actionTime >= rescueUntil && needed <= 0 && Time.time >= nextPursuitReposition)
+            if (chasing && !disco && !crowded && !rescueActive && actionTime >= rescueUntil && needed <= 0 && Time.time >= nextPursuitReposition)
             {
                 nextPursuitReposition = Time.time + FrontReinforcementInterval;
                 RepositionTrailingSheep(feet, reinforceSides);
@@ -519,7 +522,7 @@ namespace ToyDash
                 SetParcelFrozen(sheep, frozen);
                 if (frozen) continue;
                 if (sheep.Trap == null) UpdateRageLook(sheep);
-                SetFollowerOutfit(sheep, sheep.Follows && !chasing);
+                SetFollowerOutfit(sheep, sheep.Follows && (!chasing || encore));
                 sheep.ApplyRoleScale(preyScaleWeight, Time.deltaTime);
                 UpdatePreyHorns(sheep);
                 if (sheep.Trap != null) continue;
@@ -541,12 +544,13 @@ namespace ToyDash
                 }
                 Vector3 offset = sheepPosition - feet;
                 bool follows = sheep.Follows;
-                Material eye = chasing ? redEye : follows ? teamEye : normalEye;
+                bool friendly = follows && (!chasing || encore);
+                Material eye = friendly ? teamEye : chasing ? redEye : normalEye;
                 foreach (Renderer renderer in sheep.Eyes)
                     if (renderer.sharedMaterial != eye) renderer.sharedMaterial = eye;
                 if (sheep.Model != null)
                 {
-                    Material appearance = chasing ? chaseModelMaterial : follows ? teamModelMaterial : wildModelMaterial;
+                    Material appearance = friendly ? teamModelMaterial : chasing ? chaseModelMaterial : wildModelMaterial;
                     if (sheep.NameTag) appearance = ViewerAppearance(sheep, appearance);
                     if (sheep.Model.sharedMaterial != appearance)
                         sheep.Model.sharedMaterial = appearance;
@@ -563,7 +567,7 @@ namespace ToyDash
                     sheep.PreviousPosition = sheepPosition;
                     continue;
                 }
-                bool eligible = chasing
+                bool eligible = !canCatch
                     ? !protectedByStation && actionTime >= starGuardUntil && preyClonePositions.Count == 0 && !disco && shieldSeconds <= 0 && shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep == king ? phase == Ram.Dash : sheep.CloseAttacker && actionTime >= sheep.RecoverUntil)
                     : !follows && !sheep.MustSeparate;
                 bool touching = eligible && IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius);
@@ -572,7 +576,7 @@ namespace ToyDash
                 if (touching || magnetCatch)
                 {
                     int beforeHit = Round.SheepCount;
-                    if (chasing && Round.TryTakeHit(sheep == king ? 5 : 1))
+                    if (!canCatch && Round.TryTakeHit(sheep == king ? 5 : 1))
                     {
                         Vector3 direction = Vector3.ProjectOnPlane(sheepPosition - sheep.PreviousPosition, Vector3.up).normalized;
                         if (sheep.JumpDuration <= 0f || direction == Vector3.zero)
@@ -593,7 +597,7 @@ namespace ToyDash
                         PlayContactFeedback(false, sheepPosition, false);
                         ShowContactFlash(sheepPosition, LastDamage);
                     }
-                    else if (!chasing && !follows && Round.TryCatch())
+                    else if (canCatch && !follows && Round.TryCatch(encore))
                     {
                         if (touching) ShowContactFlash(sheepPosition, 0);
 
@@ -652,7 +656,7 @@ namespace ToyDash
                 }
             }
             // All catch sources have scored. Only retire physical followers after the iteration.
-            if (!chasing && followers > MaxFollowers)
+            if (canCatch && followers > MaxFollowers)
                 TrimFlock(MaxFollowers, followersOnly: true);
             RefreshFollowerOrder();
             if (!frozen && !disco && flockFlight <= 0) SeparateGroundedSheep();

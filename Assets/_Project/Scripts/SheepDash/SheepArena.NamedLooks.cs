@@ -12,9 +12,12 @@ namespace ToyDash
         private Material fineryMaterial;
         private readonly System.Collections.Generic.Dictionary<Material, Material> constellationFleece = new();
 
-        private Material ViewerAppearance(Sheep sheep, Material original)
+        private Material ViewerAppearance(Sheep sheep, Material original) =>
+            ComboTier(sheep.NamedCount) == 3 ? ConstellationWool(original) : original;
+
+        private Material ConstellationWool(Material original)
         {
-            if (ComboTier(sheep.NamedCount) != 3 || !original) return original;
+            if (!original) return null;
             if (constellationFleece.TryGetValue(original, out var copy)) return copy;
             copy = new Material(Resources.Load<Shader>("ToyDash/ConstellationFleece"))
             {

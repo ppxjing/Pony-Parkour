@@ -686,10 +686,13 @@ if (!isActiveAndEnabled) return;
             else
                 Respawn();
         }
-        public void TeleportAndReset(Vector3 position, Quaternion rotation)
+        public void TeleportAndReset(Vector3 position, Quaternion rotation) =>
+            TeleportAndReset(position, rotation, keepSpringShoes: false);
+
+        internal void TeleportAndReset(Vector3 position, Quaternion rotation, bool keepSpringShoes)
         {
             ClearFootPress();
-            springShoesUntil = 0f;
+            if (!keepSpringShoes) springShoesUntil = 0f;
             springJumpActive = false;
             CancelSlip();
             ResetSprint();

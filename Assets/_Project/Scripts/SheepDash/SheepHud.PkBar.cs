@@ -77,12 +77,12 @@ namespace ToyDash
             }
         }
 
-        private void DrawPkBar(SheepRound r)
+        private void DrawPkBar(SheepRound r, float? animatedMeter = null)
         {
             float t=Time.time;
             // Use the same coordinate for the fill, pin and impact effects.
             const float travel = 430f; // Leave a narrow gap before the pulsing end portraits.
-            float x=Mathf.Lerp(-travel,travel,r.Meter);
+            float x=Mathf.Lerp(-travel,travel,animatedMeter ?? r.Meter);
             gradient.SetDivider(x);
             // Lift the pair clear of the portrait as the pin enters the last segment.
             float edge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(310,362,Mathf.Abs(x)));

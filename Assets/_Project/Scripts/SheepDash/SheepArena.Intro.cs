@@ -71,7 +71,7 @@ namespace ToyDash
             if(introStation && !station) ResetToyStation();
             introStation=station;
             bool practice=t>=11 && t<21.5f;
-            bool control=practice || t>=31.5f && t<34 || station;
+            bool control=practice || t>=29.5f && t<34 || station;
             orbit.IntroApproach=t>=38 && t<46.5f && !toySeated;
             orbit.enabled=control;
             if(IntroToyReady && (t>=38 && t<41.8f || arrived))
