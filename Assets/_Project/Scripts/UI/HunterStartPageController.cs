@@ -8,6 +8,23 @@ namespace HunterOrPrey
     // Only actions live here. All visuals and layout are serialized in the scene/prefab.
     public sealed class HunterStartPageController : MonoBehaviour
     {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void StartAtDisplayResolution()
+        {
+            if (Application.isBatchMode) return;
+            foreach (var arg in System.Environment.GetCommandLineArgs())
+                if (arg.Equals("-screen-width", System.StringComparison.OrdinalIgnoreCase) ||
+                    arg.Equals("-screen-height", System.StringComparison.OrdinalIgnoreCase) ||
+                    arg.Equals("-screen-fullscreen", System.StringComparison.OrdinalIgnoreCase)) return;
+
+            // Unity may restore a previous build's window size before loading the first scene.
+            var display = Screen.mainWindowDisplayInfo;
+            if (display.width > 0 && display.height > 0)
+                Screen.SetResolution(display.width, display.height, FullScreenMode.FullScreenWindow);
+        }
+#endif
+
         [SerializeField] private string gameplayScene = "ToyDash_Playtest";
         [SerializeField] private GameObject settingsPanel;
         [SerializeField] private GameObject quitConfirmation;
