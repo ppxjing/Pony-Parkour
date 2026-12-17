@@ -32,25 +32,36 @@ namespace ToyDash
         internal const int FlockS = 1, FlockM = 10, FlockIntermediate = 50, FlockL = 100, FlockUnitPrice = 10;
         internal int LastBatchSize { get; private set; }
         private const double StreakSeconds = 2;
-        internal int FlockProgress(int side)
+        internal int FlockProgress(int side, string viewerId)
         {
-            var streak = streaks[side];
+            if (!streaks.TryGetValue((side, viewerId), out var streak)) return 0;
             return Now - streak.At <= StreakSeconds ? streak.Count : 0;
         }
-        private readonly (double At, int Count)[] streaks = new (double, int)[2];
+        private readonly Dictionary<(int Side, string Viewer), (double At, int Count)> streaks = new();
+        private readonly List<(int Side, string Viewer)> expired = new();
+        private double nextCleanup;
         internal int DispatchCombo { get; private set; }
-        internal void ClearFlockStreaks() => Array.Clear(streaks, 0, streaks.Length);
+        internal void ClearFlockStreaks() => streaks.Clear();
 
-        // Count all viewers on each side before capacity splits a batch across waves.
-        private int FlockCombo(int slot, int count, double now)
+        // Count each viewer independently before capacity splits a batch across waves.
+        private int FlockCombo(int slot, int count, double now, string viewerId)
         {
             int units = slot switch { 5 or 6 => FlockS, 11 or 12 => FlockM, 15 or 16 => FlockL, _ => 0 };
             if (units == 0) return 0;
             int side = slot is 5 or 11 or 15 ? 0 : 1;
-            var prev = streaks[side];
+            if (string.IsNullOrWhiteSpace(viewerId)) return (int)Math.Min(FlockL, (long)units * count);
+            if (now >= nextCleanup)
+            {
+                foreach (var pair in streaks)
+                    if (now - pair.Value.At > StreakSeconds) expired.Add(pair.Key);
+                foreach (var key in expired) streaks.Remove(key);
+                expired.Clear();
+                nextCleanup = now + StreakSeconds;
+            }
+            streaks.TryGetValue((side, viewerId), out var prev);
             int carried = now - prev.At <= StreakSeconds ? prev.Count : 0;
             long total = carried + (long)units * count;
-            streaks[side] = (now, (int)(total % FlockL));
+            streaks[(side, viewerId)] = (now, (int)(total % FlockL));
             return (int)Math.Min(FlockL, total);
         }
         internal static string CinematicFile(int slot) => slot switch
@@ -246,7 +257,7 @@ namespace ToyDash
             var group = pending.Cinema?.Group(slot);
             var tail = group == null ? pending.Tail : group.Last?.Value;
             double arrived = Now;
-            int combo = FlockCombo(slot, count, arrived);
+            int combo = FlockCombo(slot, count, arrived, viewerId);
             // Merge only outstanding copies from an identified viewer.
             // Bubbles have a size cap.
             int cap = slot == BubbleSlot ? MaxBubbleCombo : int.MaxValue;

@@ -25,7 +25,7 @@ namespace ToyDash
             (38,2,"Relax! You've got a toy cannon."),
             (40.5f,1,"A cannon?!"),
             (41.8f,0,""),
-            (46.5f,2,"{0} cannon shots! Each shot adds {1} Purify points. Each black sheep hit adds {2} sheep to your flock."),
+            (46.5f,2,"{0} cannon shots! A shot that hits adds {1} Purify points. Each black sheep hit adds {2} sheep to your flock."),
             (48.5f,2,"Find all {0} sheep and you can clock out."),
             (51,1,"What if they all get away?"),
             (53,2,"Then you work for me forever."),

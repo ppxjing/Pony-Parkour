@@ -25,7 +25,6 @@ namespace ToyDash
         {
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || ToyAmmo <= 0) return false;
             if (--ToyAmmo == 0) ToyReload = 600;
-            ApplyPressure(0, CannonShotPoints);
             return true;
         }
 
@@ -34,12 +33,32 @@ namespace ToyDash
             if (Side == Polarity.Chase) ChaseCapacity = Math.Max(0, ChaseCapacity - count);
         }
 
-        public void ClearDarkSheep(int count)
+        // Weapon kills open temporary gaps. Gift reservations last for the whole chase.
+        private readonly System.Collections.Generic.Queue<(double time,int count)> respawns = new();
+        private double chaseTime;
+        private void ResetChasePopulation()
+        {
+            chaseTime=0;
+            respawns.Clear();
+            ChaseCapacity=ChaseSheepCount;
+        }
+
+        public bool ResolveCannonHit(int hits)
+        {
+            if (hits<=0 || Status!=RoundStatus.Playing || Side!=Polarity.Chase || ChaseCapacity==0) return false;
+            ClearDarkSheep(hits,CannonSheepPerHit);
+            ApplyPressure(0,CannonShotPoints);
+            return true;
+        }
+
+        public void ClearDarkSheep(int count,int sheepPerHit=1)
         {
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || count <= 0) return;
-            count = Math.Min(count, Math.Min(ChaseCapacity, MaxSheep - SheepCount));
+            count = Math.Min(count, ChaseCapacity);
+            if (count==0) return;
             ChaseCapacity -= count;
-            ChangeSheep(count);
+            respawns.Enqueue((chaseTime+1.5,count));
+            ChangeSheep((long)count*sheepPerHit);
         }
         public const float WarningSeconds = 3f;
         public float SwitchRemaining { get; private set; }
@@ -136,7 +155,7 @@ namespace ToyDash
                 if (Side == Polarity.Catch)
                 {
                     Purifications++;
-                    ChaseCapacity = ChaseSheepCount;
+                    ResetChasePopulation();
                 }
             }
             King = Side == Polarity.Chase && Darkness >= (King ? 3600 : MeterMax);
@@ -150,7 +169,7 @@ namespace ToyDash
 
             Score = 0;
             SettlementRemaining = 0;
-            ChaseCapacity = ChaseSheepCount;
+            ResetChasePopulation();
             ToyAmmo = CannonCapacity;
             ToyReload = 0;
             Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
@@ -226,6 +245,12 @@ namespace ToyDash
                     SwitchRemaining = SwitchFeedback = 0;
                     return;
                 }
+            }
+            if (Side==Polarity.Chase)
+            {
+                chaseTime+=elapsed;
+                while (respawns.Count>0 && respawns.Peek().time<=chaseTime)
+                    ChaseCapacity+=respawns.Dequeue().count;
             }
             if (ToyReload > 0)
             {

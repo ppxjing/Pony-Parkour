@@ -446,7 +446,7 @@ namespace ToyDash
             int target;
             if (lane >= 0 && lane < 4)
             {
-                int progress = giftQueue.FlockProgress(lane % 2);
+                int progress = giftQueue.FlockProgress(lane % 2, notice.id);
                 target = progress == 0 ? 0 : progress < ToyGiftQueue.FlockM ? ToyGiftQueue.FlockM :
                     progress < ToyGiftQueue.FlockIntermediate ? ToyGiftQueue.FlockIntermediate : ToyGiftQueue.FlockL;
                 if (target == card.nextTarget) return;

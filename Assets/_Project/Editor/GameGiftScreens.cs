@@ -533,13 +533,13 @@ public static class GameGiftScreens
         Check(board,"next-effect",save);
         Send(11,1,"Max");
         Invoke("RefreshReceipts",0f);
-        Expect("Eva",50);
+        Expect("Eva",10);
         Expect("Max",50);
-        Send(5,39,"Eva");
+        Send(5,49,"Eva");
         Invoke("RefreshReceipts",0f);
         Expect("Eva",100);
-        Expect("Max",100);
-        Check(board,"shared-combo",save);
+        Expect("Max",50);
+        Check(board,"personal-combo",save);
         Invoke("ClearReceipts");
         Send(2,30,"Sky");
         Send(3,10,"Ocean");
@@ -665,13 +665,19 @@ public static class GameGiftScreens
         for(int shot=1; shot<=5; shot++)
         {
             if(!cannon.UseToyShot()) throw new Exception("Cannon did not fire");
-            cannon.ClearDarkSheep(shot-1);
-            if(cannon.CatchTotal!=beforeShot+10*shot || cannon.CatchGiftScore!=0)
-                throw new Exception("Cannon points must count shots, independent of hits");
+            int hits=shot-1;
+            if(cannon.ResolveCannonHit(hits)!=(hits>0) ||
+                cannon.CatchTotal!=beforeShot+10*hits || cannon.CatchGiftScore!=0 ||
+                cannon.SheepCount!=SheepRound.StartingSheep+shot*hits/2)
+                throw new Exception("Cannon must reward each successful blast once and count individual sheep");
         }
-        if(cannon.UseToyShot() || cannon.CatchTotal!=beforeShot+50)
+        if(cannon.UseToyShot() || cannon.CatchTotal!=beforeShot+40)
             throw new Exception("Empty cannon awarded pressure");
-        log.WriteLine("Cannon passed: 10 per shot, zero to four hits, empty trigger, no gift score");
+        cannon.Tick(1f);
+        if(cannon.ChaseCapacity!=SheepRound.ChaseSheepCount-10) throw new Exception("Early respawn");
+        cannon.Tick(.5f);
+        if(cannon.ChaseCapacity!=SheepRound.ChaseSheepCount) throw new Exception("Missing respawn");
+        log.WriteLine("Cannon passed: miss 0, hits 10 per blast, sheep per hit, empty trigger, respawns");
         CheckDiceScores();
         var clawProbe = new GameObject("Claw limits");
         clawProbe.SetActive(false);

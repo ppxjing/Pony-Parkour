@@ -248,10 +248,10 @@ public static class ToyDashIntroSmoke
             if(!score.isActiveAndEnabled || score.text!=demo.SheepCount.ToString())
                 throw new System.Exception($"Missing or stale sheep count at {cue}, expected {demo.SheepCount}");
         }
-        if(cue>=46.5f ? gain<2 || gain>6 : gain!=(cue>=36 || cue>=21.5f && cue<31.5f ? 1 : 0))
+        if(cue>=46.5f ? gain<1 || gain>6 : gain!=(cue>=36 || cue>=21.5f && cue<31.5f ? 1 : 0))
             throw new System.Exception($"Unexpected flock at {cue}, gain={gain}");
         if(cue==46.5f) Record("Sheep recovered "+gain);
-        if(demo.ToyAmmo!=(cue<45.5f ? 5 : 4) || demo.CatchTotal!=(cue<36 ? 0 : SheepRound.WaterGunPoints)+(cue<45.5f ? 0 : SheepRound.CannonShotPoints))
+        if(demo.ToyAmmo!=(cue<45.5f ? 5 : 4) || demo.CatchTotal!=(cue<36 ? 0 : SheepRound.WaterGunPoints)+(cue<45.5f || gain==1 ? 0 : SheepRound.CannonShotPoints))
             throw new System.Exception("Missing toy demonstration at "+cue);
         var motor=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonMotor>();
         bool controls=cue==35.5f || cue>=11 && cue<21.5f || cue==41.8f;

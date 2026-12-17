@@ -16,10 +16,11 @@ namespace ToyDash
         private float lastWaterShot = float.NegativeInfinity;
         private float movementSpread, shotSpread;
         private float waterHitTime = float.NegativeInfinity;
-        private const float MaxShotSpread = 2.35f;
+        private const float MaxShotSpread = 6.5f;
+        private int waterTriggerFrame = -2;
 
         // Half-angle in degrees. The sight and the projectile sample the same cone.
-        private float WaterSpread => Mathf.Min(4f, movementSpread + shotSpread);
+        private float WaterSpread => Mathf.Min(8f, movementSpread + shotSpread);
 
         private void RecoverWaterAim(float dt)
         {
@@ -27,9 +28,11 @@ namespace ToyDash
             float moving = player.IsGrounded ? speed * (player.IsSprinting ? 1.65f : .85f) : 2.2f;
             movementSpread = Mathf.MoveTowards(movementSpread, moving,
                 dt * (moving > movementSpread ? 16f : 8f));
-            // Only charge the part of a frame after the initial bloom hold.
+            // Sustained fire keeps the full bloom between shots. Release to steady the gun.
+            if (waterTriggerFrame == Time.frameCount-1 && Mouse.current?.leftButton.isPressed == true &&
+                (!introPractice || introWaterHit < 0)) return;
             float recovery = Mathf.Clamp(Time.time - lastWaterShot - .09f, 0f, dt);
-            shotSpread = Mathf.MoveTowards(shotSpread, 0f, recovery * 4.8f);
+            shotSpread = Mathf.MoveTowards(shotSpread, 0f, recovery * 10f);
         }
 
         private Ray WaterAimRay()
@@ -44,6 +47,7 @@ namespace ToyDash
         private void HideWaterGun()
         {
             lastWaterShot = float.NegativeInfinity;
+            waterTriggerFrame = -2;
             waterHitTime = float.NegativeInfinity;
             movementSpread = shotSpread = 0;
             if (orbit) orbit.WaterAim = false;
@@ -143,7 +147,12 @@ namespace ToyDash
         private void TryFireWaterGun()
         {
             if (!sprayer || !sprayer.gameObject.activeSelf || !view || !orbit || !orbit.RocketClickAllowed ||
-                Time.time-lastWaterShot < WaterShotInterval || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
+                Mouse.current == null) return;
+            var trigger = Mouse.current.leftButton;
+            // Require a fresh press after a menu, cursor capture or weapon switch.
+            if (!trigger.wasPressedThisFrame && (!trigger.isPressed || waterTriggerFrame != Time.frameCount-1)) return;
+            waterTriggerFrame = Time.frameCount;
+            if (Time.time-lastWaterShot < WaterShotInterval) return;
             FireWaterGun(WaterAimRay());
         }
 
@@ -180,8 +189,8 @@ namespace ToyDash
             Vector3 at = jet.GetPoint(reach);
             // Resolve the shot before moving the barrel. Misses kick just like hits.
             lastWaterShot = Time.time;
-            shotSpread = Mathf.Min(MaxShotSpread,shotSpread + .95f);
-            orbit.KickWaterAim(.72f + .28f * shotSpread);
+            shotSpread = Mathf.Min(MaxShotSpread,shotSpread + .95f + .12f * shotSpread);
+            orbit.KickWaterAim(.72f + .28f * Mathf.Min(shotSpread,2.35f));
             PoseWaterRecoil(0);
             feedbackAudio.PlayOneShot(waterShot,.45f);
             StartCoroutine(SprayWater(waterMuzzle.position,at));
@@ -279,7 +288,7 @@ namespace ToyDash
             for(int i=0;i<4;i++)
             {
                 Vector2 d=i%2==0 ? Vector2.right : Vector2.up;
-                float length=(3f+hit)*scale;
+                float length=(3f+hit+3f*shotSpread/MaxShotSpread)*scale;
                 var p=center+d*((i<2 ? 1 : -1)*(gap+length));
                 Stroke(p,Vector2.one*scale+(length-scale)*d);
             }

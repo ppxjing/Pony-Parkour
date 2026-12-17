@@ -210,25 +210,34 @@ namespace ToyDash
             }
         }
 
-        void RunFromClaw(Sheep sheep, Vector3 position)
+        void RunFromAim(Sheep sheep, Vector3 position, Vector3 threat, bool cannon)
         {
             var agent=sheep.Agent;
             if(sheep.JumpDuration>0 || !agent.isOnNavMesh || agent.isOnOffMeshLink) return;
 
-            var away=Vector3.ProjectOnPlane(position-aimPoint,Vector3.up);
-            float warning=GrabRadius+1.5f;
-            bool nearby=away.sqrMagnitude<warning*warning;
-            // Interrupt a distant patrol when the claw sweeps over it.
+            var away=Vector3.ProjectOnPlane(position-threat,Vector3.up);
+            float warning=cannon ? PopRadius+1.5f : GrabRadius+1.5f;
+            bool nearby=(!cannon || toyAimValid || toyFlight>0) && away.sqrMagnitude<warning*warning;
+            // Interrupt a distant patrol when the reticle sweeps over it.
             float pending=sheep.NextPathUpdate-Time.time;
             if(pending>0 && (!nearby || pending<=.12f)) return;
             sheep.NextPathUpdate=Time.time+(nearby ? .10f : .30f);
             agent.isStopped=false;
             agent.autoBraking=false;
             agent.stoppingDistance=.05f;
-            if(!clawAcceleration.TryGetValue(agent,out float normalAcceleration))
-                clawAcceleration.Add(agent,normalAcceleration=agent.acceleration);
-            agent.acceleration=nearby ? normalAcceleration*2.2f : normalAcceleration;
-            agent.speed=SheepRunSpeed*(nearby ? 1.38f : .87f)*ActionGiftSpeed(sheep);
+            if(cannon)
+            {
+                // A centered shot can still land before a runner clears the blast.
+                float pace=PopRadius/ToyDuration*(nearby ? .78f : .44f);
+                agent.speed=pace*(introStation ? .42f : ActionGiftSpeed(sheep));
+            }
+            else
+            {
+                if(!clawAcceleration.TryGetValue(agent,out float normalAcceleration))
+                    clawAcceleration.Add(agent,normalAcceleration=agent.acceleration);
+                agent.acceleration=nearby ? normalAcceleration*2.2f : normalAcceleration;
+                agent.speed=SheepRunSpeed*(nearby ? 1.38f : .87f)*ActionGiftSpeed(sheep);
+            }
             if(!nearby && (agent.pathPending || (agent.hasPath && agent.remainingDistance>2 &&
                 agent.velocity.sqrMagnitude>.25f))) return;
 

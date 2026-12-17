@@ -407,7 +407,11 @@ namespace ToyDash
             {
                 if (Round.Status != RoundStatus.Paused && IntroRound == null) HideWaterGun();
                 if (IntroRound != null) TickIntroWater();
-                if (introStation) TickToyStation();
+                if (introStation)
+                {
+                    TickToyStation();
+                    if (toySeated) MoveCannonPracticeSheep();
+                }
                 if (Round.Status != RoundStatus.Paused) StopFlockPose();
                 return;
             }
@@ -506,7 +510,7 @@ namespace ToyDash
             }
             bool fleeTrain = chasing && trainRunning;
             if (fleeTrain && king != null && phase != Ram.Follow) FinishDash(true);
-            if (!fleeTrain && !frozen && !usingClaw && !disco && flockFlight <= 0) UpdateKing(feet);
+            if (!fleeTrain && !frozen && !usingClaw && !toySeated && !disco && flockFlight <= 0) UpdateKing(feet);
             if (flipped)
             {
                 foreach (var animal in flock)
@@ -520,9 +524,9 @@ namespace ToyDash
             bool rescueActive = RescueActive();
             if (rescueWasActive && !rescueActive) rescueUntil = actionTime + 2f;
             rescueWasActive = rescueActive;
-            if (chasing && !fleeTrain && !disco && !frozen && (flipped || cloneTargetsChanged || actionTime >= nextAttackSelection))
+            if (chasing && !toySeated && !fleeTrain && !disco && !frozen && (flipped || cloneTargetsChanged || actionTime >= nextAttackSelection))
                 SelectAttackers(feet);
-            if (chasing && !fleeTrain && !disco && !crowded && !rescueActive && actionTime >= rescueUntil && needed <= 0 && Time.time >= nextPursuitReposition)
+            if (chasing && !toySeated && !fleeTrain && !disco && !crowded && !rescueActive && actionTime >= rescueUntil && needed <= 0 && Time.time >= nextPursuitReposition)
             {
                 nextPursuitReposition = Time.time + FrontReinforcementInterval;
                 RepositionTrailingSheep(feet, reinforceSides);
@@ -547,10 +551,12 @@ namespace ToyDash
                     continue;
                 }
                 Vector3 sheepPosition = sheep.Agent.transform.position;
-                if (usingClaw && !driftingFlock.ContainsKey(sheep))
+                if ((usingClaw || (toySeated && !fleeTrain)) && !driftingFlock.ContainsKey(sheep))
                 {
-                    RunFromClaw(sheep, sheepPosition);
-                    AnimateSheep(sheep, false, true, true, SheepWalkSpeed, aimPoint);
+                    var threat = usingClaw ? aimPoint : CannonThreat;
+                    if (toySeated) ApplySheepAppearance(sheep,false,true);
+                    RunFromAim(sheep, sheepPosition, threat, toySeated);
+                    AnimateSheep(sheep, false, true, true, SheepWalkSpeed, threat);
                     sheep.PreviousPosition = sheepPosition;
                     continue;
                 }

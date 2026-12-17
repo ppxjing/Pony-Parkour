@@ -125,6 +125,27 @@ namespace ToyDash
                 player.TutorialMove=Vector2.zero;
         }
 
+        private void MoveCannonPracticeSheep()
+        {
+            GeometryUtility.CalculateFrustumPlanes(view,spawnViewPlanes);
+            foreach (var sheep in flock)
+            {
+                var agent=sheep.Agent;
+                if (!agent.enabled)
+                {
+                    var filter=new NavMeshQueryFilter { agentTypeID=agent.agentTypeID, areaMask=agent.areaMask };
+                    if (!NavMesh.SamplePosition(agent.transform.position,out var start,2,filter)) continue;
+                    agent.transform.position=start.position;
+                    agent.enabled=true;
+                    sheep.PreviousPosition=start.position;
+                }
+                var at=agent.transform.position;
+                RunFromAim(sheep,at,CannonThreat,true);
+                AnimateSheep(sheep,false,true,true,SheepWalkSpeed,CannonThreat);
+                sheep.PreviousPosition=at;
+            }
+        }
+
         private void FaceIntroFlock()
         {
             if(flock.Count==0) return;
@@ -268,7 +289,7 @@ namespace ToyDash
                 WorldFlipAge=Mathf.Min(2,WorldFlipAge+Time.deltaTime);
                 introHolding=t<38;
                 if(t<34) ChaseInIntro(feet);
-                else foreach(var sheep in flock) if(sheep.Animator) sheep.Animator.speed=0;
+                else if (!toySeated) foreach(var sheep in flock) if(sheep.Animator) sheep.Animator.speed=0;
             }
             previousPlayerFeet=feet;
             UpdateFollowerFeedback();
