@@ -24,47 +24,31 @@ namespace ToyDash
         private readonly RawImage[] finalScores = new RawImage[3];
         private readonly Receipt[] machineCards = new Receipt[3];
         private readonly Image[] machinePlates = new Image[3];
-        private static readonly int[] ReelFaces = { -600, -300, -200, 200, 300, 600 };
-        // Draw once when the machine leaves the queue. A resumed spin keeps its original faces.
+        private static readonly int[] ReelFaces = { -120, -45, -30, 30, 45, 120 };
+        private static readonly List<(int a, int b, int c)> OrdinarySpins = BuildOrdinarySpins();
+
+        private static List<(int, int, int)> BuildOrdinarySpins()
+        {
+            var spins = new List<(int, int, int)>();
+            foreach (int a in ReelFaces)
+            foreach (int b in ReelFaces)
+            foreach (int c in ReelFaces)
+                if (!(a == b && b == c) && Mathf.Abs(a + b + c) >= 105)
+                    spins.Add((a, b, c));
+            return spins;
+        }
+
+        // Six triples average 390, the other 114 outcomes average 3045/19.
+        // Weight them independently of the current lead for mean magnitude 200.
         private static void RollSlot(SlotMachine machine, SheepRound round)
         {
-            int direction = round.Side == Polarity.Catch ? 1 : -1;
-            long gap = round.PointsToSwitch;
-            bool flip = Random.Range(0, 2) == 1;
-            bool bonus = flip && Random.Range(0, 10) == 0;
-            bool triple = Random.Range(0, 3) == 0;
-            // If the target is unreachable, draw from the same fixed faces and keep the triple odds.
-            if (!TryRoll(true)) TryRoll(false);
+            if (Random.Range(0, 873) < 151)
+                machine.A = machine.B = machine.C = ReelFaces[Random.Range(0, ReelFaces.Length)];
+            else
+                (machine.A, machine.B, machine.C) = OrdinarySpins[Random.Range(0, OrdinarySpins.Count)];
             machine.Points = (machine.A + machine.B + machine.C) * (machine.Triple ? 2 : 1);
-
-            bool TryRoll(bool preferTarget)
-            {
-                int count = 0;
-                foreach (int a in ReelFaces)
-                foreach (int b in ReelFaces)
-                {
-                    // A temporary crossing would lock the mode before the last reel.
-                    if (gap > 0 && (a >= gap || a + b >= gap)) continue;
-                    foreach (int c in ReelFaces)
-                    {
-                        if ((a == b && b == c) != triple) continue;
-                        if (preferTarget)
-                        {
-                            int total = (a + b + c) * (triple ? 2 : 1);
-                            long margin = total - gap;
-                            if (flip != (margin >= 0)) continue;
-                            if (flip && !bonus && margin >= 200) continue;
-                            if (!flip && total < -600) continue;
-                        }
-                        if (Random.Range(0, ++count) != 0) continue;
-                        machine.A = direction * a;
-                        machine.B = direction * b;
-                        machine.C = direction * c;
-                    }
-                }
-                return count > 0;
-            }
         }
+
         private readonly RenderTexture[] cabinetFrames = new RenderTexture[3];
         private readonly Transform[] lambs = new Transform[3];
         private readonly GameObject[,] coats = new GameObject[3,2];

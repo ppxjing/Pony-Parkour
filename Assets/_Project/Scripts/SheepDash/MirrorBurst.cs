@@ -19,10 +19,28 @@ namespace ToyDash
         readonly List<Vector3> vertices = new List<Vector3>(6500);
         readonly List<Color32> colors = new List<Color32>(6500);
         readonly List<int> indices = new List<int>(6500);
-        readonly Vector3[,] history = new Vector3[3,16];
+        Vector3[,] history;
         static readonly Color Ice = new Color(.52f,.95f,1);
         static readonly Color Blue = new Color(.035f,.35f,1);
         static readonly Color Violet = new Color(.35f,.13f,1);
+
+        public void Register(int index, Transform actor)
+        {
+            if (!ghost) return;
+            for (int j=0;j<16;j++) history[index,j]=actor.position+Vector3.up*.85f;
+            foreach (var r in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var slots = r.sharedMaterials;
+                for (int i=0; i<slots.Length; ++i)
+                {
+                    if (!ghost.mainTexture && slots[i] && slots[i].HasProperty("_MainTex"))
+                        ghost.mainTexture = slots[i].GetTexture("_MainTex");
+                    slots[i] = ghost;
+                }
+                r.sharedMaterials = slots;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
 
         public void Setup(Camera camera, Transform[] actors, Vector3 start)
         {
@@ -37,21 +55,7 @@ namespace ToyDash
             up = cam.transform.up;
             normal = cam.transform.forward;
             ghost = new Material(echo);
-            foreach (var actor in actors)
-            foreach (var r in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                var slots = r.sharedMaterials;
-                for (int i=0; i<slots.Length; ++i)
-                {
-                    if (!ghost.mainTexture && slots[i] && slots[i].HasProperty("_MainTex"))
-                        ghost.mainTexture = slots[i].GetTexture("_MainTex");
-                    slots[i] = ghost;
-                }
-                r.sharedMaterials = slots;
-                r.shadowCastingMode = ShadowCastingMode.Off;
-            }
-            for (int i=0;i<3;i++)
-                for (int j=0;j<16;j++) history[i,j]=start+Vector3.up*.85f;
+            history = new Vector3[actors.Length,16];
             var holder = new GameObject("Prism trails");
             holder.transform.SetParent(transform,false);
             holder.transform.position = start;
@@ -173,16 +177,16 @@ namespace ToyDash
                 Ring(origin+Vector3.up*.055f,Vector3.right,Vector3.forward,
                     .35f+3.5f*(1-(1-wave)*(1-wave)),.022f,(1-wave)*Mathf.Clamp01(t*6));
             }
-            if(t>9.35f)
+            if(t>9.35f && t<10f)
                 Ring(Feet+Vector3.up*.08f,Vector3.right,Vector3.forward,
                      .25f+(10-t)*2.8f,.022f,Mathf.Sin((t-9.35f)*4.83f));
-            for(int i=0;i<3;i++)
+            for(int i=0;i<echoes.Length;i++)
             {
                 if(!echoes[i] || !echoes[i].gameObject.activeSelf) continue;
                 Vector3 head=echoes[i].position+Vector3.up*.85f;
                 for(int j=15;j>0;j--) history[i,j]=history[i,j-1];
                 history[i,0]=head;
-                float power=t<1.1f || t>9 ? 1 : .42f;
+                float power=t<1.1f || (t>9 && t<10) ? 1 : .42f;
                 for(int j=1;j<16;j++)
                 {
                     float s=1-j/16f;

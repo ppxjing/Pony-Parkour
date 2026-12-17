@@ -16,14 +16,14 @@ namespace ToyDash
         private void PullIntoParcel(Parcel box)
         {
             Sheep best = null;
-            const float radius = 24f;
+            const float radius = 32f;
             float nearest = float.PositiveInfinity;
             Vector3 center = Round.Side == Polarity.Chase ? player.FootPosition : box.Floor;
             foreach (var s in flock)
             {
                 if (s == king || s.HammerReserved || s.StarReserved || s.Follows || s.Trap != null || s.MagnetPull || s.BubbleBouncing ||
                     !s.Agent || !s.Agent.isOnNavMesh || s.Agent.isOnOffMeshLink || s.JumpDuration > 0 ||
-                    !s.Visual) continue;
+                    !s.Visual || !s.Visual.gameObject.activeSelf || clawLocks.Contains(s)) continue;
                 Vector3 delta = s.Agent.transform.position - center;
                 // Compare floors even when the full-flock bubble lifts the sheep and player.
                 if (driftingFlock.TryGetValue(s, out var drift))
@@ -34,6 +34,13 @@ namespace ToyDash
                 nearest = distance;
                 best = s;
             }
+            bool supplemental = best == null;
+            if (supplemental)
+            {
+                best = SpawnGiftSheep(box.Floor, Random.Range(3f, 8f));
+                // Temporary sheep belong to this box alone and never displace the live flock.
+                if (best != null) flock.Remove(best);
+            }
             if (best == null) { box.NextPull = box.GroundAge + .16f; return; }
             // Hand off only the selected sheep. Its visual starts at its airborne position.
             Vector3 origin = best.Visual.position;
@@ -43,20 +50,32 @@ namespace ToyDash
             best.Agent.isStopped = true;
             box.Root.name = "Occupied Parcel Trap";
             box.LastPull = box.Age;
-            box.NextPull += .10f;
+            box.NextPull += PullInterval;
             var flight = new ParcelFlight {
-                Animal = best, From = origin, To = box.Floor + Vector3.up*.55f,
+                Animal = best, Supplemental = supplemental, From = origin, To = box.Floor + Vector3.up*.55f,
                 Start = box.Age, ArcOffset = box.Flights.Count%2==0 ? 1.2f : -1.2f
             };
             box.Flights.Add(flight);
             StartParcelTrail(box,flight,false);
         }
 
-        private void BankParcelSheep(Parcel box, Sheep s)
+        private static void ScoreParcel(SheepRound round, Parcel box)
         {
-            if (!Round.TryCatch()) return;
-            box.Points++;
+            if (box.Open || box.Packed != ParcelCapacity) return;
+            box.Open = true;
+            int before = round.SheepCount;
+            round.ApplyGiftSheep(box.Packed);
+            box.Points = round.SheepCount - before;
             box.ScoreTime = box.Age;
+        }
+
+        private void DeliverParcelSheep(Sheep s)
+        {
+            if (Round.Side != Polarity.Catch)
+            {
+                ReleaseParcelSheep(s);
+                return;
+            }
             var filter = new NavMeshQueryFilter { agentTypeID=s.Agent.agentTypeID, areaMask=s.Agent.areaMask };
             if (NavMesh.SamplePosition(player.FootPosition,out var hit,2f,filter)) s.Agent.Warp(hit.position);
             ReleaseParcelSheep(s);
@@ -68,12 +87,14 @@ namespace ToyDash
 
         private void DispatchParcel(Parcel box, bool returnToGate)
         {
+            if (box.Open) return;
+            ScoreParcel(Round, box);
+            if (view) FlyGiftSheep(view.WorldToScreenPoint(box.Floor + Vector3.up), false, box.Points);
 #if UNITY_EDITOR
             LabBoxesSent++;
             LabPacked += box.Packed;
             if (box.Packed == 0) LabEmptyBoxes++;
 #endif
-            box.Open = true;
             box.Trigger = box.Age;
             box.ReturnToGate = returnToGate;
             if (returnToGate)
@@ -106,7 +127,7 @@ namespace ToyDash
                 var f = box.Flights[i];
                 f.Animal.Visual.gameObject.SetActive(false);
                 f.From = box.Floor + Vector3.up*2.5f + box.Facing*Vector3.right*((i%3-1)*.64f);
-                f.Start = box.Age + .12f + i*.052f;
+                f.Start = box.Age + .12f + i*ParcelLaunchInterval;
                 f.Settled = false;
                 StartParcelTrail(box,f,true);
             }
@@ -120,6 +141,7 @@ namespace ToyDash
             var feet = player.FootPosition;
             foreach (var flight in box.Flights)
             {
+                if (flight.Supplemental) continue;
                 SetParcelFrozen(flight.Animal,false);
                 var agent = flight.Animal.Agent;
                 int start = Random.Range(0,groundSpawnSites.Count);
@@ -161,7 +183,7 @@ namespace ToyDash
             float elapsed = box.Age - box.LastPull;
             float pop = box.Open ? box.SinceTrigger : box.GroundAge;
             float open = box.ReturnToGate ? 0 : box.Open ? 1 : 1-Mathf.SmoothStep(0,1,(elapsed-PullSeconds)/.22f);
-            if(!box.Open && (box.GroundAge<CollectionTime || box.Flights.Count==0)) open=1;
+            if(!box.Open && (box.GroundAge<CollectionTime || box.Flights.Count<ParcelCapacity)) open=1;
             if(box.ReturnToGate)
             {
                 float rise = Mathf.Clamp01((pop-.32f)/1.16f);
@@ -239,7 +261,8 @@ namespace ToyDash
                     Destroy(f.Trail.gameObject);
                     f.Trail=null;
                     f.Settled=true;
-                    if(box.Open) BankParcelSheep(box,s);
+                    if(box.Open && f.Supplemental) ReleaseParcelSheep(s);
+                    else if(box.Open) DeliverParcelSheep(s);
                     else
                     {
                         box.Packed++;

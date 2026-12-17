@@ -17,7 +17,6 @@ public static class GiftRankChecks
         var arena = host.AddComponent<SheepArena>();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         typeof(SheepHud).GetField("arena", flags).SetValue(hud, arena);
-        arena.Round.TryStart(0);
         var ledger = arena.Gifts;
         var leader = typeof(SheepGiftLedger).GetMethod("Leader", flags);
         long Score(int board)
@@ -30,13 +29,20 @@ public static class GiftRankChecks
             if (!hud.ReceiveLiveGift(command, count, "A", null, "a", paid:true))
                 throw new Exception("Rejected " + command);
         }
+        Send("StarBoost", 3);
+        Send("RageCell10", 2);
+        if (ledger.TotalCoins != 0) throw new Exception("Premature credit");
+        arena.Round.TryStart(0);
+        typeof(SheepHud).GetMethod("ApplyNextRoundCredits", flags).Invoke(hud, null);
+        if (Score(0) != 0 || Score(1) != 20 || Score(2) != 23)
+            throw new Exception("Incorrect carried gift ranks");
         for (int slot = 0; slot < ToyGiftQueue.Commands.Length; slot++)
         {
             ledger.Reset();
             string command = ToyGiftQueue.Commands[slot];
             int price = SheepHud.LabGiftPrice(slot) ?? 0;
-            bool both = slot is 2 or 3 or 14 or 22;
-            bool dark = slot is 4 or 6 or 8 or 12 or 16 or 17 or 19 or 20 or 21 or 26;
+            bool purify = slot is 5 or 7 or 11 or 14 or 15 or 25;
+            bool dark = slot is 6 or 8 or 12 or 14 or 16 or 19;
             if ((price == 0) != (slot is 0 or 10 or 18)) throw new Exception("Check pricing " + command);
             long before = hud.LabAccepted(slot);
             int copies = 0;
@@ -46,7 +52,7 @@ public static class GiftRankChecks
                 copies += count;
                 long expected = (long)price * copies;
                 if (ledger.TotalCoins != expected || hud.LabAccepted(slot) - before != copies ||
-                    Score(0) != (dark ? 0 : expected) || Score(1) != (dark || both ? expected : 0) ||
+                    Score(0) != (purify ? expected : 0) || Score(1) != (dark ? expected : 0) ||
                     Score(2) != expected)
                     throw new Exception($"Incorrect batch for {command} at {copies}");
             }
@@ -57,7 +63,7 @@ public static class GiftRankChecks
             log.WriteLine($"\t{Score(1)}");
             long paid = (long)price * copies;
             if (Score(2) != paid + 20 || ledger.TotalCoins != paid + 20 ||
-                Score(0) != (dark ? 0 : paid) + 10 || Score(1) != (dark || both ? paid : 0) + 10)
+                Score(0) != (purify ? paid : 0) + 10 || Score(1) != (dark ? paid : 0) + 10)
                 throw new Exception("Mixed total " + command);
         }
         UnityEngine.Object.DestroyImmediate(host);

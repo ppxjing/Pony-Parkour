@@ -225,6 +225,7 @@ namespace ToyDash
         }
         private void OnDestroy()
         {
+            if (arena) arena.Round.SheepCountChanged -= DrawFlockCount;
             if (arena) arena.GiftStarted -= TrackEffect;
             if (arena) arena.GiftStarted -= AdvanceReceipt;
             if (countdownInk) Destroy(countdownInk);
@@ -235,6 +236,7 @@ namespace ToyDash
             ReleaseRankAvatars();
             if (countFont) Destroy(countFont);
             ReleaseCallSlices();
+            if (callFont) Destroy(callFont);
             StopGiftVideo();
             ReleaseEndingFrame();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
@@ -261,6 +263,8 @@ namespace ToyDash
             if (!arena.StartRound(balance))
                 return;
 
+            walkSeconds = 0;
+            if (sprintReminder) sprintReminder.gameObject.SetActive(false);
             LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
             ApplyNextRoundCredits();
             ReleaseEndingFrame();

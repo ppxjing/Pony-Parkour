@@ -30,6 +30,13 @@ namespace ToyDash
             public string Name, Avatar, ViewerId;
         }
         internal const int FlockS = 1, FlockM = 10, FlockIntermediate = 50, FlockL = 100, FlockUnitPrice = 10;
+        internal int LastBatchSize { get; private set; }
+        private const double StreakSeconds = 2;
+        internal int FlockProgress(int side)
+        {
+            var streak = streaks[side];
+            return Now - streak.At <= StreakSeconds ? streak.Count : 0;
+        }
         private readonly (double At, int Count)[] streaks = new (double, int)[2];
         internal int DispatchCombo { get; private set; }
         internal void ClearFlockStreaks() => Array.Clear(streaks, 0, streaks.Length);
@@ -41,7 +48,7 @@ namespace ToyDash
             if (units == 0) return 0;
             int side = slot is 5 or 11 or 15 ? 0 : 1;
             var prev = streaks[side];
-            int carried = now - prev.At <= 2 ? prev.Count : 0;
+            int carried = now - prev.At <= StreakSeconds ? prev.Count : 0;
             long total = carried + (long)units * count;
             streaks[side] = (now, (int)(total % FlockL));
             return (int)Math.Min(FlockL, total);
@@ -248,8 +255,10 @@ namespace ToyDash
                 tail.Avatar == avatar && tail.Remaining <= cap - count && tail.Combo == combo)
             {
                 tail.Remaining += count;
+                LastBatchSize = tail.Remaining;
                 return true;
             }
+            LastBatchSize = count;
             var ticket = new Batch { Arrived = arrived, Slot = slot, Remaining = count, Combo = combo, Name = name, Avatar = avatar, ViewerId = viewerId };
             if (group != null) group.AddLast(ticket);
             else pending.Append(ticket);

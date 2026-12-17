@@ -36,7 +36,7 @@ def validate(rows):
         keys.add(key)
         for code, value in zip(CODES, row):
             for text in [value, display(value, code)]:
-                if re.search(r"[{}]", re.sub(r"\{[01]\}", "", text)):
+                if re.search(r"[{}]", re.sub(r"\{[012]\}", "", text)):
                     raise ValueError(f"Invalid format string {n} {code}")
                 if sorted(re.findall(r"\{\d+\}", text)) != sorted(re.findall(r"\{\d+\}", key)):
                     raise ValueError(f"Placeholder mismatch {n} {code}")

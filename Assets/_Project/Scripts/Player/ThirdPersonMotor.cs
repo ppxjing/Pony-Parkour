@@ -88,6 +88,16 @@ namespace Adventure.Player
             return springShoesUntil = Mathf.Max(Time.time, springShoesUntil) + seconds;
         }
 
+        internal bool WaterAiming { get; private set; }
+
+        // The orbit consumes this frame's mouse delta after movement in Update.
+        internal void SetWaterAim(bool aiming)
+        {
+            WaterAiming = aiming && !IsSlipping && !BananaAirborne && TrainFlip >= 1f;
+            if (WaterAiming && visuals && cameraTransform)
+                visuals.rotation = Quaternion.Euler(0,cameraTransform.eulerAngles.y,0);
+        }
+
         internal bool RocketEquipped { get; set; }
         internal Transform RocketVisuals => visuals;
         internal float RocketKick { get; set; }
@@ -97,6 +107,8 @@ namespace Adventure.Player
         /// <summary>Where the sprint trail is emitted, relative to Visuals (per-game override).</summary>
         public Vector3 SprintEffectOffset { get => sprintEffectOffset; set => sprintEffectOffset = value; }
         public bool IsSprinting => sprintRemaining > 0f;
+        internal bool WalkingThisFrame { get; private set; }
+        internal bool SprintingThisFrame { get; private set; }
         public float SprintRemaining => sprintRemaining;
         public float SprintCooldownRemaining => sprintCooldownRemaining;
         [Header("Jump and gravity")]
@@ -204,6 +216,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
 
         private void Update()
         {
+            WalkingThisFrame = SprintingThisFrame = false;
             float dt = Time.deltaTime;
             if (dt <= 0f || footSquashed) return;
             bool bananaAirborne = bananaSpinDuration > 0f;
@@ -241,7 +254,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                 Vector3.MoveTowards(horizontalVelocity, planarDesired, acceleration * speedMultiplier * dt);
             if (RocketEquipped && forward.sqrMagnitude > .001f)
                 visuals.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up));
-            else if (desired.sqrMagnitude > 0.001f)
+            else if (!WaterAiming && desired.sqrMagnitude > 0.001f)
                 visuals.rotation = Quaternion.RotateTowards(visuals.rotation, Quaternion.LookRotation(desired), turnSpeed * dt);
 
             if (bubbleFlight)
@@ -268,7 +281,9 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                     verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(gravity) * height);
                     jumpRequested = lastGrounded = float.NegativeInfinity;
                 }
-                verticalVelocity = Mathf.Max(verticalVelocity + gravity * dt, -terminalSpeed);
+                // Slow only the final train arc, leaving input, gifts and the round clock at normal speed.
+                float gravityScale = Time.time < trainSlowUntil ? .72f : 1f;
+                verticalVelocity = Mathf.Max(verticalVelocity + gravity * gravityScale * dt, -terminalSpeed);
             }
             if (bubbleFlight)
                 externalHorizontalVelocity = Vector3.MoveTowards(externalHorizontalVelocity, Vector3.zero, SwimRecoilDrag * dt);
@@ -289,6 +304,13 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             if (bubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
             var flags = controller.Move((horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
+            if (!TutorialMove.HasValue && stick.sqrMagnitude > .01f &&
+                Vector3.Dot(controller.velocity, planarDesired.normalized) > .1f)
+            {
+                SprintingThisFrame = IsSprinting && input.SprintHeld;
+                WalkingThisFrame = !IsSprinting && !input.SprintHeld && controller.isGrounded &&
+                    !bubbleFlight && !StarBoostActive && !PillowPressed && Time.time >= bananaUntil;
+            }
             if (standingTurntable != previousTurntable) turntableRideTime = 0f;
             if (previousTurntable != null && standingTurntable == null && verticalVelocity <= 0f)
                 externalHorizontalVelocity += Vector3.ProjectOnPlane(previousTurntable.GetTangentialVelocity(FootPosition), Vector3.up);
@@ -576,6 +598,40 @@ if (!isActiveAndEnabled) return;
         }
         internal Quaternion GiftFacing => visuals ? visuals.rotation : transform.rotation;
 
+        private float trainFlipStart, trainFlipDuration, trainSlowUntil;
+        internal float TrainFlip => trainFlipDuration > 0f
+            ? Mathf.SmoothStep(0f, 1f, (Time.time - trainFlipStart) / trainFlipDuration) : 1f;
+
+        internal Vector3 PredictTrainOffset(float seconds, float groundY)
+        {
+            // The same knockback decays much faster after landing. Use actual motion if a wall stopped us.
+            Vector3 actual = Vector3.ProjectOnPlane(controller.velocity, Vector3.up);
+            float speed = externalHorizontalVelocity.magnitude;
+            if (speed < .01f)
+                return Vector3.ClampMagnitude(actual, horizontalVelocity.magnitude) * seconds;
+            float g = Mathf.Abs(gravity);
+            float fall = Mathf.Max(0, FootPosition.y - groundY);
+            float flight = (verticalVelocity + Mathf.Sqrt(verticalVelocity * verticalVelocity + 2f * g * fall)) / g;
+            float air = Mathf.Min(seconds, Mathf.Min(speed, flight));
+            float ground = Mathf.Min(seconds - air, (speed - air) / 25f);
+            float distance = air * (speed - .5f * air) + ground * (speed - air - 12.5f * ground);
+            Vector3 prediction = horizontalVelocity * seconds + externalHorizontalVelocity.normalized * distance;
+            return Vector3.ClampMagnitude(prediction, actual.magnitude * seconds);
+        }
+
+        internal bool TryReceiveTrainHit(Vector3 push, float height, bool finale)
+        {
+            if (!TryReceiveGiftGust(push, height)) return false;
+            trainFlipStart = Time.time;
+            if (finale && height > .5f)
+            {
+                verticalVelocity *= Mathf.Sqrt(.72f);
+                trainSlowUntil = Time.time + verticalVelocity / (.72f * Mathf.Abs(gravity));
+            }
+            trainFlipDuration = Mathf.Min(finale ? 1.04f : .65f, 1.9f * Mathf.Sqrt(2f * height / Mathf.Abs(gravity)));
+            return true;
+        }
+
         internal bool TryReceiveGiftGust(Vector3 direction, float height)
         {
             if (!isActiveAndEnabled || controller == null || !controller.enabled) return false;
@@ -622,6 +678,7 @@ if (!isActiveAndEnabled) return;
 
         private void CancelSlip()
         {
+            trainFlipDuration = trainSlowUntil = 0;
             if (bananaSpinDuration > 0f && visuals) visuals.rotation = bananaFacing;
             bananaSpinDuration = 0f;
             bananaUntil = 0f;

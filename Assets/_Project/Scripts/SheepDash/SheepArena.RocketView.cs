@@ -52,6 +52,9 @@ namespace ToyDash
             if (orbit.enabled) orbit.SnapToTarget();
         }
 
+        private static Vector3 RocketSheepCenter(Sheep sheep) =>
+            sheep.Visual.position + Vector3.up * (.34f * sheep.Size);
+
         private Vector3 RocketAim()
         {
             Ray ray = view.ViewportPointToRay(new Vector3(.5f,.5f,0));
@@ -67,7 +70,7 @@ namespace ToyDash
             foreach (var sheep in flock)
             {
                 if (sheep.Follows || sheep.Trap != null || sheep == king) continue;
-                Vector3 center = sheep.Visual.position + Vector3.up * (.34f*sheep.Size);
+                Vector3 center = RocketSheepCenter(sheep);
                 float along = Vector3.Dot(center-ray.origin,ray.direction);
                 if (along <= 0 || along >= distance) continue;
                 if ((ray.GetPoint(along)-center).sqrMagnitude <= .19f*sheep.Size*sheep.Size)

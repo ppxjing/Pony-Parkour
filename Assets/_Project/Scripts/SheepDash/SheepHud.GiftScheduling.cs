@@ -27,20 +27,6 @@ namespace ToyDash
 
         internal bool TrainsBusy => trainGifts.Count > 0 || spectacle.Exists(g => g.Slot == 17);
 
-        // The next intro pauses gameplay, so wait until all three engines have departed.
-        private bool TrainIntroBlocked()
-        {
-            if (trainGifts.Count > 0) return true;
-            int active = 0;
-            foreach (var gift in spectacle)
-            {
-                if (gift.Slot != 17) continue;
-                if (gift.Age < TrainWarning + (gift.Trains.Length - 1) * TrainStagger) return true;
-                active++;
-            }
-            return active >= MaxTrainGroups;
-        }
-
         internal bool ConflictsWithGift(int slot)
         {
             if (!view || !player || MiniGame || PremiumActive) return true;
@@ -52,7 +38,7 @@ namespace ToyDash
                 HairDryerSlot => Drying,
                 BubbleSlot => ShieldedByBubble || DiscoPlaying,
                 PalmSlot => pendingPalms >= 4 || OwnerBusy || DiscoPlaying,
-                17 => TrainIntroBlocked(),
+                17 => TrainsBusy,
                 _ => false
             };
         }
@@ -186,7 +172,8 @@ namespace ToyDash
 #endif
             if (presentedSlot >= 0 || reservedExclusive >= 0) return;
             bool vacuum = giftQueue.Pending[VacuumSlot] > 0;
-            bool claw = cinematicGifts.WaitingAtPrice(ClawSlot) > 0;
+            // Flock intros share the claw's price. Only a real claw can take the reservation.
+            bool claw = Staged(ClawSlot);
             bool owner = cinematicGifts.WaitingAtPrice(19) > 0;
             // Rotate under sustained traffic. Both owner gifts share the same FIFO price group.
             if (lastExclusive == VacuumSlot && claw) reservedExclusive = ClawSlot;

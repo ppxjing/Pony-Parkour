@@ -19,11 +19,13 @@ namespace ToyDash
             (29.5f,2,"Three seconds left! Run!"),
             (31.5f,0,""),
             (34,2,"Harder hits cost you more sheep!"),
+            (35,2,"Left-click to fire your water gun! Each black sheep you hit adds {0} Purify point."),
+            (35.5f,0,""),
             (36,1,"You call that a little detail?!"),
             (38,2,"Relax! You've got a toy cannon."),
             (40.5f,1,"A cannon?!"),
             (41.8f,0,""),
-            (46.5f,2,"Only five shots. Make them count!"),
+            (46.5f,2,"{0} cannon shots! Each shot adds {1} Purify points. Each black sheep hit adds {2} sheep to your flock."),
             (48.5f,2,"Find all {0} sheep and you can clock out."),
             (51,1,"What if they all get away?"),
             (53,2,"Then you work for me forever."),
@@ -119,9 +121,9 @@ namespace ToyDash
             return panel.rectTransform;
         }
         private RectTransform primaryPrompt, sprintPrompt;
-        private RectTransform PracticePrompt(out RawImage face,out Text keyText,out Text description)
+        private RectTransform PracticePrompt(Transform parent,out RawImage face,out Text keyText,out Text description)
         {
-            var bar=Group(hintBar,"Practice prompt",0,0,440,96);
+            var bar=Group(parent,"Practice prompt",0,0,440,96);
             Sticker(bar,46,0,8,428,109);
             face=Badge(bar,"ModeSheep",-195,0,91,91);
             var key=CallPart<Image>(bar,"Key",-90,-6,106,48);
@@ -136,11 +138,46 @@ namespace ToyDash
         {
             hintBar=Group(introRoot,"Practice prompts",0,83,440,96);
             hintBar.anchorMin=hintBar.anchorMax=new Vector2(.5f,0);
-            primaryPrompt=PracticePrompt(out hintFace,out actionKey,out hint);
-            sprintPrompt=PracticePrompt(out var face,out var key,out var description);
+            primaryPrompt=PracticePrompt(hintBar,out hintFace,out actionKey,out hint);
+            sprintPrompt=BuildSprintPrompt(hintBar,"Hold to sprint into a sheep");
+        }
+
+        private RectTransform BuildSprintPrompt(Transform parent,string tip)
+        {
+            var prompt=PracticePrompt(parent,out var face,out var key,out var description);
             face.uvRect=new Rect(0,0,.5f,1);
             key.text="Shift";
-            description.text=GameLanguage.T("Hold to sprint into a sheep");
+            description.text=GameLanguage.T(tip);
+            return prompt;
+        }
+
+        private const float SprintReminderDelay = 10f;
+        private double walkSeconds;
+        private RectTransform sprintReminder;
+
+        private void UpdateSprintReminder(RoundStatus status)
+        {
+            var motor = arena.PlayerMotor;
+            bool playing = status == RoundStatus.Playing && !CinematicPlaying && gameplay.activeSelf &&
+                motor && motor.isActiveAndEnabled && Time.deltaTime > 0;
+            DrawSprintReminder(playing, playing && motor.WalkingThisFrame, playing && motor.SprintingThisFrame, Time.deltaTime);
+        }
+
+        private void DrawSprintReminder(bool playing, bool walking, bool sprinting, float dt)
+        {
+            // Once visible, keep the reminder latched through stops until a real sprint.
+            if (sprinting) walkSeconds = 0;
+            else if (walkSeconds < SprintReminderDelay)
+                walkSeconds = walking ? walkSeconds + dt : 0;
+            bool show = playing && walkSeconds >= SprintReminderDelay;
+            if (show && !sprintReminder)
+            {
+                sprintReminder = BuildSprintPrompt(gameplay.transform, "Sprint");
+                sprintReminder.anchorMin = sprintReminder.anchorMax = new Vector2(.5f, 0);
+                sprintReminder.anchoredPosition = new Vector2(0, 83);
+            }
+            if (sprintReminder && sprintReminder.gameObject.activeSelf != show)
+                sprintReminder.gameObject.SetActive(show);
         }
 
         private void DrawPracticePrompts(float t,bool walking)
@@ -154,6 +191,7 @@ namespace ToyDash
             string key="",tip="";
             if(practice) (key,tip)=("WASD","Move");
             else if(t>=31.5f && t<34) (key,tip)=("Shift","Hold to sprint and dodge");
+            else if(t>=35.5f && t<36) (key,tip)=(GameLanguage.T("Mouse"),"Click the left mouse button");
             else if(walking) (key,tip)=("Space","Jump onto the cannon box");
             hintBar.gameObject.SetActive(tip.Length>0);
             hintFace.uvRect=new Rect(t>=31.5f?.5f:0,0,.5f,1);
@@ -253,7 +291,6 @@ namespace ToyDash
             Destroy(introRoot.gameObject);
             introRoot=null;
             ReleaseCallSlices();
-            Destroy(callFont);
             Destroy(ringTone); Destroy(connect); Destroy(hangup); Destroy(reverse);
             arena.CloseIntro();
         }
@@ -266,6 +303,7 @@ namespace ToyDash
             if(callTime<17) return arena.IntroMoved ? 17 : 11;
             if(callTime<21.5f) return arena.IntroCaught ? 21.5f : 17;
             if(callTime<34) return arena.IntroHitComplete ? 34 : Mathf.Min(33.9f,callTime+dt);
+            if(callTime<36) return arena.IntroWaterDone ? 36 : 35.5f;
             if(!arena.IntroToyReady || arena.IntroShotDone) return 46.5f;
             return arena.IntroSeated ? 44 : 41.8f;
         }
@@ -333,7 +371,9 @@ namespace ToyDash
             night.color=new Color(.08f,.025f,.19f,!answered?.39f:0);
             var demo=arena.IntroRound;
             bool switchVisible=t>=29.5f && t<34;
-            pkBar.gameObject.SetActive(ShowingMeter || switchVisible);
+            bool weaponMeter=t>=35 && t<38 || t>=41.8f && t<48.5f;
+            pkBar.gameObject.SetActive(ShowingMeter || switchVisible || weaponMeter);
+            DrawPracticeFlight();
             if(ShowingMeter)
             {
                 FocusPracticeHud(meterDock,pkBar,true);
@@ -344,6 +384,7 @@ namespace ToyDash
                 DrawPkBar(demo,travel);
             }
             else if(switchVisible) { DrawPkBar(demo); DrawSwitchHud(demo); }
+            else if(weaponMeter) DrawPkBar(demo);
             bool cannonPractice=t>=41.8f && t<51;
             countPlate.gameObject.SetActive(t>=17 && t<23.5f || t>=27.5f && t<36 || cannonPractice);
             if(ShowingGoal) FocusPracticeHud(goalDock,countPlate,false);

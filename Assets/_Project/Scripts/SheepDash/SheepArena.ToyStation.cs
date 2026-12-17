@@ -274,9 +274,10 @@ namespace ToyDash
             float fade = toyImpact != null && toyImpact.Root.gameObject.activeSelf
                 ? Mathf.SmoothStep(0,1,(toyImpact.Age-.15f)/.16f) : 1;
             ShowLandingGuide(toyCircle, hit.point, hit.normal, new Color(.07f,.93f,1f), ready ? fade : 0);
-            if (!ready || (introStation && StationRound.ToyAmmo<5)) return;
+            if (!ready || (introStation && StationRound.ToyAmmo<SheepRound.CannonCapacity)) return;
             toyAim = hit.point;
             if (!orbit.RocketClickAllowed || mouse == null || !mouse.leftButton.wasPressedThisFrame || !StationRound.UseToyShot()) return;
+            ShowWeaponPressure(view.WorldToScreenPoint(toyAim), SheepRound.CannonShotPoints);
             toyStart = eye + rotation * new Vector3(0,-.24f,.84f);
             toyEnd = toyAim;
             toyFlight = ToyDuration;
@@ -318,7 +319,7 @@ namespace ToyDash
                 for (int i=flock.Count-1; i>=0 && cleared < limit; i--)
                 {
                     var sheep = flock[i];
-                    if (sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing ||
+                    if (sheep.Boosted || sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing ||
                         driftingFlock.ContainsKey(sheep) || clawLocks.Contains(sheep) ||
                         !sheep.Visual.gameObject.activeSelf) continue;
                     Vector3 at = sheep.Agent.transform.position;
@@ -329,7 +330,7 @@ namespace ToyDash
                     LaunchDefeatedSheep(sheep, toyEnd);
                     cleared++;
                 }
-                StationRound.ClearDarkSheep(cleared);
+                StationRound.ClearDarkSheep(cleared * SheepRound.CannonSheepPerHit);
             }
             PlayRocketImpact(toyImpact, cleared, false, false);
             DrawRocketImpact(toyImpact, .18f, false, 0, PopRadius);
@@ -368,7 +369,7 @@ namespace ToyDash
             }
 
             int left = Mathf.CeilToInt((float)StationRound.ToyReload);
-            string ammo = left > 0 ? $"{left/60:00}:{left%60:00}" : $"{StationRound.ToyAmmo}/5";
+            string ammo = left > 0 ? $"{left/60:00}:{left%60:00}" : $"{StationRound.ToyAmmo}/{SheepRound.CannonCapacity}";
             if (toySeated)
             {
                 float d = h*(.5f + .28f*RocketPunch);

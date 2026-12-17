@@ -34,6 +34,7 @@ namespace ToyDash
         }
         static int selected;
         internal static bool English => selected == 0;
+        internal static bool Burmese => codes != null && codes[selected] == "my";
         internal static bool RightToLeft => codes != null && codes[selected] is "ar" or "he";
         internal static Font Font => font;
 
@@ -74,8 +75,34 @@ namespace ToyDash
             {
                 var cells=rows[i].Split('\t');
                 string key=cells[0], value=cells[selected];
-                if(key.Contains("{0}"))
-                    value=key.Contains("{1}") ? string.Format(value,SheepRound.TargetScore,SheepRound.MaxSheep) : string.Format(value,SheepRound.MaxSheep);
+                // Only static round goals can be formatted at load time. Rewards depend on the current flock.
+                if(key=="{0} of our {1} sheep got loose!")
+                    value=string.Format(value,SheepRound.TargetScore,SheepRound.MaxSheep);
+                else if(key=="Bring all {0} sheep home!" || key=="Countdown stops below {0} sheep" ||
+                        key=="Find all {0} sheep and you can clock out.")
+                    value=string.Format(value,SheepRound.MaxSheep);
+                bool cannon=key=="{0} cannon shots! Each shot adds {1} Purify points. Each black sheep hit adds {2} sheep to your flock.";
+                if(cannon || key=="Left-click to fire your water gun! Each black sheep you hit adds {0} Purify point.")
+                {
+                    value=cannon ? string.Format(value,SheepRound.CannonCapacity,SheepRound.CannonShotPoints,SheepRound.CannonSheepPerHit)
+                        : string.Format(value,SheepRound.WaterGunPoints);
+                    // Legacy Text wraps the pre-shaped RTL string left to right.
+                    // Keep the instruction above the reward instead of reversing the two sentences.
+                    if (codes[selected] is "ar" or "he")
+                    {
+                        var sentences=value.Split(new[]{" !"},StringSplitOptions.None);
+                        Array.Reverse(sentences);
+                        value="!"+string.Join("\n!",sentences);
+                        value=value.Replace("\n!.","\n.");
+                    }
+                    else if (cannon && (codes[selected] is "zh-CN" or "zh-TW"))
+                        value=value.Replace("。","。\n");
+                    else if (!cannon && (codes[selected] is "zh-CN" or "zh-TW" or "ja" or "en"))
+                    {
+                        int end=value.IndexOfAny(new[]{'!', '\uFF01'});
+                        if (end>=0) value=value.Insert(end+1,"\n").Replace("\n ","\n");
+                    }
+                }
                 words.Add(key,value);
             }
             string primary = codes[selected] switch {

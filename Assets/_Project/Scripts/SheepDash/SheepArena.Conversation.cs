@@ -25,7 +25,8 @@ namespace ToyDash
             nextLine = Time.time + 1;
             taunting = false;
             HideConversationBubbles();
-            HideFollowerFeedback();
+            // Mode switches and minigame exits can reset dialogue on the payout frame.
+            if (Round.Status != RoundStatus.Playing) HideFollowerFeedback();
         }
 
         private void HideConversationBubbles()

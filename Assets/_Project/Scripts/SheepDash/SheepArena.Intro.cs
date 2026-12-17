@@ -53,14 +53,46 @@ namespace ToyDash
             previousPlayerFeet = introOrigin;
         }
 
-        private bool introStation, introHit;
+        private bool introStation, introHit, introHolding, introPractice;
+        private float introWaterStart, introWaterHit = -1f;
+        internal bool IntroWaterDone => introWaterHit >= 0 && Time.time-introWaterHit >= .85f;
+
+        // Run after locomotion and the camera, just like the live arm override.
+        private void TickIntroWater()
+        {
+            PoseWaterGun(introHolding);
+            if (!introPractice || introWaterHit >= 0 || Time.time-introWaterStart < .32f) return;
+            TryFireWaterGun();
+        }
+
+        private void StartWaterPractice()
+        {
+            introWaterStart=Time.time;
+            // Pick a clear lane and hold the attacker still while the player learns to aim.
+            var feet=player.FootPosition;
+            var forward=ViewForward();
+            var sheep=flock[0];
+            sheep.Agent.enabled=false;
+            for(int i=0;i<12;i++)
+            {
+                var facing=Quaternion.Euler(0,30*i,0)*forward;
+                var point=feet+facing*2.8f+Vector3.Cross(Vector3.up,facing)*.56f;
+                if(Physics.Linecast(feet+Vector3.up*.85f,point+Vector3.up*.6f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                sheep.Agent.transform.SetPositionAndRotation(point,Quaternion.LookRotation(-facing));
+                break;
+            }
+            var center=sheep.Model.bounds.center;
+            var toward=Vector3.ProjectOnPlane(center-feet,Vector3.up).normalized;
+            orbit.FaceIntroPoint(center-Vector3.Cross(Vector3.up,toward)*.56f,false,true);
+        }
         private float chaseAge, hitAge;
         // Leave time to read the sprint prompt even after an immediate hit.
         internal bool IntroHitComplete => introHit && chaseAge>=3f && hitAge>=1.5f;
         internal bool IntroToyReady => toyBase && toyView && toyBall && toyTrail;
         internal bool IntroAtToy => toyNear && player.IsGrounded;
         internal bool IntroSeated => toySeated;
-        internal bool IntroShotDone => IntroRound.ToyAmmo<5 && toyFlight<=0 &&
+        internal bool IntroShotDone => IntroRound.ToyAmmo<SheepRound.CannonCapacity && toyFlight<=0 &&
             (toyImpact==null || !toyImpact.Root.gameObject.activeSelf);
         internal Vector3 IntroStationMarker => view.WorldToViewportPoint(toyBase.position+Vector3.up*1.65f);
 
@@ -71,13 +103,18 @@ namespace ToyDash
             if(introStation && !station) ResetToyStation();
             introStation=station;
             bool practice=t>=11 && t<21.5f;
-            bool control=practice || t>=29.5f && t<34 || station;
+            bool shooting=t>=35.5f && t<36;
+            bool begin=shooting && !introPractice;
+            introPractice=shooting;
+            introHolding=angry && t<38;
+            bool control=practice || t>=29.5f && t<34 || station || shooting;
             orbit.IntroApproach=t>=38 && t<46.5f && !toySeated;
             orbit.enabled=control;
             if(IntroToyReady && (t>=38 && t<41.8f || arrived))
                 orbit.FaceIntroPoint(toyBase.position+Vector3.up*.55f,false,arrived);
             player.enabled=control && !toySeated;
-            player.TutorialMove=null;
+            player.TutorialMove=shooting ? Vector2.zero : (Vector2?)null;
+            if(begin) StartWaterPractice();
             if(!practice) return;
             Vector3 offset=Vector3.ProjectOnPlane(player.FootPosition-playerStart,Vector3.up);
             var input=movementInput.Move;
@@ -114,6 +151,7 @@ namespace ToyDash
                 flock[i]=flock[0];
                 flock[0]=sheep;
                 ShowContactFlash(pos,0);
+                SpawnCatchPop(sheep);
                 JoinFollowerChain(sheep);
                 if(!sheep.Dressed && sheep.Model) sheep.Model.sharedMaterial=ViewerAppearance(sheep,teamModelMaterial);
                 PlayContactFeedback(true,pos,false);
@@ -228,6 +266,7 @@ namespace ToyDash
             if(angry)
             {
                 WorldFlipAge=Mathf.Min(2,WorldFlipAge+Time.deltaTime);
+                introHolding=t<38;
                 if(t<34) ChaseInIntro(feet);
                 else foreach(var sheep in flock) if(sheep.Animator) sheep.Animator.speed=0;
             }
@@ -244,6 +283,8 @@ namespace ToyDash
 
         internal void CloseIntro()
         {
+            introHolding=introPractice=false;
+            HideWaterGun();
             orbit.IntroApproach=false;
             introStation=false;
             ResetToyStation();

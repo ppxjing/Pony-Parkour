@@ -668,7 +668,11 @@ namespace ToyDash
             sheep.JumpDuration = 0f;
             sheep.NextPathUpdate = 0f;
             sheep.PreviousPosition = agent.transform.position;
-            if (!cancelled) PlayContactFeedback(true, agent.transform.position);
+            if (!cancelled)
+            {
+                BeginCatchLift(sheep);
+                PlayContactFeedback(true, agent.transform.position);
+            }
         }
 
         private bool IsInMagnetRange(Vector3 sheepPosition, float sheepSize)

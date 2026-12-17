@@ -29,13 +29,81 @@ internal static class TikTokGiftSmoke
     public static void Run()
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Batch only");
-        EditorSceneManager.OpenScene(SheepLabWindow.ScenePath);
+        if (flock) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        else EditorSceneManager.OpenScene(SheepLabWindow.ScenePath);
         SessionState.SetBool(Key, true);
         EditorApplication.EnterPlaymode();
     }
 
     static readonly string capture = Environment.GetEnvironmentVariable("TOYDASH_SMOKE_FRAMES");
     static readonly bool audience = Environment.GetEnvironmentVariable("TOYDASH_AUDIENCE") == "1";
+    static readonly bool flock = Environment.GetEnvironmentVariable("TOYDASH_FLOCK") == "1";
+    static int purifyMovies, darkenMovies;
+    static bool flockSceneLoaded;
+    static double nextFlockReport;
+    static string playing;
+    static bool captured;
+
+    static void FlockTick(SheepHud hud, SheepArena arena)
+    {
+        if (SheepHud.CinematicPlaying)
+        {
+            var player = GameObject.Find("Full screen gift").GetComponent<UnityEngine.Video.VideoPlayer>();
+            if (playing == null)
+            {
+                playing = Path.GetFileName(player.url);
+                captured = false;
+                Debug.Log($"TT FLOCK START {playing} phase={phase}");
+                if (playing == "PurifyL.mp4") purifyMovies++;
+                else if (playing == "DarkenL.mp4") darkenMovies++;
+                else throw new Exception("Unexpected video " + playing);
+            }
+            if (!captured && player.frame >= 5 && player.texture && player.transform.Find("Blackout/Movie").gameObject.activeInHierarchy)
+            {
+                Directory.CreateDirectory(capture);
+                var previous = canvas;
+                canvas = player.GetComponent<Canvas>();
+                try { RenderFrame(playing); }
+                finally { canvas = previous; }
+                captured = true;
+                Debug.Log($"TT FLOCK FRAME {playing} frame={player.frame}");
+            }
+            return;
+        }
+        if (playing != null)
+        {
+            if (!captured) throw new Exception("No visible frames for " + playing);
+            playing = null;
+        }
+        int copies = (phase + 1) * 100;
+        if (EditorApplication.timeSinceStartup >= nextFlockReport)
+        {
+            nextFlockReport = EditorApplication.timeSinceStartup + 20;
+            Debug.Log($"TT FLOCK PROGRESS phase={phase} done={hud.LabDone(5)}/{hud.LabDone(6)} waiting={hud.LabWaiting} status={arena.Round.Status}");
+        }
+        if (hud.LabDone(5) < copies || hud.LabDone(6) < copies || hud.LabWaiting != 0) return;
+        var r = arena.Round;
+        Debug.Log($"TT FLOCK CHECK phase={phase} done={hud.LabDone(5)}/{hud.LabDone(6)} movies={purifyMovies}/{darkenMovies} points={r.CatchGiftScore}/{r.RunGiftScore} coins={arena.Gifts.TotalCoins}");
+        foreach (int slot in new[]{5,6})
+            if (hud.LabAccepted(slot)!=copies || hud.LabDispatched(slot)!=copies || hud.LabDone(slot)!=copies)
+                throw new Exception("Incorrect gift count");
+        if (purifyMovies!=phase || darkenMovies!=phase || hud.LabDone(15)!=0 || hud.LabDone(16)!=0 ||
+            r.CatchGiftScore!=copies*40 || r.RunGiftScore!=copies*40 || arena.Gifts.TotalCoins!=copies*20)
+            throw new Exception("Incorrect videos or settlement");
+        RenderFrame("settled-"+phase);
+        if (phase++ == 0)
+        {
+            // Each phase drains ten waves of frame-timed push clips.
+            deadline = EditorApplication.timeSinceStartup + 210;
+            Debug.Log("TT FLOCK SPLIT PASS");
+        }
+        else
+        {
+            Debug.Log("TT FLOCK COMBO PASS");
+            EditorApplication.update -= Tick;
+            EditorApplication.Exit(0);
+        }
+    }
     static readonly int[][] groups = {
         new[] {17, 21, 23, 3, 9, 13, 20, 1, 4},
         new[] {17, 21, 23, 3},
@@ -154,10 +222,24 @@ internal static class TikTokGiftSmoke
 
     static void Tick()
     {
+        if (flock && !flockSceneLoaded && Application.isPlaying && Time.frameCount >= 2)
+        {
+            flockSceneLoaded = true;
+            EditorSceneManager.LoadSceneInPlayMode(SheepLabWindow.ScenePath,
+                new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            return;
+        }
         var hud = UnityEngine.Object.FindFirstObjectByType<SheepHud>();
         var arena = UnityEngine.Object.FindFirstObjectByType<SheepArena>();
         if (EditorApplication.timeSinceStartup > deadline)
         {
+            if (flock)
+            {
+                Debug.LogError($"TT FLOCK timeout phase={phase} started={started} movies={purifyMovies}/{darkenMovies}");
+                EditorApplication.update -= Tick;
+                EditorApplication.Exit(1);
+                return;
+            }
             if (audience && hud && arena)
                 Debug.LogError($"TT audience timeout likes={hud.LabLikeRemainder} boxes={hud.LabLikeBoxes} catch={arena.Round.CatchTotal} run={arena.Round.RunTotal}");
             if (phase == 6 && hud)
@@ -172,9 +254,21 @@ internal static class TikTokGiftSmoke
         if (!hud || !arena || Time.frameCount < 3) return;
         if (!started)
         {
-            hud.LabRestart();
+            try { hud.LabRestart(); }
+            catch (Exception e) { Debug.LogException(e); EditorApplication.update -= Tick; EditorApplication.Exit(1); return; }
             started = true;
+            if (flock)
+            {
+                Directory.CreateDirectory(capture);
+                deadline = EditorApplication.timeSinceStartup + 180;
+            }
             Debug.Log("TT SCENE READY");
+        }
+        if (flock)
+        {
+            try { FlockTick(hud, arena); }
+            catch (Exception e) { Debug.LogException(e); EditorApplication.update -= Tick; EditorApplication.Exit(1); }
+            return;
         }
         if (audience)
         {

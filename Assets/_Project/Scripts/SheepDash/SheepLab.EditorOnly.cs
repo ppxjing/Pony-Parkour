@@ -53,6 +53,48 @@ namespace ToyDash
 
     public sealed partial class SheepHud
     {
+        public void LabCheckFlockIntros()
+        {
+            void Send(int slot, int count, string viewer)
+            {
+                if (!ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, viewer, null, viewer, true))
+                    throw new Exception("Rejected flock gift");
+            }
+            void Finish(int slot, string viewer)
+            {
+                selectedShow = cinematicGifts.Group(slot).First;
+                if (selectedShow == null || selectedShow.Value.slot != slot || selectedShow.Value.name != viewer)
+                    throw new Exception("Wrong flock intro or sender");
+                FinishGiftShow();
+                if (presentedSlot >= 0 || activePushes[4].Count + activePushes[5].Count != 0)
+                    throw new Exception("Milestone granted an extra push");
+            }
+            Send(5, 99, "A");
+            Send(5, 1, "B");
+            Send(6, 50, "A");
+            Send(6, 50, "A");
+            Send(12, 10, "B");
+            if (cinematicGifts.Count != 0) throw new Exception("Combined separate gifts or converted tiers");
+            Send(5, 100, "C");
+            Send(6, 100, "D");
+            arena = gameObject.AddComponent<SheepArena>();
+            ReserveExclusive();
+            if (reservedExclusive >= 0) throw new Exception("Flock intro reserved an unrelated exclusive gift");
+            Send(11, 250, "E");
+            Send(11, 50, "E");
+            Send(15, 1, "F");
+            Send(16, 1, "G");
+            Finish(15, "C");
+            Finish(16, "D");
+            Finish(15, "E");
+            Finish(15, "E");
+            if (cinematicGifts.Count != 0) throw new Exception("Duplicate flock intro");
+            var actual = new int[ToyGiftQueue.Commands.Length];
+            giftQueue.Dispatch(1000, slot => actual[slot]++);
+            if (actual[5]!=200 || actual[6]!=200 || actual[11]!=300 || actual[12]!=10 || actual[15]!=1 || actual[16]!=1)
+                throw new Exception("Flock gift counts changed");
+        }
+
         private readonly long[] executed = new long[ToyGiftQueue.Commands.Length], skipped = new long[ToyGiftQueue.Commands.Length];
         public static bool EffectsUnsupported(int slot) => string.IsNullOrEmpty(ToyGiftQueue.Effects[slot]);
         public long LabAccepted(int slot) => giftQueue.LabAccepted[slot];
@@ -102,6 +144,48 @@ namespace ToyDash
 
     public sealed partial class SheepArena
     {
+        public bool LabHasNaming(string nickname, int count) =>
+            namedSheep.Exists(s => s.NameTag && s.Nickname == nickname && s.NamedCount == count);
+
+        public void LabCheckNaming()
+        {
+            foreach (var (count, boost, name) in new[] {
+                (1,15f,60f), (4,30f,105f), (5,40f,150f), (9,60f,210f),
+                (10,75f,240f), (29,150f,525f), (30,150f,float.PositiveInfinity) })
+            {
+                var single = new Sheep();
+                var batch = new Sheep();
+                for (int i = 0; i < count; i++) RenewNaming(single, 1);
+                RenewNaming(batch, count);
+                if (single.BoostSeconds != boost || batch.BoostSeconds != boost ||
+                    single.NameSeconds != name || batch.NameSeconds != name)
+                    throw new InvalidOperationException("Naming duration " + count);
+                if (NamedSheepScale(batch) != 3 || NamingExpired(batch, boost) ||
+                    NamedSheepScale(batch) != 1 || batch.NamedCount != count ||
+                    NamingExpired(batch, 10000) != (count < StarCount))
+                    throw new InvalidOperationException("Naming expiry " + count);
+            }
+            var renewed = new Sheep();
+            RenewNaming(renewed, 4);
+            NamingExpired(renewed, 29);
+            RenewNaming(renewed, 1);
+            if (renewed.BoostSeconds != 40 || renewed.NameSeconds != 150)
+                throw new InvalidOperationException("Naming tier upgrade");
+            for (int i = 0; i < 50; i++)
+            {
+                var sheep = new Sheep { Viewer = "id:" + i };
+                RenewNaming(sheep, i == 0 ? 30 : 1);
+                namedSheep.Add(sheep);
+            }
+            if (NamingSlot("new") != namedSheep[0] || NamingSlot("id:42") != namedSheep[42])
+                throw new InvalidOperationException("Naming cap or oldest slot");
+            var first = NamingSlot("id:0");
+            namedSheep.Remove(first);
+            namedSheep.Add(first);
+            if (NamingSlot("new").Viewer != "id:1") throw new InvalidOperationException("Naming renewal order");
+            namedSheep.Clear();
+        }
+
         public int LabFootScoreDelta { get; private set; }
         public int LabFollowers => followers;
         public int LabTotal => flock.Count;
@@ -142,8 +226,54 @@ namespace ToyDash
         public int LabBoxesSent { get; private set; }
         public int LabPacked { get; private set; }
         public int LabEmptyBoxes { get; private set; }
-        public int LabTrainGroupsDeparted => spectacle.FindAll(g => g.Slot == 17 &&
-            g.Trains[2].TargetLocked && g.Age >= 2 * TrainStagger + TrainWarning).Count;
+        public int LabTrainHits => spectacle.Find(g => g.Slot == 17)?.TrainHits ?? 0;
+        public int LabTrainPasses => spectacle.Find(g => g.Slot == 17)?.NextPass ?? 0;
+        private Vector3 dodgeHeading;
+        private int dodgePass;
+        public void LabDodgeTrain(bool dodge)
+        {
+            var gift = spectacle.Find(g => g.Slot == 17);
+            if (!dodge || gift == null || gift.NextPass == 0)
+            {
+                dodgePass = 0;
+                player.TutorialMove = null;
+                return;
+            }
+            var train = gift.Trains[(gift.NextPass - 1) % gift.Trains.Length];
+            if (dodgePass != gift.NextPass)
+            {
+                dodgePass = gift.NextPass;
+                var side = train.Lane.right;
+                // Pick the closer rail edge unless furniture blocks that exit.
+                float Clearance(Vector3 heading)
+                {
+                    float free = Physics.SphereCast(playerCapsule.bounds.center, playerCapsule.bounds.extents.x,
+                        heading, out var hit, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                        ? hit.distance : 4f;
+                    return free + Vector3.Dot(player.FootPosition - train.Lane.position, heading);
+                }
+                dodgeHeading = Clearance(side) > Clearance(-side) ? side : -side;
+            }
+            var right = dodgeHeading;
+            var forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
+            player.TutorialMove = new Vector2(Vector3.Dot(right, Vector3.Cross(Vector3.up, forward)),
+                Vector3.Dot(right, forward));
+        }
+        public int LabCloneActors()
+        {
+            int groups = 0, active = 0;
+            foreach (var gift in spectacle)
+            {
+                if (gift.Slot != 9) continue;
+                groups++;
+                if (gift.Launched != Math.Min(10, 1 + Mathf.FloorToInt(gift.Age)))
+                    throw new InvalidOperationException("Unexpected clone launch count");
+                foreach (var actor in gift.Actors) if (actor) active++;
+            }
+            if (groups != 2) throw new InvalidOperationException("Expected two clone groups");
+            return active;
+        }
+
         public int LabTrainCount
         {
             get

@@ -15,6 +15,7 @@ namespace ToyDash
             {
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
                 int slot = giftQueue.LastAcceptedSlot;
+                QueueFlockComboVideos(slot, count, name);
                 if (paid) LiveMetrics.Current?.Enqueue(slot, count, Time.realtimeSinceStartupAsDouble);
                 LiveHitchAnalytics.Mark("gift_queued", paid ? "viewer" : "host", ToyGiftQueue.Commands[slot], count);
                 PreloadGift(slot);

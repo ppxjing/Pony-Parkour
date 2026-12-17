@@ -7,6 +7,64 @@ namespace ToyDash
     {
         Mesh armorMesh;
         Material armorPaint;
+        LineRenderer targetHalo;
+        readonly int[] plateStarts = new int[9];
+        readonly Transform[] loosePlates = new Transform[8];
+        readonly Vector3[] plateVelocity = new Vector3[8];
+        readonly float[] plateAge = new float[8];
+
+        LineRenderer CreateTargetHalo()
+        {
+            var line = new GameObject("Tutorial target").AddComponent<LineRenderer>();
+            line.transform.SetParent(vacuumRoot,false);
+            line.useWorldSpace = false;
+            line.sharedMaterial = vacuumLineMaterial;
+            line.loop = true;
+            line.positionCount = 48;
+            line.enabled = false;
+            return line;
+        }
+
+        void UpdateArmor(float dt)
+        {
+            targetHalo.enabled = Teaching && duelAge>=MovePromptAt;
+            if (targetHalo.enabled)
+            {
+                float pulse = .5f+.5f*Mathf.Cos(duelAge*7);
+                targetHalo.transform.position = viewerDisc.position+Vector3.up*(.055f*discSize);
+                targetHalo.transform.localScale = Vector3.one*discSize*(.96f+.09f*pulse);
+                targetHalo.widthMultiplier = discSize*(.09f+.065f*pulse);
+                targetHalo.startColor = targetHalo.endColor = Color.Lerp(DuelGold,DuelCream,pulse);
+            }
+            for(int i=0;i<loosePlates.Length;i++)
+            {
+                var piece=loosePlates[i];
+                if (!piece) continue;
+                plateAge[i]+=dt;
+                if (plateAge[i]>.7f) { Destroy(piece.gameObject); continue; }
+                plateVelocity[i]-=Vector3.up*(dt*discSize*15);
+                piece.position+=plateVelocity[i]*dt;
+                piece.Rotate(510*dt,270*dt,0);
+                piece.localScale=Vector3.one*discSize*Mathf.Clamp01((.7f-plateAge[i])*4);
+            }
+        }
+
+        void ShedArmor(int index)
+        {
+            var vertices=armorMesh.vertices;
+            for(int i=plateStarts[index];i<plateStarts[index+1];i++) vertices[i]=Vector3.zero;
+            armorMesh.vertices=vertices;
+            var outward=viewerDisc.TransformDirection(Quaternion.Euler(0,45*index,0)*Vector3.forward);
+            var pivot=new GameObject("Loose bumper").transform;
+            pivot.SetParent(vacuumRoot,false);
+            pivot.position=viewerDisc.position+(outward*.57f+Vector3.up*.31f)*discSize;
+            pivot.rotation=Quaternion.LookRotation(outward);
+            pivot.localScale=Vector3.one*discSize;
+            VacuumPart(pivot,PrimitiveType.Cube,new Vector3(.37f,.17f,.18f),Vector3.zero,new Color(1,.34f,.025f));
+            loosePlates[index]=pivot;
+            plateAge[index]=0;
+            plateVelocity[index]=(outward*3.2f+Vector3.up*4.4f)*discSize;
+        }
 
         // All shoulder plates, bevels and luminous strips share one vertex-coloured mesh.
         void BuildViewerArmor()
@@ -47,6 +105,7 @@ namespace ToyDash
             Band(0,360,.46f,.327f,0,.327f,rubber);
             for (int i=0;i<8;i++)
             {
+                plateStarts[i]=points.Count;
                 float a = i*45;
                 Band(a-20,a+20,.50f,.08f,.50f,.24f,rust);
                 Band(a-19,a+19,.501f,.15f,.501f,.19f,beacon);
@@ -61,6 +120,7 @@ namespace ToyDash
                         Band(a+j*10-2,a+j*10+2,.444f,.354f,.35f,.354f,rubber);
             }
 
+            plateStarts[8]=points.Count;
             // Swept visor and two bright inward-sloping eyes on the leading half.
             Band(0,360,.295f,.329f,.27f,.354f,steel);
             Band(0,360,.27f,.354f,0,.354f,rubber);
@@ -88,6 +148,9 @@ namespace ToyDash
             armorPaint = new Material(Resources.Load<Shader>("ToyDash/VacuumArmor"));
             shell.GetComponent<MeshFilter>().sharedMesh = armorMesh;
             shell.GetComponent<MeshRenderer>().sharedMaterial = armorPaint;
+            targetHalo=CreateTargetHalo();
+            for(int i=0;i<48;i++)
+                targetHalo.SetPosition(i,Quaternion.Euler(0,i*7.5f,0)*Vector3.forward);
         }
     }
 }

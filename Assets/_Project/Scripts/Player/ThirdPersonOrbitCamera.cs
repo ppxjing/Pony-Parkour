@@ -37,6 +37,36 @@ namespace Adventure.Player
         private RaceStartCountdown startCountdown;
         private bool wasCountingDown;
         public bool DirectLook { get; set; }
+        private bool waterAim;
+        private float waterKick, waterLift;
+        internal bool WaterAim
+        {
+            get => waterAim;
+            set
+            {
+                waterAim = value;
+                if (!value) waterKick = waterLift = 0;
+            }
+        }
+
+        internal void KickWaterAim(float degrees)
+        {
+            if (WaterAim && !RocketView)
+                waterKick = Mathf.Min(2.6f, waterKick + degrees);
+        }
+
+        private void UpdateWaterKick(float dt)
+        {
+            // Keep recoil separate from user pitch, so pulling down still works during recovery.
+            // Exact solution of a fast rise following a slower exponential decay.
+            const float rise = 55f, decay = 5.8f;
+            float fast = Mathf.Exp(-rise*dt), slow = Mathf.Exp(-decay*dt);
+            waterLift = waterLift*fast + waterKick*rise/(rise-decay)*(slow-fast);
+            waterKick *= slow;
+            if (waterLift < .001f && waterKick < .001f) waterLift = waterKick = 0;
+        }
+        internal float ShoulderBlend { get; private set; }
+        private float shoulderRoom;
         internal bool RocketView { get; set; }
         internal bool RocketClickAllowed { get; private set; }
         public float DistanceOverride { get; set; }
@@ -112,7 +142,7 @@ namespace Adventure.Player
             Mathf.Clamp(DistanceOverride / Mathf.Max(currentDistance, .1f), 1f, 2.5f);
         internal Vector3 StageCenter { get; set; }
         internal Quaternion StageAim { get; set; } = Quaternion.identity;
-        private float FollowDistance => (DistanceOverride > 0f ? DistanceOverride : distance) * (1f - .55f * SpringFocus)
+        private float FollowDistance => Mathf.Lerp(DistanceOverride > 0f ? DistanceOverride : distance, 2.15f, ShoulderBlend) * (1f - .55f * SpringFocus)
             + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + WindFocus * 5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
         private void Awake()
@@ -199,6 +229,12 @@ namespace Adventure.Player
                 wasCountingDown = countingDown;
                 return;
             }
+            // Special camera sequences retain their own framing and collision rules.
+            float special = Mathf.Max(Mathf.Max(TrainFocus,WindFocus),Mathf.Max(ParcelFocus,PillowFocus));
+            special = Mathf.Max(special, Mathf.Max(FootFocus,Mathf.Max(FootWide,FootFinal)));
+            special = Mathf.Max(special, Mathf.Max(SpringFocus,MagnetFocus));
+            float shoulder = WaterAim && !RocketView && !inputBlocked && StageBlend == 0 ? 1f-Mathf.Clamp01(special*4f) : 0f;
+            ShoulderBlend = RocketView ? 0 : Mathf.MoveTowards(ShoulderBlend,shoulder,Time.deltaTime*5f);
             bool capturedThisFrame = false;
             if (lockCursor && !inputBlocked)
             {
@@ -209,23 +245,28 @@ namespace Adventure.Player
             if (!inputBlocked && (!lockCursor || Cursor.lockState == CursorLockMode.Locked) && !capturedThisFrame)
             {
                 // Mouse delta is already displacement per frame; do not multiply it by deltaTime.
-                Vector2 delta = input.Look * mouseSensitivity;
+                Vector2 delta = input.Look * (mouseSensitivity * Mathf.Lerp(1f,.82f,ShoulderBlend));
                 yaw += delta.x;
                 pitch = Mathf.Clamp(pitch - delta.y, minPitch, maxPitch);
             }
             RocketClickAllowed = !capturedThisFrame && !inputBlocked && (!lockCursor || Cursor.lockState == CursorLockMode.Locked);
             if (RocketView)
             {
+                waterKick = waterLift = 0;
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0);
                 return;
             }
+            if (waterKick > 0 || waterLift > 0) UpdateWaterKick(Time.deltaTime);
             // Keep the pivot close to the shepherdess when a gust moves her away from the box.
             float parcelWeight = Mathf.Clamp01(ParcelFocus * 1.8f) * (1f - .75f * Mathf.Max(TrainFocus, WindFocus));
             var followPoint = target.position + ParcelOffset * parcelWeight
                 + Vector3.up * (FootFocus * .75f + FootWide * .85f + FootFinal * 3.2f);
             UpdateGiftCeiling();
-            pivot = Vector3.Lerp(pivot, Vector3.Lerp(FieldPivot(followPoint), StageCenter, StageBlend),
-                1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+            var focus = Vector3.Lerp(FieldPivot(followPoint), StageCenter, StageBlend);
+            var follow = Vector3.Lerp(pivot, focus, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+            // Track strafing directly. Keep a little vertical damping over uneven ground.
+            var steady = new Vector3(focus.x, Mathf.Lerp(pivot.y,focus.y,1f-Mathf.Exp(-28f*Time.deltaTime)), focus.z);
+            pivot = Vector3.Lerp(follow,steady,ShoulderBlend);
             float framingPitch = Mathf.Lerp(pitch, Mathf.Max(pitch, 60f), PillowFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 59f), TrainFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
@@ -575,6 +616,20 @@ namespace Adventure.Player
             Vector3 cameraOffset = backward * currentDistance + Vector3.up * introLift;
             if (introLift > 0f && currentDistance > .01f)
                 pose = Quaternion.LookRotation(-cameraOffset);
+            if (ShoulderBlend > 0)
+            {
+                // Retract the shoulder before crossing a wall, ease it back when clear.
+                Vector3 right = pose * Vector3.right;
+                float width = .56f * ShoulderBlend;
+                float room = ClearDistanceFrom(pivot + cameraOffset,right,width);
+                room = Mathf.Min(room,ClearDistanceFrom(pivot,right,width));
+                shoulderRoom = snap ? room : Mathf.Min(room,shoulderRoom + 3.6f*Time.deltaTime);
+                cameraOffset += right * shoulderRoom;
+                float length = cameraOffset.magnitude;
+                if (length > .001f)
+                    cameraOffset *= ClearDistanceFrom(pivot,cameraOffset/length,length)/length;
+            }
+            else shoulderRoom = 0;
             float remaining = Mathf.Max(0f, stompShakeUntil - Time.time);
             Vector3 shake = Vector3.up * (remaining * Mathf.Sin(remaining * 95f));
             // Apply only to the rendered pose, leaving aim and collision smoothing untouched.
@@ -582,8 +637,9 @@ namespace Adventure.Player
             if (impactAge < OwnerImpactDuration)
                 pose *= OwnerImpactRotation(impactAge);
             if (!snap && ContactTilt != Vector2.zero)
-                pose *= Quaternion.Euler(ContactTilt.x, 0, ContactTilt.y);
+                pose *= Quaternion.Euler(ContactTilt.x*(1-ShoulderBlend),0,ContactTilt.y*(1-ShoulderBlend));
             ContactTilt = Vector2.zero;
+            if (!snap && waterLift > 0) pose *= Quaternion.Euler(-waterLift*ShoulderBlend,0,0);
             transform.SetPositionAndRotation(pivot + cameraOffset + shake, pose);
         }
         private void CaptureCursor()

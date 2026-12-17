@@ -103,16 +103,17 @@ namespace ToyDash
         void VacuumImpact(Vector3 point,float strength)
         {
             cheerAge = 0;
-            if (crowdCheer) feedbackAudio.PlayOneShot(crowdCheer,strength>.99f ? .4f : .26f);
+            if (crowdCheer) feedbackAudio.PlayOneShot(crowdCheer,vacuumSeconds<=3 ? .55f : strength>.99f ? .4f : .26f);
             hitPulse = strength;
             sparks.transform.position = point+Vector3.up*discSize*.42f;
             sparks.Emit(Mathf.RoundToInt(160*strength));
             feedbackAudio.PlayOneShot(crash,.24f+strength*.22f,2,Mathf.Lerp(1.18f,.82f,strength));
         }
 
-        float VerdictHold => timedOut ? 3.2f : 1.6f;
+        const float ResultCardTime = 2.45f, ResultTail = 1.65f;
+        float VerdictHold => timedOut ? ResultCardTime+.55f : .48f;
         const float BlastDuration = 1.04f;
-        const float KnockoutDuration = .855f+BlastDuration;
+        const float KnockoutDuration = .855f+BlastDuration+ResultTail;
         Material blastInk;
         AudioClip vacuumBoom;
         Vector3 blastPoint;
@@ -125,6 +126,8 @@ namespace ToyDash
             launched = true;
             if (rider) rider.VacuumWin = winner == hostDisc;
             VacuumImpact(exitPoint,1.45f);
+            if (loser==viewerDisc)
+                for(int i=0;i<8;i+=2) ShedArmor(i);
             foreach (var trail in loser.GetComponentsInChildren<TrailRenderer>())
             {
                 trail.time = .38f;
@@ -194,7 +197,7 @@ namespace ToyDash
                 float radius = .69f+.45f*Mathf.Sin(flight*Mathf.PI)+.16f*(i%3);
                 star.position = loser.position+Vector3.up*.4f*discSize+radial*radius*discSize;
                 star.rotation = view.transform.rotation*Quaternion.Euler(0,0,angle*2);
-                star.localScale = Vector3.one*Mathf.Clamp01((vacuumResultTime-BlastDuration)*6);
+                star.localScale = Vector3.one*Mathf.Clamp01((vacuumResultTime-BlastDuration-ResultTail)*6);
             }
             if (loser == hostDisc)
             {
@@ -296,6 +299,12 @@ namespace ToyDash
             Vector3 focus = vacuumRoot.position;
             if (loser)
                 focus = Vector3.Lerp(focus,Vector3.Lerp(loser.position,winner.position,.19f)+Vector3.up*.35f*discSize,finish);
+            if (firstDuel && duelAge<MovePromptAt)
+            {
+                float close = 1-Mathf.SmoothStep(0,1,(duelAge-.65f)/(MovePromptAt-.65f));
+                focus = Vector3.Lerp(focus,hostDisc.position+Vector3.up*.55f*discSize,close);
+                distance *= 1-.64f*close;
+            }
             var offset = new Vector3(0,1,-.77f-.16f*finish).normalized;
             view.transform.position = focus+vacuumRoot.rotation*offset*distance*(1-.39f*finish);
             view.transform.LookAt(focus);

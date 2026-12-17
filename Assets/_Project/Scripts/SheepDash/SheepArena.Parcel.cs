@@ -34,7 +34,7 @@ namespace ToyDash
             public Vector3 From, To;
             public float Start, ArcOffset;
             public LineRenderer Trail;
-            public bool Settled;
+            public bool Settled, Supplemental;
         }
 
         private readonly List<Parcel> parcels = new();
@@ -56,11 +56,13 @@ namespace ToyDash
             radius = view.WorldToViewportPoint(point + view.transform.right * (.67f * box.lossyScale.x)).x - center.x;
             return true;
         }
-        private const int ParcelCapacity = 24;
+        private const int ParcelCapacity = 175;
         private const float DropDelay = .38f;
         private const float CollectionTime = 3f;
         private const float DispatchDelay = CollectionTime + 1f;
         private const float DispatchTime = 2.65f;
+        private const float PullInterval = CollectionTime / (ParcelCapacity + 10);
+        private const float ParcelLaunchInterval = 1.5f / ParcelCapacity;
         internal const int ParcelCapacityInScene = 3;
         private int pendingParcelGroups;
 
@@ -272,7 +274,7 @@ namespace ToyDash
                     LandingBurst(box);
                 }
                 if (!box.Landed) continue;
-                if (box.Open && box.SinceTrigger >= DispatchTime)
+                if (box.Open && box.SinceTrigger >= DispatchTime && (box.ReturnToGate || box.Flights.Count == 0))
                 {
                     if (box.ReturnToGate) ReturnParcelFlock(box);
                     LiveMetrics.Current?.Done(ToyGiftQueue.ParcelSlot);
@@ -280,14 +282,15 @@ namespace ToyDash
                     parcels.RemoveAt(i);
                     continue;
                 }
-                // Catch up on slow frames without starting new pulls after the collection window.
-                while (!box.Open && box.GroundAge < CollectionTime && box.GroundAge >= box.NextPull &&
+                // Keep packing on slow frames until every slot has an actual sheep.
+                int budget = 12;
+                while (!box.Open && budget-- > 0 && box.GroundAge >= box.NextPull &&
                     box.Flights.Count < ParcelCapacity) PullIntoParcel(box);
                 TickParcelFlights(box);
                 // Show the packed sheep briefly before the automatic payout or return.
-                if (!box.Open && box.GroundAge >= DispatchDelay && box.Packed == box.Flights.Count &&
+                if (!box.Open && box.GroundAge >= DispatchDelay && box.Packed == ParcelCapacity &&
                     box.Age >= box.LastPull + PullSeconds + .72f)
-                    DispatchParcel(box, Round.Side == Polarity.Chase || box.Packed == 0);
+                    DispatchParcel(box, Round.Side == Polarity.Chase);
                 AnimateFolds(box);
             }
             if (orbit) orbit.ParcelFocus = focus;
@@ -301,7 +304,7 @@ namespace ToyDash
             var pos = view.WorldToScreenPoint(box.Root.position + Vector3.up*(box.Open ? 1.5f : 3.8f));
             if (pos.z <= 0 || pos.x < 0 || pos.x > Screen.width || pos.y < 0) return;
             string label = box.Open ? $"{GameLanguage.T("SENT AWAY")}   × {box.Packed}" :
-                box.GroundAge < CollectionTime || box.Packed < box.Flights.Count ? $"{GameLanguage.T("PACKING")}   × {box.Packed}" :
+                box.GroundAge < CollectionTime || box.Packed < ParcelCapacity ? $"{GameLanguage.T("PACKING")}   × {box.Packed}" :
                 Round.Side == Polarity.Chase ? $"{GameLanguage.T("BLACK SHEEP")}   × {box.Packed}" : $"{GameLanguage.T("SHEEP")}   × {box.Packed}";
             parcelCountStyle ??= new GUIStyle(GUI.skin.label) {
                 alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold, padding=new RectOffset()
@@ -358,7 +361,14 @@ namespace ToyDash
             var flights = s.Trap.Flights;
             int index = flights.FindIndex(f => f.Animal == s);
             if (flights[index].Trail) Destroy(flights[index].Trail.gameObject);
+            bool supplemental = flights[index].Supplemental;
             flights.RemoveAt(index);
+            if (supplemental)
+            {
+                s.Trap = null;
+                Destroy(s.Agent.gameObject);
+                return;
+            }
             s.Trap = null;
             if (s.Visual)
             {

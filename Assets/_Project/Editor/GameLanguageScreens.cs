@@ -111,7 +111,33 @@ public static class GameLanguageScreens
                     throw new Exception("Missing practice key at "+time);
             }
             Capture(board,code+"-intro-catch");
+            draw.Invoke(model,new object[]{35.5f,false});
+            Capture(board,code+"-water-practice");
+            draw.Invoke(model,new object[]{35f,false});
+            var caption=(Text)type.GetMethod("Caption",members).Invoke(model,new object[]{
+                board.transform,"Left-click to fire your water gun! Each black sheep you hit adds {0} Purify point.",0f,-9f,638,29,Color.white,false});
+            Capture(board,code+"-water-gun");
+            caption.text=(string)Call("T","{0} cannon shots! Each shot adds {1} Purify points. Each black sheep hit adds {2} sheep to your flock.");
+            Capture(board,code+"-cannon");
+            Object.DestroyImmediate(caption.gameObject);
             Object.DestroyImmediate(((RectTransform)type.GetField("hintBar",members).GetValue(model)).gameObject);
+            type.GetField("gameplay",members).SetValue(model,board);
+            var reminder=type.GetMethod("DrawSprintReminder",members);
+            void CheckReminder(bool walking,bool sprinting,float dt,bool visible)
+            {
+                reminder.Invoke(model,new object[]{true,walking,sprinting,dt});
+                if(board.GetComponentsInChildren<Text>().Any(l=>l.text=="Shift")!=visible)
+                    throw new Exception("Unexpected Shift reminder after "+dt+" seconds");
+            }
+            CheckReminder(true,false,9,false);
+            CheckReminder(false,false,1,false);
+            CheckReminder(true,false,9,false);
+            CheckReminder(true,false,1,true);
+            CheckReminder(false,false,1,true);
+            Capture(board,code+"-sprint-reminder");
+            CheckReminder(false,true,.016f,false);
+            CheckReminder(true,false,10,true);
+            CheckReminder(false,true,.016f,false);
             foreach(var sprite in (System.Collections.Generic.List<Sprite>)type.GetField("callSlices",members).GetValue(model))
                 Object.DestroyImmediate(sprite);
             var template=host.AddComponent<Text>();

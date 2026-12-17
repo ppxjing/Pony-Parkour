@@ -19,15 +19,15 @@ public static class ToyDashIntroSmoke
     static KeyboardState held;
     static void FeedInput()
     {
-        if(InputState.currentUpdateType==InputUpdateType.Dynamic && keyboard!=null && keyboard.added)
+        if(keyboard!=null && keyboard.added && InputState.currentUpdateType==InputUpdateType.Dynamic)
         {
-            InputState.Change(keyboard,held);
-            if(mouse!=null) InputState.Change(mouse,new MouseState().WithButton(MouseButton.Left,click));
+            InputSystem.QueueStateEvent(keyboard,held);
+            if(mouse!=null) InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left,click));
         }
     }
     static SheepHud hud;
     static SheepArena arena;
-    static readonly float[] Lines={0,1.8f,4.5f,6.6f,8.7f,11,21.5f,23.5f,26,27.5f,34,36,38,40.5f,41.8f,44,46.5f,48.5f,51,53,55.5f};
+    static readonly float[] Lines={0,1.8f,4.5f,6.6f,8.7f,11,21.5f,23.5f,26,27.5f,34,35,35.5f,36,38,40.5f,41.8f,44,46.5f,48.5f,51,53,55.5f};
     static RectTransform Panel(string id) => (RectTransform)typeof(SheepHud).GetField(id,Flags).GetValue(hud);
     static void Press(string id)
     {
@@ -95,6 +95,19 @@ public static class ToyDashIntroSmoke
                 click=atBox=warningShot=chaseShot=false;
                 sprintSeen=hitSeen=-1;
                 held=default;
+                if(Application.isBatchMode)
+                {
+                    // A hidden editor has no focused Game view to deliver device events.
+                    InputSystem.settings=Object.Instantiate(InputSystem.settings);
+                    InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                    InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                    InputSystem.EnableDevice(keyboard);
+                    InputSystem.EnableDevice(mouse);
+                    keyboard.MakeCurrent();
+                    mouse.MakeCurrent();
+                    var orbit=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonOrbitCamera>();
+                    typeof(Adventure.Player.ThirdPersonOrbitCamera).GetField("lockCursor",Flags).SetValue(orbit,false);
+                }
                 InputSystem.onBeforeUpdate+=FeedInput;
                 Press("phoneHit");
                 deadline=Time.time+10;
@@ -176,6 +189,7 @@ public static class ToyDashIntroSmoke
                     return;
                 }
                 if(expected==44 && now<44) held=new KeyboardState(Key.F);
+                if(now==35.5f && expected==36 || now==44 && expected==46.5f) click=!click;
                 if(now<expected && Time.time<deadline)
                 {
                     if(Time.time>deadline-2)
@@ -194,13 +208,13 @@ public static class ToyDashIntroSmoke
                     var station=(Transform)typeof(SheepArena).GetField("toyBase",Flags).GetValue(arena);
                     Record($"Camera {cam.transform.position} feet {motor.FootPosition} station {station.position} angles {cam.transform.eulerAngles}");
                 }
-                if(now==11 || now==21.5f || now==41.8f || now==44 || now==1.8f || now==38f)
+                if(now==35.5f || now==35 || now==46.5f || now==11 || now==21.5f || now==41.8f || now==44 || now==1.8f || now==38f)
                     ScreenCapture.CaptureScreenshot($"Logs/intro-{stage}.png");
-                bool action=now==11 || now==41.8f || now==44;
+                bool action=now==35.5f || now==11 || now==41.8f || now==44;
                 if(Panel("advanceArea").gameObject.activeInHierarchy==action)
                     throw new System.Exception("Unexpected dialogue at "+now);
                 held=now==11 ? new KeyboardState(Key.W) : default;
-                click=now==44;
+                click=now==44 || now==35.5f;
                 if(!action) Press("advanceArea");
                 if(now==38f) next=Time.time+1f;
                 Record("Intro check "+now);
@@ -234,13 +248,13 @@ public static class ToyDashIntroSmoke
             if(!score.isActiveAndEnabled || score.text!=demo.SheepCount.ToString())
                 throw new System.Exception($"Missing or stale sheep count at {cue}, expected {demo.SheepCount}");
         }
-        if(cue>=46.5f ? gain<1 || gain>6 : gain!=(cue>=21.5f && cue<31.5f ? 1 : 0))
+        if(cue>=46.5f ? gain<2 || gain>6 : gain!=(cue>=36 || cue>=21.5f && cue<31.5f ? 1 : 0))
             throw new System.Exception($"Unexpected flock at {cue}, gain={gain}");
         if(cue==46.5f) Record("Sheep recovered "+gain);
-        if(demo.ToyAmmo!=(cue<45.5f ? 5 : 4) || demo.CatchTotal!=0)
+        if(demo.ToyAmmo!=(cue<45.5f ? 5 : 4) || demo.CatchTotal!=(cue<36 ? 0 : SheepRound.WaterGunPoints)+(cue<45.5f ? 0 : SheepRound.CannonShotPoints))
             throw new System.Exception("Missing toy demonstration at "+cue);
         var motor=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonMotor>();
-        bool controls=cue>=11 && cue<21.5f || cue==41.8f;
+        bool controls=cue==35.5f || cue>=11 && cue<21.5f || cue==41.8f;
         if(!motor || motor.enabled!=controls) throw new System.Exception("Unexpected controls at "+cue);
         if(cue>=55.5f && !Object.FindFirstObjectByType<SleepingQuilt>())
             throw new System.Exception("Missing sleeping owner");

@@ -10,19 +10,28 @@ namespace ToyDash
         public const int StartingSheep = 2000;
         public const int MaxSheep = StartingSheep * 2;
         public const int TargetScore = MaxSheep - StartingSheep;
+        internal event System.Action<SheepRound> SheepCountChanged;
         public int SheepCount => StartingSheep + Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
         public const int WildSheepCount = 300;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
+        public const int WaterGunPoints = 1;
+        public const int CannonShotPoints = 10, CannonCapacity = 5, CannonSheepPerHit = 1;
         public int ToyAmmo { get; private set; }
         public double ToyReload { get; private set; }
         public bool UseToyShot()
         {
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || ToyAmmo <= 0) return false;
             if (--ToyAmmo == 0) ToyReload = 600;
+            ApplyPressure(0, CannonShotPoints);
             return true;
+        }
+
+        internal void ReserveDarkSheep(int count)
+        {
+            if (Side == Polarity.Chase) ChaseCapacity = Math.Max(0, ChaseCapacity - count);
         }
 
         public void ClearDarkSheep(int count)
@@ -142,7 +151,7 @@ namespace ToyDash
             Score = 0;
             SettlementRemaining = 0;
             ChaseCapacity = ChaseSheepCount;
-            ToyAmmo = 5;
+            ToyAmmo = CannonCapacity;
             ToyReload = 0;
             Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
             CatchGiftScore = RunGiftScore = 0;
@@ -221,7 +230,7 @@ namespace ToyDash
             if (ToyReload > 0)
             {
                 ToyReload = Math.Max(0, ToyReload - elapsed);
-                if (ToyReload < .00001) { ToyReload = 0; ToyAmmo = 5; }
+                if (ToyReload < .00001) { ToyReload = 0; ToyAmmo = CannonCapacity; }
             }
             SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
             // Time advances a pending switch, but never moves the mood pointer.
@@ -243,15 +252,15 @@ namespace ToyDash
         }
 
         internal void PenalizeGiftHit(int amount = 1) => ChangeSheep(-amount);
-        internal int PenalizeTrainHit()
+        internal int PenalizeTrainHit(int amount)
         {
             int before = SheepCount;
-            ChangeSheep(-10);
+            ChangeSheep(-amount);
             return before - SheepCount;
         }
         internal void ApplyGiftSheep(int delta) => ChangeSheep(delta);
         internal void ApplyVacuumScore(int delta) => ChangeSheep(delta);
-        internal bool TryScoreGiftDefeat() => ChangeSheep(1);
+        internal bool TryScoreGiftDefeat(int amount) => ChangeSheep(amount);
 
         internal int PreviewSheepDelta(long delta) =>
             (int)Math.Max(-SheepCount, Math.Min(MaxSheep - SheepCount, delta));
@@ -269,6 +278,7 @@ namespace ToyDash
             // Repeated hits at the same cap must never extend the countdown.
             if (change == 0) return false;
             Score += change;
+            SheepCountChanged?.Invoke(this);
             SettlementRemaining = SheepCount == 0 || SheepCount == MaxSheep ? SettlementSeconds : 0;
             return true;
         }

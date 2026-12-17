@@ -28,7 +28,7 @@ namespace ToyDash
             return id == null ? null : viewers[id];
         }
 
-        internal void Credit(string id, string name, string avatar, GiftCategory category, long coins)
+        internal void Credit(string id, string name, string avatar, GiftCategory category, bool push, long coins)
         {
             if (coins <= 0) return;
             TotalCoins = checked(TotalCoins + coins);
@@ -38,14 +38,14 @@ namespace ToyDash
             bool changed = display != v.Name || (!string.IsNullOrEmpty(avatar) && avatar != v.Avatar);
             v.Name = display;
             if (!string.IsNullOrEmpty(avatar)) v.Avatar = avatar;
-            // Both boards receive full credit for a dual gift, but it is one purchase.
+            // Side rankings count only push gifts. Overall spending includes every purchase.
             v.Total += coins;
-            bool purify = category is GiftCategory.Purify or GiftCategory.Both;
-            bool darken = category is GiftCategory.Darken or GiftCategory.Both;
+            bool purify = push && (category is GiftCategory.Purify or GiftCategory.Both);
+            bool darken = push && (category is GiftCategory.Darken or GiftCategory.Both);
             if (purify) v.P += coins;
             if (darken) v.D += coins;
             // Keep neutral spending for the total, but require a side gift to qualify for MVP.
-            if (v.P == 0 && v.D == 0) return;
+            if (category == GiftCategory.Common && v.Reached[2] == 0) return;
             order++;
             bool dirty = false;
             for (int b=0; b<3; b++)

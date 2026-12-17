@@ -31,6 +31,8 @@ namespace ToyDash
         {
             public RectTransform root;
             public Text sender, gift, seconds;
+            [System.NonSerialized] public Text nextEffect;
+            [System.NonSerialized] public int nextTarget;
             [System.NonSerialized] public RawImage icon;
             [System.NonSerialized] public Font senderFont;
             [System.NonSerialized] public float until;
@@ -42,6 +44,8 @@ namespace ToyDash
         private static Receipt CloneReceipt(Receipt source, RectTransform dock)
         {
             var root = Instantiate(source.root, dock, false);
+            if (source.nextEffect)
+                root.GetChild(source.nextEffect.transform.GetSiblingIndex()).gameObject.SetActive(false);
             Text Copy(Text label) => root.GetChild(label.transform.GetSiblingIndex()).GetComponent<Text>();
             return new Receipt { root = root, sender = Copy(source.sender),
                 gift = Copy(source.gift), seconds = Copy(source.seconds) };
@@ -149,6 +153,8 @@ namespace ToyDash
             }
             if(v.countTitle.font==fallback) v.countTitle.font=countFont;
             arena.CatchCountTarget=score.rectTransform;
+            arena.Round.SheepCountChanged -= DrawFlockCount;
+            arena.Round.SheepCountChanged += DrawFlockCount;
             goalFace=v.plate;
             scoreBase=new HudPose(score);
             var guideDock=BuildReceiptDocks(v);
@@ -178,6 +184,7 @@ namespace ToyDash
         {
             public int slot;
             public long count, started, dispatched;
+            public int batchSize;
             public float lastArrival, pulseAt, yieldAt;
             public string viewer, id;
             public bool dirty;
@@ -290,6 +297,7 @@ namespace ToyDash
             if (line.Last?.Value != notice) line.AddLast(notice);
             notice.lastArrival = Time.unscaledTime;
             notice.count += count;
+            notice.batchSize = giftQueue.LastAcceptedSlot == slot ? giftQueue.LastBatchSize : count;
             RequestReceipt(notice);
         }
 
@@ -378,6 +386,8 @@ namespace ToyDash
         // A clip identifies its sender even when the arrival notice combined multiple gifts.
         private void ShowReceipt(Receipt card, int slot, long? count, string viewer, float duration, long started = 0)
         {
+            if (card.nextEffect) card.nextEffect.gameObject.SetActive(false);
+            card.nextTarget = 0;
             var icon = slot switch {3=>16,4=>20,_=>26};
             card.icon.texture = Resources.Load<Texture2D>("HunterHUD/g"+slot) ?? StickerTexture(icon);
             var sender = card.sender;
@@ -395,10 +405,27 @@ namespace ToyDash
             card.gift.text = GameLanguage.RightToLeft
                 ? (count.HasValue ? amount+" " : "")+gift+" "+sent
                 : sent+" "+gift+(count.HasValue ? " "+amount : "");
+            LayoutReceipt(card, false);
+            card.until = Time.time + duration;
+            card.previous = 0;
+        }
+
+        private static void LayoutReceipt(Receipt card, bool preview)
+        {
+            var sender = card.sender;
             // The 346-wide card reserves its right end for the countdown.
             const float left = -155, width = 268;
             float nameWidth = sender.preferredWidth * .5f;
-            if (nameWidth <= 84)
+            if (preview)
+            {
+                // Burmese vowel signs extend well above and below the baseline.
+                float scale = GameLanguage.Burmese ? .265f : .36f;
+                float offset = Mathf.Min(150, nameWidth * .76f, width - 8 - Mathf.Min(145, card.gift.preferredWidth * scale)) + 8;
+                FitReceiptLine(sender, left, 12, offset - 8, .38f);
+                FitReceiptLine(card.gift, left + offset, 12, width - offset, scale);
+                FitReceiptLine(card.nextEffect, left, -9, width, scale);
+            }
+            else if (nameWidth <= 84)
             {
                 float offset = nameWidth + 8;
                 FitReceiptLine(sender, left, 5, 84, .5f);
@@ -409,8 +436,53 @@ namespace ToyDash
                 FitReceiptLine(sender, left, 12, width, .38f);
                 FitReceiptLine(card.gift, left, -8, width, .34f);
             }
-            card.until = Time.time + duration;
-            card.previous = 0;
+        }
+
+        // Only dock cards show a preview. Floating video labels identify an individual play.
+        private void PreviewCombo(Receipt card, PendingReceipt notice)
+        {
+            int slot = notice.slot;
+            int lane = System.Array.IndexOf(pushSlots, slot);
+            int target;
+            if (lane >= 0 && lane < 4)
+            {
+                int progress = giftQueue.FlockProgress(lane % 2);
+                target = progress == 0 ? 0 : progress < ToyGiftQueue.FlockM ? ToyGiftQueue.FlockM :
+                    progress < ToyGiftQueue.FlockIntermediate ? ToyGiftQueue.FlockIntermediate : ToyGiftQueue.FlockL;
+                if (target == card.nextTarget) return;
+                if (target == 0)
+                {
+                    card.nextEffect.gameObject.SetActive(false);
+                    card.nextTarget = 0;
+                    LayoutReceipt(card, false);
+                    return;
+                }
+            }
+            else if (slot == 2)
+            {
+                long total = notice.count;
+                if (arena)
+                {
+                    total = arena.NamingProgress(notice.id, notice.viewer);
+                    foreach (var pending in playback[slot])
+                        if (pending.id == notice.id && (!string.IsNullOrEmpty(notice.id) || pending.viewer == notice.viewer))
+                            total += pending.count - pending.started;
+                }
+                if (total >= SheepArena.StarCount) return;
+                target = total < SheepArena.BellCount ? SheepArena.BellCount :
+                    total < SheepArena.CrownCount ? SheepArena.CrownCount : SheepArena.StarCount;
+            }
+            else if (slot == ToyGiftQueue.BubbleSlot && notice.batchSize < ToyGiftQueue.MaxBubbleCombo)
+            {
+                target = ToyGiftQueue.MaxBubbleCombo;
+            }
+            else return;
+
+            var hint = card.nextEffect;
+            card.nextTarget = target;
+            hint.text = string.Format(GameLanguage.T("Special effect at {0} combo"), target);
+            hint.gameObject.SetActive(true);
+            LayoutReceipt(card, true);
         }
 
         private static void FitReceiptLine(Text label, float left, float y, float width, float maxScale)
@@ -587,9 +659,12 @@ namespace ToyDash
                 if (notice != null && notice.dirty)
                 {
                     ShowReceipt(card, notice.slot, notice.count, notice.viewer, queue.Count >= (side == 1 ? RightRows : LeftRows) ? 1.5f : 3f, notice.started);
+                    PreviewCombo(card, notice);
                     notice.dirty = false;
                     notice.pulseAt = Time.time;
                 }
+                else if (notice != null && notice.slot is 5 or 6 or 11 or 12)
+                    PreviewCombo(card, notice);
                 if (notice != null)
                 {
                     float t = Mathf.Clamp01((Time.time - notice.pulseAt) / .24f);
@@ -647,6 +722,13 @@ namespace ToyDash
                 card.seconds.rectTransform.localScale = Vector3.one * .54f;
                 card.seconds.alignment = TextAnchor.MiddleRight;
                 card.senderFont = card.sender.font;
+                var hint = card.nextEffect = Instantiate(card.gift, card.root, false);
+                hint.name = "Next combo";
+                hint.color = new Color32(132, 255, 233, 255);
+                hint.text = "";
+                if (!GameLanguage.English) GameLanguage.Fit(hint);
+                hint.resizeTextForBestFit = false;
+                hint.gameObject.SetActive(false);
                 card.root.gameObject.SetActive(false);
             }
             dryerReceipt = CreateVideoReceipt((RectTransform)gameplay.transform);

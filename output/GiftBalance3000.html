@@ -1,0 +1,176 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>牧羊女 · 3000 基准调平对照</title>
+<style>body{margin:3% auto;width:95%;max-width:1550px;color:#193943;background:#f5f5ef;font:15px/1.65 'Microsoft YaHei',sans-serif}h1{margin:0;font-size:30px}small{letter-spacing:2px;color:#287469}p{max-width:1050px}summary,button{cursor:pointer;font-weight:bold}details,section{background:white;border-radius:14px;padding:16px;margin:14px 0}#inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 22px;margin:15px 0}label{display:flex;justify-content:space-between}input{width:74px;padding:4px;border:1px solid #bcd3cd;border-radius:4px}button{padding:8px 16px;background:#17534f;color:white;border:none;border-radius:6px;margin-right:8px}section{overflow:auto;padding:0;max-height:72vh}table{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:10px 9px;border-bottom:1px solid #dae3df;text-align:right;white-space:nowrap}thead{position:sticky;top:0;z-index:2;background:#173e45;color:white}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:inherit}tr:nth-child(even){background:#f4f9f6}tbody tr{background:white}tr:hover{background:#fff3cd}td:last-child{white-space:normal;min-width:250px;text-align:left;font-size:13px}td:nth-child(6),td:nth-child(7){font-weight:bold;background:#2575700b}.pos{color:#00765b}.neg{color:#b53732}#stats{background:#e0eee9;padding:12px;border-radius:8px}</style>
+<style>h2{margin:26px 0 4px;font-size:21px}#tune,#scenario{display:grid;grid-template-columns:repeat(auto-fit,minmax(238px,1fr));gap:8px 24px;margin:16px 0}td:last-child{min-width:190px}#stats{margin-top:14px}h1{margin:4px 0}p{margin:6px 0 14px}th,td{padding:9px 11px}summary{color:#134d50}b{color:#0c6155}input{font:inherit}tbody tr td:first-child{background:#f2f6f4}th:first-child{background:#173e45}</style>
+<small>PONY PARKOUR　 /　 3000 基准调平提案　 ·　 2026.12.16</small>
+<h1>以唤醒主人和主人的大脚为基准</h1>
+<p><b>固定基准　3000 币 = 3000 推条 + 1000 只羊。</b> 两项同时按价格比例缩放。1 币控制和 30 币互动礼物保留功能，不强制给分。推条正数代表净化，负数代表黑化。羊数是相对不送礼的增减，正数有利于牧羊女。所有改动仅在本页生效。刷新可恢复默认值。</p>
+<button id="reset">恢复建议值</button><button id="save">导出本次对照 CSV</button>
+<div id="stats"></div>
+<details open><summary>修改建议数值　·　游戏原值保持不变</summary><div id="tune"></div></details>
+<details><summary>修改操作假设、分差和观察时长　·　未用玩家样本校准</summary><div id="scenario"></div></details>
+<div id="results"></div>
+<details><summary>计算口径、限制与来源</summary>
+<p>同价定向礼物按两项同时给付设计，部分礼物需要新增结算。操作型礼物按基准命中量校准，超出或不足按比例结算。推条按完成时给付。完整演出，单礼物分数及羊数有小数时按小数概率补 1，表中列均值。对局起始领先分默认 100。翻转需对方超出当前领先分，平分维持原状态。黑化领先 1200 进入暴怒，2000 出现羊王。</p>
+<p>双方各一份按相同起点加总直接结算和操作影响，合并推条后对每个随机结果只算一次后续状态。分别用送礼前净化、黑化两种情况计算。默认观察切换稳定后 10 秒。控制时长、正常抓取损失与免伤时间均是近似值。未模拟过程中提前翻转、3 秒倒计时被打断、队列冲突、跨局、技能重叠、羊王退出滞后或羊数封顶。给羊取名未计入接触变化。</p>
+<p>骰子枚举 7776 种组合。建议把单颗或整手原始总分乘以目标均值除以原均值，按小数概率取整。原转盘按游戏筛选逻辑计算。建议转盘面值为基数乘 ±4、±6、±12，三同概率 1/3 并翻倍，剩余组合等概率，不再按局势挑结果，最终总分按平均绝对幅度等比缩放。单次波动与净平均分别列出。连送比较仅看推条总分，不把移速或保护按份数叠加。</p>
+<p>来源 FOUND　output/GiftExpectations.html、Assets/_Project/Scripts/SheepDash 中的 SheepHud.Gifts、ToyGiftQueue、SheepRound、SheepHud.PushVideo、SheepHud.AudienceEffects、SheepHud.SlotMachines、SheepArena 系列与 DiscoStage。ABSENT　design/registry/entities.yaml、design/gdd、design/balance、assets/data、可归因的实战样本。项目既定目标合规与真实胜率 NOT ASSESSED — NO DATA。页面目标为本次提案。</p></details>
+<script>
+
+function dice(n,pip=20){
+ let a=[]
+ for(let i=0;i<6**n;i++){
+ let x=i,c=[0,0,0,0,0,0],s=0
+ for(let j=0;j<n;j++){c[x%6]++;s+=pip*(1+x%6);x=Math.floor(x/6)}
+ let [p,q]=[...c].sort((a,b)=>b-a)
+ let m=n<5?1:p==5?5:p==4?3:p==3?q==2?2.5:1.8:q==2?1.5:p==2?1.2:(!c[0]||!c[5])?2:1
+ a.push([Array.from({length:6},(_,j)=>c[j]*Math.floor((j+1)*pip*Math.round(m*10)/10)).reduce((x,y)=>x+y,0),1/6**n])
+ }return a
+}
+function slot(g){
+ let r=[],f=[-600,-300,-200,200,300,600]
+ for(let t of [true,false])for(let [flip,bonus,w] of [[false,false,.5],[true,false,.45],[true,true,.05]]){
+ let all=[],ok=[]
+ for(let a of f)for(let b of f)for(let c of f){
+ if(a>=g||a+b>=g||(a==b&&b==c)!=t)continue
+ let v=(a+b+c)*(t?2:1)
+ all.push(v)
+ if(flip?(v>=g&&(bonus||v-g<200)):v>=-600&&v<g)ok.push(v)
+ }
+ let pool=ok.length?ok:all
+ for(let v of pool)r.push([-v,w*(t?1:2)/3/pool.length])
+ }return r
+}
+const one=dice(1),five=dice(5),fixed=v=>[[v,1]],avg=(a,fn=x=>x)=>a.reduce((s,[v,w])=>s+w*fn(v),0)
+const params=[
+['当前一方领先分',100,0,100000,1],['后续观察秒数',10,0,120,1],['净化每秒抓羊',1,0,20,.1],['黑化每秒损失',.5,0,5,.05],['暴怒每秒损失',.6,0,5,.05],['羊王在场每秒损失',.8,0,5,.05],
+['每趟火车命中率 %',50,0,100,1],['吸尘器胜率 %',40,0,100,1],['吸尘器平局率 %',20,0,100,1],['对决平均占用秒数',8,0,30,.5],['每箱装羊',35,0,50,1],['娃娃机抓羊总数',30,0,1000,1],['娃娃机占用秒数',17,0,60,.5],['火箭有效命中羊数',20,0,1000,1],['分身至少抓一只 %',80,0,100,1],['抓到后再抓一只 %',50,0,100,1],['黑化分身保护秒数',10,0,18,.5],['香蕉踩中率 %',50,0,100,1],['电吹风抓羊倍率',2,0,10,.1],['风中每秒损失',.7,0,5,.05],['返场每秒抓羊',1,0,20,.1]]
+function calc([l,h,c,b,e,k,p,w,d,u,box,claw,ct,rocket,a,z,decoy,peel,wind,loss,dance],t){
+ let [S,M,L,pip,face,second,dryer,rocketHalf,win,draw,hit,packHalf,grab,clawPush,stomp,wake,big,star,guard,darkDryer]=[40,480,1500,20,0,2,0,2,40,10,0,6,1,4000,50,1000,3000,1,1.5,0]
+ if(t){[S,M,L]=t;clawPush=t[9];win=t[11];draw=0;star=t[12];guard=t[13]}
+ let single=one,hand=five
+ let rate=x=>x>=0?c:x<=-2000?-k:x<=-1200?-e:-b
+ let r=-rate(-l||-0.5),out=[],s=t?normalize(fair(1),t[10]):slot(l+1)
+ function add(name,price,desc,dc=0,dr=dc,ic=0,ir=0,dist=fixed(0),relative=false){
+ if(t){
+ let i=out.length,sign=i%2?1:-1
+ if(i>=3&&i<=8){dc=dr=sign*price/3;desc+='。另按价格的 1/3 直接结算羊数'}
+ if(i>=9&&i<=12){
+ let n=i==9||i==11?1:5
+ dist=normalize(dist,t[3]*n)
+ dc=dr=avg(dist)/3
+ desc='保留点数与牌型，相对各自均值归一，每颗目标 '+t[3]+' 分。羊数随实际推条同向结算 1/3'}
+ if(i==15){dist=fixed(t[4]);dc=t[5]*(a/80)*(1+2*z/100)/2;dr=t[5]-5;desc='净化按原分身得分 × '+fmt(t[5]/16)+'，黑化直接加羊按基准减 5，另计引开追兵'}
+ if(i==16){dist=fixed(-t[4]);dc=-t[5]-5;dr=-t[5]+1;desc='起风时净化多扣 5 抵消聚羊，黑化少扣 1。实际风中收益另计'}
+ if(i==17){desc='不按局势筛选，按目标平均幅度归一，羊数随推条同向结算 1/3。两者净均值均为 0'}
+ if(i==18){dc=dr=rocket*t[6]/3/20;dist=fixed(t[6]);desc='每 20 次有效命中给满档羊数，按实际命中线性折算。另计瞄准与清场'}
+ if(i==19){dist=[[t[6],w/100],[0,d/100],[-t[6],(100-w-d)/100]];desc='胜负分别推净化、黑化，羊数 ±'+win+'，平局均为 0。另计对决时间'}
+ if(i==20){dist=fixed(-t[7]);dc=dr=-10*p*t[8]/5;desc='10 趟，5 次命中为基准。每撞扣 '+fmt(t[8]/5).replace('+','')+'，另计击飞和停攻'}
+ if(i==21){dist=fixed(t[7]);dc=dr=box*t[8]/35;desc='按 35 只装箱计基准，实际按装箱量折算，上限 50 只。护盾按 8.22 秒'}
+ if(i==22){dc=dr=claw*t[9]/90;desc='抓 30 只计基准，羊数随抓取量折算，另计占用时间。完成推条'}
+ }
+ let shift=side=>avg(dist,v=>{
+ let lead=l*side+v*(relative?side:1)
+ return h*((lead===0?(side>0?c:-b):rate(lead))-(side>0?c:-r))})
+ out.push([name,price,avg(dist),dc,dr,ic+shift(1),ir+shift(-1),dc+ic+shift(1),dr+ir+shift(-1),desc,avg(dist,v=>+(v<=-l-1)),avg(dist,v=>+((relative?-v:v)>=l+1)),ic,ir,dist,relative])
+ }
+ add('香蕉皮',1,'踩中后腾空、落地减速。假设每次少抓 1.5 秒、额外承担 0.4 秒的损失',0,0,-1.5*c*peel/100,-.4*r*peel/100)
+ add('星星加速器',1,'三倍速，抓取率按翻倍估算，护身时间单独设置',0,0,star*c,guard*r)
+ add('巨掌拍飞',1,'击飞。假设少抓 0.5 秒，黑化按短暂避开 0.18 秒估算',0,0,-.5*c,.18*r)
+ for(let [n,price,pts] of [['S',10,S],['M',100,M],['L',1000,L]])for(let sign of [1,-1]){
+ let [speed,seconds]=n=='S'?[.05,3]:n=='M'?[.25*(.34+.52*9/99),10]:[.25,15]
+ let t=sign*speed*seconds
+ add((sign>0?'净化':'黑化')+'羊群 '+n,price,'单送移速 '+fmt(sign*speed*100)+'%，持续 '+seconds+' 秒。假设抓羊率同比变化、受击率反向变化一半，再计状态收益',0,0,t*c,t*r*.5,fixed(sign*pts))
+ }
+ for(let sign of [1,-1])for(let n of [1,5])add((sign>0?'光明':'黑暗')+'骰子'+(n==5?' ×5':''),20*n,n==1?'每点 '+pip+' 分，未凑满五颗':'同色整手合计，含牌型倍率',0,0,0,0,(n==1?single:hand).map(([v,q])=>[v*sign,q]))
+ add('弹飞泡泡',30,'单颗 4 秒，假设普通接触减少 75%，并非无敌',0,0,-3*c,3*r)
+ add('给羊取名',30,'单羊体型增至 3 倍，碰撞范围扩大。缺少接触概率，暂不赋值',0,0)
+ add('影分身',100,'10 个分身，每个首只 +1、第二只 +'+second+'。黑化时引开追兵',10*a/100*(1+second*z/100),0,0,decoy*r)
+ add('电吹风',100,'5 秒聚墙。按风中与平时速率差计算，按起风时阵营，净化扣 '+dryer+'、黑化扣 '+darkDryer+' 只',-dryer,-darkDryer,5*c*(wind-1),5*(r-loss))
+ add('幸运羊转转乐',199,'按起始阵营分别显示，此列已换算为净化正、黑化负。建议独立于局势抽取，三同概率 1/3，其余组合等概率',0,0,0,0,s,true)
+ add('火箭炮支援',299,'10 秒，移速降 10%，每两只 +'+rocketHalf+'，奇数向下取整。假设减速与瞄准少抓 3 秒，清场避免 2 秒攻击',Math.floor(rocket*rocketHalf/2),Math.floor(rocket*rocketHalf/2),-3*c,2*r)
+ add('碰碰吸尘器',299,'胜负 ±'+win+'、平 +'+draw+'。按相同现实时间扣除常规机会',(win*(2*w+d-100)+draw*d)/100,(win*(2*w+d-100)+draw*d)/100,-u*c,u*r)
+ p/=100
+ let train=t?-10*p*hit:-(20*p+8*(1-(1-p)**10)+3*p*(1-(1-p)**9))
+ add('玩具火车',500,'10 趟独立命中，每次扣 '+hit+'。假设每撞少抓 0.6 秒，黑化停攻 10 秒',train,train,-6*p*c,10*r)
+ add('快递盒捕捉',500,'每两只 +'+packHalf+'，奇数向下取整，上限 50 只。黑化冻结和护盾合计按 8.22 秒，未重复累加',Math.floor(box*packHalf/2),Math.floor(box*packHalf/2),0,8.22*r)
+ add('娃娃机',1000,'每只 +'+grab+'。普通接触暂停，完整结算推条',grab*claw,grab*claw,-ct*c,ct*r,fixed(clawPush))
+ add('主人的大脚',3000,'20 次各扣 '+stomp+'。击飞按少抓 12 秒、避开 8 秒普通攻击估算',-20*stomp,-20*stomp,-12*c,8*r,fixed(-big))
+ add('唤醒主人',3000,'前 12 秒停抓，后 12 秒可抓，24 秒免常规攻击',wake,wake,12*dance-24*c,12*dance+24*r,fixed(big))
+ add('主人的手（未上架）','—','清走附近羊，不计入羊数。只估算推条',0,0,0,0,fixed(4000))
+ add('锤子（未上架）','—','单只减速 2 秒，假设改变 0.1 次接触',0,0,.1,.1)
+ add('龙卷风（未上架）','—','吹飞，按少抓或避开 1 秒估算',0,0,-c,r)
+ add('枕头遮挡（隐藏）',1,'遮挡视野。单个按 3 秒内效率变化 10% 估算',0,0,-.3*c,-.3*r)
+ return out
+}
+
+function normalize(pool,target){
+ let scale=target/avg(pool,Math.abs),m=new Map()
+ for(let [x,p] of pool){let y=x*scale,n=Math.floor(y),q=y-n
+ m.set(n,(m.get(n)||0)+p*(1-q));m.set(n+1,(m.get(n+1)||0)+p*q)}
+ return [...m].filter(x=>x[1]>0)
+}
+function fair(f){
+ let faces=[-12,-6,-4,4,6,12],pool=[]
+ for(let a of faces)for(let b of faces)for(let c of faces){
+ let tri=a==b&&b==c
+ pool.push([(a+b+c)*f*(tri?2:1),tri?1/18:2/630])}
+ return pool
+}
+const tuning=[['S 推条',10],['M 推条',100],['L 推条',1000],['骰子单颗期望',20],['分身和电吹风推条',100],['分身和电吹风羊数',100/3],['299 档推条',299],['500 档推条',500],['500 档基准羊数',500/3],['娃娃机推条',1000],['转盘平均推条幅度',199],['对决胜负羊数',100],['星星加速秒数',.5],['星星保护总秒数',.75]].map(([n,x],i)=>[n,+x.toFixed(4),i==5?5:0,i>=12?10:3000,i>=12?.05:i==5||i==8?'any':1])
+const fmt=x=>typeof x!='number'?x:Math.abs(x)<.005?'0':(x>0?'+':'')+Number(x.toFixed(2))
+const pairs=[[1,0],[1,2],[3,4],[9,11],[5,6],[10,6],[15,16],[18,19],[21,20],[7,8],[22,8],[23,24]]
+function duel(rows,i,j,v){
+ let [l,h,c,b,e,k]=v,A=rows[i],B=rows[j]
+ let rate=x=>x>0?c:x<=-2000?-k:x<=-1200?-e:-b
+ let net=side=>{
+ let idx=side==1?0:1
+ let direct=A[3+idx]+B[3+idx],ind=A[12+idx]+B[12+idx]
+ let shift=avg(A[14],x=>avg(B[14],y=>{
+ let lead=l*side+x+y
+ return h*((lead==0?(side>0?c:-b):rate(lead))-(side>0?c:rate(-l))) }))
+ return direct+ind+shift
+ }
+ return [A[1],A[0]+' × '+B[0],A[2]+B[2],net(1),net(-1)]
+}
+function summary(v,t){
+ let old=calc(v),next=calc(v,t)
+ let a=pairs.map(([i,j])=>duel(old,i,j,v)),b=pairs.map(([i,j])=>duel(next,i,j,v))
+ return {old,next,a,b}
+}
+
+const el=id=>document.getElementById(id)
+let csv=[]
+function fields(id,defs){
+ el(id).innerHTML=defs.map(([n,x,min,max,step])=>'<label>'+n+'<input type=number min="'+min+'" max="'+max+'" step="'+step+'" value="'+x+'"></label>').join('')
+}
+function read(id){return Array.from(el(id).querySelectorAll('input'),n=>n.value===''||!n.validity.valid?NaN:Number(n.value))}
+function table(title,note,header,rows){
+ csv.push([], [title], [note],header,...rows)
+ return '<h2>'+title+'</h2><p>'+note+'</p><section><table><thead><tr>'+header.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((x,i)=>'<td class="'+(i>=2&&Number(x)>0?'pos':i>=2&&Number(x)<0?'neg':'')+'">'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>'
+}
+function render(){
+ let v=read('scenario'),t=read('tune')
+ csv=[]
+ if([...v,...t].some(x=>!Number.isFinite(x))||v[7]+v[8]>100){el('stats').textContent='请按输入框范围填写，胜率与平局率合计不得超过 100%。';el('results').innerHTML='';return}
+ let {old,next,a,b}=summary(v,t)
+ let note=['起效时间可能不同','击飞有机会避开攻击','等额相抵','均值相抵，单次有波动','等额相抵','五骰有波动，M 有减速','分身引开追兵，风将羊聚墙','吸尘器是双向对决','火车命中率与装箱量最敏感','等额相抵','操作抓取对固定结算','主人的演出有额外影响']
+ el('stats').textContent='双方各送 500　｜　净化起手 '+fmt(a[8][3])+' → '+fmt(b[8][3])+' 只　　黑化起手 '+fmt(a[8][4])+' → '+fmt(b[8][4])+' 只　　当前领先 '+v[0]+' 分'
+ let page=table('价格换算基准','两列同时给付的参考目标。随机礼物看平均幅度，操作型礼物看基准表现。',['价格','相对 3000','目标推条幅度','目标羊数幅度','用途'],[1,10,20,30,100,199,299,500,1000,3000].map(x=>[x,(x/30).toFixed(2)+'%',x,+(x/3).toFixed(2),x==3000?'锁定两份主人礼物':x==1||x==30?'仅参考，保留互动':x==199?'转盘正负对称':'定向收益或对决胜负']))
+ page+=table('01　等价对抗','越接近 0，双方越能抵消。299 与娃娃机两行只比较同价不同玩法。',['双方礼物','各付','原净推条','建议净推条','净化原值','建议净化羊数','黑化原值','建议黑化羊数','解读'],b.map(([price,name,pt,c,r],i)=>[name.replace('×5','五颗').replace(' × ',' 对 '),price,...[a[i][2],pt,a[i][3],c,a[i][4],r].map(fmt),note[i]]))
+ page+=table('02　相同预算的多种送法','比较固定方向的推条总量。转盘另列平均绝对幅度，不能当作定向推条。',['送法','预算','原推条','建议推条','建议每币分','说明'],[[3,10,'10 份 S'],[5,1,'1 份 M'],[10,1,'5 颗同色骰'],[5,10,'10 份 M'],[7,1,'1 份 L'],[22,1,'娃娃机'],[24,1,'唤醒主人']].map(([i,n,label])=>[label,next[i][1]*n,fmt(old[i][2]*n),fmt(next[i][2]*n),fmt(next[i][2]/next[i][1]),i==10?'整手归一后均值':i>=22?'同时结算羊数':'同方向加总']))
+ page+=table('03　单份收益与规则','左为现值，右为建议。两种起手状态按净化 / 黑化排列。五骰行按整手。',['礼物','价格','推条原 → 新','直接羊原 → 新','净化总羊原 → 新','黑化总羊原 → 新','建议规则与假设'],next.map((r,i)=>{
+ let x=old[i],dual=(a,b)=>Math.abs(a-b)<.0001?fmt(a):fmt(a)+' / '+fmt(b),push=o=>i==17?dual(o[2],-o[2]):fmt(o[2])
+ return [r[0],r[1],push(x)+' → '+push(r),dual(x[3],x[4])+' → '+dual(r[3],r[4]),...[7,8].map(j=>i==14?'待测':fmt(x[j])+' → '+fmt(r[j])),r[9]]}))
+ page+=table('04　高低命中率测试','固定每箱装羊数量，改变每趟火车的独立命中概率。最后一列显示两边同送后的净羊数。',['命中率','装箱','新火车直接','新快递直接','净化 / 黑化'],[.25,.5,.75].map(p=>{let q=v[10]*t[8]/35,cost=10*p*t[8]/5,r=v[0]>=2000?v[5]:v[0]>=1200?v[4]:v[3];return [p*100+'%',v[10],fmt(-cost),fmt(q),fmt(q-cost-6*p*v[2])+' / '+fmt(q-cost+18.22*r)]}))
+ page+=table('05　双向礼物','吸尘器按胜负列直接羊数，未扣占用时间。转盘按当前领先方显示均值。',['项目','说明','原值','建议值','含义'],[['吸尘器','获胜',40,t[11],'加羊并净化 '+t[6]],['吸尘器','平局',10,0,'平局无推条'],['吸尘器','失败',-40,-t[11],'减羊并黑化 '+t[6]],['转转乐','平均羊数幅度',0,fmt(t[10]/3),'正负对称，均值 0'],['转转乐','巩固当前阵营',fmt(old[17][2]),fmt(next[17][2]),'负数为平均帮助落后方'],['转转乐','平均绝对幅度',fmt(avg(old[17][14],Math.abs)),fmt(avg(next[17][14],Math.abs)),'推条分数'],['转转乐','翻转概率',fmt(old[17][10]*100)+'%',fmt(next[17][10]*100)+'%','翻转后无其他输入']])
+ el('results').innerHTML=page
+ csv.push([],['参数','数值'],...[...tuning,...params].map(([n],i)=>[n,[...t,...v][i]]))
+}
+function reset(){fields('tune',tuning);fields('scenario',params);render()}
+el('reset').onclick=reset
+el('scenario').oninput=el('tune').oninput=render
+el('save').onclick=()=>{if(!csv.length)return
+let blob=new Blob(['\ufeff'+csv.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})
+let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='3000 基准调平对照.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+reset()
+</script></html>

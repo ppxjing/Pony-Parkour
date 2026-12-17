@@ -1,0 +1,78 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>牧羊女 · 礼物直接效果与上限</title>
+<style>body{margin:3% auto;width:95%;max-width:1550px;color:#193943;background:#f5f5ef;font:15px/1.65 'Microsoft YaHei',sans-serif}h1{margin:0;font-size:30px}small{letter-spacing:2px;color:#287469}p{max-width:1050px}summary,button{cursor:pointer;font-weight:bold}details,section{background:white;border-radius:14px;padding:16px;margin:14px 0}#inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 22px;margin:15px 0}label{display:flex;justify-content:space-between}input{width:74px;padding:4px;border:1px solid #bcd3cd;border-radius:4px}button{padding:8px 16px;background:#17534f;color:white;border:none;border-radius:6px;margin-right:8px}section{overflow:auto;padding:0;max-height:72vh}table{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:10px 9px;border-bottom:1px solid #dae3df;text-align:right;white-space:nowrap}thead{position:sticky;top:0;z-index:2;background:#173e45;color:white}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:inherit}tr:nth-child(even){background:#f4f9f6}tbody tr{background:white}tr:hover{background:#fff3cd}td:last-child{white-space:normal;min-width:250px;text-align:left;font-size:13px}td:nth-child(6),td:nth-child(7){font-weight:bold;background:#2575700b}.pos{color:#00765b}.neg{color:#b53732}#stats{background:#e0eee9;padding:12px;border-radius:8px}</style>
+<style>h2{margin:26px 0 4px;font-size:21px}#tune,#scenario{display:grid;grid-template-columns:repeat(auto-fit,minmax(238px,1fr));gap:8px 24px;margin:16px 0}td:last-child{min-width:190px}#stats{margin-top:14px}h1{margin:4px 0}p{margin:6px 0 14px}th,td{padding:9px 11px}summary{color:#134d50}b{color:#0c6155}input{font:inherit}tbody tr td:first-child{background:#f2f6f4}th:first-child{background:#173e45}</style>
+<small>PONY PARKOUR　 /　 3000 基准　·　整数方案</small>
+<h1>礼物直接效果与上限 · 游戏实装版</h1>
+<p>只比较礼物直接给出的阵营积分和羊数。正分推向净化，负分推向黑化。横线表示没有该项效果。控场、聚怪、护盾和切换阵营后的抓羊或受击均不折算收益。新值已写入游戏代码。原值按各礼物修改前的版本记录。</p>
+<div id="stats"><b>500 档　玩具火车 10 趟必撞 −175　·　快递盒固定 175 只 +175</b><br>两份礼物均不推条。完整结算且未触及羊数上下限时，双方各送一份的直接羊数变化合计为 0。</div><br><div style="margin-bottom:14px"><b>五骰整手平均 146.22 分　·　转转乐平均幅度 200 分　·　两个 3000 礼物不变</b><br>骰子保留组合奖励。转转乐正负等概率，长期净均值为 0。具体分布及计算方式见下表。</div><br>
+<button id="save">导出直接效果 CSV</button>
+<h2>全部可用面板礼物 · 调整前与当前游戏</h2>
+<p>骰子列单颗和五颗整手均值，转盘列平均绝对幅度。羊数优先列每次有效动作的结算。上限按完整播放、无其他礼物干扰、羊数空间充足计算。</p>
+<section id="grid"></section>
+<h2>影分身 · 净化、黑化均固定 +30 只</h2>
+<p>以礼物生效时的状态为准。10 个分身各抓 3 只不同的羊，实际抓满 30 只，每只计 1 只。附近目标不足时补足，不重复抓取。净化时抓白羊，黑化时就近举起黑羊，被举起的黑羊立即停止追击和碰撞伤害，从追击队伍中移除。黑化时全部分身带羊回到牧羊女身边后统一结算 +30。中途切换状态不重复结算，两种状态均不推条。</p><section id="clones"></section>
+<h2>火箭炮支援 · 每实际命中一只加一只</h2><p>每份开始时独立抽取保底（85～89 或 91～95）和上限（105～109 或 111～115）。10 秒手动操作结束后先等最后一发落地，低于保底时自动分批补发。只有落点范围内实际命中的不同羊才计数，达到保底后自动补发停止。两种状态都不推条，最多加到 4000 只。</p><h2>娃娃机 · 每局独立浮动，不推条</h2><p>净化和黑化规则相同。每份礼物首次进入时，保底以 300 为中心，上限以 370 为中心，分别随机增加或减少 1～5 只。保底为 295～299 或 301～305，上限为 365～369 或 371～375。提前退出再进入不重抽。正常结算和提前退出都不改变阵营积分。</p><p>15 秒内普通爪累计最多抓 250 只。最后 5 秒可用一次黄金爪，超时自动抓取。黄金爪按 50 加锁定数的两倍确定基础抓取目标，基础最多 150 只。总数低于本局保底就补抓，达到本局上限就停止。每只羊只计一次，受 4000 只总上限约束。</p><p>按两个 3000 档礼物的羊数折算，1000 档对应约 333 只。两份快递盒固定加 350 只。下方按实际操作试算时显示同一操作在不同随机上下限下的收益范围。</p>
+<p>火车贴地行驶。牧羊女落地后才开始下一趟预警，预警或进场时再起跳，火车暂停接近，落地后继续。车头实际碰到牧羊女才扣羊，每趟只扣一次。总时长随落地时间变化，命中 10 次后收尾。</p><section id="train"></section>
+<h2>快递盒 · 三版对照</h2>
+<section id="parcel"></section>
+<p>每箱优先装入附近可抓取的羊，多箱不重复抓取同一只。若数量不足，补足到 175 只，每只 +1，够数即停。每箱只结算一次，不推条。奖励仍受总羊数 4000 的上限约束。</p>
+<h2>随机推条 · 当前保底规则</h2>
+<p>保底按单次结算的推条绝对值计算。下表对照上一版调平方案，保留其平均幅度。黑暗骰子方向为负。转转乐有一半概率推向对方，保底不保证方向。</p><section id="chance"></section>
+<p><b>骰子</b>　1～6 点依次为 10、14、18、22、26、30 分，等概率。满五颗同色骰子，先合计分值再乘组合倍率，最后对绝对值四舍五入（0.5 向上），再按颜色决定正负。最低的一手为 1、1、2、3、4，74 × 1.2 取整得 89。新旧方案所有 7776 手的总分均为 1137000。</p>
+<section id="combos"></section>
+<p><b>转转乐</b>　保留 ±30、±45、±120 六个面值。三同概率由 1/3 调为 151/873（约 17.30%），从 6 个三同中等概率抽取，三同总和翻倍。其余 722/873 从总和绝对值至少 105 的 114 个非三同有序组合中等概率抽取。按最终总分一次结算，不按场上分差筛选。两组平均幅度分别为 390 和 3045/19，加权后为 200，正负各半。</p>
+<h2>接触上限 · 不计入直接收益</h2>
+<p>电吹风的 5 秒内，普通黑羊至多造成 5 次有效撞击，合计扣 5 只。同一羊王阶段按 1 次羊王和 4 次普通撞击估算，最多扣 9 只。净化时初始一批最多约 300 只，期间可补充。这些是窗口内的总量，不能全归因于电吹风。</p>
+<h2>按实际操作次数试算</h2>
+<p>输入框给出示例次数，可改成实战记录。次数不代表平均值。羊数限制在 0 到 4000 之间，以下按每种礼物独立计算。</p>
+<div id="inputs"></div><section id="out"></section>
+<details><summary>上限依据及适用范围</summary>
+<p>普通撞击间隔至少 1.2 秒。若第 0 秒就被撞，随后最早在 1.2、2.4、3.6、4.8 秒再受击。羊王每次扣 5，冲锋冷却 6 至 8 秒，冲锋窗口 0.65 秒。按不换羊王、不切状态计算。</p>
+<p>野羊目标数 300，每帧最多补 8 只。若只有普通接触抓取，净化期间的宽松上界为起风时可抓羊数加 8 × 补羊帧数，且不能超过 4000 减当前羊数。实际还受位置和移动限制。娃娃机单独补充抓取目标，每份最多 375 只。</p>
+<p>影分身调整前最多 10 个，每个第一只 +1、第二只 +2。现在每个分身实际抓满 3 只，每只计 1 只，没有额外奖励。转盘原幅度按当前领先 100 分估算。依据为 SheepRound、SheepArena、SheepArena.Dryer、SheepArena.Rage、SheepArena.SpectacleGifts、SheepArena.Parcel、SheepArena.Claw 等项目脚本。</p></details>
+<script>
+const rows=[['礼物','价格','原推条（分）','新推条（分）','原直接羊数','新直接羊数','单份直接羊数上限与说明'],
+...['香蕉皮','星星加速器','巨掌拍飞','弹飞泡泡','给羊取名','电吹风'].map((s,i)=>[s,[1,1,1,30,30,100][i],'—','—','—','—',i==5?'5 秒聚墙，接触上限见下方':'仅保留原有功能']),
+...['S','M','L'].flatMap((s,i)=>['净化','黑化'].map((n,j)=>[n+'羊群 '+s,[10,100,1000][i],(j?'−':'+')+[40,480,1500][i],(j?'−':'+')+[10,100,1000][i],'—','—','只推条，移速影响不计'])),
+['光明骰子',20,'+70','+20','—','—','单颗均值，保底 10 分'],['黑暗骰子',20,'−70','−20','—','—','单颗均值，保底 10 分'],
+['光明骰子 ×5',100,'+511.77','+146.22','—','—','含组合倍率， +89～+750 分'],['黑暗骰子 ×5',100,'−511.77','−146.22','—','—','含组合倍率，向黑化推 89～750 分'],
+['影分身',100,'—','—','净化 0～30，黑化 0','净化、黑化均 +30','已改为每个分身抓 3 只，共抓 30 只。黑化时举起清场，全部归队后统一 +30'],
+['幸运羊转转乐',199,'约 927','200','—','—','平均绝对幅度，单次幅度 105～720 分'],
+['火箭炮支援',299,'—','—','每只 +5，合计 +90～110','每只 +1，约 +90～110','每份独立浮动，保底 90、上限 110 各随机增减 1～5 只。同一只羊只算一次，不推条'],
+['碰碰吸尘器',299,'—','—','+40 / +10 / −40','+100 / 0 / −100','胜 / 平 / 负，单次最多加或扣 100'],
+['玩具火车',500,'—','—','首撞 −10，后续 −2，尾车 −5','10 趟必撞，合计 −175','调整前全中 −31。落地后再发车，前 9 撞各 −15，末撞 −40'],
+['快递盒捕捉',500,'—','—','每只 +3，最多 +150','每箱固定 +175','已改为固定 175 只，每只 +1，不推条'],
+['娃娃机',1000,'+1000','—','每只 +1，合计 +300～400','每只 +1，约 +300～370','不推条。保底 300、上限 370 各自随机增减 1～5 只，续玩不重抽'],
+['主人的大脚',3000,'−3000','−3000','−1000','−1000','完整播放 −1000'],
+['唤醒主人',3000,'+3000','+3000','+1000','+1000','完整播放 +1000']]
+rows.splice(1,rows.length-1,...rows.slice(1).sort((a,b)=>a[1]-b[1]))
+function table(r){return '<table>'+r.map((a,i)=> (i?'':'<thead>')+'<tr>'+a.map(x=>i?'<td>'+x+'</td>':'<th>'+x+'</th>').join('')+'</tr>'+(i?'':'</thead><tbody>')).join('')+'</tbody></table>'}
+const e=id=>document.getElementById(id)
+e('grid').innerHTML=table(rows)
+const combos=[['组合','倍率','组合','倍率','组合','倍率','说明'],['无组合','×1','一对','×1.2','两对','×1.5','仅同色满五颗'],['三条','×1.8','顺子','×2','葫芦','×2.5','每手取一种牌型'],['四条','×3','五条','×5','—','—','倍率作用于整手']]
+const chance=[['类型','价格','前版方案下限','新下限','平均幅度（不变）','前版方案上限','新上限','方向'],['单颗骰子',20,6,10,20,34,30,'光明正，黑暗负'],['同色五骰',100,75,89,146.22,857,750,'光明正，黑暗负'],['转转乐',199,15,105,200,720,720,'正负各 50%，净均值 0']]
+e('chance').innerHTML=table(chance);e('combos').innerHTML=table(combos)
+const parcel=[['快递盒版本','装箱数量','每只加羊','单箱奖励','说明'],['调整前','0～50',3,'0～150','按实际装箱数量'],['截图旧方案','0～50',5,'0～250','满箱才加 250'],['当前游戏','固定 175',1,175,'不足补齐，每箱独立结算，不推条']]
+e('parcel').innerHTML=table(parcel)
+const clones=[['影分身起始状态','分身数','每个抓取','实际抓取总数','抓羊数增加','规则'],['净化',10,3,30,30,'每个分身归队时 +3，不推条'],['黑化',10,3,30,30,'举起黑羊，立即解除追击和碰撞伤害。全部返回牧羊女身边后统一 +30，不推条']]
+e('clones').innerHTML=table(clones)
+const train=[['玩具火车','必撞次数','每次扣羊','合计变化','触发时机'],['第 1～9 趟',9,15,-135,'落地后车头接触牧羊女，每趟一次'],['第 10 趟',1,40,-40,'末次撞击'],['全程',10,'—',-175,'两种阵营相同，不推条']]
+e('train').innerHTML=table(train)
+const fields=[['当前羊数',2000,4000],['调整前火车命中次数',5,10],['调整前快递装箱只数',35,50],['火箭手动命中不同羊数',100,4000],['普通爪累计抓取',250,250],['金爪瞄准范围内羊数',25,4000]]
+e('inputs').innerHTML=fields.map(([n,v,m])=>'<label>'+n+'<input type="number" min="0" max="'+m+'" value="'+v+'"></label>').join('')
+let data
+function update(){
+let values=Array.from(document.querySelectorAll('input'),x=>x.value!==''&&x.validity.valid?+x.value:NaN)
+if(values.some(Number.isNaN)){e('out').textContent='请填写范围内的整数';e('save').disabled=true;return}
+e('save').disabled=false
+let [s,t,p,r,normal,locked]=values
+let base=normal+Math.min(150,50+2*locked)
+let limit=n=>Math.max(-s,Math.min(4000-s,n))
+let rocketLow=limit(Math.max(85,Math.min(105,r))),rocketHigh=limit(Math.max(95,Math.min(115,r)))
+let low=limit(Math.max(295,Math.min(365,base))),high=limit(Math.max(305,Math.min(375,base)))
+let a=[['礼物','次数','原直接变化（只）','新直接变化（只）','说明'],['影分身（净化）','10 个分身','按抓取结算',limit(10*3),'抓 30 只白羊，每只计 1 只'],['影分身（黑化）','10 个分身',0,limit(10*3),'举起并清理 30 只黑羊，全部归队后统一结算'],['玩具火车','调整前 '+t+' / 现 10',t?limit(-10-2*(t-1)-(t==10?3:0)):0,limit(-9*15-40),'调整前按前 N 趟命中，现 10 趟必撞，羊数最低为 0'],['快递盒捕捉','原 '+p+' / 现 175',limit(3*p),limit(175),'每箱固定 +175，受总羊数上限约束'],['火箭炮支援',r,limit(5*Math.min(22,Math.max(18,r))),rocketLow==rocketHigh?rocketLow:rocketLow+'～'+rocketHigh,'每只 +1，按实际命中去重，保底及上限浮动，不推条'],['娃娃机','普通爪 '+normal+' / 金爪锁定 '+locked,limit(Math.max(300,base)),low==high?low:low+'～'+high,'每只 +1，保底与上限独立浮动，不推条']]
+e('out').innerHTML=table(a);data=[...rows,[],...clones,[],...train,[],...parcel,[],...chance,[],...combos,[],['当前羊数',s],...a]
+}
+e('inputs').oninput=update;update()
+e('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(x=>'"'+x+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='礼物直接效果与上限-修订版.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+</script></html>

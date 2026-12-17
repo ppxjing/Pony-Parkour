@@ -139,12 +139,41 @@ namespace ToyDash
 
         internal void LandDiscoSheep(Vector3 screen, int points, int sheep)
         {
+            int before = arena.Round.SheepCount;
             arena.Round.ApplyGiftSheep(sheep);
-            arena.FlyGiftSheep(screen, false);
+            arena.FlyGiftSheep(screen, false, arena.Round.SheepCount - before);
             LandOwnerPoints(screen, -points, null, null);
         }
 
-        private void LandOwnerPoints(Vector3 screen, int delta, string sender, string avatar)
+        private PushFlight practiceFlight;
+
+        internal void ShowWeaponPressure(Vector3 screen,int points)
+        {
+            var template=flights[0,ButtonFlights+5];
+            if (template==null) return;
+            if (!introRoot) { FlySheepPoints(screen,-points,null,null,true); return; }
+            // The gameplay board is hidden during the call.
+            practiceFlight ??= new PushFlight { Label=Instantiate(template.Label,introRoot,false) };
+            practiceFlight.Delta=0;
+            BeginSheepFlight(practiceFlight,screen,-points,null,null,true);
+        }
+
+        private void DrawPracticeFlight()
+        {
+            if (practiceFlight==null || practiceFlight.Delta==0) return;
+            practiceFlight.Age+=Time.deltaTime;
+            if (practiceFlight.Age<FlightTime) DrawFlight(practiceFlight,0);
+            else
+            {
+                practiceFlight.Delta=0;
+                practiceFlight.Label.gameObject.SetActive(false);
+            }
+        }
+
+        private void LandOwnerPoints(Vector3 screen, int delta, string sender, string avatar) =>
+            FlySheepPoints(screen,delta,sender,avatar,false);
+
+        private void FlySheepPoints(Vector3 screen, int delta, string sender, string avatar, bool visualOnly)
         {
             int side = delta > 0 ? 1 : 0;
             // Dedicated pool so ordinary pushes and dice cannot steal a sheep's origin.
@@ -155,12 +184,18 @@ namespace ToyDash
                 if (candidate.Delta==0) { flight=candidate; break; }
                 if (candidate.Age<flight.Age) flight=candidate;
             }
+            BeginSheepFlight(flight,screen,delta,sender,avatar,visualOnly);
+        }
+
+        private void BeginSheepFlight(PushFlight flight,Vector3 screen,int delta,string sender,string avatar,bool visualOnly)
+        {
+            int side = delta > 0 ? 1 : 0;
             var board = (RectTransform)flight.Label.transform.parent;
             var canvas = board.GetComponentInParent<Canvas>().rootCanvas;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(board,screen,
                 canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera,out var origin);
             flight.SheepOrigin = origin;
-            StartFlight(flight,delta,sender,avatar,false);
+            StartFlight(flight,delta,sender,avatar,visualOnly);
             flight.Label.gameObject.SetActive(true);
             DrawFlight(flight,side);
         }
@@ -169,7 +204,8 @@ namespace ToyDash
 
         private PushFlight LaunchPush(long delta, string name, string avatar, bool visualOnly = false)
         {
-            if (delta == 0) return null;
+            // A lone +1 belongs over the defeated sheep. Chat and gifts already credited their pressure.
+            if (delta == 0 || (visualOnly && delta == -1)) return null;
             int side = delta > 0 ? 1 : 0;
             // Combine simultaneous bursts on the same side. At capacity use the newest flight.
             PushFlight flight = null;
@@ -281,7 +317,7 @@ namespace ToyDash
             DispatchGifts();
             UpdateAudienceEffects(round);
             AdvancePushFlights();
-            AdvanceTimedPushes();
+            AdvanceTimedPushes(Time.deltaTime);
             UpdateSlotMachines(round);
             flash -= Time.deltaTime;
             bool wasKing = round.King;

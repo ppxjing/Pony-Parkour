@@ -54,9 +54,10 @@ namespace ToyDash
         }
 
         // Keep damage audible even when all gift voices are busy.
-        internal void PlayHit(AudioClip clip)
+        internal void PlayHit(AudioClip clip, float pitch = 1f)
         {
             if (!clip || paused || effects<=0) return;
+            hit.pitch=pitch;
             hit.clip=clip;
             hit.Play();
         }

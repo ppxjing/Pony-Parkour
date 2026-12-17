@@ -184,9 +184,9 @@ namespace Adventure.Player
                 return;
             }
             if (!motor || !motor.enabled || !animator || !animator.enabled || !hips || Time.deltaTime <= 0) return;
-            if (motor.BananaAirborne || motor.BananaSlowRemaining > 0f)
+            if (motor.TrainFlip < 1f || motor.BananaAirborne || motor.BananaSlowRemaining > 0f)
             {
-                PoseBananaReaction();
+                PoseAirFlip();
                 return;
             }
             if (Dancing && current == DanceStates[danceIndex])
@@ -225,10 +225,10 @@ namespace Adventure.Player
             if (rightLeg) rightLeg.Rotate(axis, -kick, Space.World);
         }
 
-        private void PoseBananaReaction()
+        private void PoseAirFlip()
         {
             Vector3 axis = yawSource.right;
-            float phase = motor.BananaFlip;
+            float phase = motor.TrainFlip < 1f ? motor.TrainFlip : motor.BananaFlip;
             float tuck = Mathf.Sin(phase * Mathf.PI);
             float recovery = motor.BananaSlowRemaining;
             float crouch = Mathf.SmoothStep(0f, 1f, (recovery - .68f) / .32f);
@@ -245,7 +245,7 @@ namespace Adventure.Player
             if (rightLeg) rightLeg.Rotate(axis, thigh, Space.World);
             if (leftShin) leftShin.Rotate(axis, knee, Space.World);
             if (rightShin) rightShin.Rotate(axis, knee, Space.World);
-            float spread = motor.BananaAirborne ? 70f * (1f - tuck) : 54f * recovery;
+            float spread = motor.TrainFlip < 1f || motor.BananaAirborne ? 70f * (1f - tuck) : 54f * recovery;
             if (leftArm) leftArm.Rotate(yawSource.forward, -spread, Space.World);
             if (rightArm) rightArm.Rotate(yawSource.forward, spread, Space.World);
             if (leftArm) leftArm.Rotate(axis, -72f * tuck, Space.World);
@@ -260,6 +260,39 @@ namespace Adventure.Player
         }
 
         private Transform leftElbow, rightElbow;
+
+        internal bool PoseCatch(float lift, float weight, out Vector3 cradle, out Quaternion facing)
+        {
+            cradle = default;
+            facing = yawSource.rotation;
+            if (!motor || !motor.enabled || !animator || !animator.enabled || !leftArm || !rightArm ||
+                !leftElbow || !rightElbow || leftElbow.childCount == 0 || rightElbow.childCount == 0 ||
+                RidingVacuum || FlockPose || motor.RocketEquipped || motor.BananaAirborne ||
+                motor.TrainFlip < 1f || swimBlend > 0f) return false;
+
+            // Keep the running stride and pitch the torso into the scoop.
+            if (spine) spine.Rotate(yawSource.right, (18f - 24f * lift) * weight, Space.World);
+            if (head) head.Rotate(yawSource.right, -12f * lift * weight, Space.World);
+            Vector3 left = LiftArm(leftArm, leftElbow, -1f, lift, weight);
+            Vector3 right = LiftArm(rightArm, rightElbow, 1f, lift, weight);
+            cradle = (left + right) * .5f;
+            return true;
+        }
+
+        private Vector3 LiftArm(Transform arm, Transform elbow, float side, float lift, float weight)
+        {
+            Transform hand = elbow.GetChild(0);
+            Quaternion upper = arm.localRotation, lower = elbow.localRotation;
+            Vector3 bend = new Vector3(.25f * side, -.86f + 1.72f * lift, .58f);
+            Vector3 reach = new Vector3(-.36f * side, .12f + .82f * lift, 1f - .56f * lift);
+            AimArm(arm, elbow, arm.position + yawSource.rotation * bend,
+                arm.position + yawSource.rotation * bend.normalized * Vector3.Distance(arm.position, elbow.position)
+                + yawSource.rotation * reach);
+            Vector3 target = hand.position;
+            arm.localRotation = Quaternion.Slerp(upper, arm.localRotation, weight);
+            elbow.localRotation = Quaternion.Slerp(lower, elbow.localRotation, weight);
+            return target;
+        }
 
         public void HoldSheep()
         {

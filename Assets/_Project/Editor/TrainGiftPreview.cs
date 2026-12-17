@@ -20,6 +20,68 @@ internal static class TrainGiftPreview
         SessionState.SetBool(Pending, true);
         EditorApplication.EnterPlaymode();
     }
+    enum Response { Stationary, Immediate, Delayed }
+    static Response response;
+    static bool failed;
+    static float reactAt;
+    static int passes, hits, startingSheep;
+    static float deadline;
+    static float firstHitAt;
+    static int flightSample;
+    static readonly float[] FlightTimes = { .22f, .45f, .56f, .74f };
+    static void CheckChase(SheepHud hud, SheepArena arena)
+    {
+        bool dodging = response != Response.Stationary;
+        if (start < 0)
+        {
+            Time.captureFramerate = 60;
+            if (dodging) hud.LabRestart();
+            else hud.StartRound();
+            arena.Round.Force(Polarity.Chase);
+            hud.ReceiveLiveGift("toy_train", 1, "Preview", null);
+            start = Time.time;
+            deadline = Time.realtimeSinceStartup + 180;
+            passes = hits = 0;
+            firstHitAt = -1;
+            flightSample = 0;
+        }
+        if (Time.realtimeSinceStartup > deadline) { EditorApplication.Exit(2); return; }
+        if (arena.LabTrainCount > 0)
+        {
+            if (passes == 0) startingSheep = arena.Round.SheepCount;
+            if (arena.LabTrainPasses != passes)
+                reactAt = Time.time + (response == Response.Delayed ? .2f : 0);
+            arena.LabDodgeTrain(dodging && Time.time >= reactAt);
+            if (!dodging && arena.LabTrainHits > 0)
+            {
+                if (firstHitAt < 0) firstHitAt = Time.time;
+                if (flightSample < FlightTimes.Length && Time.time - firstHitAt >= FlightTimes[flightSample])
+                {
+                    bool visible = GameObject.Find("Lose black sheep") != null;
+                    failed |= visible != (flightSample < FlightTimes.Length - 1);
+                    ToyDashSmoke.Capture($"train-flight-{flightSample++}");
+                }
+            }
+            failed |= arena.Round.Side != Polarity.Chase || arena.Round.Combo > 0;
+            if (arena.LabTrainPasses != passes || arena.LabTrainHits != hits)
+            {
+                passes = arena.LabTrainPasses;
+                hits = arena.LabTrainHits;
+                Debug.Log($"TRAIN response={response} t={Time.time-start:F2} pass={passes} hits={hits} sheep={arena.Round.SheepCount} combo={arena.Round.Combo} side={arena.Round.Side}");
+                if (passes == 1 || passes == 5 || passes == 10)
+                    ToyDashSmoke.Capture($"train-{response}-{passes}-{hits}");
+            }
+            return;
+        }
+        if (passes == 0) return;
+        arena.LabDodgeTrain(false);
+        Debug.Log($"TRAIN END response={response} passes={passes} hits={hits} loss={startingSheep-arena.Round.SheepCount}");
+        failed |= passes != 10 || hits != 10 || startingSheep - arena.Round.SheepCount != 175
+            || (!dodging && flightSample != FlightTimes.Length);
+        if (response == Response.Delayed) { SessionState.SetBool(Pending, false); EditorApplication.Exit(failed ? 3 : 0); return; }
+        response++;
+        start = -1;
+    }
     static void Tick()
     {
         if (File.Exists("Temp/train-preview-request") && !EditorApplication.isCompiling && !EditorApplication.isUpdating && !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isPlaying && !Application.isPlaying)
@@ -31,6 +93,11 @@ internal static class TrainGiftPreview
         if (!SessionState.GetBool(Pending, false) || !Application.isPlaying || Time.timeSinceLevelLoad < 1) return;
         var hud = Object.FindFirstObjectByType<SheepHud>();
         if (!hud) return;
+        if (Application.isBatchMode)
+        {
+            CheckChase(hud, Object.FindFirstObjectByType<SheepArena>());
+            return;
+        }
         if (start < 0)
         {
             shot = 0;

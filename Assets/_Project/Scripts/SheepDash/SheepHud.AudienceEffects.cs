@@ -6,7 +6,16 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        private const int PointsPerPip = 20;
+        private static readonly int[] DiePoints = { 10, 14, 18, 22, 26, 30 };
+
+        // Difference of rounded subtotals preserves the hand total across individual flyouts.
+        private static int DieAward(DiceHand hand, int index)
+        {
+            int previous = 0;
+            for (int j = 0; j < index; j++) previous += DiePoints[hand.rolls[j].face];
+            int total = previous + DiePoints[hand.rolls[index].face];
+            return (total * hand.tenths + 5) / 10 - (previous * hand.tenths + 5) / 10;
+        }
         private readonly Queue<(int slot, string name, string avatar)> pendingDice = new();
         private readonly Text[] diceTiles = new Text[10];
         private readonly (int slot, string name, string avatar, int face)[] diceRolls =
@@ -372,7 +381,7 @@ namespace ToyDash
             {
                 int i = start + hand.paid++;
                 diceThrows[i].resolved = true;
-                ResolveDie(i, round, hand.tenths);
+                ResolveDie(i, DieAward(hand, i - start));
             }
             float afterLast = hand.elapsed - (hand.count - 1) * beat;
             for (int j = 0; j < hand.count; j++)
@@ -393,11 +402,11 @@ namespace ToyDash
             if (collecting[lane] == hand) collecting[lane] = null;
         }
 
-        private void ResolveDie(int i, SheepRound round, int tenths)
+        private void ResolveDie(int i, int points)
         {
             var result = diceRolls[i];
             bool dark = result.slot == 8;
-            int delta = (dark ? 1 : -1) * (result.face + 1) * PointsPerPip * tenths / 10;
+            int delta = (dark ? 1 : -1) * points;
             var motion = diceThrows[i];
             var flight = flights[i / 5, ButtonFlights + i % 5];
             flight.PopupOrigin = motion.landing + Vector2.up * (65f * motion.size);

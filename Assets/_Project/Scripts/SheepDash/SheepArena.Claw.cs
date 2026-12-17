@@ -20,7 +20,8 @@ namespace ToyDash
         }
         PrizePose[] prizePoses = System.Array.Empty<PrizePose>();
         readonly System.Random pileRandom = new();
-        float GrabRadius => Golden ? 7.5f : 5f;
+        const float GoldRadius=7.5f, NormalRadius=5f;
+        float GrabRadius => Golden ? GoldRadius : NormalRadius;
         float GrabDuration => Golden ? 2.15f : .9f;
         ClawCabinet cabinet;
         Vector3 aimPoint, returnPoint;
@@ -28,7 +29,11 @@ namespace ToyDash
         readonly List<Transform> clawPrizes = new();
         readonly List<Sheep> clawLocks = new();
         readonly Dictionary<NavMeshAgent,float> clawAcceleration = new();
-        int credits, clawTotal, clawCombo;
+        const int NormalClawCap = 250;
+        int clawMinimum=300, clawMaximum=370;
+        static int GiftLimitOffset() => Random.Range(1,6)*(Random.value<.5f ? -1 : 1);
+        int pendingClawSheep;
+        int credits, clawTotal, clawCombo, clawGain;
         bool usingClaw, closed, oldProjection;
         float cycle, oldFov, clawSeconds, entry, summary;
         CursorLockMode oldCursorLock;
@@ -102,7 +107,16 @@ namespace ToyDash
             FrameClaw(0);
             FillClawField(true);
             entry=0;
-            if(clawSeconds<=0) { LiveMetrics.Current?.Started(ToyGiftQueue.ClawSlot); clawSeconds=PlaySeconds; clawTotal=clawBest=clawStreak=0; goldenSpent=false; }
+            if(clawSeconds<=0)
+            {
+                LiveMetrics.Current?.Started(ToyGiftQueue.ClawSlot);
+                clawSeconds=PlaySeconds;
+                clawGain=clawTotal=clawBest=clawStreak=0;
+                goldenSpent=false;
+                // Resume keeps the same limits. Only a new gift rolls again.
+                clawMinimum=300+GiftLimitOffset();
+                clawMaximum=370+GiftLimitOffset();
+            }
             GiftCue(ToyGiftQueue.ClawSlot);
         }
 
@@ -111,6 +125,7 @@ namespace ToyDash
             foreach(var prize in clawPrizes) if(prize) Destroy(prize.gameObject);
             clawPrizes.Clear();
             clawLocks.Clear();
+            pendingClawSheep=0;
             cycle=0;
             closed=false;
         }
@@ -139,10 +154,11 @@ namespace ToyDash
             }
         }
 
-        bool EligibleForClaw(Sheep sheep) => !sheep.Follows && sheep!=king && !sheep.NameTag &&
-            sheep.Trap==null && !sheep.MagnetPull && !sheep.BubbleBouncing && sheep.Visual;
+        bool EligibleForClaw(Sheep sheep) => !sheep.Follows && sheep!=king && !sheep.Boosted &&
+            sheep.Trap==null && !sheep.MagnetPull && !sheep.BubbleBouncing && !sheep.HammerReserved &&
+            !sheep.StarReserved && !driftingFlock.ContainsKey(sheep) && sheep.Visual && sheep.Visual.gameObject.activeSelf;
 
-        const int ClawFieldTarget=64;
+        const int ClawFieldTarget=100;
         float nextClawFill;
         readonly List<Sheep> clawReserves=new();
 
@@ -264,8 +280,13 @@ namespace ToyDash
                 && !surface.collider.GetComponentInParent<UnityEngine.AI.NavMeshAgent>())
                 aimPoint.y=surface.point.y;
 
+            SelectClawSheep(Golden);
+        }
+
+        void SelectClawSheep(bool gold)
+        {
+            float radius=gold ? GoldRadius : NormalRadius;
             clawLocks.Clear();
-            float radius=GrabRadius;
             foreach(var sheep in flock)
             {
                 if(!EligibleForClaw(sheep)) continue;
@@ -273,37 +294,80 @@ namespace ToyDash
                 if(distance>radius*radius) continue;
                 clawLocks.Add(sheep);
             }
+            int limit=ClawTarget(clawTotal,clawLocks.Count,gold,SheepRound.MaxSheep-Round.SheepCount);
+            if(clawLocks.Count>limit) clawLocks.RemoveRange(limit,clawLocks.Count-limit);
             cabinet.ClearHighlights();
             foreach(var sheep in clawLocks) cabinet.Highlight(sheep.Model,view.transform.rotation);
+        }
+
+        // Aim sets the size of the golden grab. Each captured animal still awards exactly one.
+        int ClawTarget(int total,int locked,bool gold,int room)
+        {
+            int target=gold
+                ? Mathf.Max(clawMinimum-total,Mathf.Min(50+2*locked,150))
+                : Mathf.Min(locked,NormalClawCap-total);
+            return Mathf.Clamp(target,0,Mathf.Min(room,clawMaximum-total));
         }
 
         // Commit the selection on click. Only the detached visuals travel through the vortex.
         void StartGrab()
         {
             // Freeze the type at click time, even when the lift crosses the threshold.
-            goldenInFlight=Golden;
+            goldenInFlight=Golden || (!goldenSpent && clawSeconds<=0);
             goldenSpent|=goldenInFlight;
             cycle=.001f;
             cabinet.ClearHighlights();
             feedbackAudio.PlayOneShot(clawMotor,.33f);
-            if(prizePoses.Length<clawLocks.Count)
-                System.Array.Resize(ref prizePoses,Mathf.NextPowerOfTwo(clawLocks.Count));
+            pendingClawSheep=ClawTarget(clawTotal,clawLocks.Count,goldenInFlight,SheepRound.MaxSheep-Round.SheepCount);
+            if(prizePoses.Length<pendingClawSheep)
+                System.Array.Resize(ref prizePoses,Mathf.NextPowerOfTwo(pendingClawSheep));
+            clawGain=0;
             foreach(var sheep in clawLocks)
             {
-                if(!Round.TryScoreGiftDefeat()) break;
-                var prize=sheep.Visual;
-                prize.SetParent(cabinet.Grip,true);
-                prizePoses[clawPrizes.Count]=new PrizePose { start=prize.position, initial=prize.localRotation };
-                clawPrizes.Add(prize);
-                RemoveGiftSheep(sheep);
+                if(pendingClawSheep==0) break;
+                if(EligibleForClaw(sheep)) CaptureClawSheep(sheep);
             }
             clawLocks.Clear();
+            if(!goldenInFlight) pendingClawSheep=0;
+            if(pendingClawSheep==0) FinishGrabSelection();
+        }
+
+        void CaptureClawSheep(Sheep sheep)
+        {
+            var prize=sheep.Visual;
+            prize.SetParent(cabinet.Grip,true);
+            prizePoses[clawPrizes.Count]=new PrizePose { start=prize.position, initial=prize.localRotation };
+            clawPrizes.Add(prize);
+            clawAcceleration.Remove(sheep.Agent);
+            RemoveGiftSheep(sheep);
+            Round.ApplyGiftSheep(1);
+            clawTotal++;
+            clawGain++;
+            pendingClawSheep--;
+        }
+
+        void FillGoldenGrab()
+        {
+            // Spread supplemental spawns over frames. Every sheep gets a model and a flight.
+            pendingClawSheep=Mathf.Min(pendingClawSheep,SheepRound.MaxSheep-Round.SheepCount);
+            for(int i=0;i<16 && pendingClawSheep>0;i++)
+            {
+                var sheep=SpawnGiftSheep(aimPoint,Random.Range(1f,GoldRadius));
+                if(sheep==null && groundSpawnSites.Count>0)
+                    sheep=CreateSheep(groundSpawnSites[Random.Range(0,groundSpawnSites.Count)]);
+                if(sheep==null) break;
+                CaptureClawSheep(sheep);
+            }
+            if(pendingClawSheep==0) FinishGrabSelection();
+        }
+
+        void FinishGrabSelection()
+        {
             PackPrizes();
             if (clawPrizes.Count > 0)
-                FlyGiftSheep(view.WorldToScreenPoint(aimPoint + Vector3.up), false, clawPrizes.Count);
-            clawTotal+=clawPrizes.Count;
+                FlyGiftSheep(view.WorldToScreenPoint(aimPoint + Vector3.up), false, clawGain);
             clawCombo=clawPrizes.Count==0 ? 0 : clawCombo+1;
-            clawBest=Mathf.Max(clawBest,clawPrizes.Count);
+            clawBest=Mathf.Max(clawBest,clawGain);
             clawStreak=Mathf.Max(clawStreak,clawCombo);
         }
 
@@ -325,6 +389,19 @@ namespace ToyDash
                 p.phase=Signed()*Mathf.PI;
             }
 
+            // Large golden bundles use a spiral instead of quadratic pair separation.
+            if(count>48)
+            {
+                int width=Mathf.CeilToInt(Mathf.Pow(count,1f/3f));
+                for(int i=0;i<count;i++)
+                {
+                    float angle=i*2.399963f;
+                    float radius=.52f*Mathf.Sqrt((i/width+.5f)/Mathf.Ceil((float)count/width));
+                    prizePoses[i].center=new Vector3(Mathf.Cos(angle)*radius,
+                        ((i%width+.5f)/width-.5f)*.68f,Mathf.Sin(angle)*radius);
+                }
+                return;
+            }
             // Squeeze from the sides while keeping neighbouring bodies apart.
             for(int step=0;step<14;step++)
             {
@@ -412,11 +489,7 @@ namespace ToyDash
             if(summary>0)
             {
                 summary-=dt;
-                if(summary<=0)
-                {
-                    ExitClaw();
-                    Round.ApplyModeGift(Polarity.Catch);
-                }
+                if(summary<=0) ExitClaw();
                 else PresentClaw();
                 return;
             }
@@ -435,7 +508,13 @@ namespace ToyDash
                 }
             }
 
-            if(cycle>0)
+            if(cycle==0 && entry>=1 && clawSeconds<=0 && !goldenSpent)
+            {
+                SelectClawSheep(true);
+                StartGrab();
+            }
+            if(pendingClawSheep>0) FillGoldenGrab();
+            if(cycle>0 && pendingClawSheep==0)
             {
                 cycle+=dt;
                 if(!closed && cycle>=Descent) CloseGrab();
@@ -448,12 +527,12 @@ namespace ToyDash
             }
             float drop=Mathf.SmoothStep(0,1,Mathf.Min(cycle/Descent,(.69f-cycle)/.35f));
             float squeeze=Mathf.SmoothStep(0,1,(cycle-.2f)/.13f);
-            bool settling=cycle==0 && clawSeconds<=0;
+            bool settling=cycle==0 && clawSeconds<=0 && goldenSpent;
             cabinet.Pose(aimPoint,drop,squeeze,!settling,Golden || (settling && goldenSpent),
                 clawLocks.Count>0 ? 1f : 0f,move,GrabRadius,cycle);
             cabinet.Vortex(aimPoint,GrabRadius,cycle/.44f,Golden);
             float reveal=0;
-            if(clawPrizes.Count>0)
+            if(clawPrizes.Count>0 && pendingClawSheep==0)
             {
                 PullPrizes();
                 if(Golden) reveal=Mathf.SmoothStep(0,1,Mathf.Min((cycle-.4f)/.44f,(GrabDuration-cycle)/.34f));
@@ -483,7 +562,7 @@ namespace ToyDash
             clawShow.Present(new ClawShow.Frame {
                 grip=view.WorldToViewportPoint(cabinet.Grip.position),
                 total=clawTotal, combo=clawCombo, best=clawBest, streak=clawStreak,
-                caught=clawPrizes.Count, locked=clawLocks.Count,
+                caught=clawGain, locked=ClawTarget(clawTotal,clawLocks.Count,Golden,SheepRound.MaxSheep-Round.SheepCount),
                 seconds=clawSeconds, untilGold=clawSeconds-(PlaySeconds-GoldenAfter),
                 impact=cycle-Descent, summary=summary, entry=entry,
                 golden=Golden, aiming=cycle==0 && entry>=1

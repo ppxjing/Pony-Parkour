@@ -1,11 +1,12 @@
 Shader "ToyDash/VacuumSparks"
 {
+    Properties { [HideInInspector] _DstBlend("Destination blend", Float) = 1 }
     SubShader
     {
         Tags { "Queue"="Transparent+3" }
         Pass
         {
-            ZWrite Off Cull Off Blend SrcAlpha One
+            ZWrite Off Cull Off Blend SrcAlpha [_DstBlend]
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag

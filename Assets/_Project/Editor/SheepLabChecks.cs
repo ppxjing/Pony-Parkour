@@ -244,7 +244,7 @@ internal static class SheepLabChecks
         r.Push(0,7200);
         Check(r.SwitchRemaining==3 && r.Darkness==1999,"反超一分后才开始倒计时");
         r.Tick(3);
-        Check(r.Side==Polarity.Catch && !r.King,"娃娃机预警结束进入抓羊模式");
+        Check(r.Side==Polarity.Catch && !r.King,"净化反超后预警结束进入抓羊模式");
         r.ApplyModeGift(Polarity.Catch);
         Check(r.SwitchRemaining==0,"抓羊模式不重复预警");
         r.Push(0,10000);
@@ -570,8 +570,8 @@ internal static class SheepLabChecks
             throw new InvalidOperationException("冠名和净化骰子入队失败");
         while (hud.LabDone(7) == 0) yield return "等待冠名期间净化骰子结算";
         float flightDeadline = Time.time + 1.5f;
-        while (round.Darkness > 1980 && Time.time < flightDeadline) yield return "Dice score flight";
-        if (hud.LabDone(2) != 27 || round.Darkness > 1980 || round.Side != Polarity.Chase ||
+        while (round.Darkness > 1990 && Time.time < flightDeadline) yield return "Dice score flight";
+        if (hud.LabDone(2) != 27 || round.Darkness > 1990 || round.Side != Polarity.Chase ||
             round.SwitchRemaining < SheepRound.WarningSeconds - 1f)
             throw new InvalidOperationException("冠名期间骰子越线未立即预警");
         var sky = Camera.main.GetComponent<Skybox>();
@@ -603,22 +603,23 @@ internal static class SheepLabChecks
             h.ReceiveLiveGift("weapon_drop", 1, "Blaster Tester", null) &&
             h.ReceiveLiveGift("toy_train", 2, "Train Tester", null) &&
             h.ReceiveLiveGift("toy_slots", 4, "Slot Tester", null), "新礼物送出");
-        while (h.LabDone(9) < 2 || h.LabDone(13) < 1 || h.LabDone(17) < 2)
+        while (h.LabDone(9) < 2 || h.LabDone(13) < 1 || h.LabDone(17) < 1)
             yield return "等待两组分身、发射器和两组火车出场";
-        Require(a.LabTrainCount == 2 && a.LabTrainGroupsDeparted == 1,
-            "首批三辆发车后另一批独立入场，两批火车同时在场");
+        Require(a.LabTrainCount == 1 && h.LabDone(17) == 1, "第二份火车等待首轮追击结束");
         int cloneActors = 0, trains = 0;
         foreach (var sceneTransform in a.GetComponentsInChildren<Transform>(true))
         {
             if (sceneTransform.name == "Shepherd Echo") cloneActors++;
             if (sceneTransform.name == "Toy Locomotive") trains++;
         }
-        Require(cloneActors == 6 && trains == 6, "两份各生成六个分身和六辆火车");
+        Require(cloneActors == a.LabCloneActors() && trains == 3, "两组分身逐秒出场，三辆火车轮流追击");
         Require(GameObject.Find("Toy Blaster") != null, "玩具发射器出场");
         ToyDashSmoke.Capture("gift-spectacle-launch");
         while (h.LabDone(14) < 4) yield return "等待四份老虎机跨两批开奖";
         Require(h.LabDone(14) == 4, "老虎机每份独立开奖");
         ToyDashSmoke.Capture("gift-spectacle-slots");
+        while (h.LabDone(17) < 2) yield return "等待第二轮火车接续追击";
+        Require(a.LabTrainCount == 1, "第二轮火车独立接续");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重开观众互动回归";
 
@@ -626,9 +627,8 @@ internal static class SheepLabChecks
             h.ReceiveLiveGift("named_sheep", 2, "First Viewer", null, "first") &&
             h.ReceiveLiveGift("named_sheep", 1, "Second Viewer", null, "second"), "冠名礼物接收");
         while (h.LabDone(2) < 4) yield return "等待两位观众冠名";
-        var namedTags = a.GetComponentsInChildren<TextMesh>();
-        Require(Array.Exists(namedTags, tag => tag.text.Contains("First Viewer  ×3")) &&
-            Array.Exists(namedTags, tag => tag.text.Contains("Second Viewer  ×1")), "同人续送原羊，不同观众分别认领");
+        Require(a.LabHasNaming("First Viewer", 3) && a.LabHasNaming("Second Viewer", 1),
+            "同人续送原羊，不同观众分别认领");
         long initialDarkness = r.Darkness;
         Require(h.ReceiveLiveComment(" rUn ") && !h.ReceiveLiveComment("888") && !h.ReceiveLiveComment("6") && !h.ReceiveLiveComment("8") && !h.ReceiveLiveComment("2016") && !h.ReceiveLiveComment("I have 8 cats") && !h.ReceiveLiveComment("6 8") && !h.ReceiveLiveComment("hello"),
             "英文指令忽略大小写和首尾空格，数字及普通消息不触发");

@@ -9,27 +9,31 @@ namespace ToyDash
         private sealed partial class Sheep
         {
             internal Transform NameTag;
-            internal int DisplayedCount, RemainingCount;
+            internal int DisplayedCount;
             internal float LastCombo, LastStep;
             internal Transform Orbit, FlashRing;
             internal float FlashStart;
             internal string Badge;
-            internal string Viewer;
+            internal string Viewer, Nickname, AvatarUrl;
+            internal float BoostSeconds, NameSeconds;
+            internal bool Boosted => BoostSeconds > 0;
             internal Texture2D Portrait;
             internal int NamedCount;
             internal long CatchOrder;
-            internal float NamingExpiresAt;
         }
 
         private sealed class NamingRequest
         {
-            internal string Viewer, Avatar;
+            internal string Viewer, Avatar, Nickname;
             internal int Count;
         }
 
         private readonly Queue<NamingRequest> namingQueue = new();
-        private readonly Dictionary<string, NamingRequest> queuedNames = new();
-        private readonly Dictionary<string, Sheep> namedSheep = new();
+        private NamingRequest lastQueuedName;
+        private const int NamedLimit = 50;
+        private const int NamingBudget = 4;
+        // Oldest first, independent of follower ranking.
+        private readonly List<Sheep> namedSheep = new(NamedLimit);
         private Texture2D defaultViewerPortrait;
         internal long NamedSheepApplied { get; private set; }
 
@@ -39,7 +43,7 @@ namespace ToyDash
 
         private static float FollowerPadding(Sheep sheep) =>
             (sheep.Dressed ? -WildRadius * (1f - FollowerScale) : 0f) +
-            (sheep.Follows && sheep.NamedCount > 0 ? .25f * (NamedScale - 1f) : 0f);
+            (sheep.Follows && sheep.Boosted ? .25f * (NamedScale - 1f) : 0f);
 
         private void JoinFollowerChain(Sheep sheep)
         {
@@ -78,49 +82,48 @@ namespace ToyDash
             rankedFollowers.Clear();
         }
 
+        private static string NamingKey(string viewer, string name) => string.IsNullOrEmpty(viewer)
+            ? "name:" + (string.IsNullOrWhiteSpace(name) ? "Viewer" : name.Trim()) : "id:" + viewer;
+
+        internal int NamingProgress(string viewer, string name)
+        {
+            string key = NamingKey(viewer, name);
+            int total = 0;
+            foreach (var sheep in namedSheep) if (sheep.Viewer == key) total += sheep.NamedCount;
+            foreach (var request in namingQueue) if (request.Viewer == key) total += request.Count;
+            return total;
+        }
+
         internal void QueueNamedSheep(string viewer, string name, string avatar = null)
         {
-            name = string.IsNullOrWhiteSpace(name) ? "Viewer" : name.Trim();
-            viewer = string.IsNullOrEmpty(viewer) ? "name:" + name : "id:" + viewer;
-            if (namedSheep.TryGetValue(viewer, out var sheep) && sheep.Agent && Time.time < sheep.NamingExpiresAt)
+            viewer = NamingKey(viewer, name);
+            // Only merge adjacent gifts to preserve receipt order between viewers.
+            if (lastQueuedName?.Viewer == viewer)
             {
-                ExtendName(sheep, 1);
+                lastQueuedName.Count++;
+                if (!string.IsNullOrEmpty(avatar)) lastQueuedName.Avatar = avatar;
                 return;
             }
-            if (queuedNames.TryGetValue(viewer, out var pending))
-            {
-                pending.Count++;
-                if (!string.IsNullOrEmpty(avatar)) pending.Avatar = avatar;
-                return;
-            }
-            var request = new NamingRequest { Viewer = viewer, Avatar = avatar, Count = 1 };
-            queuedNames.Add(viewer, request);
-            namingQueue.Enqueue(request);
+            lastQueuedName = new NamingRequest { Viewer = viewer, Nickname = name, Avatar = avatar, Count = 1 };
+            namingQueue.Enqueue(lastQueuedName);
         }
 
         internal void ResetNamedSheep(bool clearQueue = true)
         {
-            foreach (var sheep in namedSheep.Values) ClearNaming(sheep);
+            foreach (var sheep in namedSheep) ClearNaming(sheep);
             namedSheep.Clear();
             if (!clearQueue) return;
             namingQueue.Clear();
-            queuedNames.Clear();
+            lastQueuedName = null;
             NamedSheepApplied = 0;
         }
 
-        private const float NamingBaseSeconds = 5f;
-        private const float NamingExtraSeconds = 1f;
         private const float NamedScale = 3f;
 
-        private static float NamedSheepScale(Sheep sheep) => sheep.NameTag ? NamedScale : 1f;
+        private static float NamedSheepScale(Sheep sheep) => sheep.Boosted ? NamedScale : 1f;
 
-        private static int ComboTier(int count) => count >= 100 ? 3 : count >= 50 ? 2 : count >= 10 ? 1 : 0;
-
-        private static float NamingDuration(int count) => NamingBaseSeconds + (count - 1) * NamingExtraSeconds;
-
-        private static int RemainingCombo(Sheep sheep, float now) =>
-            Mathf.Clamp(1 + Mathf.CeilToInt((sheep.NamingExpiresAt - now - NamingBaseSeconds) / NamingExtraSeconds),
-                1, sheep.NamedCount);
+        internal const int BellCount = 5, CrownCount = 10, StarCount = 30;
+        private static int ComboTier(int count) => count >= StarCount ? 3 : count >= CrownCount ? 2 : count >= BellCount ? 1 : 0;
 
         private void ClearNaming(Sheep sheep)
         {
@@ -134,57 +137,162 @@ namespace ToyDash
             if (sheep.Follows) followerOrderDirty = true;
             sheep.NameTag = sheep.Orbit = sheep.FlashRing = null;
             sheep.Portrait = null;
-            sheep.Viewer = sheep.Badge = null;
-            sheep.NamedCount = sheep.DisplayedCount = sheep.RemainingCount = 0;
-            sheep.NamingExpiresAt = 0;
+            sheep.Viewer = sheep.Badge = sheep.Nickname = sheep.AvatarUrl = null;
+            sheep.BoostSeconds = sheep.NameSeconds = 0;
+            sheep.NamedCount = sheep.DisplayedCount = 0;
             sheep.NextPathUpdate = 0;
             if (sheep.Agent) sheep.Agent.autoTraverseOffMeshLink = true;
         }
 
+        // A merged batch earns the same time as individual gifts delivered on this frame.
+        private static void RenewNaming(Sheep sheep, int count)
+        {
+            int before = sheep.NamedCount;
+            sheep.NamedCount += count;
+            var (threshold, boost, name) = ComboTier(sheep.NamedCount) switch
+            {
+                1 => (BellCount, 40f, 150f),
+                2 => (CrownCount, 75f, 240f),
+                3 => (StarCount, 150f, float.PositiveInfinity),
+                _ => (1, 15f, 60f)
+            };
+            if (before < threshold)
+            {
+                sheep.BoostSeconds = boost;
+                sheep.NameSeconds = name;
+                count = sheep.NamedCount - threshold;
+            }
+            else
+            {
+                sheep.BoostSeconds = Mathf.Max(15f, sheep.BoostSeconds + 5f);
+                sheep.NameSeconds = Mathf.Max(60f, sheep.NameSeconds + 15f);
+                count--;
+            }
+            sheep.BoostSeconds = Mathf.Min(150f, sheep.BoostSeconds + 5f * count);
+            sheep.NameSeconds += 15f * count;
+        }
+
+        private static bool NamingExpired(Sheep sheep, float dt)
+        {
+            sheep.NameSeconds = Mathf.Max(0, sheep.NameSeconds - dt);
+            if (sheep.Boosted)
+            {
+                sheep.BoostSeconds = Mathf.Max(0, sheep.BoostSeconds - dt);
+                if (!sheep.Boosted)
+                {
+                    sheep.NextPathUpdate = 0;
+                    if (sheep.Agent) sheep.Agent.autoTraverseOffMeshLink = true;
+                }
+            }
+            return sheep.NameSeconds <= 0;
+        }
+
+        // Renewals move to the tail. The oldest slot is replaceable even at star tier.
+        private Sheep NamingSlot(string viewer)
+        {
+            foreach (var current in namedSheep)
+                if (current.Viewer == viewer) return current;
+            return namedSheep.Count == NamedLimit ? namedSheep[0] : null;
+        }
+
         private void TickNamedSheep()
         {
-            if (namedSheep.Count > 0)
+            for (int i = 0; i < namedSheep.Count; i++)
             {
-                for (int i = flock.Count - 1; i >= 0; i--)
+                var previous = namedSheep[i];
+                if (NamingExpired(previous, Time.deltaTime))
                 {
-                    var sheep = flock[i];
-                    if (!sheep.NameTag) continue;
-                    if (Time.time >= sheep.NamingExpiresAt)
-                    {
-                        namedSheep.Remove(sheep.Viewer);
-                        ClearNaming(sheep);
-                    }
-                    else
-                        UpdateNamedLook(sheep);
+                    namedSheep.RemoveAt(i--);
+                    ClearNaming(previous);
+                    continue;
                 }
+                if (previous.NameTag) continue;
+                // A gameplay removal keeps the identity without replaying the gift.
+                var next = ExistingNamingSheep();
+                if (next == null) continue;
+                next.Portrait = previous.Portrait;
+                previous.Portrait = null;
+                next.NamedCount = previous.NamedCount;
+                next.NameSeconds = previous.NameSeconds;
+                next.BoostSeconds = previous.BoostSeconds;
+                next.DisplayedCount = next.NamedCount;
+                next.Badge = previous.Badge;
+                AssignName(next, new NamingRequest { Viewer = previous.Viewer, Nickname = previous.Nickname,
+                    Avatar = previous.AvatarUrl });
+                next.Agent.autoTraverseOffMeshLink = !next.Boosted;
+                DressViewerSheep(next, ComboTier(next.NamedCount));
+                namedSheep[i] = next;
             }
-            while (namingQueue.Count > 0 && view && TryFindNamedSpawn(out var position))
+            for (int i = 0; i < NamingBudget && namingQueue.Count > 0; i++)
             {
-                if (Round.Side == Polarity.Chase && flock.Count >= Round.ChaseCapacity)
+                var request = namingQueue.Peek();
+                var sheep = NamingSlot(request.Viewer);
+                if (sheep != null)
                 {
-                    if (Round.ChaseCapacity == 0) break;
-                    TrimChaseFlock(Round.ChaseCapacity - 1);
-                    if (flock.Count >= Round.ChaseCapacity) break;
+                    if (!sheep.NameTag) break;
+                    namedSheep.Remove(sheep);
+                    if (sheep.Viewer != request.Viewer) ClearNaming(sheep);
                 }
-                var sheep = CreateSheep(position);
-                var request = namingQueue.Dequeue();
-                GiftCue(2);
-                queuedNames.Remove(request.Viewer);
-                sheep.Viewer = request.Viewer;
-                namedSheep.Add(request.Viewer, sheep);
-                sheep.NamedCount = 0;
-                sheep.NamingExpiresAt = Time.time;
-                sheep.NextPathUpdate = 0;
-                sheep.Agent.autoTraverseOffMeshLink = false;
-                sheep.Agent.ResetPath();
-                var tag = new GameObject("Viewer costume").transform;
-                tag.SetParent(sheep.Visual, false);
-                sheep.NameTag = tag;
-                if (System.Uri.TryCreate(request.Avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
-                    StartCoroutine(LoadNamedPortrait(sheep, tag, request.Avatar));
+                else
+                {
+                    if (!view) break;
+                    sheep = FindNamingSheep();
+                    if (sheep == null) break;
+                }
+
+                namingQueue.Dequeue();
+                if (namingQueue.Count == 0) lastQueuedName = null;
+                namedSheep.Add(sheep);
+                if (!sheep.NameTag)
+                {
+                    GiftCue(2);
+                    AssignName(sheep, request);
+                }
                 ExtendName(sheep, request.Count);
-                UpdateNamedLook(sheep);
             }
+            foreach (var sheep in namedSheep) if (sheep.NameTag) UpdateNamedLook(sheep);
+        }
+
+        private Sheep FindNamingSheep()
+        {
+            if ((Round.Side != Polarity.Chase || flock.Count < Round.ChaseCapacity) &&
+                TryFindNamedSpawn(out var position))
+                return CreateSheep(position);
+
+            return ExistingNamingSheep();
+        }
+
+        private Sheep ExistingNamingSheep()
+        {
+            // Use an existing sheep when the camera is crowded or the chase flock is full.
+            Sheep nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (var sheep in flock)
+            {
+                if (sheep.NameTag || sheep.Follows || sheep == king || sheep.Trap != null ||
+                    sheep.HammerReserved || sheep.StarReserved || sheep.MagnetPull || sheep.BubbleBouncing ||
+                    sheep.JumpDuration > 0 || !sheep.Visual.gameObject.activeSelf || driftingFlock.ContainsKey(sheep) ||
+                    clawLocks.Contains(sheep) || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink) continue;
+                float distance = (sheep.Agent.transform.position - player.FootPosition).sqrMagnitude;
+                if (!OnScreenAny(sheep, out _)) distance += 10000f;
+                if (distance >= best) continue;
+                best = distance;
+                nearest = sheep;
+            }
+            return nearest;
+        }
+
+        private void AssignName(Sheep sheep, NamingRequest request)
+        {
+            sheep.Nickname = request.Nickname;
+            sheep.AvatarUrl = request.Avatar;
+            sheep.Viewer = request.Viewer;
+            sheep.NextPathUpdate = 0;
+            var tag = new GameObject("Viewer costume").transform;
+            tag.SetParent(sheep.Visual, false);
+            sheep.NameTag = tag;
+            if (!sheep.Portrait && System.Uri.TryCreate(request.Avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
+                StartCoroutine(LoadNamedPortrait(sheep, tag, request.Avatar));
         }
 
         private bool TryFindNamedSpawn(out Vector3 position)
@@ -226,8 +334,9 @@ namespace ToyDash
 
             // NavMesh agents can lack colliders, especially when several gifts arrive in one frame.
             var center = feet + Vector3.up * (.25f * scale);
-            foreach (var other in namedSheep.Values)
+            foreach (var other in namedSheep)
             {
+                if (!other.NameTag) continue;
                 var offset = other.Agent.transform.position + Vector3.up * (.25f * scale) - origin;
                 var ray = center - origin;
                 float t = Mathf.Clamp01(Vector3.Dot(offset, ray) / ray.sqrMagnitude);
@@ -262,11 +371,13 @@ namespace ToyDash
             return new Vector3(center.x, y, center.z);
         }
 
+        private const float NamedBadgeScale = .60f;
         private Canvas namedBubbleCanvas;
 
         private void OnGUI()
         {
             if (SheepHud.CinematicPlaying) return;
+            DrawWaterSight();
             DrawToyStation();
             DrawDanceHint();
             DrawClawHud();
@@ -279,12 +390,12 @@ namespace ToyDash
                 namedBubbleCanvas = GameObject.Find("Toy Dash Canvas")?.GetComponent<Canvas>();
             if (!namedBubbleCanvas) return;
             // SheepEmoji atlas cells are 96px square, including transparent margins.
-            float unit = SheepEmojiSize * namedBubbleCanvas.scaleFactor / 96f;
+            float unit = NamedBadgeScale * SheepEmojiSize * namedBubbleCanvas.scaleFactor / 96f;
             float size = 56f * unit;
             var half = Vector2.one * (37f * unit);
             float tail = 18f * unit;
             var skin = MamaBubbleTexture();
-            foreach (var sheep in namedSheep.Values)
+            foreach (var sheep in namedSheep)
             {
                 if (!sheep.Agent || !sheep.NameTag) continue;
                 var screen = NamedBadgeAnchor(sheep, 106f * unit);
@@ -321,8 +432,12 @@ namespace ToyDash
 
         private void ExtendName(Sheep sheep, int count)
         {
-            sheep.NamingExpiresAt += sheep.NamedCount == 0 ? NamingDuration(count) : count * NamingExtraSeconds;
-            sheep.NamedCount += count;
+            if (!sheep.Boosted)
+            {
+                sheep.NextPathUpdate = 0;
+                sheep.Agent.autoTraverseOffMeshLink = sheep.Follows;
+            }
+            RenewNaming(sheep, count);
             if (sheep.Follows) followerOrderDirty = true;
             LiveMetrics.Current?.Instant(2, count);
             NamedSheepApplied += count;

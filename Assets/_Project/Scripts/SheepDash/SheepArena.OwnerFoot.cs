@@ -625,7 +625,6 @@ namespace ToyDash
                 if (t >= 0 && i >= stormLanded)
                 {
                     Vector3 screen = view ? view.WorldToScreenPoint(foot.stamp.position + Vector3.up * .8f) : Vector3.zero;
-                    if (view) FlyGiftSheep(screen, true);
                     OuterFootImpact?.Invoke(screen, StormPoints, gift.Name, gift.Avatar);
                 }
                 float retract=Ramp(i<23 ? .24f : end-.32f,end,t);

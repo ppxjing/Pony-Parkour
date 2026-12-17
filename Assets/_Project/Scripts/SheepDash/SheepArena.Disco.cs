@@ -11,11 +11,14 @@ namespace ToyDash
         private ShepherdAnimator dancer;
         internal bool DiscoPlaying => disco;
         private bool DiscoEncore => disco && disco.Encore;
+        private bool WhiteDiscoFlock => disco && Round.Side == Polarity.Chase;
         private float previousDistance;
         private int dancePlaces, danceRipples;
 
         private void OnDisable()
         {
+            RestoreCatchVisuals();
+            lift = default;
             StopFlockPose();
             LeaveToyStation();
             feedbackAudio?.Reset();
@@ -55,7 +58,9 @@ namespace ToyDash
                 roomMusic.mute = true;
             }
             discoHud = FindFirstObjectByType<SheepHud>();
-            disco.Begin(view, sheepModel, wildModelMaterial, ConstellationWool(wildModelMaterial), discoHud);
+            var dancerWool = WhiteDiscoFlock ? wildModelMaterial : ConstellationWool(wildModelMaterial);
+            disco.Begin(view, sheepModel, wildModelMaterial, dancerWool, discoHud);
+            if (WhiteDiscoFlock) RefreshDiscoFlock();
             if (discoHud) discoHud.BindDiscoReceipt(sender);
             FrameConcert();
             dancer = player.GetComponentInChildren<ShepherdAnimator>();
@@ -283,6 +288,19 @@ namespace ToyDash
             if (view) view.fieldOfView = BaseFov;
         }
 
+        private void RefreshDiscoFlock()
+        {
+            // Include sheep temporarily outside the dance update, e.g. during a jump.
+            foreach (var sheep in flock)
+            {
+                if (!sheep.Agent) continue;
+                bool friendly = sheep.Follows && Round.Side == Polarity.Catch;
+                SetFollowerOutfit(sheep, friendly);
+                ApplySheepAppearance(sheep, friendly, !disco && Round.Side == Polarity.Chase);
+                if (sheep.NameTag && sheep.Model) ApplyViewerTint(sheep, ComboTier(sheep.NamedCount));
+            }
+        }
+
         internal void StopDisco()
         {
             if (dancer && dancer.Dancing) dancer.ToggleDance();
@@ -294,6 +312,7 @@ namespace ToyDash
             disco.Restore();
             Destroy(disco.gameObject);
             disco = null;
+            if (Round.Side == Polarity.Chase) RefreshDiscoFlock();
             if (roomMusic) roomMusic.mute = roomWasMuted;
             foreach (var sheep in flock)
             {

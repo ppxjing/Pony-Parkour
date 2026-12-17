@@ -1370,7 +1370,7 @@ namespace ToyDash
             foreach (var sheep in flock)
             {
                 var agent = sheep.Agent;
-                if (!agent || sheep == king || sheep.NameTag || (agent.transform.position - feet).sqrMagnitude > 6.25f ||
+                if (!agent || sheep == king || sheep.Boosted || (agent.transform.position - feet).sqrMagnitude > 6.25f ||
                     !agent.isOnNavMesh || agent.isOnOffMeshLink || sheep.JumpDuration > 0f) continue;
                 Vector3 start = agent.transform.position;
                 Vector3 target = start + direction * 2.5f;

@@ -81,6 +81,7 @@ namespace ToyDash
         {
             if (!arena) return;
             var round = arena.Round;
+            UpdateSprintReminder(round.Status);
             float remaining = round.SettlementRemaining;
             // Sample again after Update so a live gift received on the last frame
             // can protect the clock before the arena advances it in LateUpdate.

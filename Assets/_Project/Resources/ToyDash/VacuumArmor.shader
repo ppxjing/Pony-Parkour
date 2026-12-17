@@ -21,7 +21,8 @@ Shader "ToyDash/VacuumArmor"
             half4 frag(Varyings i):SV_Target
             {
                 half pulse = .5+.5*sin(_Time.y*11);
-                return half4(lerp(i.color.rgb,half3(1,.96,.55),pulse*(1-i.color.a)),1);
+                half3 paint = lerp(i.color.rgb,half3(1,.96,.55),pulse*(1-i.color.a));
+                return half4(paint,1);
             }
             ENDCG
         }

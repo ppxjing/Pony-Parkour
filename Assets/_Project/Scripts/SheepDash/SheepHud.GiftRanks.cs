@@ -12,14 +12,14 @@ namespace ToyDash
     {
         private readonly HashSet<int> missingPrices = new();
         // The old round's leaderboard is frozen while its results are visible.
-        private readonly Queue<(string Id, string Name, string Avatar, GiftCategory Category, long Coins)> nextRoundCredits = new();
+        private readonly Queue<(string Id, string Name, string Avatar, GiftCategory Category, bool Push, long Coins)> nextRoundCredits = new();
 
         private void ApplyNextRoundCredits()
         {
             while (nextRoundCredits.Count > 0)
             {
                 var gift = nextRoundCredits.Dequeue();
-                arena.Gifts.Credit(gift.Id, gift.Name, gift.Avatar, gift.Category, gift.Coins);
+                arena.Gifts.Credit(gift.Id, gift.Name, gift.Avatar, gift.Category, gift.Push, gift.Coins);
             }
         }
 
@@ -35,11 +35,14 @@ namespace ToyDash
                 if (missingPrices.Add(slot)) Debug.LogWarning($"No confirmed coin price for gift slot {slot}");
                 return;
             }
+            // pushSlots covers timed flocks only. Dice, spin, foot and wake push separately.
+            bool push = Array.IndexOf(pushSlots, slot) >= 0 ||
+                slot is 7 or 8 or 14 or 19 or ToyGiftQueue.WakeSlot;
             long coins = checked((long)price * count);
             if (arena.Round.Status is RoundStatus.Playing or RoundStatus.Paused)
-                arena.Gifts.Credit(id, name, avatar, category, coins);
+                arena.Gifts.Credit(id, name, avatar, category, push, coins);
             else
-                nextRoundCredits.Enqueue((id, name, avatar, category, coins));
+                nextRoundCredits.Enqueue((id, name, avatar, category, push, coins));
         }
 
         [Serializable]

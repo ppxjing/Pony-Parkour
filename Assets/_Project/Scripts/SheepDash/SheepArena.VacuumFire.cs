@@ -4,7 +4,9 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        Material flameMaterial, emberMaterial;
+        Material flameMaterial, emberMaterial, smokeMaterial;
+        ParticleSystem exhaust;
+        float smokeBudget;
         Mesh flameWall;
         Transform fireCurtain;
         AudioSource rally;
@@ -27,6 +29,26 @@ namespace ToyDash
             flameMaterial = new Material(Resources.Load<Shader>("ToyDash/VacuumInferno"));
             emberMaterial = new Material(Resources.Load<Shader>("ToyDash/VacuumSparks"));
             sparks.GetComponent<ParticleSystemRenderer>().sharedMaterial = emberMaterial;
+            smokeBudget = 0;
+            exhaust = new GameObject("Scuffed motor smoke").AddComponent<ParticleSystem>();
+            exhaust.transform.SetParent(vacuumRoot,false);
+            exhaust.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = exhaust.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 32;
+            var emission = exhaust.emission;
+            emission.enabled = false;
+            var shape = exhaust.shape;
+            shape.enabled = false;
+            var fade = exhaust.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[]{new GradientAlphaKey(.6f,0),new GradientAlphaKey(0,1)});
+            fade.color = new ParticleSystem.MinMaxGradient(gradient);
+            smokeMaterial = new Material(emberMaterial);
+            smokeMaterial.SetFloat("_DstBlend",(float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            exhaust.GetComponent<ParticleSystemRenderer>().sharedMaterial = smokeMaterial;
             var wall = new GameObject("Fire curtain",typeof(MeshFilter),typeof(MeshRenderer));
             fireCurtain = wall.transform;
             fireCurtain.SetParent(vacuumRoot,false);
@@ -80,6 +102,7 @@ namespace ToyDash
             if (flameWall) Destroy(flameWall);
             if (flameMaterial) Destroy(flameMaterial);
             if (emberMaterial) Destroy(emberMaterial);
+            if (smokeMaterial) Destroy(smokeMaterial);
         }
 
         void UpdateInferno(float unfold,float dt)
@@ -87,10 +110,22 @@ namespace ToyDash
             PauseVacuumAudio(false);
             rally.volume = .52f*feedbackAudio.Music*Mathf.Clamp01(vacuumResultTime*3);
             flameMaterial.SetFloat("_Age",duelAge);
-            flameMaterial.SetFloat("_Pulse",hitPulse);
+            UpdateArmor(dt);
+            float finale = vacuumResult==null && vacuumSeconds<=3 ? .45f : 0;
+            flameMaterial.SetFloat("_Pulse",hitPulse+finale);
             flameMaterial.SetFloat("_Fade",unfold*Mathf.Clamp01(vacuumResultTime*4));
             var wall = fireCurtain;
-            wall.localScale = new Vector3(unfold,unfold*(1+hitPulse*.68f),unfold);
+            wall.localScale = new Vector3(unfold,unfold*(1+hitPulse*.68f+finale),unfold);
+            if (contacts>=2 && !landed)
+            {
+                smokeBudget += dt*Mathf.Min(15,contacts*3);
+                while (smokeBudget>=1)
+                {
+                    smokeBudget--;
+                    Puff(hostDisc);
+                    Puff(viewerDisc);
+                }
+            }
             DrawGrind(hostDisc,ref lastHostTrack);
             DrawGrind(viewerDisc,ref lastViewerTrack);
             if (touching && !loser && hitPulse < .25f)
@@ -101,6 +136,16 @@ namespace ToyDash
                 sparks.transform.position = (hostDisc.position+viewerDisc.position)*.5f+Vector3.up*discSize*.24f;
                 sparks.Emit(count);
             }
+        }
+
+        void Puff(Transform car)
+        {
+            exhaust.Emit(new ParticleSystem.EmitParams {
+                position=car.position+(Vector3.up*.34f-car.forward*.4f)*discSize,
+                velocity=(Vector3.up*1.3f+car.right*SparkRange(-.3f,.3f))*discSize,
+                startLifetime=.56f, startSize=discSize*SparkRange(.26f,.47f),
+                startColor=new Color(.23f,.2f,.19f)
+            },1);
         }
 
         void DrawGrind(Transform car,ref Vector3 last)
@@ -121,7 +166,7 @@ namespace ToyDash
                     velocity = velocity*discSize,
                     startLifetime = SparkRange(.14f,.35f),
                     startSize = SparkRange(.024f,.062f)*discSize,
-                    startColor = boost ? new Color(.15f,.9f,1) : new Color(1,.35f,.025f)
+                    startColor = boost && car==hostDisc ? new Color(.15f,.9f,1) : new Color(1,.35f,.025f)
                 };
                 sparks.Emit(ember,1);
             }

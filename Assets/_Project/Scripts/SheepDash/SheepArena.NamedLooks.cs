@@ -13,6 +13,7 @@ namespace ToyDash
         private readonly System.Collections.Generic.Dictionary<Material, Material> constellationFleece = new();
 
         private Material ViewerAppearance(Sheep sheep, Material original) =>
+            WhiteDiscoFlock ? wildModelMaterial :
             ComboTier(sheep.NamedCount) == 3 ? ConstellationWool(original) : original;
 
         private Material ConstellationWool(Material original)
@@ -40,6 +41,7 @@ namespace ToyDash
             {
                 bool evolve = sheep.DisplayedCount == 0 || ComboTier(sheep.DisplayedCount) != tier;
                 sheep.DisplayedCount = sheep.NamedCount;
+                sheep.Badge = "×" + sheep.NamedCount;
 
                 sheep.LastCombo = Time.time;
                 if (evolve)
@@ -63,12 +65,6 @@ namespace ToyDash
                     Destroy(sheep.FlashRing.gameObject);
                     sheep.FlashRing = null;
                 }
-            }
-            int remaining = RemainingCombo(sheep, Time.time);
-            if (remaining != sheep.RemainingCount)
-            {
-                sheep.RemainingCount = remaining;
-                sheep.Badge = "×" + remaining;
             }
             if (tier == 3)
                 sheep.Orbit.localRotation = Quaternion.Euler(12, Time.time * 155f, 0);
@@ -104,10 +100,18 @@ namespace ToyDash
                 sheep.Orbit.localPosition = Vector3.up * .25f;
             }
             if (!sheep.Model) return;
-            woolTint ??= new MaterialPropertyBlock();
-            woolTint.Clear();
-            if (tier == 1) woolTint.SetColor("_Color", new Color(1.3f,1.08f,.68f));
+            ApplyViewerTint(sheep, tier);
+        }
 
+        private void ApplyViewerTint(Sheep sheep, int tier)
+        {
+            if (tier != 1 || WhiteDiscoFlock)
+            {
+                sheep.Model.SetPropertyBlock(null);
+                return;
+            }
+            woolTint ??= new MaterialPropertyBlock();
+            woolTint.SetColor("_Color", new Color(1.3f,1.08f,.68f));
             sheep.Model.SetPropertyBlock(woolTint);
         }
 
@@ -131,8 +135,7 @@ namespace ToyDash
             var frame = new Rect(portrait.center - Vector2.one * (48*unit), Vector2.one * (96*unit));
             GUI.DrawTexture(frame, frames[tier]);
             comboText ??= new GUIStyle(GUIStyle.none) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            float finalSeconds = Mathf.Clamp01((sheep.NamingExpiresAt - Time.time) / NamingBaseSeconds);
-            float fontSize = Mathf.Lerp(14, 20, finalSeconds) * (1 + .22f * ComboPulse(sheep));
+            float fontSize = 20f * (1 + .22f * ComboPulse(sheep));
             comboText.fontSize = Mathf.Max(11, Mathf.RoundToInt(unit * fontSize));
             comboText.normal.textColor = Color.white;
             var content = new GUIContent(sheep.Badge);

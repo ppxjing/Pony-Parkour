@@ -12,6 +12,8 @@ const here=fileURLToPath(new URL('.',import.meta.url));
 const visual=process.argv.includes('--visual');
 const catalog=process.argv.includes('--catalog');
 const audience=process.argv.includes('--audience');
+const flock=process.argv.includes('--flock');
+assert(!flock || (!visual && !catalog && !audience),'Run --flock separately');
 assert(!audience || (!visual && !catalog),'Run --audience separately');
 const logs=path.resolve(process.env.TOYDASH_SMOKE_LOGS||path.join(here,'../../Logs'));
 mkdirSync(logs,{recursive:true});
@@ -31,11 +33,11 @@ api.listen(0,'127.0.0.1');
 await once(api,'listening');
 const child=spawn(process.execPath,[path.join(here,'standard-service.mjs'),'--editor-smoke','--game',process.argv.slice(2).find(x=>!x.startsWith('--'))||'E:/UnityHub/Editor/Unity.exe',
   '--game-id','111','--play-id','222','--data-dir',dir,'--webhook-port','0','--api-base','http://127.0.0.1:'+api.address().port],
-  {stdio:'inherit',env:{...process.env,TIKTOK_APP_SECRET:secret,TOYDASH_AUDIENCE:audience?'1':'',TOYDASH_SMOKE_FRAMES:(visual || audience)?path.join(dir,'frames'):'',TOYDASH_CATALOG:catalog?path.join(dir,'catalog'):''}});
+  {stdio:'inherit',env:{...process.env,TIKTOK_APP_SECRET:secret,TOYDASH_FLOCK:flock?'1':'',TOYDASH_AUDIENCE:audience?'1':'',TOYDASH_SMOKE_FRAMES:(visual || audience || flock)?path.join(dir,'frames'):'',TOYDASH_CATALOG:catalog?path.join(dir,'catalog'):''}});
 const exit=once(child,'exit');
 const log=()=>existsSync(dir+'/unity.log')?readFileSync(dir+'/unity.log','utf8'):'';
 try{
-  const deadline=Date.now()+(visual?550000:235000)+(catalog?400000:0);
+  const deadline=Date.now()+(visual || flock?550000:235000)+(catalog?400000:0);
   while(!log().includes('TT SCENE READY')){
     assert(child.exitCode===null && Date.now()<deadline,'Unity did not start');
     await sleep(500);
@@ -43,10 +45,10 @@ try{
   const url=JSON.parse(readFileSync(dir+'/service-state.json')).webhookUrl;
   const health=()=>fetch(new URL('/health',url)).then(r=>r.json());
   while(!(await health()).ready){assert(Date.now()<deadline);await sleep(100);}
-  async function fire(id,instruction,count,valid=true,comment_text){
+  async function fire(id,instruction,count,valid=true,comment_text,viewer='Smoke'){
     const ts=Math.floor(Date.now()/1000);
     const body=JSON.stringify({event_id:id,event:'command',game_id:'111',play_id:'222',game_session_id:'123',ts_unix:ts,
-      data:{message_id:id,instruction,count,comment_text,trigger_nick_name:'Smoke',trigger_encrypted_id:'smoke-id'}});
+      data:{message_id:id,instruction,count,comment_text,trigger_nick_name:viewer,trigger_encrypted_id:viewer.toLowerCase()+'-id'}});
     const signature=createHmac('sha256',valid?secret:'bad').update(['tiktok-game-interaction-webhook-v1',ts,id,createHash('sha256').update(body).digest('hex')].join('\n')).digest('hex');
     const r=await fetch(url,{method:'POST',body,headers:{'x-tiktok-event-id':id,'x-tiktok-webhook-timestamp':String(ts),'x-tiktok-webhook-signature':'v1='+signature}});
     assert.equal(r.status,valid?200:401);
@@ -59,7 +61,20 @@ try{
     }
   }
   const expected=[];
-  if(audience){
+  if(flock){
+    let next=300;
+    for(const count of [50,100]){
+      for(const command of ['CalmCell10','RageCell10']){
+        for(const viewer of count===100?['Smoke']:['Smoke',command==='CalmCell10'?'Smoke':'Guest']){
+          const id=String(next++);
+          await fire(id,command,count,true,undefined,viewer);
+          expected.push([id,true]);
+          if(count===100)assert((await fire(id,command,count,true,undefined,viewer)).duplicate);
+        }
+      }
+      await waitFor(count===50?'TT FLOCK SPLIT PASS':'TT FLOCK COMBO PASS');
+    }
+  } else if(audience){
     const cases=[
       ['AudienceLike',299,true],['web_like',303,true],['AudienceLike',0,false],
       ['AudienceComment',5,true,' catch '],['RUN',3,true],['web_comment',2,true,'prey'],
@@ -123,7 +138,9 @@ try{
   await exit;
   assert.deepEqual(acks.map(a=>[a.message_id,a.result]).sort(),expected.sort());
   assert(ended && heartbeats>0);
-  if(!audience) assert(log().includes('TT SCENE PASS') && log().includes('TT HANDOFF PASS'));
+  if(!audience && !flock) assert(log().includes('TT SCENE PASS') && log().includes('TT HANDOFF PASS'));
+  if(flock) console.log('TT FLOCK PASS signed gifts, retries, ACKs, heartbeat, end_game, videos and scores');
+  else
   console.log('PASS signed webhook, duplicate, invalid requests, ACKs, heartbeat, end_game, Unity effects and coins');
 }finally{
   if(child.exitCode===null)child.kill();

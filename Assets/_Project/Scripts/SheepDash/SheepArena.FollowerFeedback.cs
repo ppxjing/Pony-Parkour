@@ -19,13 +19,14 @@ namespace ToyDash
             public RectTransform SheepIcon;
             public Vector2 SheepIconFrom;
             public Vector2 BurstOffset;
+            public bool TrainHit;
             public float Start;
         }
 
         private const float PlusDuration = .8f;
         private const float SheepIconDuration = .6f;
         private const float RopeOpacity = .3f; // rope is 50% see-through
-        private readonly HashSet<Sheep> knownFollowers = new HashSet<Sheep>();
+        private RectTransform clawIconLayer;
         private readonly List<CatchPop> catchPops = new List<CatchPop>();
         private readonly Stack<GameObject> spareSheepIcons = new(48);
         private GameObject giftCanvas;
@@ -58,7 +59,7 @@ namespace ToyDash
         // Reuse one accent even if several sheep touch the shepherd in the same frame.
         private Vector3 HitCenter => player.FootPosition + Vector3.up * .95f;
 
-        private void ShowContactFlash(Vector3 origin, int damage)
+        private void ShowContactFlash(Vector3 origin, int damage, bool trainHit = false)
         {
             if (!view) return;
             if (!contactFlash)
@@ -94,7 +95,8 @@ namespace ToyDash
                 contactFlash.texture = hitRays;
                 damageLabel.text = "-" + damage;
                 damageLabel.fontSize = damage > 1 ? 54 : 42;
-                FlyGiftSheep(view.WorldToScreenPoint(HitCenter), black: true);
+                FlyGiftSheep(view.WorldToScreenPoint(HitCenter), black: true,
+                    count: damage, trainHit: trainHit);
             }
             else
             {
@@ -304,10 +306,6 @@ namespace ToyDash
         {
             var activeRound = IntroRound ?? Round;
             bool active = activeRound.Status == RoundStatus.Playing && (activeRound.Side == Polarity.Catch || DiscoEncore);
-            foreach (Sheep sheep in flock)
-                if (sheep.Follows && knownFollowers.Add(sheep) && active)
-                    SpawnCatchPop(sheep);
-            knownFollowers.RemoveWhere(s => !s.Follows);
 
             UpdateCatchPops();
             UpdateContactFlash();
@@ -326,7 +324,7 @@ namespace ToyDash
         }
 
         // ---------------------------------------------------------------- +1 and sheepIcon
-        private void SpawnCatchPop(Sheep sheep)
+        private void SpawnCatchPop(Sheep sheep, int amount = 1)
         {
             var canvas = GameObject.Find("Toy Dash Canvas");
             if (canvas == null || view == null) return;
@@ -337,7 +335,7 @@ namespace ToyDash
                 Start = Time.time
             };
 
-            AttachCatchAmount(canvas, pop, 1);
+            AttachCatchAmount(canvas, pop, amount);
             AttachSheepIcon(canvas,pop,view.WorldToScreenPoint(pop.Head),false);
         }
 
@@ -361,50 +359,65 @@ namespace ToyDash
             outline.effectDistance = new Vector2(2, -2);
         }
 
-        internal void FlyGiftSheep(Vector3 screen, bool black, int count = 1, Vector3? amountOrigin = null)
+        internal void FlyGiftSheep(Vector3 screen, bool black, int count = 1, Vector3? amountOrigin = null,
+            bool trainHit = false)
         {
+            if (count <= 0) return;
             if (!giftCanvas || !giftCanvas.activeInHierarchy) giftCanvas = GameObject.Find("Toy Dash Canvas");
             var canvas = giftCanvas;
             if (!canvas) return;
             for (int i = 0; i < count; i++)
             {
-                var pop = new CatchPop { Start = Time.time };
+                var pop = new CatchPop { Start = Time.time + .12f * i / count, TrainHit = trainHit };
                 if (i == 0 && amountOrigin.HasValue)
                 {
                     pop.Head = amountOrigin.Value;
                     AttachCatchAmount(canvas, pop, black ? -count : count);
                 }
-                if (count > 1)
+                if (count > 6 || trainHit)
+                {
+                    // A bounded spiral keeps large payouts on screen and the damage label clear.
+                    float angle = i * 2.399963f;
+                    float radius = (trainHit ? 84f : 28f) + Mathf.Min(226f, 34f * Mathf.Sqrt(count)) * Mathf.Sqrt((i + .5f) / count);
+                    pop.BurstOffset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * .72f) * radius;
+                }
+                else if (count > 1)
                 {
                     // Fan out in canvas units before converging on the flock counter.
                     float angle = Mathf.Lerp(-1.48f, 1.48f, i / (count - 1f));
                     float radius = 62 + count * 7 + (i % 2) * 48;
                     pop.BurstOffset = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle) * .8f) * radius;
                 }
-                AttachSheepIcon(canvas, pop, screen, black);
+                AttachSheepIcon(canvas, pop, screen, black, count);
             }
         }
 
-        private void AttachSheepIcon(GameObject canvas, CatchPop pop, Vector3 screen, bool black)
+        private void AttachSheepIcon(GameObject canvas, CatchPop pop, Vector3 screen, bool black, int count = 1)
         {
             GameObject sheepIcon = null;
-            while (!usingClaw && spareSheepIcons.Count > 0 && !sheepIcon)
+            while (spareSheepIcons.Count > 0 && !sheepIcon)
                 sheepIcon = spareSheepIcons.Pop();
             if (!sheepIcon)
                 sheepIcon = new GameObject(black ? "Lose black sheep" : "Catch white sheep", typeof(RectTransform), typeof(RawImage));
             else
                 sheepIcon.name = black ? "Lose black sheep" : "Catch white sheep";
-            sheepIcon.transform.SetParent(canvas.transform, false);
-            sheepIcon.transform.SetAsLastSibling();
-            if (usingClaw)
+            if (usingClaw && !clawIconLayer)
             {
-                var overlay = sheepIcon.AddComponent<Canvas>();
+                var layer = new GameObject("Claw sheep icons", typeof(RectTransform), typeof(Canvas));
+                clawIconLayer = (RectTransform)layer.transform;
+                clawIconLayer.SetParent(canvas.transform, false);
+                clawIconLayer.anchorMin = Vector2.zero;
+                clawIconLayer.anchorMax = Vector2.one;
+                clawIconLayer.sizeDelta = Vector2.zero;
+                var overlay = layer.GetComponent<Canvas>();
                 overlay.overrideSorting = true;
                 overlay.sortingOrder = 92;
             }
+            sheepIcon.transform.SetParent(usingClaw ? clawIconLayer : canvas.transform, false);
+            sheepIcon.transform.SetAsLastSibling();
             pop.SheepIcon = (RectTransform)sheepIcon.transform;
             pop.SheepIcon.anchoredPosition = Vector2.zero;
-            pop.SheepIcon.sizeDelta = new Vector2(44, 44);
+            pop.SheepIcon.sizeDelta = Vector2.one * Mathf.Min(pop.TrainHit ? 58f : 44f, Mathf.Max(14f, 200f / Mathf.Sqrt(count)));
             var image = sheepIcon.GetComponent<RawImage>();
             if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
             image.texture = catchPortraits;
@@ -467,19 +480,22 @@ namespace ToyDash
                 float t = Mathf.Clamp01(age / SheepIconDuration);
                 Vector2 to = CatchCountViewport();
                 float eased = t * t * (3f - 2f * t);
-                Vector2 p = Vector2.Lerp(pop.SheepIconFrom, to, eased) + Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
+                Vector2 p = Vector2.Lerp(pop.SheepIconFrom, to, eased);
+                if (!pop.TrainHit) p += Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
                 pop.SheepIcon.anchorMin = pop.SheepIcon.anchorMax = p;
                 if (pop.BurstOffset != Vector2.zero)
                 {
                     float spread = 1 - Mathf.Pow(1 - Mathf.Clamp01(t * 3), 3);
                     pop.SheepIcon.anchoredPosition = pop.BurstOffset * (spread * (1 - eased));
                 }
-                pop.SheepIcon.localScale = Vector3.one * (1f + .35f * Mathf.Sin(t * Mathf.PI));
+                float scale = pop.TrainHit
+                    ? Mathf.SmoothStep(0, 1.12f, t / .13f) * (1f - Mathf.SmoothStep(0, 1, (t - .72f) / .28f))
+                    : 1f + .35f * Mathf.Sin(t * Mathf.PI);
+                pop.SheepIcon.localScale = age < 0 ? Vector3.zero : Vector3.one * scale;
                 if (t >= 1f)
                 {
-                    // Claw icons carry their own sorting canvas and cannot be reused in the normal HUD.
                     var icon = pop.SheepIcon.gameObject;
-                    if (spareSheepIcons.Count < 48 && !icon.TryGetComponent<Canvas>(out _))
+                    if (spareSheepIcons.Count < 400)
                     {
                         icon.SetActive(false);
                         spareSheepIcons.Push(icon);

@@ -14,7 +14,14 @@ namespace ToyDash
         private string currentVideo, preparingVideo;
         private int presentedSlot = -1;
         private float handoffRetryAt;
-        private (int slot, string name, string avatar, int combo) presentedGift;
+        private sealed class GiftShow
+        {
+            public int slot, combo;
+            public string name, avatar;
+            // Only milestone videos repeat. Their gifts settle independently.
+            public int videosOnly, sourceSlot;
+        }
+        private GiftShow presentedGift;
         private bool endingShown, playingEnding, previousSkipOnDrop;
         private RenderTexture endingStill;
         private RawImage endingBackdrop;
@@ -61,11 +68,31 @@ namespace ToyDash
         private float previousScale, stalledSeconds;
         private long lastVideoFrame;
         private bool videoFinished, previousAudioPause;
-        private readonly ToyGiftQueue.Lane<(int slot, string name, string avatar, int combo)> cinematicGifts = new();
+        private readonly ToyGiftQueue.Lane<GiftShow> cinematicGifts = new();
+        private const int FlockVideoCombo = 100;
+
+        // Use only this TT interaction's quantity, before queue merging or tier conversion.
+        // L already owns one intro per copy.
+        private void QueueFlockComboVideos(int slot, int count, string name)
+        {
+            if (count < FlockVideoCombo) return;
+            int movieSlot = slot switch
+            {
+                5 or 11 => 15,
+                6 or 12 => 16,
+                _ => -1
+            };
+            if (movieSlot < 0) return;
+            cinematicGifts.Group(movieSlot).AddLast(new GiftShow
+            {
+                slot = movieSlot, name = name, sourceSlot = slot,
+                videosOnly = count / FlockVideoCombo
+            });
+        }
 
         private void QueueCinematic(int slot, string name, string avatar)
         {
-            cinematicGifts.Group(slot).AddLast((slot, name, avatar, giftQueue.DispatchCombo));
+            cinematicGifts.Group(slot).AddLast(new GiftShow { slot = slot, name = name, avatar = avatar, combo = giftQueue.DispatchCombo });
         }
 
         private void BuildVideoOverlay()
@@ -121,10 +148,10 @@ namespace ToyDash
         }
 
         // Decode ahead while another control owns the camera. Keep the overlay hidden.
-        private LinkedListNode<(int slot, string name, string avatar, int combo)> selectedShow;
+        private LinkedListNode<GiftShow> selectedShow;
         private float nextIntroAt;
 
-        private LinkedListNode<(int slot, string name, string avatar, int combo)> NextPlayableShow()
+        private LinkedListNode<GiftShow> NextPlayableShow()
         {
             // Scan price groups in priority order. Blocked shows retain their place.
             foreach (var group in cinematicGifts.Groups.Values)
@@ -136,7 +163,7 @@ namespace ToyDash
                     if (arena.HoldFieldStarts && !Premium(slot) && slot != counterShow) continue;
                     if (Premium(slot) && (reservedExclusive != slot || HudEffectsBusy(slot == counterShow))) continue;
                     // Several L gifts may already be queued while the previous pushes are active.
-                    if (PushLaneFull(System.Array.IndexOf(pushSlots, slot))) continue;
+                    if (node.Value.videosOnly == 0 && PushLaneFull(System.Array.IndexOf(pushSlots, slot))) continue;
                     if (!arena.ConflictsWithGift(slot)) return node;
                 }
             return null;
@@ -202,8 +229,13 @@ namespace ToyDash
             {
                 var show = selectedShow.Value;
                 currentVideo = ToyGiftQueue.CinematicFile(show.slot);
-                var notice = playback[show.slot]?.First?.Value;
-                ShowReceipt(movieReceipt, show.slot, notice?.count > 1 ? notice.count : null, show.name, 0, (notice?.started ?? 0) + 1);
+                if (show.videosOnly > 0)
+                    ShowReceipt(movieReceipt, show.sourceSlot, null, show.name, 0);
+                else
+                {
+                    var notice = playback[show.slot]?.First?.Value;
+                    ShowReceipt(movieReceipt, show.slot, notice?.count > 1 ? notice.count : null, show.name, 0, (notice?.started ?? 0) + 1);
+                }
             }
             movieReceipt.root.gameObject.SetActive(!playingEnding);
             previousScale = Time.timeScale;
@@ -294,6 +326,19 @@ namespace ToyDash
             StopGiftVideo();
 
             if (playingEnding) return;
+            FinishGiftShow();
+        }
+
+        private void FinishGiftShow()
+        {
+            var show = selectedShow.Value;
+            if (show.videosOnly > 0)
+            {
+                if (--show.videosOnly == 0) cinematicGifts.Remove(selectedShow, show.slot);
+                selectedShow = null;
+                nextIntroAt = Time.time + 1f;
+                return;
+            }
             // Pin the exact sender before a newly arrived higher priority show can overtake it.
             presentedGift = selectedShow.Value;
             cinematicGifts.Remove(selectedShow, presentedGift.slot);
