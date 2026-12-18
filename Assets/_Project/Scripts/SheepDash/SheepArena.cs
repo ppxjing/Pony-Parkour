@@ -154,7 +154,8 @@ namespace ToyDash
         private ThirdPersonOrbitCamera orbit;
         private Camera view;
         private readonly Plane[] spawnViewPlanes = new Plane[6];
-        private const float BaseFov = 65f;
+        [SerializeField, Range(30f,110f)] private float baseFov = 70f;
+        private float BaseFov => baseFov;
         private GiftAudioMix feedbackAudio;
         internal void ApplyAudioSettings() => feedbackAudio?.ApplySettings();
         internal event System.Action<int, int> GiftStarted;
@@ -208,7 +209,7 @@ namespace ToyDash
             if (orbit != null)
             {
                 orbit.DirectLook = false;
-                orbit.DistanceOverride = 4.5f;
+                orbit.DistanceOverride = cameraBaseDistance;
                 view = orbit.GetComponent<Camera>();
                 view.fieldOfView = BaseFov;
                 view.gameObject.AddComponent<ToyDashColorGrade>();
@@ -600,6 +601,8 @@ namespace ToyDash
                     if (!canCatch && Round.TryTakeHit(sheep == king ? 5 : 1))
                     {
                         LastDamage = beforeHit - Round.SheepCount;
+                        pendingWolfDrops += Mathf.Clamp(LastDamage, 0, Mathf.Max(0, beforeHit));
+                        PulseFlock(caught: false);
                         PlayContactFeedback(false, sheepPosition, false);
                         ShowContactFlash(sheepPosition, LastDamage);
                         SendWolfAway(sheep, feet);
@@ -608,9 +611,11 @@ namespace ToyDash
                     }
                     else if (canCatch && !follows && Round.TryCatch(encore))
                     {
+                        PulseFlock(caught: true);
                         if (touching) ShowContactFlash(sheepPosition, 0);
 
                         SpawnCatchPop(sheep);
+                        ScatterFleece(sheepPosition);
                         PlayContactFeedback(true, sheepPosition, !touching);
                         RemoveGiftSheep(sheep);
                         i--;
@@ -1235,6 +1240,8 @@ namespace ToyDash
             return true;
         }
 
+        private float NormalSheepDepth => sheepModel == animatedSheepModel ? .45f : .76f;
+
         private Sheep CreateSheep(Vector3 spawnPosition)
         {
             NavMeshAgent agent = Instantiate(sheepPrefab, spawnPosition, Quaternion.identity, transform);
@@ -1263,7 +1270,7 @@ namespace ToyDash
                 {
                     Bounds bounds = model.bounds;
                     // The chibi sheep has a big head, so size it a little shorter than the old block sheep.
-                    float scale = (sheepModel == animatedSheepModel ? .45f : .76f) / bounds.size.z;
+                    float scale = NormalSheepDepth / bounds.size.z;
                     imported.transform.localScale *= scale;
                     Vector3 pivot = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
                     imported.transform.localPosition = (visual.position - pivot) * scale;
@@ -2394,6 +2401,7 @@ namespace ToyDash
         private void OnDestroy()
         {
             if (shellMesh) Destroy(shellMesh);
+            if (fleeceMaterial) Destroy(fleeceMaterial);
             if (player) player.FlockPace = 1f;
 #if UNITY_EDITOR
             if (reloadLocked)

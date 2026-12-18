@@ -241,6 +241,12 @@ public sealed class SelectedPlayerCharacter : MonoBehaviour
             Vector3 center = visualParent.InverseTransformPoint(bounds.center);
             Vector3 bottom = visualParent.InverseTransformPoint(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
             visual.transform.localPosition = new Vector3(-center.x, -bottom.y + yOffset, -center.z);
+            if (scene.name == "ToyDash_Playtest" && id == "shepherd")
+            {
+                // The standing shoe mesh sits above the padded skinned bounds.
+                float soleInset = targetHeight * bodyScale * .0692f;
+                visual.transform.position -= Vector3.up * (motor.GetComponent<CharacterController>().skinWidth + soleInset);
+            }
         }
 
         foreach (Collider childCollider in visual.GetComponentsInChildren<Collider>(true)) childCollider.enabled = false;

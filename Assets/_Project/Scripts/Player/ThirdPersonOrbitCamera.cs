@@ -13,7 +13,7 @@ namespace Adventure.Player
         [Header("Framing")]
         [SerializeField, Min(0.5f)] private float distance = 4.5f;
         [SerializeField] private float yaw = 0f;
-        [SerializeField] private float pitch = 18f;
+        [SerializeField] private float pitch = 14f;
         [SerializeField] private float minPitch = -25f;
         [SerializeField] private float maxPitch = 70f;
         [SerializeField, Min(0)] private float mouseSensitivity = 0.09f;
@@ -388,7 +388,7 @@ namespace Adventure.Player
             // if full so a wall behind a dense mechanism is not accidentally missed.
             while (true)
             {
-                count = Physics.SphereCastNonAlloc(origin, collisionRadius, backward, hits, range, obstructionMask, QueryTriggerInteraction.Ignore);
+                count = Physics.SphereCastNonAlloc(origin, probeRadius, backward, hits, range, obstructionMask, QueryTriggerInteraction.Ignore);
                 if (count < hits.Length) break;
                 System.Array.Resize(ref hits, hits.Length * 2);
             }
@@ -537,11 +537,161 @@ namespace Adventure.Player
 
         private float parcelOverhead;
         private float footClearPitch;
+        private Vector3 previousPivot, previousBack;
+        private float ceilingDrop;
+
+        // Preview the moving sightline, but always enforce the real sphere cast this frame.
+        private void PreviewObstacles(ref Quaternion pose, ref Vector3 back, ref float room, float dt)
+        {
+            float range = FollowDistance;
+            Vector3 travel = Vector3.ClampMagnitude((pivot - previousPivot) * (.16f / dt), 1.6f);
+            Vector3 turn = Vector3.ClampMagnitude((back - previousBack) * (.16f / dt), .35f);
+            previousPivot = pivot;
+            previousBack = back;
+            bool moving = travel.sqrMagnitude + turn.sqrMagnitude * range * range > .0004f;
+            float near = range, far = range;
+            if (moving)
+            {
+                near = ClearDistanceFrom(pivot + travel * .5f, (back + turn * .5f).normalized, range);
+                far = ClearDistanceFrom(pivot + travel, (back + turn).normalized, range);
+            }
+
+            // A shelf can block the raised camera while a flatter orbit still fits underneath.
+            // Keep the player's yaw and stored pitch intact, and test the intermediate pose too.
+            float pitchNow = Mathf.DeltaAngle(0f, pose.eulerAngles.x);
+            float drop = Mathf.Clamp(pitchNow, 0f, 18f);
+            float wanted = 0f;
+            if (drop > 0f && Mathf.Min(room, Mathf.Min(near, far)) < range - .25f)
+            {
+                Vector3 lower = Quaternion.AngleAxis(-drop, pose * Vector3.right) * back;
+                float lowerRoom = ClearCameraDistance(lower);
+                if (lowerRoom >= room && (lowerRoom > room + .25f ||
+                    (near < range && ClearDistanceFrom(pivot + travel * .5f, (lower + turn * .5f).normalized, range) > near + .25f) ||
+                    (far < range && ClearDistanceFrom(pivot + travel, (lower + turn).normalized, range) > far + .25f)))
+                    wanted = drop;
+            }
+            ceilingDrop = Mathf.MoveTowards(ceilingDrop, wanted, (wanted > 0f ? 100f : 32f) * dt);
+            if (ceilingDrop > 0f)
+            {
+                Quaternion candidate = pose * Quaternion.Euler(-Mathf.Min(drop, ceilingDrop), 0, 0);
+                Vector3 direction = candidate * Vector3.back;
+                float clearance = ClearCameraDistance(direction);
+                if (clearance >= room)
+                {
+                    pose = candidate;
+                    back = direction;
+                    room = clearance;
+                    if (wanted > 0f) return;
+                }
+            }
+            // Start retracting before crossing a box edge. Predictions never override a nearer wall.
+            float forecast = Mathf.Min(near, Mathf.Lerp(range, far, .45f));
+            if (forecast < room)
+                room = forecast < currentDistance
+                    ? Mathf.Min(room, Mathf.Lerp(currentDistance, forecast, 1f - Mathf.Exp(-26f * dt)))
+                    : forecast;
+        }
+
+        private float clearancePitch;
+        private Camera view;
+        private float probeRadius = .2f;
+        private float ProbeRadius
+        {
+            get
+            {
+                if (!view) view = GetComponent<Camera>();
+                float near = view.nearClipPlane;
+                float halfHeight = near * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f);
+                return Mathf.Max(collisionRadius, Mathf.Sqrt(near*near + halfHeight*halfHeight*(1 + view.aspect*view.aspect)));
+            }
+        }
+
+        // The arena grounds and pulses the collider-free shell after our LateUpdate.
+        // Test the rendered frame without feeding an automatic pitch back into mouse look.
+        internal void ProtectFlockView(Vector3 center, float radius)
+        {
+            if (!isActiveAndEnabled || inputBlocked || IntroApproach || RocketView || WaterAim ||
+                StageBlend > 0 || FieldView || FootFocus > 0 || FootWide > 0 || FootFinal > 0 ||
+                SpringFocus > 0 || PillowFocus > 0 || MagnetFocus > 0 || !HasGiftSubject())
+            {
+                clearancePitch = 0;
+                return;
+            }
+            Vector3 subject = giftSubject.bounds.center;
+            float margin = probeRadius + collisionPadding;
+            float shell = radius > 0 ? radius + margin + Mathf.Min(radius * .35f, 1.2f) : 0;
+            float minimum = Mathf.Min(FollowDistance, giftSubject.bounds.size.y * 1.25f);
+            Vector3 position = transform.position;
+            float basePitch = Mathf.DeltaAngle(0, smoothedRotation.eulerAngles.x);
+            float held = Mathf.Min(88f, basePitch + clearancePitch);
+            clearancePitch = Mathf.MoveTowards(clearancePitch, 0, 44f * Time.deltaTime);
+            if (clearancePitch == 0 && (position-center).sqrMagnitude >= shell*shell &&
+                (position-subject).sqrMagnitude >= minimum*minimum) return;
+
+            float heading = smoothedRotation.eulerAngles.y;
+            Vector3 delta = center - pivot;
+            float range = radius > 0 ? Mathf.Max(FollowDistance, delta.magnitude + shell) : FollowDistance;
+            float low = Mathf.Min(88, basePitch + clearancePitch);
+            float bestGap = Mathf.Min(Vector3.Distance(position,subject) - minimum,
+                radius > 0 ? Vector3.Distance(position,center) - shell : float.PositiveInfinity);
+            Quaternion correction = Quaternion.Inverse(smoothedRotation) * transform.rotation;
+            // If easing down hits the same wall, hold last frame's pitch before searching higher.
+            for (int i = held > low ? -1 : 0; i <= 8; i++)
+            {
+                float angle = i < 0 ? low : Mathf.Lerp(held, 88, i / 8f);
+                Quaternion aim = Quaternion.Euler(angle, heading, 0);
+                Vector3 back = aim * Vector3.back;
+                float room = ClearDistanceFrom(pivot, back, range);
+                float along = Vector3.Dot(delta, back);
+                float discriminant = shell*shell - delta.sqrMagnitude + along*along;
+                float exit = radius > 0 && discriminant > 0 ? along + Mathf.Sqrt(discriminant) : 0;
+                float needed = Mathf.Max(minimum, exit);
+                float length = Mathf.Min(room, Mathf.Max(currentDistance, needed));
+                Vector3 candidate = pivot + back * length;
+                // Under low cover keep the best available gap even if no orbit fits the full buffer.
+                float gap = Mathf.Min(Vector3.Distance(candidate,subject) - minimum,
+                    radius > 0 ? Vector3.Distance(candidate,center) - shell : float.PositiveInfinity);
+                if (gap < -.001f && gap <= bestGap) continue;
+                bestGap = gap;
+                clearancePitch = angle - basePitch;
+                transform.SetPositionAndRotation(candidate, aim * correction);
+                if (gap >= -.001f)
+                {
+                    currentDistance = length;
+                    return;
+                }
+            }
+        }
+
         private void PlaceCamera(bool snap)
         {
+            probeRadius = ProbeRadius;
+            if (snap) clearancePitch = 0;
+            // A forward focus or a lagging pivot can cross a thin wall before the orbit cast starts.
+            if (!inputBlocked && !IntroApproach && StageBlend == 0 && !FieldView && FootFocus == 0 &&
+                !WaterAim && SpringFocus == 0 && MagnetFocus == 0 && PillowFocus == 0 && HasGiftSubject())
+            {
+                Vector3 origin = giftSubject.bounds.center;
+                Vector3 offset = pivot - origin;
+                float length = offset.magnitude;
+                if (length > .001f)
+                    pivot = origin + offset.normalized * ClearDistanceFrom(origin, offset.normalized, length);
+            }
             Quaternion pose = smoothedRotation;
             Vector3 backward = pose * Vector3.back;
             float safeDistance = ClearCameraDistance(backward);
+            bool regular = !snap && !inputBlocked && !IntroApproach && !RocketView && !WaterAim &&
+                ShoulderBlend == 0 && StageBlend == 0 && !FieldView && FootFocus == 0 && FootWide == 0 &&
+                FootFinal == 0 && SpringFocus == 0 && PillowFocus == 0 && MagnetFocus == 0 &&
+                coveredGift == 0 && giftCorrection == Vector2.zero;
+            if (regular && Time.deltaTime > 0f && previousBack != Vector3.zero)
+                PreviewObstacles(ref pose, ref backward, ref safeDistance, Time.deltaTime);
+            else
+            {
+                previousPivot = pivot;
+                previousBack = backward;
+                ceilingDrop = 0f;
+            }
             // Keep collision correction out of the smoothed follow pivot. Probe a
             // gradual descent first, then refine the lowest clear height at the rim.
             if (IntroApproach && (introLift > 0f || safeDistance < 2.5f))

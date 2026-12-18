@@ -195,7 +195,7 @@ MonoBehaviour:
   input: {fileID: 2133934482379803504}
   distance: 1.25
   yaw: 0
-  pitch: 18
+  pitch: 14
   minPitch: -25
   maxPitch: 70
   mouseSensitivity: 0.09

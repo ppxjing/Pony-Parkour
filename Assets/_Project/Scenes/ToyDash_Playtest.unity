@@ -6255,6 +6255,10 @@ PrefabInstance:
     m_TransformParent: {fileID: 1570171531}
     m_Modifications:
     - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
       propertyPath: m_Name
       value: Cube_Toys_02
       objectReference: {fileID: 0}
@@ -10954,6 +10958,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1570171531}
     m_Modifications:
+    - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
       propertyPath: m_Name
       value: Cube_Toys_02
@@ -21892,6 +21900,10 @@ PrefabInstance:
     m_TransformParent: {fileID: 1570171531}
     m_Modifications:
     - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
       propertyPath: m_Name
       value: Cube_Toys_02 (1)
       objectReference: {fileID: 0}
@@ -23663,6 +23675,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1587824910}
     m_Modifications:
+    - target: {fileID: 1623136188925828, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1151585152121414, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 0
@@ -28506,6 +28522,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1570171531}
     m_Modifications:
+    - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
       propertyPath: m_Name
       value: Cube_Toys_02
@@ -43169,6 +43189,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1587824910}
     m_Modifications:
+    - target: {fileID: 1623136188925828, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1151585152121414, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 0
@@ -51508,6 +51532,10 @@ PrefabInstance:
     m_TransformParent: {fileID: 1570171531}
     m_Modifications:
     - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1551401942472348, guid: ff049db318288de4b862815a53233ba8, type: 3}
       propertyPath: m_Name
       value: Cube_Toys_02
       objectReference: {fileID: 0}
@@ -54749,6 +54777,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1587824910}
     m_Modifications:
+    - target: {fileID: 1623136188925828, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1151585152121414, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 0
@@ -59435,6 +59467,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1587824910}
     m_Modifications:
+    - target: {fileID: 1623136188925828, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1151585152121414, guid: 5db6d3ec8a0a2af44b6f73e5b4277738, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 0

@@ -28,7 +28,19 @@ Shader "ToyDash/Star Silk"
                 float d = abs(p.y);
                 float3 color = i.tint.rgb;
                 float core, glow;
-                if (_Shape > 2.5)
+                if (_Shape > 3.5)
+                {
+                    // A tuft with overlapping curls and a warm, softly shaded underside.
+                    float tuft = length(p - float2(-.08,.13)) - .54;
+                    tuft = min(tuft, length(p - float2(-.47,-.09)) - .37);
+                    tuft = min(tuft, length(p - float2(.42,.02)) - .42);
+                    tuft = min(tuft, length(p - float2(.06,-.29)) - .39);
+                    float aa = max(.065, fwidth(tuft));
+                    float alpha = (1-smoothstep(-aa,aa,tuft))*i.tint.a;
+                    float light = saturate(.55+p.y*.65-p.x*.23-tuft*.5);
+                    return float4(color*lerp(float3(.75,.62,.54),float3(1,.99,.94),light)*alpha,alpha);
+                }
+                else if (_Shape > 2.5)
                 {
                     // Four tapered points, a pearl centre and a soft tinted halo.
                     float2 q = abs(p) * float2(1.22, 1);

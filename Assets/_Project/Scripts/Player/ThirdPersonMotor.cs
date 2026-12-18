@@ -17,6 +17,7 @@ namespace Adventure.Player
         [SerializeField, Min(0)] private float moveSpeed = 5f;
         [SerializeField, Min(0.1f)] private float acceleration = 25f;
         [SerializeField, Min(0)] private float turnSpeed = 720f;
+        [SerializeField, Min(0)] private float pushTurnLimit = 300f;
         [Header("Sprint")]
         [SerializeField, Min(1f)] private float sprintSpeedMultiplier = 2f;
         [SerializeField, Min(0.05f)] private float sprintDuration = 1f;
@@ -261,7 +262,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             {
                 var from = visuals.forward;
                 bool pushing = FlockPivotDistance > 0 && !bubbleFlight && !movementLocked;
-                float degrees = pushing ? Mathf.Min(turnSpeed,300f) : turnSpeed;
+                float degrees = pushing ? Mathf.Min(turnSpeed,pushTurnLimit) : turnSpeed;
                 visuals.rotation = Quaternion.RotateTowards(visuals.rotation, Quaternion.LookRotation(desired), degrees * dt);
                 if (pushing)
                     aroundBall = Vector3.ProjectOnPlane(from - visuals.forward,Vector3.up) * FlockPivotDistance;
