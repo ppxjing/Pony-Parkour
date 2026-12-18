@@ -16,7 +16,7 @@ namespace Adventure.Player
         [SerializeField] private float pitch = 18f;
         [SerializeField] private float minPitch = -25f;
         [SerializeField] private float maxPitch = 70f;
-        [SerializeField, Min(0)] private float mouseSensitivity = 0.12f;
+        [SerializeField, Min(0)] private float mouseSensitivity = 0.09f;
         [SerializeField, Min(0.1f)] private float followSharpness = 16f;
         [SerializeField, Min(0.1f)] private float rotationSharpness = 12f;
         [SerializeField, Min(0.1f)] private float distanceSharpness = 10f;

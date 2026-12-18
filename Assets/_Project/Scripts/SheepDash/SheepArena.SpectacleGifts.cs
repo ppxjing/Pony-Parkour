@@ -1298,10 +1298,20 @@ namespace ToyDash
                     }
                 }
                 var contacts = gift.Contacts[i];
-                contacts.RemoveWhere(sheep => !sheep.Agent || !TrainTouches(train, sheep.Agent.transform.position));
                 foreach (var sheep in flock)
-                    if (TrainTouches(train, sheep.Agent.transform.position) && contacts.Add(sheep))
-                        LaunchTrainSheep(sheep, direction);
+                {
+                    var agent = sheep.Agent;
+                    if (!agent || contacts.Contains(sheep) || sheep.Trap != null || sheep.MagnetPull ||
+                        sheep.JumpDuration > 0 || !agent.isOnNavMesh || agent.isOnOffMeshLink) continue;
+                    Vector3 origin = agent.transform.position;
+                    if (!TrainTouches(train, origin, agent.radius)) continue;
+
+                    // Throw clear of the wagons. Contacts reset when this engine starts its next pass.
+                    float side = Mathf.Sign(Vector3.Dot(origin - train.Lane.position, train.Lane.right));
+                    Vector3 outward = (train.Lane.right * side + direction * .65f).normalized;
+                    BounceSheep(sheep, origin, outward, 3.8f);
+                    contacts.Add(sheep);
+                }
             }
             if (gift.TrainStars == null || !view) return;
             float t = Mathf.Clamp01((gift.Age - gift.StarStart) / .42f);
@@ -1341,7 +1351,7 @@ namespace ToyDash
             }
         }
 
-        private static bool TrainTouches(Express train, Vector3 point, float radius = 0)
+        private static bool TrainTouches(Express train, Vector3 point, float radius)
         {
             Vector3 local = train.Lane.InverseTransformPoint(point);
             float offset = local.z - train.Travel;

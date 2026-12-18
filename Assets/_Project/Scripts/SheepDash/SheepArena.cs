@@ -71,7 +71,6 @@ namespace ToyDash
             public bool CloseAttacker;
             public Vector3 ChaseSample;
             public float ChaseSampleTime, BlockedUntil;
-            public int PerimeterSlot = -1;
             public Vector3 LastFleePosition;
             public float FleeStallTime;
             public bool WasFleeing;
@@ -124,15 +123,15 @@ namespace ToyDash
         private static readonly float[] JumpAngles = { 0f, 25f, -25f };
         private int jumpChecksRemaining;
         private int spawnSector;
-        private const float FrontReinforcementInterval = 1.25f;
-        private const int MaxCloseAttackers = 24;
+        private const float FrontReinforcementInterval = .75f;
+        private const int MaxCloseAttackers = 40;
         private const int CandidateLimit = MaxCloseAttackers * 3;
         private readonly Sheep[] attackers = new Sheep[CandidateLimit];
         private readonly float[] attackDistances = new float[CandidateLimit];
         private NavMeshPath pursuitPath;
         private float nextAttackSelection, rescueUntil, starGuardUntil;
         private bool crowded, rescueWasActive;
-        private bool reinforceSides;
+        private bool reinforceSides, sparseView;
         private float nextPursuitReposition;
         private float shockwaveGrace;
         internal int FlockCount => flock.Count;
@@ -528,8 +527,8 @@ namespace ToyDash
                 SelectAttackers(feet);
             if (chasing && !toySeated && !fleeTrain && !disco && !crowded && !rescueActive && actionTime >= rescueUntil && needed <= 0 && Time.time >= nextPursuitReposition)
             {
-                nextPursuitReposition = Time.time + FrontReinforcementInterval;
-                RepositionTrailingSheep(feet, reinforceSides);
+                nextPursuitReposition = Time.time + (sparseView ? .4f : FrontReinforcementInterval);
+                RepositionTrailingSheep(feet, reinforceSides || sparseView);
                 reinforceSides = !reinforceSides;
             }
             for (int i = 0; i < flock.Count && Round.Status == RoundStatus.Playing; i++)
@@ -649,7 +648,9 @@ namespace ToyDash
                 if ((sheep != king || phase == Ram.Follow) && (flipped || cloneTargetsChanged || Time.time >= sheep.NextPathUpdate))
                 {
                     // Keep a stable slot even after synchronized resets or a slow frame.
-                    float interval = (chasing ? sheep.CloseAttacker : follows) ? .12f : .25f;
+                    float interval = chasing
+                        ? (sheep.CloseAttacker ? .08f : offset.sqrMagnitude < 100f ? .15f : .25f)
+                        : follows ? .12f : .25f;
                     float now = Time.time;
                     float remaining = 1f - Mathf.Repeat(now / interval - sheep.PathPhase, 1f);
                     sheep.NextPathUpdate = now + interval * remaining;
@@ -1014,11 +1015,7 @@ namespace ToyDash
         // Reserve a walkable exit. Prefer steering input over knockback velocity.
         private const float ExitCos = .819152f; // 35 degrees on each side
         private const int SectorCount = 20;
-        private const int Ranks = 3;
-        private readonly Vector3[] perimeter = new Vector3[SectorCount * Ranks];
-        private readonly Vector3[] perimeterDirections = new Vector3[SectorCount * Ranks];
         private readonly float[] lanePressure = new float[SectorCount];
-        private readonly int[] occupancy = new int[SectorCount * Ranks];
         private Vector3 escapeHeading;
         private PlayerInputReader movementInput;
 
@@ -1067,43 +1064,6 @@ namespace ToyDash
                     if (score > best) { best = score; escapeHeading = dir; }
                 }
             }
-
-            // Share sampled goals across the whole flock and keep navmesh projection out of the lane.
-            for (int i = 0; i < SectorCount; i++)
-            {
-                Vector3 dir = Quaternion.AngleAxis(i * 360f / SectorCount, Vector3.up) * Vector3.forward;
-                for (int rank = 0; rank < Ranks; rank++)
-                {
-                    int slot = i * Ranks + rank;
-                    occupancy[slot] = -1;
-                    if (InExit(dir)) continue;
-                    Vector3 target = feet + dir * (5f + 1.5f * rank);
-                    if (!NavMesh.SamplePosition(target, out var hit, 1.65f, filter)) continue;
-                    Vector3 offset = hit.position - feet;
-                    if (InExit(offset) || offset.sqrMagnitude < 16f) continue;
-                    perimeter[slot] = hit.position;
-                    perimeterDirections[slot] = offset.normalized;
-                    occupancy[slot] = 0;
-                }
-            }
-        }
-
-        private void AssignPerimeter(Sheep sheep, Vector3 feet)
-        {
-            Vector3 position = sheep.Agent.transform.position;
-            Vector3 bearing = Vector3.ProjectOnPlane(position - feet, Vector3.up).normalized;
-            int best = -1;
-            float cost = float.PositiveInfinity;
-            for (int i = 0; i < perimeter.Length; i++)
-            {
-                if (occupancy[i] < 0) continue;
-                float turn = 1f - Vector3.Dot(bearing, perimeterDirections[i]);
-                float candidate = turn * 24f + occupancy[i] * 4f + (i == sheep.PerimeterSlot ? -2f : 0f)
-                    + (perimeter[i] - position).sqrMagnitude * .01f;
-                if (candidate < cost) { cost = candidate; best = i; }
-            }
-            sheep.PerimeterSlot = best;
-            if (best >= 0) occupancy[best]++;
         }
 
         // Keep a stable pursuit group, rotating out blocked agents.
@@ -1119,7 +1079,6 @@ namespace ToyDash
                 Vector3 delta = sheep.Agent.transform.position - feet;
                 float distance = delta.sqrMagnitude;
                 if (distance <= 25f) nearby++;
-                // Only the perimeter leaves an opening. Turning must not cancel a pursuit.
                 if (sheep.CloseAttacker && actionTime - sheep.ChaseSampleTime >= 1f)
                 {
                     var point = sheep.Agent.transform.position;
@@ -1129,8 +1088,9 @@ namespace ToyDash
                     sheep.ChaseSampleTime = actionTime;
                     sheep.ChaseSample = point;
                 }
-                if (actionTime < sheep.BlockedUntil) distance += 10000f;
-                else if (sheep.CloseAttacker) distance *= .8f;
+                // A short stall in a crowd shouldn't send a nearby sheep behind distant attackers in the queue.
+                if (actionTime < sheep.BlockedUntil && distance > 25f) distance += 10000f;
+                else if (sheep.CloseAttacker && distance > 25f) distance = 25f + (distance - 25f) * .8f;
                 int slot = count;
                 while (slot > 0 && distance < attackDistances[slot - 1])
                 {
@@ -1172,10 +1132,15 @@ namespace ToyDash
                 }
             }
             count = Mathf.Min(count, MaxCloseAttackers);
-            crowded = nearby >= 8;
+            int inView = 0;
             foreach (var sheep in flock)
             {
                 bool selected = System.Array.IndexOf(attackers, sheep, 0, count) >= 0;
+                Vector3 position = sheep.Agent.transform.position;
+                float gapSq = (position - feet).sqrMagnitude;
+                bool visible = view && gapSq <= 144f && GeometryUtility.TestPlanesAABB(spawnViewPlanes,
+                    new Bounds(position + Vector3.up * .4f, Vector3.one * .6f));
+                if (visible && Vector3.Dot(sheep.Agent.velocity, feet - position) > .5f) inView++;
                 if (selected != sheep.CloseAttacker)
                 {
                     sheep.NextPathUpdate = 0;
@@ -1183,9 +1148,9 @@ namespace ToyDash
                     sheep.ChaseSample = sheep.Agent.transform.position;
                 }
                 sheep.CloseAttacker = selected;
-                if (!selected && sheep != king && sheep.Trap == null && preyClonePositions.Count == 0)
-                    AssignPerimeter(sheep, feet);
             }
+            sparseView = inView < 6;
+            crowded = nearby >= MaxCloseAttackers || (nearby >= 8 && !sparseView);
         }
 
         private void RepositionTrailingSheep(Vector3 feet, bool includeSides)
@@ -1207,7 +1172,7 @@ namespace ToyDash
             {
                 Sheep trailing = null;
                 bool donorIsRear = false;
-                float farthestDistance = 13f * 13f;
+                float farthestDistance = sparseView ? 9f * 9f : 13f * 13f;
                 foreach (Sheep sheep in flock)
                 {
                     if (sheep.Trap != null || sheep == king || sheep.CloseAttacker || sheep.Boosted || sheep.Follows || sheep.JumpDuration > 0f || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink)
@@ -1237,10 +1202,10 @@ namespace ToyDash
                 if (trailing == null)
                     break;
 
-                float angle = batch < 2 ? 0f : batch == 2 ? 90f : -90f;
+                float angle = batch < 2 ? 0f : batch == 2 ? 65f : -65f;
                 for (int attempt = 0; attempt < 4; attempt++)
                 {
-                    if (!TrySpawnSheep(feet, forward, angle, trailing))
+                    if (!TrySpawnSheep(feet, batch < 2 ? forward : ViewForward(), angle, trailing))
                         continue;
                     if (donorIsRear)
                         rearCount--;
@@ -1254,7 +1219,10 @@ namespace ToyDash
             float angle = sectorAngle + Random.Range(-37f, 37f);
             Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
             Vector3 center = new Vector3(feet.x, sheepSpawnCenter.y, feet.z);
-            Vector3 candidate = center + direction * Random.Range(recycled == null ? 5.5f : 8f, recycled == null ? 13f : 16f);
+            bool closeFlank = recycled != null && sparseView && sectorAngle != 0;
+            float radius = closeFlank ? Random.Range(5.5f, 8f) :
+                recycled == null ? Random.Range(5.5f, 13f) : Random.Range(8f, 16f);
+            Vector3 candidate = center + direction * radius;
             var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
             Vector3 spawnPosition;
             bool useUpperFloor = spawnSector % 4 == 0;
@@ -1516,55 +1484,37 @@ namespace ToyDash
                 return;
             }
 
+            // Every ordinary pursuer aims at the same feet. Only the front wave can pounce or hit.
             if (chasing && sheep != king && !sheep.CloseAttacker && preyClonePositions.Count == 0)
             {
                 agent.autoBraking = true;
-                agent.stoppingDistance = .55f;
-                int slot = sheep.PerimeterSlot;
-                if (slot >= 0 && occupancy[slot] >= 0)
+                agent.stoppingDistance = 1.25f;
+            }
+            else if (chasing && !sheep.Boosted && TryStartPursuitJump(sheep, position, feet, filter))
+                return;
+
+            bool found = NavMesh.SamplePosition(target, out NavMeshHit hit, chasing ? 2f : following ? 4f : .6f, filter);
+            if (!found && chasing && target.y > position.y)
+            {
+                // Track the ground below the shepherdess during knockback.
+                target.y = position.y;
+                found = NavMesh.SamplePosition(target, out hit, 2f, filter);
+            }
+            if (found && (following || !sheep.Boosted || Mathf.Abs(hit.position.y - position.y) < .6f))
+            {
+                float error = (agent.destination - hit.position).sqrMagnitude;
+                // A large flock can queue hundreds of asynchronous requests. Refresh stale
+                // short routes immediately so the closest sheep don't run to an old location.
+                if (chasing && sheep.CloseAttacker && error > 1f && (position - feet).sqrMagnitude < 36f)
                 {
-                    Vector3 goal = perimeter[slot];
-                    // A routing detour around furniture can send the outer flock back through
-                    // the player. Peel off sideways first when already inside the opening.
-                    Vector3 offset = Vector3.ProjectOnPlane(position - feet, Vector3.up);
-                    if (offset.sqrMagnitude < 36f && InExit(offset))
-                    {
-                        Vector3 side = Vector3.Cross(Vector3.up, escapeHeading);
-                        if (Vector3.Dot(side, offset) < 0) side = -side;
-                        Vector3 step = position + side * 3f + escapeHeading * 1.5f;
-                        if (!agent.Raycast(step, out _) && NavMesh.SamplePosition(step, out var landing, .7f, filter))
-                            goal = landing.position;
-                    }
-                    if (!agent.hasPath || (agent.destination - goal).sqrMagnitude > .25f)
-                        agent.SetDestination(goal);
+                    pursuitPath ??= new NavMeshPath();
+                    if (agent.CalculatePath(hit.position, pursuitPath) &&
+                        pursuitPath.status == NavMeshPathStatus.PathComplete && agent.SetPath(pursuitPath))
+                        return;
                 }
-                else if (agent.hasPath) agent.ResetPath();
-                return;
+                if ((!agent.hasPath && !agent.pathPending) || error > .04f)
+                    agent.SetDestination(hit.position);
             }
-
-            if (chasing && !sheep.Boosted && TryStartPursuitJump(sheep, position, feet, filter))
-                return;
-
-            // Spread approach points around the player within contact range.
-            if (chasing)
-            {
-                Vector3 bearing = Vector3.ProjectOnPlane(position - feet, Vector3.up);
-                if (bearing.sqrMagnitude > .001f)
-                    target += bearing.normalized * .38f;
-            }
-
-            // A missing projection is common while the target is airborne. Keep the previous route.
-            if (chasing && sheep.CloseAttacker && NavMesh.SamplePosition(feet, out var anchor, 2f, filter))
-            {
-                // An approach offset can project onto another floor at the edge of a ramp.
-                if (!NavMesh.SamplePosition(target, out var approach, .65f, filter) ||
-                    NavMesh.Raycast(anchor.position, approach.position, out _, filter))
-                    target = anchor.position;
-            }
-            if (NavMesh.SamplePosition(target, out NavMeshHit hit, following || chasing ? 4f : .6f, filter) &&
-                (following || !sheep.Boosted || Mathf.Abs(hit.position.y - position.y) < .6f) &&
-                (!agent.hasPath || (agent.destination - hit.position).sqrMagnitude > .04f))
-                agent.SetDestination(hit.position);
 
             if (following)
                 UpdateFollowerCatchUp(sheep, position, feet, leader, filter);

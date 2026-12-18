@@ -444,11 +444,11 @@ namespace ToyDash
             !(sheep.Follows && Round.Side == Polarity.Catch) && sheep.Agent && sheep.Agent.isOnNavMesh
             && !sheep.MagnetPull && sheep.Trap == null;
 
-        private void BounceSheep(Sheep sheep, Vector3 start, Vector3 direction)
+        private void BounceSheep(Sheep sheep, Vector3 start, Vector3 direction, float height = 2.5f)
         {
             Vector3 end = start + direction * 4f;
             if (sheep.Agent.Raycast(end, out var edge)) end = edge.position;
-            BeginSheepJump(sheep, start, end, direction, .75f, Vector3.up * 2.5f, true);
+            BeginSheepJump(sheep, start, end, direction, .75f, Vector3.up * height, true);
             sheep.BubbleBouncing = true;
         }
     }

@@ -316,15 +316,15 @@ internal static class SheepLabChecks
         long catchBefore = station.CatchTotal;
         long runBefore = station.RunTotal;
         station.ClearDarkSheep(3);
-        Check(station.ChaseCapacity == 97 && station.SheepCount == SheepRound.StartingSheep + 3
+        Check(station.ChaseCapacity == SheepRound.ChaseSheepCount - 3 && station.SheepCount == SheepRound.StartingSheep + 3
             && station.CatchTotal == catchBefore && station.RunTotal == runBefore, "玩具炮每只羊计数加一，不改变双方推力");
         for (int i=0; i<5; i++) station.UseToyShot();
         Check(!station.UseToyShot() && station.ToyReload == 600, "五次后弹药用尽");
         station.Force(Polarity.Chase);
-        Check(station.ChaseCapacity == 97, "重复黑化不补羊");
+        Check(station.ChaseCapacity == SheepRound.ChaseSheepCount - 3, "重复黑化不提前补羊");
         station.Force(Polarity.Catch);
         station.Force(Polarity.Chase);
-        Check(station.ChaseCapacity == 100 && station.ToyAmmo == 0, "重新黑化补羊不补弹");
+        Check(station.ChaseCapacity == SheepRound.ChaseSheepCount && station.ToyAmmo == 0, "重新黑化补羊不补弹");
         station.Tick(599);
         Check(station.ToyAmmo == 0, "补弹前仍然不可用");
         station.Tick(1);

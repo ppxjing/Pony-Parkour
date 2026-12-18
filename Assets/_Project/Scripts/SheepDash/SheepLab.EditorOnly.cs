@@ -227,6 +227,8 @@ namespace ToyDash
         public int LabPacked { get; private set; }
         public int LabEmptyBoxes { get; private set; }
         public int LabTrainHits => spectacle.Find(g => g.Slot == 17)?.TrainHits ?? 0;
+        public bool LabTrainSheepAirborne => flock.Exists(s => s.BubbleBouncing &&
+            s.JumpLift.y > 3f && s.Agent.transform.position.y > s.JumpStart.y + 2f);
         public int LabTrainPasses => spectacle.Find(g => g.Slot == 17)?.NextPass ?? 0;
         private Vector3 dodgeHeading;
         private int dodgePass;

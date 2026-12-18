@@ -23,6 +23,7 @@ internal static class TrainGiftPreview
     enum Response { Stationary, Immediate, Delayed }
     static Response response;
     static bool failed;
+    static bool sheepAirborne;
     static float reactAt;
     static int passes, hits, startingSheep;
     static float deadline;
@@ -42,12 +43,18 @@ internal static class TrainGiftPreview
             start = Time.time;
             deadline = Time.realtimeSinceStartup + 180;
             passes = hits = 0;
+            sheepAirborne = false;
             firstHitAt = -1;
             flightSample = 0;
         }
         if (Time.realtimeSinceStartup > deadline) { EditorApplication.Exit(2); return; }
         if (arena.LabTrainCount > 0)
         {
+            if (!sheepAirborne && arena.LabTrainSheepAirborne)
+            {
+                sheepAirborne = true;
+                ToyDashSmoke.Capture($"train-sheep-{response}");
+            }
             if (passes == 0) startingSheep = arena.Round.SheepCount;
             if (arena.LabTrainPasses != passes)
                 reactAt = Time.time + (response == Response.Delayed ? .2f : 0);
@@ -76,7 +83,7 @@ internal static class TrainGiftPreview
         if (passes == 0) return;
         arena.LabDodgeTrain(false);
         Debug.Log($"TRAIN END response={response} passes={passes} hits={hits} loss={startingSheep-arena.Round.SheepCount}");
-        failed |= passes != 10 || hits != 10 || startingSheep - arena.Round.SheepCount != 175
+        failed |= !sheepAirborne || passes != 10 || hits != 10 || startingSheep - arena.Round.SheepCount != 175
             || (!dodging && flightSample != FlightTimes.Length);
         if (response == Response.Delayed) { SessionState.SetBool(Pending, false); EditorApplication.Exit(failed ? 3 : 0); return; }
         response++;
