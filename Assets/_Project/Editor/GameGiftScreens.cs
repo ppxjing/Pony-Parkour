@@ -192,10 +192,11 @@ public static class GameGiftScreens
                 machines.SetValue(machine,index);
                 void Put(string key,object value)=>type.GetField(key,Private).SetValue(machine,value);
                 Put("Name",name);
-                Put("A",triple?120:45);
-                Put("B",triple?120:30);
-                Put("C",triple?120:45);
-                Put("Points",triple?720:120);
+                long sign=index==0 ? -1L : 1L;
+                Put("A",sign*(triple?600:1100));
+                Put("B",sign*(triple?600:1200));
+                Put("C",sign*(triple?600:1300));
+                Put("Points",sign*3600);
                 Put("Age",age-Time.deltaTime);
                 Invoke("QueueReceipt",14,3,name,"slot"+index);
                 Invoke("BindSlotReceipt",index,machine);
@@ -604,41 +605,39 @@ public static class GameGiftScreens
 
     static void CheckSlotScores()
     {
-        var spins=(System.Collections.Generic.List<(int,int,int)>)typeof(SheepHud).GetField("OrdinarySpins",Static).GetValue(null);
-        if (spins.Distinct().Count()!=114 || spins.Count!=114 ||
-            spins.Sum(t=>t.Item1+t.Item2+t.Item3)!=0 ||
-            spins.Sum(t=>Math.Abs(t.Item1+t.Item2+t.Item3))!=18270)
-            throw new Exception("Incorrect non-triple distribution");
         var roll=typeof(SheepHud).GetMethod("RollSlot",Static);
+        var settle=typeof(SheepRound).GetMethod("ApplyAudienceFrame",Private);
         var type=roll.GetParameters()[0].ParameterType;
         var machine=Activator.CreateInstance(type);
-        int Read(string key)=>(int)type.GetField(key,Private).GetValue(machine);
-        bool Valid(int value)=>Math.Abs(value) is 30 or 45 or 120;
+        long Read(string key)=>(long)type.GetField(key,Private).GetValue(machine);
         var saved=UnityEngine.Random.state;
         try
         {
             UnityEngine.Random.InitState(3600);
-            int min=0,max=0,draws=0;
-            foreach(var side in new[]{Polarity.Catch,Polarity.Chase})
-            foreach(long lead in new long[]{-10000000000,-12000,-3600,-3599,-1,0,1,3599,3600,12000,10000000000})
+            int triples=0,draws=0;
+            foreach(int sign in new[]{-1,1})
+            foreach(long gap in new long[]{0,1,299,300,599,2000,3599,6000,12000,10000000000})
+            for(int i=0;i<256;i++)
             {
                 var round=new SheepRound();
-                typeof(SheepRound).GetMethod("SetLead",Private).Invoke(round,new object[]{lead});
-                typeof(SheepRound).GetProperty("Side").SetValue(round,side);
-                for(int i=0;i<256;i++)
-                {
-                    roll.Invoke(null,new object[]{machine,round});
-                    int a=Read("A"),b=Read("B"),c=Read("C"),points=Read("Points");
-                    if(!Valid(a)||!Valid(b)||!Valid(c)||Math.Abs(points)<105||Math.Abs(points)>720||
-                        points!=(a+b+c)*(a==b&&b==c?2:1))
-                        throw new Exception($"Slot {side} lead {lead}: {a},{b},{c} => {points}");
-                    min=Math.Min(min,points);
-                    max=Math.Max(max,points);
-                    draws++;
-                }
+                round.TryStart(sign);
+                typeof(SheepRound).GetMethod("SetLead",Private).Invoke(round,new object[]{-sign*gap});
+                roll.Invoke(null,new object[]{machine,round});
+                long a=Read("A"),b=Read("B"),c=Read("C"),points=Read("Points");
+                bool triple=a==b && b==c;
+                bool Valid(long n)=>n%100==0 && Math.Sign(n)==sign;
+                if(!Valid(a)||!Valid(b)||!Valid(c)||(!triple && (a==b||b==c||a==c))||
+                    points!=(a+b+c)*(triple?2:1))
+                    throw new Exception($"Slot {sign} gap {gap}: {a},{b},{c} => {points}");
+                settle.Invoke(round,new object[]{Math.Max(0L,points),Math.Max(0L,-points),0L,0L,true});
+                float travel=-sign*PkGradient.DividerX(round)/PkGradient.Travel;
+                if(travel<.28f || travel>.41f || round.RunLead!=points-sign*gap || round.SwitchRemaining<=0)
+                    throw new Exception($"Slot landing {gap}: {points} => {travel}");
+                if(triple) triples++;
+                draws++;
             }
-            if(min!=-720||max!=720) throw new Exception("Missing slot extremes");
-            log.WriteLine($"Slot scores: {draws} draws, range {min} to {max}");
+            if(Math.Abs(triples*2-draws)>draws/15) throw new Exception("Slot split");
+            log.WriteLine($"Slot scores: {draws} draws, {triples} triples, {draws-triples} distinct, travel OK");
         }
         finally { UnityEngine.Random.state=saved; }
     }
@@ -658,10 +657,19 @@ public static class GameGiftScreens
         try { probe.AddComponent<SheepHud>().LabCheckFlockIntros(); }
         finally { Object.DestroyImmediate(probe); }
         log.WriteLine("Flock intros passed: single interaction only, both sides, no carryover, original counts");
+        var water = new SheepRound();
+        water.TryStart(-2);
+        for (int hits = 1; hits <= 10; hits++)
+        {
+            water.AwardWaterGunHit();
+            if (water.CatchTotal != hits / 10m || water.CatchGiftScore != 0 || water.RunLead != 2 - hits / 10m)
+                throw new Exception($"Water gun pressure failed at hit {hits}");
+        }
+        log.WriteLine("Water gun passed: 0.1 per wolf, 1 after ten, no gift credit");
         var cannon = new SheepRound();
         cannon.TryStart(0);
         cannon.Force(Polarity.Chase);
-        long beforeShot = cannon.CatchTotal;
+        var beforeShot = cannon.CatchTotal;
         for(int shot=1; shot<=5; shot++)
         {
             if(!cannon.UseToyShot()) throw new Exception("Cannon did not fire");

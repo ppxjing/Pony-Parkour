@@ -15,7 +15,6 @@ namespace ToyDash
         private LineRenderer lane;
         private Material warningInk, emberInk;
         private const float WindupSeconds = 1.2f;
-        private Material rageInk, kingInk;
         public string KingAction => king == null ? "" : phase == Ram.Stunned ? "STUNNED" : phase == Ram.Dash ? "CHARGE!" : "RAM KING";
 
         private void ResetKing()
@@ -116,14 +115,11 @@ namespace ToyDash
 
         private void EnsureInk()
         {
-            if (rageInk) return;
+            if (emberInk) return;
             var vfx = Resources.Load<Shader>("ToyDash/RamRush");
             warningInk = new Material(vfx);
             emberInk = new Material(vfx);
             emberInk.EnableKeyword("EMBER_TRAIL");
-            var shader = Shader.Find("Sprites/Default") ?? redEye.shader;
-            rageInk = new Material(shader) { color = new Color(2,.025f,.04f) };
-            kingInk = new Material(shader) { color = new Color(1.3f,.06f,.65f) };
         }
 
         private static Transform Mark(Transform parent, PrimitiveType kind, Vector3 at, Vector3 scale, Material ink)
@@ -161,14 +157,7 @@ namespace ToyDash
                 s.Trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 s.Trail.minVertexDistance = .055f;
                 s.Trail.widthCurve = AnimationCurve.EaseInOut(0,1,1,0);
-                s.Mask = new GameObject("Rage eyes").transform;
-                s.Mask.SetParent(s.Visual,false);
-                foreach (int sign in new[]{-1,1})
-                    Mark(s.Mask,PrimitiveType.Sphere,new Vector3(sign*.078f,.31f,.208f),new Vector3(.032f,.037f,.025f),rageInk);
             }
-            Material ink = royal ? kingInk : rageInk;
-            s.Mask.gameObject.SetActive(rage);
-            foreach (var eye in s.Mask.GetComponentsInChildren<Renderer>(true)) eye.sharedMaterial = ink;
             s.Trail.Clear();
             s.Trail.emitting = rage;
             s.Trail.enabled = rage;

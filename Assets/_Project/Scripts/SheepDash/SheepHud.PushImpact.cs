@@ -29,7 +29,7 @@ namespace ToyDash
                 SetVerticesDirty();
             }
 
-            public void Hit(int side,long amount)
+            public void Hit(int side,float amount)
             {
                 float power=.48f+.52f*Mathf.Clamp01(Mathf.Log10(1f+amount)/3.48f);
                 if (Time.time-waves[side].start>.12f || waves[side].power==0)

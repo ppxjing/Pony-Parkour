@@ -14,7 +14,7 @@ namespace ToyDash
 
         private readonly RawImage[] flow = new RawImage[3], sparks = new RawImage[9];
         private readonly Text[] pkScore = new Text[2];
-        private readonly long[] previousScore = new long[2];
+        private readonly decimal[] previousScore = new decimal[2];
         private readonly float[] pop = new float[2];
         private float lastDividerX;
         private float flowUntil, flowSign;
@@ -72,7 +72,7 @@ namespace ToyDash
             for(int i=0;i<2;i++)
             {
                 previousScore[i]=i==0?arena.Round.CatchTotal:arena.Round.RunTotal;
-                pkScore[i].text=previousScore[i].ToString("N0",System.Globalization.CultureInfo.InvariantCulture);
+                pkScore[i].text=previousScore[i].ToString("#,##0.#",System.Globalization.CultureInfo.InvariantCulture);
                 pop[i]=0;
             }
         }
@@ -98,11 +98,11 @@ namespace ToyDash
                 // Pulse brightness without letting the track show through the wool.
                 float brightness=active ? .70f+.30f*pulse : 1f;
                 modeFaces[i].color=facePose[i].color * new Color(brightness,brightness,brightness,1);
-                long value=i==0?r.CatchTotal:r.RunTotal;
+                decimal value=i==0?r.CatchTotal:r.RunTotal;
                 if(value!=previousScore[i])
                 {
-                    pkScore[i].text=value.ToString("N0",System.Globalization.CultureInfo.InvariantCulture);
-                    if (value>previousScore[i] && r.Status==RoundStatus.Playing) impact.Hit(i,value-previousScore[i]);
+                    pkScore[i].text=value.ToString("#,##0.#",System.Globalization.CultureInfo.InvariantCulture);
+                    if (value>previousScore[i] && r.Status==RoundStatus.Playing) impact.Hit(i,(float)(value-previousScore[i]));
                     previousScore[i]=value;
                     pop[i]=.56f;
                 }

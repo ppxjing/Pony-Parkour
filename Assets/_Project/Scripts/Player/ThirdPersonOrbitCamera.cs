@@ -17,6 +17,8 @@ namespace Adventure.Player
         [SerializeField] private float minPitch = -25f;
         [SerializeField] private float maxPitch = 70f;
         [SerializeField, Min(0)] private float mouseSensitivity = 0.09f;
+        [SerializeField, Range(0f, 1f)] private float verticalLookScale = .75f;
+        private const float ImpactScale = .35f;
         [SerializeField, Min(0.1f)] private float followSharpness = 16f;
         [SerializeField, Min(0.1f)] private float rotationSharpness = 12f;
         [SerializeField, Min(0.1f)] private float distanceSharpness = 10f;
@@ -73,7 +75,7 @@ namespace Adventure.Player
         internal float SpringFocus { get; set; }
         internal float MagnetFocus { get; set; }
         internal float WindFocus { get; set; }
-        private float windYaw;
+        private float windYaw, windYawOffset, parcelYawOffset;
         internal bool WindAlongDepth { get; set; }
         internal float PillowFocus { get; set; }
         internal float ParcelFocus { get; set; }
@@ -142,7 +144,7 @@ namespace Adventure.Player
             Mathf.Clamp(DistanceOverride / Mathf.Max(currentDistance, .1f), 1f, 2.5f);
         internal Vector3 StageCenter { get; set; }
         internal Quaternion StageAim { get; set; } = Quaternion.identity;
-        private float FollowDistance => Mathf.Lerp(DistanceOverride > 0f ? DistanceOverride : distance, 2.15f, ShoulderBlend) * (1f - .55f * SpringFocus)
+        private float FollowDistance => Mathf.Lerp(DistanceOverride > 0f ? DistanceOverride : distance, 3f, ShoulderBlend) * (1f - .55f * SpringFocus)
             + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + WindFocus * 5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
         private void Awake()
@@ -200,7 +202,7 @@ namespace Adventure.Player
         internal void ShakeForOwnerFoot(float strength)
         {
             if (!isActiveAndEnabled || RocketView) return;
-            footKick = strength;
+            footKick = strength * ImpactScale;
             ownerImpactStart = Time.time;
             // The arena resolves contact after this camera's LateUpdate.
             transform.localRotation *= OwnerImpactRotation(0f);
@@ -234,7 +236,7 @@ namespace Adventure.Player
             special = Mathf.Max(special, Mathf.Max(FootFocus,Mathf.Max(FootWide,FootFinal)));
             special = Mathf.Max(special, Mathf.Max(SpringFocus,MagnetFocus));
             float shoulder = WaterAim && !RocketView && !inputBlocked && StageBlend == 0 ? 1f-Mathf.Clamp01(special*4f) : 0f;
-            ShoulderBlend = RocketView ? 0 : Mathf.MoveTowards(ShoulderBlend,shoulder,Time.deltaTime*5f);
+            ShoulderBlend = RocketView ? 0 : Mathf.MoveTowards(ShoulderBlend,shoulder,Time.deltaTime*3.5f);
             bool capturedThisFrame = false;
             if (lockCursor && !inputBlocked)
             {
@@ -247,7 +249,7 @@ namespace Adventure.Player
                 // Mouse delta is already displacement per frame; do not multiply it by deltaTime.
                 Vector2 delta = input.Look * (mouseSensitivity * Mathf.Lerp(1f,.82f,ShoulderBlend));
                 yaw += delta.x;
-                pitch = Mathf.Clamp(pitch - delta.y, minPitch, maxPitch);
+                pitch = Mathf.Clamp(pitch - delta.y * verticalLookScale, minPitch, maxPitch);
             }
             RocketClickAllowed = !capturedThisFrame && !inputBlocked && (!lockCursor || Cursor.lockState == CursorLockMode.Locked);
             if (RocketView)
@@ -272,12 +274,14 @@ namespace Adventure.Player
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
             framingPitch = Mathf.Lerp(framingPitch, 54f, FootWide);
             framingPitch = Mathf.Lerp(framingPitch, 13f, FootFinal);
-            Quaternion aim = Quaternion.Euler(framingPitch, yaw, 0);
-            if (WindFocus <= 0)
-                windYaw = Mathf.Cos(yaw * Mathf.Deg2Rad) >= 0 ? 0 : 180;
-            else
-                aim = Quaternion.Slerp(aim, Quaternion.Euler(Mathf.Lerp(WindAlongDepth ? 38f : 16f, 46f, TrainFocus), windYaw, 0), WindFocus);
+            // Limit only the automatic turn. Mouse yaw remains immediate.
+            if (WindFocus <= 0) windYaw = Mathf.Round(yaw / 180f) * 180f;
+            float windTurn = Mathf.Clamp(Mathf.DeltaAngle(yaw, windYaw), -35f, 35f);
+            windYawOffset = Mathf.MoveTowards(windYawOffset, windTurn * WindFocus, 70f * Time.deltaTime);
+            float windPitch = Mathf.Lerp(WindAlongDepth ? 38f : 16f, 46f, TrainFocus);
+            Quaternion aim = Quaternion.Euler(Mathf.Lerp(framingPitch, windPitch, WindFocus), yaw + windYawOffset, 0);
             aim = Quaternion.Slerp(aim, StageAim, StageBlend);
+            float parcelTurn = 0f;
             if (coveredGift > 0)
             {
                 var angles = aim.eulerAngles;
@@ -287,11 +291,13 @@ namespace Adventure.Player
                 if (parcelWeight > 0 && lane.sqrMagnitude > .01f)
                 {
                     float turn = Mathf.DeltaAngle(angles.y, Quaternion.LookRotation(lane).eulerAngles.y);
-                    angles.y += Mathf.Clamp(turn, -85f, 85f) * parcelWeight;
+                    parcelTurn = Mathf.Clamp(turn, -35f, 35f) * parcelWeight * coveredGift;
                     lowPitch = Mathf.Lerp(lowPitch, 10f, parcelWeight);
                 }
                 aim = Quaternion.Slerp(aim, Quaternion.Euler(lowPitch, angles.y, 0), coveredGift);
             }
+            parcelYawOffset = Mathf.MoveTowards(parcelYawOffset, parcelTurn, 70f * Time.deltaTime);
+            if (parcelYawOffset != 0f) aim = Quaternion.AngleAxis(parcelYawOffset, Vector3.up) * aim;
             smoothedRotation = DirectLook ? aim :
                 Quaternion.Slerp(smoothedRotation, aim, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
             PlaceCamera(false);
@@ -485,7 +491,7 @@ namespace Adventure.Player
 
             // Filter only obstruction correction, so mouse look stays responsive.
             // Always unwind after the gift, even when the normal view is still blocked.
-            float speed = wanted == Vector2.zero ? 65f : 135f;
+            float speed = wanted == Vector2.zero ? 50f : 90f;
             giftCorrection = Vector2.MoveTowards(giftCorrection, wanted, speed * Time.deltaTime);
             if (giftCorrection != Vector2.zero)
             {
@@ -631,15 +637,18 @@ namespace Adventure.Player
             }
             else shoulderRoom = 0;
             float remaining = Mathf.Max(0f, stompShakeUntil - Time.time);
-            Vector3 shake = Vector3.up * (remaining * Mathf.Sin(remaining * 95f));
+            Vector3 shake = Vector3.up * (ImpactScale * remaining * Mathf.Sin(remaining * 95f));
             // Apply only to the rendered pose, leaving aim and collision smoothing untouched.
             float impactAge = Time.time - ownerImpactStart;
             if (impactAge < OwnerImpactDuration)
                 pose *= OwnerImpactRotation(impactAge);
             if (!snap && ContactTilt != Vector2.zero)
-                pose *= Quaternion.Euler(ContactTilt.x*(1-ShoulderBlend),0,ContactTilt.y*(1-ShoulderBlend));
+            {
+                Vector2 tilt = ContactTilt * (ImpactScale * (1f - ShoulderBlend));
+                pose *= Quaternion.Euler(tilt.x, 0, tilt.y);
+            }
             ContactTilt = Vector2.zero;
-            if (!snap && waterLift > 0) pose *= Quaternion.Euler(-waterLift*ShoulderBlend,0,0);
+            if (!snap && waterLift > 0) pose *= Quaternion.Euler(-waterLift*ShoulderBlend*.4f,0,0);
             transform.SetPositionAndRotation(pivot + cameraOffset + shake, pose);
         }
         private void CaptureCursor()

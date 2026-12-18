@@ -282,7 +282,7 @@ internal static class SheepLabChecks
             (1080,4080,4000),(2080,4080,4000),(2081,4080,3999),(4080,4080,2000),
             (9000,4080,0),(9000,7001,1),(9000,9000,2000),(9000,9001,2001)})
         {
-            pk.Push(right-pk.RunTotal,left-pk.CatchTotal);
+            pk.Push(right-(long)pk.RunTotal,left-(long)pk.CatchTotal);
             double share=left+right==0 ? .5 : left/(double)(left+right);
             Check(pk.Darkness==position && pk.RunLead==right-left && Math.Abs(pk.Meter-share)<1e-7,$"分差定位 {left} 对 {right}");
         }
@@ -298,7 +298,7 @@ internal static class SheepLabChecks
                 (17000,11001,5999d/28001),(17000,17000,0)})
             {
                 int catchVotes=sign>0 ? high : low, runVotes=sign>0 ? low : high;
-                limit.Push(runVotes-limit.RunTotal,catchVotes-limit.CatchTotal);
+                limit.Push(runVotes-(long)limit.RunTotal,catchVotes-(long)limit.CatchTotal);
                 double expectedX=sign*Math.Min(PkGradient.Travel,ratio*PkGradient.HalfWidth);
                 Check(limit.RunLead==runVotes-catchVotes && Math.Abs(limit.Meter-(1+sign*ratio)/2)<1e-7
                     && Math.Abs(PkGradient.DividerX(limit)-expectedX)<.00002,
@@ -313,8 +313,8 @@ internal static class SheepLabChecks
         station.TryStart(1000);
         Check(!station.UseToyShot(), "善良阶段不可使用玩具炮");
         station.Force(Polarity.Chase);
-        long catchBefore = station.CatchTotal;
-        long runBefore = station.RunTotal;
+        var catchBefore = station.CatchTotal;
+        var runBefore = station.RunTotal;
         station.ClearDarkSheep(3);
         Check(station.ChaseCapacity == SheepRound.ChaseSheepCount - 3 && station.SheepCount == SheepRound.StartingSheep + 3
             && station.CatchTotal == catchBefore && station.RunTotal == runBefore, "玩具炮每只羊计数加一，不改变双方推力");
@@ -629,7 +629,7 @@ internal static class SheepLabChecks
         while (h.LabDone(2) < 4) yield return "等待两位观众冠名";
         Require(a.LabHasNaming("First Viewer", 3) && a.LabHasNaming("Second Viewer", 1),
             "同人续送原羊，不同观众分别认领");
-        long initialDarkness = r.Darkness;
+        var initialDarkness = r.Darkness;
         Require(h.ReceiveLiveComment(" rUn ") && !h.ReceiveLiveComment("888") && !h.ReceiveLiveComment("6") && !h.ReceiveLiveComment("8") && !h.ReceiveLiveComment("2016") && !h.ReceiveLiveComment("I have 8 cats") && !h.ReceiveLiveComment("6 8") && !h.ReceiveLiveComment("hello"),
             "英文指令忽略大小写和首尾空格，数字及普通消息不触发");
         yield return "评论黑化";

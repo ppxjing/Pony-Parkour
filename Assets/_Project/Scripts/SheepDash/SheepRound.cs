@@ -14,10 +14,10 @@ namespace ToyDash
         public int SheepCount => StartingSheep + Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
-        public const int WildSheepCount = 300;
+        public const int WildSheepCount = 100;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
-        public const int WaterGunPoints = 1;
+        public const decimal WaterGunPoints = 0.1m;
         public const int CannonShotPoints = 10, CannonCapacity = 5, CannonSheepPerHit = 1;
         public int ToyAmmo { get; private set; }
         public double ToyReload { get; private set; }
@@ -69,7 +69,7 @@ namespace ToyDash
         public RoundStatus Status { get; private set; }
         public Polarity Side { get; private set; }
         public int Score { get; private set; }
-        public long GiftBalance => CatchTotal - RunTotal;
+        public decimal GiftBalance => CatchTotal - RunTotal;
         public float ImmunityRemaining { get; private set; }
         public float ComboRemaining { get; private set; }
         public int Combo { get; private set; }
@@ -82,8 +82,10 @@ namespace ToyDash
         public const int MeterMax = StartingBalanceLimit * 2;
         public const int CatchThreshold = MeterMax / 2 - 1, RunThreshold = MeterMax / 2 + 1;
         // Keep the full lead for scoring. Clamp gameplay mood and HUD travel independently.
-        public long RunLead => RunTotal - CatchTotal;
-        public long Darkness => StartingBalanceLimit + Math.Clamp(RunLead, -StartingBalanceLimit, StartingBalanceLimit);
+        internal const int SlotLead = 1800;
+        private bool slotScale;
+        public decimal RunLead => RunTotal - CatchTotal;
+        public decimal Darkness => StartingBalanceLimit + Math.Clamp(RunLead, -StartingBalanceLimit, StartingBalanceLimit);
         // HUD travel is independent of the gameplay thresholds for rage and king.
         public const int PointerLimit = 6000;
         // CATCH owns the left segment. Its lead pushes the divider to the right.
@@ -91,27 +93,28 @@ namespace ToyDash
         {
             get
             {
-                long lead = CatchTotal - RunTotal;
+                decimal lead = -RunLead;
+                if (slotScale) return Math.Clamp((double)lead / PointerLimit, -1, 1);
                 if (lead == 0) return 0;
                 if (Math.Abs(lead) > PointerLimit) return Math.Sign(lead);
-                return lead / ((double)CatchTotal + RunTotal);
+                return (double)lead / (double)(CatchTotal + RunTotal);
             }
         }
         public float Meter => (float)((1 + PointerRatio) * .5);
-        public long CatchTotal { get; private set; }
-        public long RunTotal { get; private set; }
+        public decimal CatchTotal { get; private set; }
+        public decimal RunTotal { get; private set; }
         // These scores exclude live comments and player actions.
         public long CatchGiftScore { get; private set; }
         public long RunGiftScore { get; private set; }
         public bool King { get; private set; }
         public bool Enraged => Side == Polarity.Chase && Darkness >= 3200;
         public int Purifications { get; private set; }
-        internal long PointsToSwitch => 1 + (Side == Polarity.Catch ? -RunLead : RunLead);
+        internal decimal PointsToSwitch => 1 + (Side == Polarity.Catch ? -RunLead : RunLead);
 
         // Seed the requested lead for editor scenarios without awarding gifts.
         private void SetLead(long lead)
         {
-            long change = lead - RunLead;
+            decimal change = lead - RunLead;
             if (change > 0) RunTotal += change;
             else CatchTotal -= change;
             Resolve(force: true);
@@ -173,6 +176,7 @@ namespace ToyDash
             ToyAmmo = CannonCapacity;
             ToyReload = 0;
             Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
+            slotScale = false;
             CatchGiftScore = RunGiftScore = 0;
             CatchTotal = Math.Max(0, startingBalance);
             RunTotal = Math.Max(0, -startingBalance);
@@ -204,16 +208,20 @@ namespace ToyDash
             ApplyAudienceFrame(dark, light, 0, 0);
         }
 
-        internal void ApplyAudienceFrame(long darkGifts, long lightGifts, long darkChat, long lightChat)
+        internal void ApplyAudienceFrame(long darkGifts, long lightGifts, long darkChat, long lightChat, bool slotLanded = false)
         {
             if (Status != RoundStatus.Playing) return;
             RunGiftScore += darkGifts;
             CatchGiftScore += lightGifts;
+            // A fixed scale keeps the same lead readable at both low and high totals.
+            slotScale |= slotLanded;
             ApplyPressure(darkGifts + darkChat, lightGifts + lightChat);
         }
 
+        public void AwardWaterGunHit() => ApplyPressure(0, WaterGunPoints);
+
         // Record both sides before clamping.
-        internal void ApplyPressure(long dark, long light)
+        internal void ApplyPressure(decimal dark, decimal light)
         {
             if (Status != RoundStatus.Playing || dark < 0 || light < 0 || (dark == 0 && light == 0)) return;
             RunTotal += dark;
@@ -225,7 +233,7 @@ namespace ToyDash
         {
             if (SwitchRemaining > 0) return SwitchRemaining;
             if (Side == Polarity.Catch ? rate <= 0 : rate >= 0) return float.PositiveInfinity;
-            return (float)(PointsToSwitch / Math.Abs(rate)) + WarningSeconds;
+            return (float)((double)PointsToSwitch / Math.Abs(rate)) + WarningSeconds;
         }
 
         public void Tick(float elapsed, bool holdSettlement = false)

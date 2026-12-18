@@ -9,10 +9,11 @@ namespace ToyDash
         private sealed class SlotMachine
         {
             internal string Name, Avatar, ViewerId;
-            internal int Points, Revealed, Subtotal;
-            internal int A, B, C;
+            internal int Revealed;
+            internal long Points, Subtotal;
+            internal long A, B, C;
             internal bool Triple => A != 0 && A == B && B == C;
-            internal static bool Darkens(int points) => points > 0;
+            internal static bool Darkens(long points) => points > 0;
             internal bool ResultShown;
             public bool Announced;
             internal long Count = 1, Started = 1;
@@ -24,28 +25,29 @@ namespace ToyDash
         private readonly RawImage[] finalScores = new RawImage[3];
         private readonly Receipt[] machineCards = new Receipt[3];
         private readonly Image[] machinePlates = new Image[3];
-        private static readonly int[] ReelFaces = { -120, -45, -30, 30, 45, 120 };
-        private static readonly List<(int a, int b, int c)> OrdinarySpins = BuildOrdinarySpins();
-
-        private static List<(int, int, int)> BuildOrdinarySpins()
-        {
-            var spins = new List<(int, int, int)>();
-            foreach (int a in ReelFaces)
-            foreach (int b in ReelFaces)
-            foreach (int c in ReelFaces)
-                if (!(a == b && b == c) && Mathf.Abs(a + b + c) >= 105)
-                    spins.Add((a, b, c));
-            return spins;
-        }
-
-        // Six triples average 390, the other 114 outcomes average 3045/19.
-        // Weight them independently of the current lead for mean magnitude 200.
         private static void RollSlot(SlotMachine machine, SheepRound round)
         {
-            if (Random.Range(0, 873) < 151)
-                machine.A = machine.B = machine.C = ReelFaces[Random.Range(0, ReelFaces.Length)];
+            // PREY shows Snow (CATCH points), HUNT shows Soot (RUN points).
+            int direction = round.Side == Polarity.Chase ? -1 : 1;
+            long needed = (long)(SheepRound.SlotLead - direction * round.RunLead);
+            if (Random.Range(0, 2) == 0)
+            {
+                machine.A = machine.B = machine.C = direction * 100L * System.Math.Max(1, (needed + 300) / 600);
+            }
             else
-                (machine.A, machine.B, machine.C) = OrdinarySpins[Random.Range(0, OrdinarySpins.Count)];
+            {
+                long units = System.Math.Max(6, (needed + 50) / 100);
+                long small = (units - 3) / 3;
+                machine.A = direction * 100L * small;
+                machine.B = direction * 100L * (small + 1);
+                machine.C = direction * 100L * (units - 2 * small - 1);
+                switch (Random.Range(0, 3))
+                {
+                    case 0: (machine.A, machine.C) = (machine.C, machine.A); break;
+                    case 1: (machine.B, machine.C) = (machine.C, machine.B); break;
+                }
+                if (Random.Range(0, 2) == 0) (machine.A, machine.B) = (machine.B, machine.A);
+            }
             machine.Points = (machine.A + machine.B + machine.C) * (machine.Triple ? 2 : 1);
         }
 
@@ -61,7 +63,6 @@ namespace ToyDash
         private GameObject cabinetModel;
         private Material cabinetPaint;
         private Material badgePaint;
-        private readonly JackpotDigits[] faceDigits = new JackpotDigits[ReelFaces.Length];
         private Transform slotStage;
         private Light slotSpot;
         private readonly Transform[] flyingToys = new Transform[26];
@@ -185,19 +186,19 @@ namespace ToyDash
             return texture;
         }
         // Show purification as a gain for the shepherdess. Settlement uses the original darkening delta.
-        private static string FormatSlotPoints(int delta) =>
-            (-(long)delta).ToString("+0;-0;0", System.Globalization.CultureInfo.InvariantCulture);
+        private static string FormatSlotPoints(long delta) =>
+            (-delta).ToString("+0;-0;0", System.Globalization.CultureInfo.InvariantCulture);
 
         private struct JackpotDigits
         {
             private Vector4 first, middle, last;
             private int count;
 
-            public JackpotDigits(int? points)
+            public JackpotDigits(long? points)
             {
                 first = middle = last = default;
                 string digits = points.HasValue ? FormatSlotPoints(points.Value) : "...";
-                count = digits.Length;
+                count = System.Math.Min(12, digits.Length);
                 for (int i = 0; i < count; i++)
                 {
                     int glyph = digits[i] switch { '+' => 10, '-' => 11, '.' => 12, _ => digits[i] - '0' };
@@ -356,8 +357,6 @@ namespace ToyDash
             var type = Resources.Load<Texture2D>(path + "JackpotType");
             var jackpot = Resources.Load<Shader>(path + "Jackpot");
             badgePaint = new Material(jackpot) { mainTexture = type };
-            for (int face = 0; face < ReelFaces.Length; face++)
-                faceDigits[face] = new JackpotDigits(ReelFaces[face]);
             var asset = Resources.Load<GameObject>(path + "Meadow");
             if (!asset) return;
             var model = cabinetModel = Instantiate(asset, Vector3.down * 4000, Quaternion.identity);
@@ -451,7 +450,7 @@ namespace ToyDash
                     door.gameObject.SetActive(open < 1);
                 }
                 bool revealed = i < machine.Revealed;
-                int value = i == 0 ? machine.A : i == 1 ? machine.B : machine.C;
+                long value = i == 0 ? machine.A : i == 1 ? machine.B : machine.C;
                 bool dark = SlotMachine.Darkens(value);
                 var lamb = lambs[i];
                 lamb.gameObject.SetActive(revealed);
@@ -474,9 +473,7 @@ namespace ToyDash
                 lamb.localPosition = new Vector3((i-1)*.76f,-.21f + .292f*scale + .048f*Pulse(beat,.23f)
                     + .058f*jump + .04f*encore + .009f*Mathf.Sin(age*6+i), -.54f - .056f*scale);
                 lamb.localRotation = Quaternion.Euler(0,0, (i-1)*-4 + 7*Mathf.Sin(8*age+i)* (1-pop) + (i-1)*9*jump);
-                int face = System.Array.IndexOf(ReelFaces, value);
-                var digits = face >= 0 ? faceDigits[face] : new JackpotDigits(value);
-                digits.Apply(signProperties);
+                new JackpotDigits(value).Apply(signProperties);
                 signProperties.SetFloat("_Sweep", beat * 3.6f - .2f);
                 signs[i].SetPropertyBlock(signProperties);
             }
@@ -760,7 +757,7 @@ namespace ToyDash
                 float revealTime = machine.Age - ReelStop(2) - extra;
                 while (machine.Revealed < 3 && machine.Age >= ReelStop(machine.Revealed))
                 {
-                    int next = machine.Revealed == 0 ? machine.A : machine.Revealed == 1 ? machine.B : machine.C;
+                    long next = machine.Revealed == 0 ? machine.A : machine.Revealed == 1 ? machine.B : machine.C;
                     machine.Subtotal += next;
                     machine.Revealed++;
                 }

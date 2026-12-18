@@ -65,7 +65,6 @@ namespace ToyDash
             }
             public TrailRenderer Trail;
             public Vector3 TrailOrigin;
-            public Transform Mask;
             public float NextPathUpdate, RecoverUntil;
             public float PathPhase;
             public bool CloseAttacker;
@@ -208,7 +207,7 @@ namespace ToyDash
             if (orbit != null)
             {
                 orbit.DirectLook = true;
-                orbit.DistanceOverride = 3.3f;
+                orbit.DistanceOverride = 4.5f;
                 view = orbit.GetComponent<Camera>();
                 view.fieldOfView = BaseFov;
                 view.gameObject.AddComponent<ToyDashColorGrade>();
@@ -386,6 +385,12 @@ namespace ToyDash
         }
 
         private void LateUpdate()
+        {
+            TickArena();
+            SyncWolves();
+        }
+
+        private void TickArena()
         {
             if (SheepHud.CinematicPlaying) return;
 #if UNITY_EDITOR
@@ -603,6 +608,7 @@ namespace ToyDash
                         Vector3 impact = direction * force + Vector3.up * (sheep == king ? 8f : 4.3f);
                         if (!player.Swimming && TryFlockEscape(feet, capsuleHeight, capsuleRadius, direction, out var escape))
                             impact = escape;
+                        sheep.WolfImpact = .36f;
                         player.TryReceiveSheepImpact(impact, 0.25f, 0f);
                         PlayContactFeedback(false, sheepPosition, false);
                         ShowContactFlash(sheepPosition, LastDamage);
@@ -2473,7 +2479,8 @@ namespace ToyDash
                         if (immunityMaterials[i][j] != originalMaterials[i][j])
                             Destroy(immunityMaterials[i][j]);
             if (roomMusic) roomMusic.pitch = roomPitch;
-            Destroy(hornMesh); Destroy(rageInk); Destroy(kingInk); Destroy(hornInk); Destroy(royalHornInk);
+            Destroy(wolfMesh); Destroy(wolfMaterial);
+            Destroy(hornMesh); Destroy(hornInk); Destroy(royalHornInk);
             Destroy(warningInk); Destroy(emberInk);
             Destroy(normalEye);
             Destroy(redEye);

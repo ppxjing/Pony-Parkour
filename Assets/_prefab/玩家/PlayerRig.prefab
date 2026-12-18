@@ -199,6 +199,7 @@ MonoBehaviour:
   minPitch: -25
   maxPitch: 70
   mouseSensitivity: 0.09
+  verticalLookScale: 0.75
   followSharpness: 16
   rotationSharpness: 12
   distanceSharpness: 10

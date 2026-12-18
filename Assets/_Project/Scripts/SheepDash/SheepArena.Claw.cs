@@ -216,7 +216,7 @@ namespace ToyDash
             if(sheep.JumpDuration>0 || !agent.isOnNavMesh || agent.isOnOffMeshLink) return;
 
             var away=Vector3.ProjectOnPlane(position-threat,Vector3.up);
-            float warning=cannon ? PopRadius+1.5f : GrabRadius+1.5f;
+            float warning=cannon ? CannonDodgeRadius+1.5f : GrabRadius+1.5f;
             bool nearby=(!cannon || toyAimValid || toyFlight>0) && away.sqrMagnitude<warning*warning;
             // Interrupt a distant patrol when the reticle sweeps over it.
             float pending=sheep.NextPathUpdate-Time.time;
@@ -228,7 +228,7 @@ namespace ToyDash
             if(cannon)
             {
                 // A centered shot can still land before a runner clears the blast.
-                float pace=PopRadius/ToyDuration*(nearby ? .78f : .44f);
+                float pace=CannonDodgeRadius/ToyDuration*(nearby ? .78f : .44f);
                 agent.speed=pace*(introStation ? .42f : ActionGiftSpeed(sheep));
             }
             else

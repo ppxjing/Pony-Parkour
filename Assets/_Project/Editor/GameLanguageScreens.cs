@@ -115,10 +115,12 @@ public static class GameLanguageScreens
             Capture(board,code+"-water-practice");
             draw.Invoke(model,new object[]{35f,false});
             var caption=(Text)type.GetMethod("Caption",members).Invoke(model,new object[]{
-                board.transform,"Left-click to fire your water gun! Each black sheep you hit adds {0} Purify point.",0f,-9f,638,29,Color.white,false});
+                board.transform,"Left-click to fire your water gun! Each wolf you hit adds {0} Purify point.",0f,-9f,638,29,Color.white,false});
             Capture(board,code+"-water-gun");
-            caption.text=(string)Call("T","{0} cannon shots! A shot that hits adds {1} Purify points. Each black sheep hit adds {2} sheep to your flock.");
+            caption.text=(string)Call("T","{0} cannon shots! A shot that hits adds {1} Purify points. Each wolf hit adds {2} sheep to your flock.");
             Capture(board,code+"-cannon");
+            caption.text=(string)Call("T","When this bar reaches the mark, the sheep turn into wolves and chase you!");
+            Capture(board,code+"-wolf");
             Object.DestroyImmediate(caption.gameObject);
             Object.DestroyImmediate(((RectTransform)type.GetField("hintBar",members).GetValue(model)).gameObject);
             type.GetField("gameplay",members).SetValue(model,board);

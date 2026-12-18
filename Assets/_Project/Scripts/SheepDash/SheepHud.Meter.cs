@@ -58,7 +58,7 @@ namespace ToyDash
             public Text Label;
             public long GiftDelta;
             public int LaunchFrame;
-            public long Delta;
+            public decimal Delta;
             public float Age;
             public Vector2? PopupOrigin, SheepOrigin;
             public string Name, Avatar;
@@ -147,7 +147,7 @@ namespace ToyDash
 
         private PushFlight practiceFlight;
 
-        internal void ShowWeaponPressure(Vector3 screen,int points)
+        internal void ShowWeaponPressure(Vector3 screen,decimal points)
         {
             var template=flights[0,ButtonFlights+5];
             if (template==null) return;
@@ -173,7 +173,7 @@ namespace ToyDash
         private void LandOwnerPoints(Vector3 screen, int delta, string sender, string avatar) =>
             FlySheepPoints(screen,delta,sender,avatar,false);
 
-        private void FlySheepPoints(Vector3 screen, int delta, string sender, string avatar, bool visualOnly)
+        private void FlySheepPoints(Vector3 screen, decimal delta, string sender, string avatar, bool visualOnly)
         {
             int side = delta > 0 ? 1 : 0;
             // Dedicated pool so ordinary pushes and dice cannot steal a sheep's origin.
@@ -187,7 +187,7 @@ namespace ToyDash
             BeginSheepFlight(flight,screen,delta,sender,avatar,visualOnly);
         }
 
-        private void BeginSheepFlight(PushFlight flight,Vector3 screen,int delta,string sender,string avatar,bool visualOnly)
+        private void BeginSheepFlight(PushFlight flight,Vector3 screen,decimal delta,string sender,string avatar,bool visualOnly)
         {
             int side = delta > 0 ? 1 : 0;
             var board = (RectTransform)flight.Label.transform.parent;
@@ -221,7 +221,7 @@ namespace ToyDash
             return flight;
         }
 
-        private static void StartFlight(PushFlight flight, long delta, string name, string avatar, bool visualOnly)
+        private static void StartFlight(PushFlight flight, decimal delta, string name, string avatar, bool visualOnly)
         {
             if (flight.Delta == 0)
             {
@@ -231,11 +231,11 @@ namespace ToyDash
             flight.Delta += delta;
             if (!visualOnly)
             {
-                flight.GiftDelta += delta;
+                flight.GiftDelta += (long)delta;
                 flight.Name = name;
                 flight.Avatar = avatar;
             }
-            flight.Label.text = "+" + System.Math.Abs(flight.Delta);
+            flight.Label.text = "+" + System.Math.Abs(flight.Delta).ToString("0.#",System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void DrawFlight(PushFlight f, int side)
@@ -267,13 +267,14 @@ namespace ToyDash
             rect.anchoredPosition = Vector2.Lerp(lift, end, travel * travel)
                 + Vector2.right * (inward * 115 * Mathf.Sin(Mathf.PI * travel));
             // Keep small pushes legible at phone scale. Scale the outline with the digits.
-            float size = popup ? .9f : Mathf.Lerp(.72f,.8f,Mathf.Log10(1 + System.Math.Abs(f.Delta)) / 3.48f);
+            float size = popup ? .9f : Mathf.Lerp(.72f,.8f,Mathf.Log10(1 + (float)System.Math.Abs(f.Delta)) / 3.48f);
             float initial = popup ? .52f : .7f;
             rect.localScale = Vector3.one * size * (Mathf.Lerp(initial,1f,pop) + .45f*Mathf.Sin(Mathf.PI*pop) - .38f*travel);
         }
 
-        private void AdvancePushFlights()
+        private bool AdvancePushFlights()
         {
+            bool slotLanded = false;
             for (int side = 0; side < 2; side++)
             {
                 for (int j = 0; j < flights.GetLength(1); j++)
@@ -290,12 +291,14 @@ namespace ToyDash
                     }
                     // Publish the upper receipt only after the number has reached the score.
                     if (f.GiftDelta != 0) arena.SignalFlockGift(f.GiftDelta > 0);
+                    if (j >= SlotFlightStart) slotLanded = true;
                     QueuePressure(f.GiftDelta,f.Name,f.Avatar);
                     f.Delta = f.GiftDelta = 0;
                     f.Name = f.Avatar = null;
                     f.Label.gameObject.SetActive(false);
                 }
             }
+            return slotLanded;
         }
 
         // A single settlement prevents opposing gifts from triggering an intermediate switch.
@@ -316,7 +319,7 @@ namespace ToyDash
             frameName = frameAvatar = null;
             DispatchGifts();
             UpdateAudienceEffects(round);
-            AdvancePushFlights();
+            bool slotLanded = AdvancePushFlights();
             AdvanceTimedPushes(Time.deltaTime);
             UpdateSlotMachines(round);
             flash -= Time.deltaTime;
@@ -327,7 +330,7 @@ namespace ToyDash
             if (chatRun > 0) LaunchPush(chatRun, null, null, visualOnly: true);
             pushButtons[0].Update();
             pushButtons[1].Update();
-            round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch);
+            round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch, slotLanded);
             CreditKing(wasKing, round, frameName, frameAvatar);
 #if UNITY_EDITOR
             if (giftPanel.activeSelf) RefreshGiftLabels();

@@ -305,7 +305,7 @@ namespace ToyDash
             if (pos.z <= 0 || pos.x < 0 || pos.x > Screen.width || pos.y < 0) return;
             string label = box.Open ? $"{GameLanguage.T("SENT AWAY")}   × {box.Packed}" :
                 box.GroundAge < CollectionTime || box.Packed < ParcelCapacity ? $"{GameLanguage.T("PACKING")}   × {box.Packed}" :
-                Round.Side == Polarity.Chase ? $"{GameLanguage.T("BLACK SHEEP")}   × {box.Packed}" : $"{GameLanguage.T("SHEEP")}   × {box.Packed}";
+                Round.Side == Polarity.Chase ? $"{GameLanguage.T("WOLVES")}   × {box.Packed}" : $"{GameLanguage.T("SHEEP")}   × {box.Packed}";
             parcelCountStyle ??= new GUIStyle(GUI.skin.label) {
                 alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold, padding=new RectOffset()
             };

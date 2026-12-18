@@ -81,8 +81,8 @@ namespace ToyDash
                 else if(key=="Bring all {0} sheep home!" || key=="Countdown stops below {0} sheep" ||
                         key=="Find all {0} sheep and you can clock out.")
                     value=string.Format(value,SheepRound.MaxSheep);
-                bool cannon=key=="{0} cannon shots! A shot that hits adds {1} Purify points. Each black sheep hit adds {2} sheep to your flock.";
-                if(cannon || key=="Left-click to fire your water gun! Each black sheep you hit adds {0} Purify point.")
+                bool cannon=key=="{0} cannon shots! A shot that hits adds {1} Purify points. Each wolf hit adds {2} sheep to your flock.";
+                if(cannon || key=="Left-click to fire your water gun! Each wolf you hit adds {0} Purify point.")
                 {
                     value=cannon ? string.Format(value,SheepRound.CannonCapacity,SheepRound.CannonShotPoints,SheepRound.CannonSheepPerHit)
                         : string.Format(value,SheepRound.WaterGunPoints);

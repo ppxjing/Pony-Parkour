@@ -204,14 +204,14 @@ namespace ToyDash
             RemoveGiftSheep(target);
             var round=IntroRound ?? Round;
             round.ClearDarkSheep(1);
-            round.ApplyPressure(0,SheepRound.WaterGunPoints);
+            round.AwardWaterGunHit();
             if (introPractice) introWaterHit=Time.time;
             ShowWeaponPressure(screen,SheepRound.WaterGunPoints);
             feedbackAudio.PlayOneShot(waterHit,.58f,2);
             StartCoroutine(FlipWaterSheep(visual,target.Model,jet.direction));
         }
 
-        private void ShowWeaponPressure(Vector3 screen,int points)
+        private void ShowWeaponPressure(Vector3 screen,decimal points)
         {
             if (!waterHud) waterHud = FindFirstObjectByType<SheepHud>();
             if (waterHud) waterHud.ShowWeaponPressure(screen,points);

@@ -247,6 +247,7 @@ namespace ToyDash
                 if(!introHit && IsTouching(sheep,tr.position,feet,playerCapsule.bounds.size.y,playerCapsule.bounds.extents.x)
                     && IntroRound.TryTakeHit())
                 {
+                    sheep.WolfImpact = .36f;
                     introHit=true;
                     Vector3 dir=toward.sqrMagnitude>.0001f ? toward.normalized : player.transform.forward;
                     LastDamage=1;
@@ -277,7 +278,7 @@ namespace ToyDash
             }
             if(t>=29.5f && !angry)
             {
-                long delta=SheepRound.RunThreshold-IntroRound.Darkness;
+                var delta=SheepRound.RunThreshold-IntroRound.Darkness;
                 if(delta>0) IntroRound.ApplyPressure(delta,0);
                 float elapsed=SheepRound.WarningSeconds*Mathf.InverseLerp(29.5f,31.5f,t);
                 IntroRound.Tick(elapsed-warningElapsed);

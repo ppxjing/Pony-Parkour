@@ -5,7 +5,8 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        private const float PopRadius = 2.35f;
+        private const float PopRadius = 2.65f;
+        private const float CannonDodgeRadius = 2.35f;
         private Transform toyBase, toyModel, toyBall;
         private BoxCollider toyBox;
         private Renderer toyCircle;
