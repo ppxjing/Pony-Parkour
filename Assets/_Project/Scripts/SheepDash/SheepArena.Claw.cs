@@ -303,7 +303,7 @@ namespace ToyDash
                 if(distance>radius*radius) continue;
                 clawLocks.Add(sheep);
             }
-            int limit=ClawTarget(clawTotal,clawLocks.Count,gold,SheepRound.MaxSheep-Round.SheepCount);
+            int limit=ClawTarget(clawTotal,clawLocks.Count,gold,int.MaxValue);
             if(clawLocks.Count>limit) clawLocks.RemoveRange(limit,clawLocks.Count-limit);
             cabinet.ClearHighlights();
             foreach(var sheep in clawLocks) cabinet.Highlight(sheep.Model,view.transform.rotation);
@@ -327,7 +327,7 @@ namespace ToyDash
             cycle=.001f;
             cabinet.ClearHighlights();
             feedbackAudio.PlayOneShot(clawMotor,.33f);
-            pendingClawSheep=ClawTarget(clawTotal,clawLocks.Count,goldenInFlight,SheepRound.MaxSheep-Round.SheepCount);
+            pendingClawSheep=ClawTarget(clawTotal,clawLocks.Count,goldenInFlight,int.MaxValue);
             if(prizePoses.Length<pendingClawSheep)
                 System.Array.Resize(ref prizePoses,Mathf.NextPowerOfTwo(pendingClawSheep));
             clawGain=0;
@@ -358,7 +358,6 @@ namespace ToyDash
         void FillGoldenGrab()
         {
             // Spread supplemental spawns over frames. Every sheep gets a model and a flight.
-            pendingClawSheep=Mathf.Min(pendingClawSheep,SheepRound.MaxSheep-Round.SheepCount);
             for(int i=0;i<16 && pendingClawSheep>0;i++)
             {
                 var sheep=SpawnGiftSheep(aimPoint,Random.Range(1f,GoldRadius));
@@ -571,7 +570,7 @@ namespace ToyDash
             clawShow.Present(new ClawShow.Frame {
                 grip=view.WorldToViewportPoint(cabinet.Grip.position),
                 total=clawTotal, combo=clawCombo, best=clawBest, streak=clawStreak,
-                caught=clawGain, locked=ClawTarget(clawTotal,clawLocks.Count,Golden,SheepRound.MaxSheep-Round.SheepCount),
+                caught=clawGain, locked=ClawTarget(clawTotal,clawLocks.Count,Golden,int.MaxValue),
                 seconds=clawSeconds, untilGold=clawSeconds-(PlaySeconds-GoldenAfter),
                 impact=cycle-Descent, summary=summary, entry=entry,
                 golden=Golden, aiming=cycle==0 && entry>=1

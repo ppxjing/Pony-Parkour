@@ -45,6 +45,7 @@ namespace ToyDash
             if (arena.QueueActionGift(slot) || arena.QueueSpectacleGift(slot, name, avatar)) return;
             if (slot == 14)
             {
+                arena.Round.ReversePhase();
                 QueueSlotMachine(name, avatar, viewerId);
                 return;
             }
@@ -272,9 +273,8 @@ namespace ToyDash
             rect.localScale = Vector3.one * size * (Mathf.Lerp(initial,1f,pop) + .45f*Mathf.Sin(Mathf.PI*pop) - .38f*travel);
         }
 
-        private bool AdvancePushFlights()
+        private void AdvancePushFlights()
         {
-            bool slotLanded = false;
             for (int side = 0; side < 2; side++)
             {
                 for (int j = 0; j < flights.GetLength(1); j++)
@@ -291,14 +291,12 @@ namespace ToyDash
                     }
                     // Publish the upper receipt only after the number has reached the score.
                     if (f.GiftDelta != 0) arena.SignalFlockGift(f.GiftDelta > 0);
-                    if (j >= SlotFlightStart) slotLanded = true;
                     QueuePressure(f.GiftDelta,f.Name,f.Avatar);
                     f.Delta = f.GiftDelta = 0;
                     f.Name = f.Avatar = null;
                     f.Label.gameObject.SetActive(false);
                 }
             }
-            return slotLanded;
         }
 
         // A single settlement prevents opposing gifts from triggering an intermediate switch.
@@ -319,7 +317,7 @@ namespace ToyDash
             frameName = frameAvatar = null;
             DispatchGifts();
             UpdateAudienceEffects(round);
-            bool slotLanded = AdvancePushFlights();
+            AdvancePushFlights();
             AdvanceTimedPushes(Time.deltaTime);
             UpdateSlotMachines(round);
             flash -= Time.deltaTime;
@@ -330,7 +328,7 @@ namespace ToyDash
             if (chatRun > 0) LaunchPush(chatRun, null, null, visualOnly: true);
             pushButtons[0].Update();
             pushButtons[1].Update();
-            round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch, slotLanded);
+            round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch);
             CreditKing(wasKing, round, frameName, frameAvatar);
 #if UNITY_EDITOR
             if (giftPanel.activeSelf) RefreshGiftLabels();
@@ -383,7 +381,7 @@ namespace ToyDash
         private void DrawMeter(SheepRound r)
         {
             if (kingDisplayed!=r.King) CreditKing(kingDisplayed,r,null,null);
-            DrawPkBar(r);
+            DrawPhaseClock(r);
             string state=r.King ? "-5  ·  "+GameLanguage.T(arena.KingAction) : "";
             warning.rectTransform.sizeDelta=new Vector2(390,90);
             sideLabel.text=state+(r.King && !string.IsNullOrEmpty(summoner) ? "  ·  "+summoner : "");

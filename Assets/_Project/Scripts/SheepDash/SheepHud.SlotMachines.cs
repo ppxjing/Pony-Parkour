@@ -27,28 +27,9 @@ namespace ToyDash
         private readonly Image[] machinePlates = new Image[3];
         private static void RollSlot(SlotMachine machine, SheepRound round)
         {
-            // PREY shows Snow (CATCH points), HUNT shows Soot (RUN points).
             int direction = round.Side == Polarity.Chase ? -1 : 1;
-            long needed = (long)(SheepRound.SlotLead - direction * round.RunLead);
-            if (Random.Range(0, 2) == 0)
-            {
-                machine.A = machine.B = machine.C = direction * 100L * System.Math.Max(1, (needed + 300) / 600);
-            }
-            else
-            {
-                long units = System.Math.Max(6, (needed + 50) / 100);
-                long small = (units - 3) / 3;
-                machine.A = direction * 100L * small;
-                machine.B = direction * 100L * (small + 1);
-                machine.C = direction * 100L * (units - 2 * small - 1);
-                switch (Random.Range(0, 3))
-                {
-                    case 0: (machine.A, machine.C) = (machine.C, machine.A); break;
-                    case 1: (machine.B, machine.C) = (machine.C, machine.B); break;
-                }
-                if (Random.Range(0, 2) == 0) (machine.A, machine.B) = (machine.B, machine.A);
-            }
-            machine.Points = (machine.A + machine.B + machine.C) * (machine.Triple ? 2 : 1);
+            machine.A = machine.B = machine.C = direction * 1000;
+            machine.Points = direction * SheepRound.PointerLimit;
         }
 
         private readonly RenderTexture[] cabinetFrames = new RenderTexture[3];

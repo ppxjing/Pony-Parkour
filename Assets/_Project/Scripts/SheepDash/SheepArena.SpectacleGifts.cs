@@ -594,8 +594,7 @@ namespace ToyDash
                 agent.gameObject.SetActive(true);
                 if (sheep.Animator) sheep.Animator.speed = 1f;
                 sheep.PreviousPosition = floor.position;
-                flock.Add(sheep);
-                JoinFollowerChain(sheep);
+                RemoveGiftSheep(sheep);
             }
             CreditCloneDelivery(gift, delivery.Count, handoff);
             gift.Deliveries[i] = null;
@@ -731,8 +730,7 @@ namespace ToyDash
             armor.localScale = Vector3.one * height;
             Vector3 grip = cameraPose.TransformPoint(.275f,-.235f,.4f);
             gift.Root.SetPositionAndRotation(grip, Quaternion.LookRotation(cameraPose.TransformPoint(0,0,2.3f)-grip));
-            bool armed = gift.Age < RocketDuration && gift.Contacts[0].Count < gift.RocketMaximum &&
-                Round.SheepCount < SheepRound.MaxSheep;
+            bool armed = gift.Age < RocketDuration && gift.Contacts[0].Count < gift.RocketMaximum;
             if (!gift.SuperActive && gift.Age >= RocketSuperStart)
             {
                 gift.SuperActive = true;
@@ -846,8 +844,7 @@ namespace ToyDash
         }
 
         private bool NeedsRocketWave(GiftEffect gift) =>
-            gift.Age >= RocketDuration && gift.Contacts[0].Count < gift.RocketMinimum &&
-            Round.SheepCount < SheepRound.MaxSheep;
+            gift.Age >= RocketDuration && gift.Contacts[0].Count < gift.RocketMinimum;
 
         // Stage missing sheep before the flight so they are visible and use the same impact test.
         private Vector3 PrepareRocketWave(GiftEffect gift, Vector3 feet)
@@ -858,8 +855,7 @@ namespace ToyDash
             else if (groundSpawnSites.Count>0) center=groundSpawnSites[0];
             else return feet;
 
-            int needed = Mathf.Min(RocketWaveSize, Mathf.Min(gift.RocketMinimum-gift.Contacts[0].Count,
-                SheepRound.MaxSheep-Round.SheepCount));
+            int needed = Mathf.Min(RocketWaveSize, gift.RocketMinimum-gift.Contacts[0].Count);
             foreach (var sheep in flock)
                 if (CloneCanCatch(sheep) && !gift.Contacts[0].Contains(sheep) &&
                     (sheep.Agent.transform.position-center).sqrMagnitude <= RocketRadius*RocketRadius)
@@ -911,13 +907,7 @@ namespace ToyDash
             if (!Round.TryScoreGiftDefeat(1)) return false;
             gift.Contacts[0].Add(sheep);
             SpawnCatchPop(sheep);
-            if (!catchMode) RemoveGiftSheep(sheep);
-            else
-            {
-                JoinFollowerChain(sheep);
-                flock.Remove(sheep);
-                flock.Add(sheep);
-            }
+            RemoveGiftSheep(sheep);
             return true;
         }
 

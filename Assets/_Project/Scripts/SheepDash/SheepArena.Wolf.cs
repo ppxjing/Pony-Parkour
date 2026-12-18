@@ -52,6 +52,7 @@ namespace ToyDash
                     if (!wolfMesh) LoadWolf();
                     var go = new GameObject("Night Wolf", typeof(MeshFilter), typeof(MeshRenderer));
                     go.transform.SetParent(s.Visual, false);
+                    go.transform.localScale = Vector3.one * 2f;
                     go.GetComponent<MeshFilter>().sharedMesh = wolfMesh;
                     s.Wolf = go.GetComponent<MeshRenderer>();
                     s.Wolf.sharedMaterial = wolfMaterial;

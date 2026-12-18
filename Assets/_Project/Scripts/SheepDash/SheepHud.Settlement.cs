@@ -96,7 +96,7 @@ namespace ToyDash
             }
             if (!countdownRoot) BuildCountdown();
             if (!countdownRoot.gameObject.activeSelf) countdownRoot.gameObject.SetActive(true);
-            DrawSettlement(remaining, round.SheepCount == SheepRound.MaxSheep,
+            DrawSettlement(remaining, round.SheepCount >= SheepRound.MaxSheep,
                 presentedSlot < 0 && !arena.MiniGame && !arena.PremiumActive);
         }
 

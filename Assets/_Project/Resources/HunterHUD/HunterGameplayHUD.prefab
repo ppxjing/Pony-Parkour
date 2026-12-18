@@ -4776,7 +4776,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: 2000
+  m_Text: 0
 --- !u!1 &3139563696680760235
 GameObject:
   m_ObjectHideFlags: 0
@@ -9230,7 +9230,7 @@ GameObject:
   - component: {fileID: 4712254224555575931}
   - component: {fileID: 3257646767290224875}
   m_Layer: 0
-  m_Name: of 4000
+  m_Name: Flock target
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -9296,7 +9296,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: / 4000
+  m_Text: / 2000
 --- !u!1 &5590735205507519922
 GameObject:
   m_ObjectHideFlags: 0

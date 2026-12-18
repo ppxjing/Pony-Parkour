@@ -71,6 +71,7 @@ namespace Adventure.Player
         private float shoulderRoom;
         internal bool RocketView { get; set; }
         internal bool RocketClickAllowed { get; private set; }
+        internal Vector3 FlockFocus { get; set; }
         public float DistanceOverride { get; set; }
         internal float SpringFocus { get; set; }
         internal float MagnetFocus { get; set; }
@@ -261,7 +262,7 @@ namespace Adventure.Player
             if (waterKick > 0 || waterLift > 0) UpdateWaterKick(Time.deltaTime);
             // Keep the pivot close to the shepherdess when a gust moves her away from the box.
             float parcelWeight = Mathf.Clamp01(ParcelFocus * 1.8f) * (1f - .75f * Mathf.Max(TrainFocus, WindFocus));
-            var followPoint = target.position + ParcelOffset * parcelWeight
+            var followPoint = target.position + FlockFocus + ParcelOffset * parcelWeight
                 + Vector3.up * (FootFocus * .75f + FootWide * .85f + FootFinal * 3.2f);
             UpdateGiftCeiling();
             var focus = Vector3.Lerp(FieldPivot(followPoint), StageCenter, StageBlend);

@@ -10,7 +10,7 @@ namespace ToyDash
 
         public void LabSetDarkness(int value)
         {
-            SetLead(Math.Clamp(value, 0, MeterMax) - StartingBalanceLimit);
+            Force(value > StartingBalanceLimit ? Polarity.Chase : Polarity.Catch);
         }
     }
 
@@ -226,6 +226,18 @@ namespace ToyDash
         public int LabBoxesSent { get; private set; }
         public int LabPacked { get; private set; }
         public int LabEmptyBoxes { get; private set; }
+        public void LabTouchFlock(int n)
+        {
+            foreach (var sheep in flock)
+            {
+                if (!sheep.Agent.isOnNavMesh) continue;
+                if (!sheep.Agent.Warp(player.FootPosition)) continue;
+                sheep.MustSeparate=false;
+                sheep.PreviousPosition=player.FootPosition;
+                if (--n==0) break;
+            }
+        }
+
         public int LabTrainHits => spectacle.Find(g => g.Slot == 17)?.TrainHits ?? 0;
         public bool LabTrainSheepAirborne => flock.Exists(s => s.BubbleBouncing &&
             s.JumpLift.y > 3f && s.Agent.transform.position.y > s.JumpStart.y + 2f);
@@ -318,7 +330,7 @@ namespace ToyDash
             }
             if(line!=followers) return "跟随数量与队伍记录不一致";
             if(giants>1) return "场上出现多只羊王";
-            if(Round.Status==RoundStatus.Playing && (Round.SheepCount==0 || Round.SheepCount==SheepRound.MaxSheep) != (Round.SettlementRemaining>0)) return "结算倒计时与抓羊数量不符";
+            if(Round.Status==RoundStatus.Playing && (Round.SheepCount>=SheepRound.MaxSheep) != (Round.SettlementRemaining>0)) return "结算倒计时与抓羊数量不符";
             return null;
         }
     }

@@ -332,7 +332,7 @@ namespace ToyDash
             if (introRoot) { TickIntro(); return; }
             SheepRound round = arena.Round;
             // All Start methods (including the arena and camera) have run by the first Update.
-            if (round.Status == RoundStatus.Setup) { OpenIntro(); return; }
+            if (round.Status == RoundStatus.Setup) { BeginRound(0); return; }
             if (round.IsComplete)
                 foreach (var button in pushButtons) button.Reset();
             if (currentVideo != null)

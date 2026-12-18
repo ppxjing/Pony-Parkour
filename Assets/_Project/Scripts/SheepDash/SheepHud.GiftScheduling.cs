@@ -129,7 +129,7 @@ namespace ToyDash
         {
             var round = arena.Round;
             return round.SettlementRemaining > 0
-                ? CounterShow(round.SheepCount == SheepRound.MaxSheep, CounterWaiting) : -1;
+                ? CounterShow(round.SheepCount >= SheepRound.MaxSheep, CounterWaiting) : -1;
         }
 #if UNITY_EDITOR
         private bool panelFootPending;

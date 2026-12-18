@@ -85,10 +85,12 @@ public static class GameLanguageScreens
             hud.worldCamera=camera;
             hud.planeDistance=5;
             var view=Object.Instantiate(Resources.Load<ToyDash.HunterHudView>("HunterHUD/HunterGameplayHUD"),board.transform,false);
+            view.ConfigureFlockGoal();
+            view.bar.gameObject.SetActive(false);
             foreach(var card in view.receipts) card.root.gameObject.SetActive(false);
             foreach(var face in view.faces) if(face && !face.texture) face.enabled=false;
             Call("ApplyRoot",board,"ToyDash_Playtest");
-            string[] keys={"Shepherdess","{0} of our {1} sheep got loose!","Hold to sprint and dodge","Victory countdown","Send Owner's Foot to remove sheep and prevent victory","Next round"};
+            string[] keys={"Shepherdess","Bring all {0} sheep home!","Hold to sprint and dodge","Victory countdown","Send Owner's Foot to remove sheep and prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
             for(int i=0;i<keys.Length;i++)
                 Call("Plate",board.transform,keys[i],0f,145f-i*78,widths[i]*1f,63f,sizes[i],(Color)new Color32(255,234,189,255));
@@ -150,7 +152,7 @@ public static class GameLanguageScreens
             type.GetField("pause",members).SetValue(model,panel);
             var build=type.GetMethod("BuildRoundPanel",members);
             build.Invoke(model,new object[]{panel,null});
-            ((Text)type.GetField("pauseScore",members).GetValue(model)).text="2000 / 4000";
+            ((Text)type.GetField("pauseScore",members).GetValue(model)).text="0 / "+ToyDash.SheepRound.MaxSheep;
             ((RectTransform)type.GetField("pauseProgress",members).GetValue(model)).sizeDelta=new Vector2(216,16);
             Capture(board,code+"-pause");
             var prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/HunterStartPage/Prefabs/HunterStartPageUI.prefab").GetComponent<HunterOrPrey.HunterStartPageController>();
@@ -186,7 +188,7 @@ public static class GameLanguageScreens
             var summary=type.GetField("compactResults",members).GetValue(model);
             build.Invoke(model,new object[]{results,summary});
             ((Text)summary.GetType().GetField("Title").GetValue(summary)).text=(string)Call("T","All sheep lost!");
-            ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="0 / 4000";
+            ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="0 / "+ToyDash.SheepRound.MaxSheep;
             Capture(board,code+"-results");
             Object.DestroyImmediate(host);
 

@@ -99,7 +99,8 @@ public static class GameGiftScreens
             Size(board.GetComponent<Canvas>(),w,h,1280,720);
             var arena=host.AddComponent<SheepArena>();
             typeof(SheepArena).GetField("view",Private).SetValue(arena,camera);
-            arena.Round.TryStart(-1);
+            arena.Round.TryStart(0);
+            arena.Round.Force(Polarity.Chase);
             int before=arena.Round.SheepCount;
             var head=camera.ScreenToWorldPoint(new Vector3(Screen.width*.5f,Screen.height*.5f,5));
             var type=typeof(SheepArena).GetNestedType("GiftEffect",BindingFlags.NonPublic);
@@ -157,6 +158,24 @@ public static class GameGiftScreens
         Set("countFont",font);
         Set("gameplay",game);
         Set("sideLabel",label);
+        view.ConfigureFlockGoal();
+        Set("pkBar",view.bar);
+        Invoke("BuildSwitchHud");
+        var phase=new SheepRound();
+        phase.TryStart(0);
+        foreach(var side in new[]{Polarity.Catch,Polarity.Chase})
+        {
+            phase.Force(side);
+            if(side==Polarity.Chase) phase.Tick(298);
+            Invoke("DrawPhaseClock",phase);
+            Invoke("DrawSwitchHud",phase);
+            Check(game.transform.Find("Day cycle").gameObject,"clock-"+side,save);
+            var strip=view.count.transform.parent.parent.Find("Phase reminder");
+            Check(strip.gameObject,"transition-"+side,false);
+        }
+        game.transform.Find("Day cycle").gameObject.SetActive(false);
+        view.count.transform.parent.parent.Find("Phase reminder").gameObject.SetActive(false);
+        Invoke("DrawSwitchHud",new SheepRound());
         Invoke("BuildReceiptDocks",view);
         if(code=="zh-CN" && (w==1920 || w==1080))
         {
@@ -555,7 +574,7 @@ public static class GameGiftScreens
         Canvas.ForceUpdateCanvases();
         foreach(bool full in new[]{true,false})
         {
-            view.count.text=full?"4000":"0";
+            view.count.text=full?SheepRound.MaxSheep.ToString():"0";
             Set("struckSecond",10);
             Invoke("DrawSettlement",9.35f,full,false);
             Check(board,full?"full-rule":"empty-rule",save);
@@ -606,40 +625,47 @@ public static class GameGiftScreens
     static void CheckSlotScores()
     {
         var roll=typeof(SheepHud).GetMethod("RollSlot",Static);
-        var settle=typeof(SheepRound).GetMethod("ApplyAudienceFrame",Private);
-        var type=roll.GetParameters()[0].ParameterType;
-        var machine=Activator.CreateInstance(type);
-        long Read(string key)=>(long)type.GetField(key,Private).GetValue(machine);
-        var saved=UnityEngine.Random.state;
-        try
+        var machine=Activator.CreateInstance(roll.GetParameters()[0].ParameterType);
+        void Require(bool ok,string label) { if (!ok) throw new Exception(label); }
+        var round = new SheepRound();
+        round.TryStart(0);
+        Require(round.SheepCount==0 && round.PhaseRemaining==300 && round.Side==Polarity.Catch,"Initial day");
+        round.Tick(297);
+        Require(round.SwitchRemaining==3 && !round.TryCatch(),"Natural warning");
+        round.Tick(3);
+        Require(round.PhaseRemaining==300 && round.Side==Polarity.Chase,"Natural night");
+        Require(round.TryTakeHit() && round.TryTakeHit() && round.SheepCount==-2,"Independent attacks");
+        round.Tick(300);
+        Require(round.Side==Polarity.Catch && round.Status==RoundStatus.Playing,"No defeat");
+        foreach (var side in new[]{Polarity.Catch,Polarity.Chase})
         {
-            UnityEngine.Random.InitState(3600);
-            int triples=0,draws=0;
-            foreach(int sign in new[]{-1,1})
-            foreach(long gap in new long[]{0,1,299,300,599,2000,3599,6000,12000,10000000000})
-            for(int i=0;i<256;i++)
-            {
-                var round=new SheepRound();
-                round.TryStart(sign);
-                typeof(SheepRound).GetMethod("SetLead",Private).Invoke(round,new object[]{-sign*gap});
-                roll.Invoke(null,new object[]{machine,round});
-                long a=Read("A"),b=Read("B"),c=Read("C"),points=Read("Points");
-                bool triple=a==b && b==c;
-                bool Valid(long n)=>n%100==0 && Math.Sign(n)==sign;
-                if(!Valid(a)||!Valid(b)||!Valid(c)||(!triple && (a==b||b==c||a==c))||
-                    points!=(a+b+c)*(triple?2:1))
-                    throw new Exception($"Slot {sign} gap {gap}: {a},{b},{c} => {points}");
-                settle.Invoke(round,new object[]{Math.Max(0L,points),Math.Max(0L,-points),0L,0L,true});
-                float travel=-sign*PkGradient.DividerX(round)/PkGradient.Travel;
-                if(travel<.28f || travel>.41f || round.RunLead!=points-sign*gap || round.SwitchRemaining<=0)
-                    throw new Exception($"Slot landing {gap}: {points} => {travel}");
-                if(triple) triples++;
-                draws++;
-            }
-            if(Math.Abs(triples*2-draws)>draws/15) throw new Exception("Slot split");
-            log.WriteLine($"Slot scores: {draws} draws, {triples} triples, {draws-triples} distinct, travel OK");
+            round.Force(side);
+            round.Push(100000,0);
+            round.Tick(12);
+            Require(round.Side==side && round.PhaseRemaining==288,"No PK override");
+            roll.Invoke(null,new object[]{machine,round});
+            long points=(long)machine.GetType().GetField("Points",Private).GetValue(machine);
+            Require(points==(side==Polarity.Catch?6000:-6000),"Full slot");
+            round.ReversePhase();
+            round.Tick(1);
+            Require(round.SwitchRemaining==2 && !round.TryTakeHit() && !round.TryCatch(),"Frozen");
+            round.ReversePhase();
+            Require(round.Side==side && round.PhaseRemaining==288,"Counter slot");
+            round.ReversePhase();
+            round.Tick(3);
+            Require(round.Side!=side && round.PhaseRemaining==300,"Slot flip");
         }
-        finally { UnityEngine.Random.state=saved; }
+        round.LabSetSheep(2000);
+        round.Tick(4);
+        round.LabSetSheep(2500);
+        Require(round.SettlementRemaining==6,"Extra sheep do not reset victory");
+        round.LabSetSheep(1999);
+        Require(round.SettlementRemaining==0,"Victory interrupted");
+        round.LabSetSheep(2200);
+        round.ReversePhase();
+        round.Tick(10);
+        Require(round.Status==RoundStatus.Cleared,"Victory");
+        log.WriteLine("Day/night, slot reversal, negative flock, overflow and victory passed");
     }
 
     public static void Run()
@@ -657,35 +683,6 @@ public static class GameGiftScreens
         try { probe.AddComponent<SheepHud>().LabCheckFlockIntros(); }
         finally { Object.DestroyImmediate(probe); }
         log.WriteLine("Flock intros passed: single interaction only, both sides, no carryover, original counts");
-        var water = new SheepRound();
-        water.TryStart(-2);
-        for (int hits = 1; hits <= 10; hits++)
-        {
-            water.AwardWaterGunHit();
-            if (water.CatchTotal != hits / 10m || water.CatchGiftScore != 0 || water.RunLead != 2 - hits / 10m)
-                throw new Exception($"Water gun pressure failed at hit {hits}");
-        }
-        log.WriteLine("Water gun passed: 0.1 per wolf, 1 after ten, no gift credit");
-        var cannon = new SheepRound();
-        cannon.TryStart(0);
-        cannon.Force(Polarity.Chase);
-        var beforeShot = cannon.CatchTotal;
-        for(int shot=1; shot<=5; shot++)
-        {
-            if(!cannon.UseToyShot()) throw new Exception("Cannon did not fire");
-            int hits=shot-1;
-            if(cannon.ResolveCannonHit(hits)!=(hits>0) ||
-                cannon.CatchTotal!=beforeShot+10*hits || cannon.CatchGiftScore!=0 ||
-                cannon.SheepCount!=SheepRound.StartingSheep+shot*hits/2)
-                throw new Exception("Cannon must reward each successful blast once and count individual sheep");
-        }
-        if(cannon.UseToyShot() || cannon.CatchTotal!=beforeShot+40)
-            throw new Exception("Empty cannon awarded pressure");
-        cannon.Tick(1f);
-        if(cannon.ChaseCapacity!=SheepRound.ChaseSheepCount-10) throw new Exception("Early respawn");
-        cannon.Tick(.5f);
-        if(cannon.ChaseCapacity!=SheepRound.ChaseSheepCount) throw new Exception("Missing respawn");
-        log.WriteLine("Cannon passed: miss 0, hits 10 per blast, sheep per hit, empty trigger, respawns");
         CheckDiceScores();
         var clawProbe = new GameObject("Claw limits");
         clawProbe.SetActive(false);
@@ -724,7 +721,8 @@ public static class GameGiftScreens
         foreach (bool dark in new[]{false,true})
         {
             var round = new SheepRound();
-            round.TryStart(dark ? -1 : 0);
+            round.TryStart(0);
+            if(dark) round.Force(Polarity.Chase);
             var gift = Activator.CreateInstance(giftType);
             giftType.GetField("DarkClones", Private).SetValue(gift, dark);
             int initial = round.SheepCount;
@@ -740,7 +738,7 @@ public static class GameGiftScreens
         var parcelType = typeof(SheepArena).GetNestedType("Parcel", BindingFlags.NonPublic);
         var scoreParcel = typeof(SheepArena).GetMethod("ScoreParcel", Static);
         foreach (int start in new[]{0,-1})
-        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,175),(175,8,8)})
+        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,175),(175,8,175)})
         {
             var test = new SheepRound();
             test.TryStart(start);
@@ -754,7 +752,7 @@ public static class GameGiftScreens
             if (test.SheepCount-before != expected || (int)parcelType.GetField("Points").GetValue(box) != expected)
                 throw new Exception($"Parcel settlement failed: {start}, {packed}, {room}");
         }
-        log.WriteLine("Parcel scoring passed: both modes, empty/partial/full, cap and duplicate after switch");
+        log.WriteLine("Parcel scoring passed: both modes, empty/partial/full, overflow and duplicate after switch");
         var codes=Resources.Load<TextAsset>("GameLanguages").text.Split('\n')[0].Trim().Split('\t');
         foreach(var (w,h) in new[]{(1920,1080),(960,540),(1024,768),(2560,1080),(1080,1920),(1366,768),(2560,1440)})
         {

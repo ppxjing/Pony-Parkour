@@ -141,6 +141,7 @@ namespace ToyDash
             board.sizeDelta=Vector2.zero;
             board.SetAsFirstSibling();
             score.transform.parent.gameObject.SetActive(false);
+            v.ConfigureFlockGoal();
             score=v.count;
             countFont=Font.CreateDynamicFontFromOSFont(
                 new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Arial" },54);

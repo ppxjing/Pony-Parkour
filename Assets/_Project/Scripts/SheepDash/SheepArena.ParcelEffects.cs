@@ -79,9 +79,7 @@ namespace ToyDash
             var filter = new NavMeshQueryFilter { agentTypeID=s.Agent.agentTypeID, areaMask=s.Agent.areaMask };
             if (NavMesh.SamplePosition(player.FootPosition,out var hit,2f,filter)) s.Agent.Warp(hit.position);
             ReleaseParcelSheep(s);
-            JoinFollowerChain(s);
-            flock.Remove(s);
-            flock.Add(s);
+            RemoveGiftSheep(s);
             ShowContactFlash(player.FootPosition+Vector3.up*.85f,0);
         }
 

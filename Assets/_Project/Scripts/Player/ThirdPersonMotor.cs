@@ -99,6 +99,8 @@ namespace Adventure.Player
         }
 
         internal bool RocketEquipped { get; set; }
+        // Zero in other games and while empty-handed. Only turning moves the player around the ball.
+        internal float FlockPivotDistance { get; set; }
         internal Transform RocketVisuals => visuals;
         internal float RocketKick { get; set; }
         public float MoveSpeed => moveSpeed;
@@ -252,10 +254,18 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             Vector3 planarDesired = Vector3.ProjectOnPlane(desired, Vector3.up);
             horizontalVelocity = ArenaControls ? planarDesired :
                 Vector3.MoveTowards(horizontalVelocity, planarDesired, acceleration * speedMultiplier * dt);
+            Vector3 aroundBall = Vector3.zero;
             if (RocketEquipped && forward.sqrMagnitude > .001f)
                 visuals.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up));
             else if (!WaterAiming && desired.sqrMagnitude > 0.001f)
-                visuals.rotation = Quaternion.RotateTowards(visuals.rotation, Quaternion.LookRotation(desired), turnSpeed * dt);
+            {
+                var from = visuals.forward;
+                bool pushing = FlockPivotDistance > 0 && !bubbleFlight && !movementLocked;
+                float degrees = pushing ? Mathf.Min(turnSpeed,300f) : turnSpeed;
+                visuals.rotation = Quaternion.RotateTowards(visuals.rotation, Quaternion.LookRotation(desired), degrees * dt);
+                if (pushing)
+                    aroundBall = Vector3.ProjectOnPlane(from - visuals.forward,Vector3.up) * FlockPivotDistance;
+            }
 
             if (bubbleFlight)
             {
@@ -302,7 +312,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             }
             float swimVertical = bubbleFlight ? desired.y : 0f;
             if (bubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
-            var flags = controller.Move((horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
+            var flags = controller.Move(aroundBall + (horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
             if (!TutorialMove.HasValue && stick.sqrMagnitude > .01f &&
                 Vector3.Dot(controller.velocity, planarDesired.normalized) > .1f)

@@ -174,6 +174,8 @@ namespace Adventure.Player
             PlayMotion(state, playSpeed);
         }
 
+        internal bool PushingFlock { get; set; }
+
         private void LateUpdate()
         {
             if (RidingVacuum && animator && animator.enabled)
@@ -200,6 +202,20 @@ namespace Adventure.Player
             swimBlend = Mathf.MoveTowards(swimBlend, motor.Swimming ? 1f : 0f, Time.deltaTime * 5);
             if (swimBlend <= 0)
             {
+                if (PushingFlock && !motor.RocketEquipped)
+                {
+                    float height=body.bounds.size.y;
+                    Vector3 at=motor.FootPosition;
+                    if (spine) spine.Rotate(yawSource.right,9f,Space.World);
+                    void Push(Transform arm,Transform elbow,float side)
+                    {
+                        Vector3 Target(float x,float y,float z) =>
+                            at + yawSource.rotation * new Vector3(side*x,y,z)*height;
+                        AimArm(arm,elbow,Target(.21f,.54f,.15f),Target(.14f,.62f,.36f));
+                    }
+                    Push(leftArm,leftElbow,-1);
+                    Push(rightArm,rightElbow,1);
+                }
                 if (motor.RocketEquipped)
                 {
                     if (spine) spine.Rotate(yawSource.right, 6f - motor.RocketKick * 15f, Space.World);

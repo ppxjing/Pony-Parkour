@@ -7,14 +7,14 @@ namespace ToyDash
 
     public sealed partial class SheepRound
     {
-        public const int StartingSheep = 2000;
-        public const int MaxSheep = StartingSheep * 2;
+        public const int StartingSheep = 0;
+        public const int MaxSheep = 2000;
         public const int TargetScore = MaxSheep - StartingSheep;
         internal event System.Action<SheepRound> SheepCountChanged;
         public int SheepCount => StartingSheep + Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
-        public const int WildSheepCount = 100;
+        public const int WildSheepCount = 200;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
         public const decimal WaterGunPoints = 0.1m;
@@ -35,10 +35,14 @@ namespace ToyDash
 
         // Weapon kills open temporary gaps. Gift reservations last for the whole chase.
         private readonly System.Collections.Generic.Queue<(double time,int count)> respawns = new();
+        public const int MaxWolfHitsPerSecond = 3;
+        // Sliding window on gameplay time, including hits from different frames.
+        private readonly System.Collections.Generic.Queue<double> wolfHits = new(MaxWolfHitsPerSecond);
         private double chaseTime;
         private void ResetChasePopulation()
         {
             chaseTime=0;
+            wolfHits.Clear();
             respawns.Clear();
             ChaseCapacity=ChaseSheepCount;
         }
@@ -63,7 +67,7 @@ namespace ToyDash
         public const float WarningSeconds = 3f;
         public float SwitchRemaining { get; private set; }
         public float SwitchFeedback { get; private set; }
-        public const float ImmunitySeconds = 1.2f;
+        public const float ImmunitySeconds = 0f;
         public const float ComboWindowSeconds = 2f;
 
         public RoundStatus Status { get; private set; }
@@ -81,25 +85,14 @@ namespace ToyDash
         public const int StartingBalanceLimit = 2000;
         public const int MeterMax = StartingBalanceLimit * 2;
         public const int CatchThreshold = MeterMax / 2 - 1, RunThreshold = MeterMax / 2 + 1;
-        // Keep the full lead for scoring. Clamp gameplay mood and HUD travel independently.
-        internal const int SlotLead = 1800;
-        private bool slotScale;
         public decimal RunLead => RunTotal - CatchTotal;
         public decimal Darkness => StartingBalanceLimit + Math.Clamp(RunLead, -StartingBalanceLimit, StartingBalanceLimit);
-        // HUD travel is independent of the gameplay thresholds for rage and king.
         public const int PointerLimit = 6000;
-        // CATCH owns the left segment. Its lead pushes the divider to the right.
-        public double PointerRatio
-        {
-            get
-            {
-                decimal lead = -RunLead;
-                if (slotScale) return Math.Clamp((double)lead / PointerLimit, -1, 1);
-                if (lead == 0) return 0;
-                if (Math.Abs(lead) > PointerLimit) return Math.Sign(lead);
-                return (double)lead / (double)(CatchTotal + RunTotal);
-            }
-        }
+        public const int PhaseSeconds = 300;
+        private double remaining;
+        private double resumeTime;
+        public float PhaseRemaining => (float)remaining;
+        public double PointerRatio => Side == Polarity.Catch ? 1 : -1;
         public float Meter => (float)((1 + PointerRatio) * .5);
         public decimal CatchTotal { get; private set; }
         public decimal RunTotal { get; private set; }
@@ -107,61 +100,56 @@ namespace ToyDash
         public long CatchGiftScore { get; private set; }
         public long RunGiftScore { get; private set; }
         public bool King { get; private set; }
-        public bool Enraged => Side == Polarity.Chase && Darkness >= 3200;
+        public bool Enraged => false;
         public int Purifications { get; private set; }
-        internal decimal PointsToSwitch => 1 + (Side == Polarity.Catch ? -RunLead : RunLead);
+        internal decimal PointsToSwitch => (decimal)remaining;
 
-        // Seed the requested lead for editor scenarios without awarding gifts.
-        private void SetLead(long lead)
+        private void SetPhase(Polarity side)
         {
-            decimal change = lead - RunLead;
-            if (change > 0) RunTotal += change;
-            else CatchTotal -= change;
-            Resolve(force: true);
+            if (Side == Polarity.Chase && side == Polarity.Catch) Purifications++;
+            Side = side;
+            ResetChasePopulation();
+            remaining = PhaseSeconds;
+            resumeTime = 0;
+            SwitchRemaining = SwitchFeedback = 0;
         }
 
         public void Force(Polarity side)
         {
-            if (Status == RoundStatus.Playing)
-                SetLead(side == Polarity.Chase ? StartingBalanceLimit : -StartingBalanceLimit);
+            if (Status == RoundStatus.Playing) SetPhase(side);
         }
 
-        public void ApplyModeGift(Polarity side) => ApplyGift(side, MeterMax);
-
-        private void Resolve(bool force = false, float elapsed = 0)
+        public void ApplyModeGift(Polarity side)
         {
-            bool flip = force && PointsToSwitch <= 0;
-            if (force)
-                SwitchRemaining = SwitchFeedback = 0;
-            else if (PointsToSwitch > 0)
+            if (side != Side) ReversePhase();
+        }
+
+        public void ReversePhase()
+        {
+            if (Status != RoundStatus.Playing) return;
+            if (SwitchRemaining > 0)
             {
-                if (SwitchRemaining > 0) SwitchFeedback = .55f;
+                remaining = resumeTime > WarningSeconds ? resumeTime : PhaseSeconds;
+                resumeTime = 0;
                 SwitchRemaining = 0;
+                SwitchFeedback = .55f;
+                return;
             }
-            else
+            resumeTime = remaining;
+            remaining = SwitchRemaining = WarningSeconds;
+            SwitchFeedback = 0;
+        }
+
+        private void AdvancePhase(float dt)
+        {
+            remaining -= dt;
+            while (remaining <= 0)
             {
-                SwitchFeedback = 0;
-                if (SwitchRemaining <= 0) SwitchRemaining = WarningSeconds;
-                else
-                {
-                    SwitchRemaining -= elapsed;
-                    if (SwitchRemaining < .00001f)
-                    {
-                        SwitchRemaining = 0;
-                        flip = true;
-                    }
-                }
+                double carry = -remaining;
+                SetPhase(Side == Polarity.Catch ? Polarity.Chase : Polarity.Catch);
+                remaining -= carry;
             }
-            if (flip)
-            {
-                Side = Side == Polarity.Catch ? Polarity.Chase : Polarity.Catch;
-                if (Side == Polarity.Catch)
-                {
-                    Purifications++;
-                    ResetChasePopulation();
-                }
-            }
-            King = Side == Polarity.Chase && Darkness >= (King ? 3600 : MeterMax);
+            SwitchRemaining = remaining <= WarningSeconds ? (float)remaining : 0;
         }
 
         public bool TryStart(int startingBalance)
@@ -175,14 +163,14 @@ namespace ToyDash
             ResetChasePopulation();
             ToyAmmo = CannonCapacity;
             ToyReload = 0;
-            Side = startingBalance < 0 ? Polarity.Chase : Polarity.Catch;
-            slotScale = false;
+            Side = Polarity.Catch;
+            SetPhase(Side);
             CatchGiftScore = RunGiftScore = 0;
             CatchTotal = Math.Max(0, startingBalance);
             RunTotal = Math.Max(0, -startingBalance);
             King = false;
             Purifications = 0;
-            Resolve(force: true);
+
             ImmunityRemaining = 0;
             ComboRemaining = 0;
             Combo = 0;
@@ -208,13 +196,11 @@ namespace ToyDash
             ApplyAudienceFrame(dark, light, 0, 0);
         }
 
-        internal void ApplyAudienceFrame(long darkGifts, long lightGifts, long darkChat, long lightChat, bool slotLanded = false)
+        internal void ApplyAudienceFrame(long darkGifts, long lightGifts, long darkChat, long lightChat)
         {
             if (Status != RoundStatus.Playing) return;
             RunGiftScore += darkGifts;
             CatchGiftScore += lightGifts;
-            // A fixed scale keeps the same lead readable at both low and high totals.
-            slotScale |= slotLanded;
             ApplyPressure(darkGifts + darkChat, lightGifts + lightChat);
         }
 
@@ -226,15 +212,10 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || dark < 0 || light < 0 || (dark == 0 && light == 0)) return;
             RunTotal += dark;
             CatchTotal += light;
-            Resolve();
+
         }
 
-        public float Predict(double rate)
-        {
-            if (SwitchRemaining > 0) return SwitchRemaining;
-            if (Side == Polarity.Catch ? rate <= 0 : rate >= 0) return float.PositiveInfinity;
-            return (float)((double)PointsToSwitch / Math.Abs(rate)) + WarningSeconds;
-        }
+        public float Predict(double rate) => PhaseRemaining;
 
         public void Tick(float elapsed, bool holdSettlement = false)
         {
@@ -247,7 +228,7 @@ namespace ToyDash
                 if (SettlementRemaining <= .00001f)
                 {
                     SettlementRemaining = 0;
-                    Status = SheepCount == MaxSheep ? RoundStatus.Cleared : RoundStatus.Failed;
+                    Status = RoundStatus.Cleared;
                     if (Status == RoundStatus.Cleared) Wins++;
                     FinishedRounds++;
                     SwitchRemaining = SwitchFeedback = 0;
@@ -266,8 +247,7 @@ namespace ToyDash
                 if (ToyReload < .00001) { ToyReload = 0; ToyAmmo = CannonCapacity; }
             }
             SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
-            // Time advances a pending switch, but never moves the mood pointer.
-            Resolve(elapsed: elapsed);
+            AdvancePhase(elapsed);
             ImmunityRemaining = Math.Max(0, ImmunityRemaining - elapsed);
             ComboRemaining = Math.Max(0, ComboRemaining - elapsed);
             if (ComboRemaining == 0)
@@ -278,7 +258,7 @@ namespace ToyDash
 
         internal bool TryCatch(bool discoEncore)
         {
-            if (Status != RoundStatus.Playing || (Side != Polarity.Catch && !discoEncore))
+            if (Status != RoundStatus.Playing || SwitchRemaining > 0 || (Side != Polarity.Catch && !discoEncore))
                 return false;
 
             return ChangeSheep(1);
@@ -296,7 +276,7 @@ namespace ToyDash
         internal bool TryScoreGiftDefeat(int amount) => ChangeSheep(amount);
 
         internal int PreviewSheepDelta(long delta) =>
-            (int)Math.Max(-SheepCount, Math.Min(MaxSheep - SheepCount, delta));
+            (int)Math.Clamp(Math.Clamp(delta, int.MinValue, int.MaxValue), (long)int.MinValue - SheepCount, (long)int.MaxValue - SheepCount);
 
 #if UNITY_EDITOR
         internal void PreviewEnding(bool win) => ChangeSheep((win ? MaxSheep : 0) - SheepCount);
@@ -306,22 +286,27 @@ namespace ToyDash
         {
             if (Status != RoundStatus.Playing) return false;
 
-            // Keep signed progress for existing simulations. Clamp before narrowing to int.
+            // Only the storage type limits the flock. The target controls victory, not capacity.
             int change = PreviewSheepDelta(delta);
             // Repeated hits at the same cap must never extend the countdown.
             if (change == 0) return false;
             Score += change;
+            if (SheepCount < MaxSheep) SettlementRemaining = 0;
+            else if (SettlementRemaining <= 0) SettlementRemaining = SettlementSeconds;
             SheepCountChanged?.Invoke(this);
-            SettlementRemaining = SheepCount == 0 || SheepCount == MaxSheep ? SettlementSeconds : 0;
             return true;
         }
 
         public bool TryTakeHit(int damage = 1)
         {
-            if (Status != RoundStatus.Playing || Side != Polarity.Chase || ImmunityRemaining > 0)
+            if (Status != RoundStatus.Playing || Side != Polarity.Chase || SwitchRemaining > 0)
                 return false;
 
-            if (damage <= 0 || !ChangeSheep(-(long)damage)) return false;
+            while (wolfHits.Count > 0 && chaseTime-wolfHits.Peek() >= 1.0)
+                wolfHits.Dequeue();
+            if (wolfHits.Count >= MaxWolfHitsPerSecond || damage <= 0 || !ChangeSheep(-(long)damage))
+                return false;
+            wolfHits.Enqueue(chaseTime);
             ImmunityRemaining = ImmunitySeconds;
             Combo++;
             ComboRemaining = ComboWindowSeconds;
