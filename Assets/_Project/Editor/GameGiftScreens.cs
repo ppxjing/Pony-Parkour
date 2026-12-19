@@ -574,6 +574,7 @@ public static class GameGiftScreens
         Canvas.ForceUpdateCanvases();
         foreach(bool full in new[]{true,false})
         {
+            if (view.flockTarget.text != "/ " + SheepRound.MaxSheep) throw new Exception("HUD target mismatch");
             view.count.text=full?SheepRound.MaxSheep.ToString():"0";
             Set("struckSecond",10);
             Invoke("DrawSettlement",9.35f,full,false);
@@ -655,13 +656,13 @@ public static class GameGiftScreens
             round.Tick(3);
             Require(round.Side!=side && round.PhaseRemaining==300,"Slot flip");
         }
-        round.LabSetSheep(2000);
+        round.LabSetSheep(SheepRound.MaxSheep);
         round.Tick(4);
-        round.LabSetSheep(2500);
+        round.LabSetSheep(SheepRound.MaxSheep+500);
         Require(round.SettlementRemaining==6,"Extra sheep do not reset victory");
-        round.LabSetSheep(1999);
+        round.LabSetSheep(SheepRound.MaxSheep-1);
         Require(round.SettlementRemaining==0,"Victory interrupted");
-        round.LabSetSheep(2200);
+        round.LabSetSheep(SheepRound.MaxSheep+200);
         round.ReversePhase();
         round.Tick(10);
         Require(round.Status==RoundStatus.Cleared,"Victory");

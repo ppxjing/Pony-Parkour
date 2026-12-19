@@ -120,7 +120,6 @@ namespace ToyDash
             }
             return panel.rectTransform;
         }
-        private RectTransform primaryPrompt, sprintPrompt;
         private RectTransform PracticePrompt(Transform parent,out RawImage face,out Text keyText,out Text description)
         {
             var bar=Group(parent,"Practice prompt",0,0,440,96);
@@ -138,59 +137,14 @@ namespace ToyDash
         {
             hintBar=Group(introRoot,"Practice prompts",0,83,440,96);
             hintBar.anchorMin=hintBar.anchorMax=new Vector2(.5f,0);
-            primaryPrompt=PracticePrompt(hintBar,out hintFace,out actionKey,out hint);
-            sprintPrompt=BuildSprintPrompt(hintBar,"Hold to sprint into a sheep");
-        }
-
-        private RectTransform BuildSprintPrompt(Transform parent,string tip)
-        {
-            var prompt=PracticePrompt(parent,out var face,out var key,out var description);
-            face.uvRect=new Rect(0,0,.5f,1);
-            key.text="Shift";
-            description.text=GameLanguage.T(tip);
-            return prompt;
-        }
-
-        private const float SprintReminderDelay = 10f;
-        private double walkSeconds;
-        private RectTransform sprintReminder;
-
-        private void UpdateSprintReminder(RoundStatus status)
-        {
-            var motor = arena.PlayerMotor;
-            bool playing = status == RoundStatus.Playing && !CinematicPlaying && gameplay.activeSelf &&
-                motor && motor.isActiveAndEnabled && Time.deltaTime > 0;
-            DrawSprintReminder(playing, playing && motor.WalkingThisFrame, playing && motor.SprintingThisFrame, Time.deltaTime);
-        }
-
-        private void DrawSprintReminder(bool playing, bool walking, bool sprinting, float dt)
-        {
-            // Once visible, keep the reminder latched through stops until a real sprint.
-            if (sprinting) walkSeconds = 0;
-            else if (walkSeconds < SprintReminderDelay)
-                walkSeconds = walking ? walkSeconds + dt : 0;
-            bool show = playing && walkSeconds >= SprintReminderDelay;
-            if (show && !sprintReminder)
-            {
-                sprintReminder = BuildSprintPrompt(gameplay.transform, "Sprint");
-                sprintReminder.anchorMin = sprintReminder.anchorMax = new Vector2(.5f, 0);
-                sprintReminder.anchoredPosition = new Vector2(0, 83);
-            }
-            if (sprintReminder && sprintReminder.gameObject.activeSelf != show)
-                sprintReminder.gameObject.SetActive(show);
+            PracticePrompt(hintBar,out hintFace,out actionKey,out hint);
         }
 
         private void DrawPracticePrompts(float t,bool walking)
         {
             bool practice=t>=11 && t<21.5f;
-            bool narrow=introRoot.rect.width<940;
-            sprintPrompt.gameObject.SetActive(practice);
-            primaryPrompt.anchoredPosition=!practice ? Vector2.zero :
-                narrow ? new Vector2(0,109) : new Vector2(-233,0);
-            sprintPrompt.anchoredPosition=narrow ? Vector2.zero : new Vector2(233,0);
             string key="",tip="";
-            if(practice) (key,tip)=("WASD","Move");
-            else if(t>=31.5f && t<34) (key,tip)=("Shift","Hold to sprint and dodge");
+            if(practice || (t>=31.5f && t<34)) (key,tip)=("WASD","Move");
             else if(t>=35.5f && t<36) (key,tip)=(GameLanguage.T("Mouse"),"Click the left mouse button");
             else if(walking) (key,tip)=("Space","Jump onto the cannon box");
             hintBar.gameObject.SetActive(tip.Length>0);

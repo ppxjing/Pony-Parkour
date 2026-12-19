@@ -231,12 +231,12 @@ internal static class SheepLabChecks
         Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==-4,"变身保留羊数");
         r.Tick(600);
         Check(r.Side==Polarity.Catch && r.PhaseRemaining==300,"完整昼夜周期");
-        r.LabSetSheep(1999);
+        r.LabSetSheep(SheepRound.MaxSheep-1);
         Check(r.TryCatch() && r.SettlementRemaining==10,"达标开始倒计时");
         r.Tick(3);
-        r.LabSetSheep(2500);
+        r.LabSetSheep(SheepRound.MaxSheep+500);
         Check(r.SettlementRemaining==7,"超额收集不重置倒计时");
-        r.LabSetSheep(1999);
+        r.LabSetSheep(SheepRound.MaxSheep-1);
         Check(r.SettlementRemaining==0,"跌破目标取消倒计时");
         r.TryCatch();
         r.ReversePhase();

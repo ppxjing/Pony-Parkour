@@ -151,7 +151,7 @@ namespace Adventure.Player
                 else if (smoothedYawRate < -turnInPlaceRate) state = TurnLeftState;
                 else state = IdleState;
             }
-            else if (motor.IsSprinting)
+            else if (motor.RunsAtFullSpeed)
             {
                 state = RunState;
                 playSpeed = Mathf.Clamp(speed / Mathf.Max(.1f, motor.SprintSpeed) * 1.3f, .9f, 1.6f);
@@ -171,6 +171,7 @@ namespace Adventure.Player
                 state = DanceStates[danceIndex];
                 playSpeed = 1.35f;
             }
+            if (state == WalkState || state == RunState) playSpeed *= motor.ArenaSpeedScale;
             PlayMotion(state, playSpeed);
         }
 

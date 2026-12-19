@@ -229,10 +229,10 @@ namespace ToyDash
                 thunder.Play();
             }
             boltAge += dt;
-            float flash = boltPower * Mathf.Exp(-boltAge*6);
+            float flash = .22f * boltPower * Mathf.Exp(-boltAge*4);
             windowFlash.enabled = windows.Count > 0 && flash > .06f;
             windowFlash.intensity = flash*3.2f;
-            float outage = boltPower >= .8f ? Mathf.SmoothStep(0,1,(boltAge-.45f)*6) *
+            float outage = boltPower >= .8f ? .25f * Mathf.SmoothStep(0,1,(boltAge-.45f)*6) *
                 Mathf.SmoothStep(1,0,(boltAge-1.55f)/.95f) : 0;
             nextNoise -= dt;
             if (nextNoise <= 0 && boltAge > 3 && nextBolt > 3 && pressure < .8f &&

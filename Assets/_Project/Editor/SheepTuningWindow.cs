@@ -38,9 +38,6 @@ public sealed class SheepTuningWindow : EditorWindow
         (Owner.Motor,"pushTurnLimit","推球转向上限（度/秒）",0,1440),
         (Owner.Arena,"flockGap","羊球与牧羊女间距偏移",-.3f,2),
         (Owner.Arena,"flockSizeMultiplier","羊球大小倍率",.5f,2),
-        (Owner.Arena,"catchHoldSeconds","抓羊放大停留（秒）",0,1.5f),
-        (Owner.Arena,"catchReturnSeconds","抓羊恢复时间（秒）",.1f,2),
-        (Owner.Arena,"catchPeakScale","抓羊放大倍率",1f,1.8f)
     };
 
     [SerializeField] float[] preview;

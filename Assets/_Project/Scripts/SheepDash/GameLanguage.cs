@@ -162,7 +162,7 @@ namespace ToyDash
                 void Translate()
                 {
                     if(!t) return;
-                    if(key.StartsWith("WASD:")) t.text=$"WASD · {T("Move")}    |    {T("Mouse")} · {T("Look around")}\nShift · {T("Sprint")}    |    Space · {T("Jump")}\n{T("Bring all {0} sheep home!")}";
+                    if(key.StartsWith("WASD:")) t.text=$"WASD · {T("Move")}    |    {T("Mouse")} · {T("Look around")}\nSpace · {T("Jump")}\n{T("Bring all {0} sheep home!")}";
                     else if(key.StartsWith("Comment <color=")) t.text=T("Comment")+" <color=#008FAB>CATCH</color> · "+T("Purify");
                     else if(key.StartsWith("or <color=")) t.text="<color=#ED174B>RUN</color> · "+T("Darken");
                     else if(key=="QUIT GAME?") t.text=T("Quit game")+"?";

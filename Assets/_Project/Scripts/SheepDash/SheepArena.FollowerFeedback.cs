@@ -324,7 +324,7 @@ namespace ToyDash
         }
 
         // ---------------------------------------------------------------- +1 and sheepIcon
-        private void SpawnCatchPop(Sheep sheep, int amount = 1)
+        private void SpawnCatchPop(Sheep sheep, int amount = 1, bool amountOnly = false)
         {
             var canvas = GameObject.Find("Toy Dash Canvas");
             if (canvas == null || view == null) return;
@@ -336,7 +336,8 @@ namespace ToyDash
             };
 
             AttachCatchAmount(canvas, pop, amount);
-            AttachSheepIcon(canvas,pop,view.WorldToScreenPoint(pop.Head),false);
+            if (amountOnly) catchPops.Add(pop);
+            else AttachSheepIcon(canvas,pop,view.WorldToScreenPoint(pop.Head),false);
         }
 
         private void AttachCatchAmount(GameObject canvas, CatchPop pop, int amount)

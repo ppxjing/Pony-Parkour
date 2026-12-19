@@ -263,8 +263,6 @@ namespace ToyDash
             if (!arena.StartRound(balance))
                 return;
 
-            walkSeconds = 0;
-            if (sprintReminder) sprintReminder.gameObject.SetActive(false);
             LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
             ApplyNextRoundCredits();
             ReleaseEndingFrame();

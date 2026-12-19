@@ -25,7 +25,7 @@ namespace ToyDash
         private void RecoverWaterAim(float dt)
         {
             float speed = Mathf.Clamp01(player.PlanarVelocity.magnitude / Mathf.Max(.1f, player.MoveSpeed));
-            float moving = player.IsGrounded ? speed * (player.IsSprinting ? 1.65f : .85f) : 2.2f;
+            float moving = player.IsGrounded ? speed * (player.RunsAtFullSpeed ? 1.65f : .85f) : 2.2f;
             movementSpread = Mathf.MoveTowards(movementSpread, moving,
                 dt * (moving > movementSpread ? 16f : 8f));
             // Sustained fire keeps the full bloom between shots. Release to steady the gun.

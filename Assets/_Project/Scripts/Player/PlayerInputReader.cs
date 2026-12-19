@@ -13,7 +13,6 @@ namespace Adventure.Player
         internal bool JumpHeld => jump != null && jump.enabled && jump.IsPressed();
         public bool JumpPressed => jump != null && jump.enabled && jump.WasPressedThisFrame();
         public bool SprintPressed => sprint != null && sprint.enabled && sprint.WasPressedThisFrame();
-        public bool SprintHeld => sprint != null && sprint.enabled && sprint.IsPressed();
         public Vector2 Look => look != null && look.enabled ? look.ReadValue<Vector2>() : Vector2.zero;
         public bool ReleaseCursorPressed => releaseCursor != null && releaseCursor.enabled && releaseCursor.WasPressedThisFrame();
         public bool CaptureCursorPressed => captureCursor != null && captureCursor.enabled && captureCursor.WasPressedThisFrame();

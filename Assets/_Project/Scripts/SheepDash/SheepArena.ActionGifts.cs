@@ -101,7 +101,7 @@ namespace ToyDash
             System.Array.Clear(gustEnds, 0, gustEnds.Length);
             ClearDryer(keepProgress: !resetCounts);
             actionTime = nextGust = nextAttackSelection = rescueUntil = starGuardUntil = 0;
-            crowded = rescueWasActive = false;
+            rescueWasActive = false;
             lastGust = -10f;
             gustCombo = gustDirection = 0;
             SetPillowVisible(false);

@@ -226,8 +226,23 @@ namespace ToyDash
         public int LabBoxesSent { get; private set; }
         public int LabPacked { get; private set; }
         public int LabEmptyBoxes { get; private set; }
+        public void LabCheckPack()
+        {
+            int active = 0, frontRank = 0;
+            foreach (var s in flock)
+            {
+                if (s.Pursuing) active++;
+                if (s.CloseAttacker) frontRank++;
+                if (s.CloseAttacker && !s.Pursuing || s.Pursuing && s.RecoverUntil > actionTime)
+                    throw new InvalidOperationException("Invalid wolf pursuit state");
+            }
+            if (active > PackLimit || frontRank > MaxCloseAttackers)
+                throw new InvalidOperationException($"Pack overflow {active}/{frontRank}");
+        }
+
         public void LabTouchFlock(int n)
         {
+            nextAttackSelection = 0;
             foreach (var sheep in flock)
             {
                 if (!sheep.Agent.isOnNavMesh) continue;

@@ -17,7 +17,7 @@ public static class DayCycleSmoke
     static float catchTime;
     static float sampleStart;
     static float sheepSize, compressedDistance;
-    static readonly int[] samples={1,3,100,2000};
+    static readonly int[] samples={1,3,100,SheepRound.MaxSheep};
     static DayCycleSmoke()
     {
         if (SessionState.GetBool(Key,false)) EditorApplication.update+=Step;
@@ -37,6 +37,7 @@ public static class DayCycleSmoke
     static void Step()
     {
         if (!EditorApplication.isPlaying || !SessionState.GetBool(Key,false)) return;
+        if (Application.isBatchMode && EditorApplication.isPaused) EditorApplication.isPaused = false;
         if(start==0) start=EditorApplication.timeSinceStartup;
         if (EditorApplication.timeSinceStartup-start>100) { Debug.LogError($"Timeout at {frame}, Unity frame {Time.frameCount}, pause {EditorApplication.isPaused}"); Finish(1); return; }
         if (Time.frameCount==previousFrame) return;
@@ -44,6 +45,12 @@ public static class DayCycleSmoke
         try
         {
             var a=Object.FindFirstObjectByType<SheepArena>();
+            if (a && a.Round.Status == RoundStatus.Setup && Time.frameCount > 3)
+            {
+                var hud = Object.FindFirstObjectByType<SheepHud>();
+                if (hud) hud.StartRound();
+                return;
+            }
             if (!a || a.Round.Status!=RoundStatus.Playing) return;
             // Spawn sites are sampled over multiple frames and must be out of view.
             if(frame==29 && a.WildCount<SheepRound.WildSheepCount && Time.frameCount<500) return;
@@ -63,7 +70,7 @@ public static class DayCycleSmoke
                 var shell=GameObject.Find("Rolling flock").transform;
                 if(samples[sample]<=3 && (shell.GetComponentsInChildren<MeshRenderer>().Length!=samples[sample]
                     || shell.localScale!=Vector3.one)) { Finish(16); return; }
-                if(sample==0 && GameObject.Find("Catch fleece").GetComponent<ParticleSystem>().particleCount!=0) { Finish(21); return; }
+                if(sample==0 && GameObject.Find("Catch +1")) { Finish(21); return; }
                 var first=shell.GetChild(0);
                 if(sample==0) sheepSize=first.lossyScale.x;
                 if(sample==1 && (compressedDistance<=0 || first.localPosition.magnitude<=compressedDistance)) { Finish(15); return; }
@@ -72,7 +79,7 @@ public static class DayCycleSmoke
                     if(Mathf.Abs(part.transform.lossyScale.x-sheepSize)>.001f) { Finish(14); return; }
                 if(partsNow.Length!=Mathf.Min(samples[sample],SheepArena.ShellLimit)) { Finish(22); return; }
                 Capture($"Flock-{samples[sample]}");
-                if(samples[sample]==2000)
+                if(samples[sample]==SheepRound.MaxSheep)
                 {
                     var motor=Object.FindFirstObjectByType<Adventure.Player.ThirdPersonMotor>();
                     var feet=motor.FootPosition;
@@ -99,13 +106,14 @@ public static class DayCycleSmoke
             if(frame==59 && Time.time-impactTime<1.15f) return;
             int f=++frame;
             if(f==10) a.LabTouchFlock(1);
-            if(f==11 && GameObject.Find("Rolling flock").transform.localScale.x<=1f) { Finish(17); return; }
+            if(f==11 && (GameObject.Find("Rolling flock").transform.localScale!=Vector3.one || GameObject.Find("Sheep contact"))) { Finish(17); return; }
             if(f==11) catchTime=Time.time;
             if(f==12)
             {
-                var fleece=GameObject.Find("Catch fleece");
-                if(!fleece || fleece.GetComponent<ParticleSystem>().particleCount==0) { Finish(20); return; }
-                Capture("CatchFleece");
+                var label=GameObject.Find("Catch +1");
+                if(!label || label.GetComponent<UnityEngine.UI.Text>().text!="+1" ||
+                   GameObject.Find("Catch fleece") || GameObject.Find("Sheep contact")) { Finish(20); return; }
+                Capture("CatchAmount");
             }
             if(f==15)
             {
@@ -117,6 +125,7 @@ public static class DayCycleSmoke
                 if(a.Round.SwitchRemaining<=0) { Finish(7); return; }
                 a.Round.Tick(3);
             }
+            if(f>=40 && f<=60) a.LabCheckPack();
             if(f==40)
             {
                 var wolf=GameObject.Find("Night Wolf");
@@ -132,15 +141,15 @@ public static class DayCycleSmoke
                 var shell=GameObject.Find("Rolling flock").transform;
                 float after=shell.GetChild(0).localPosition.magnitude;
                 Debug.Log($"Wolf impact: scale={shell.localScale.x}, radius before={beforeImpact}, after={after}");
-                if(shell.localScale.x<=1f || shell.localScale.x>1.18f || after>=beforeImpact) { Finish(13); return; }
+                if(shell.localScale != Vector3.one || after>=beforeImpact) { Finish(13); return; }
                 Debug.Log($"Dropped sheep: {a.ActiveWolfDrops}");
                 impactTime=Time.time;
                 a.LabBlockRepeatHits();
-                if(a.ActiveWolfDrops!=1900-a.Round.SheepCount) { Finish(18); return; }
+                if(a.ActiveWolfDrops!=0 || a.WildCount!=100) { Finish(18); return; }
                 Capture("WolfHit");
             }
             if(f==50 && a.Round.SheepCount!=1897) { Finish(6); return; }
-            if(f==59) Capture("WolfDrop");
+            if(f==59) Capture("WolfRest");
             if(f==30 || f==60 || f==90)
             {
                 var ball=GameObject.Find("Rolling flock");
@@ -150,7 +159,7 @@ public static class DayCycleSmoke
                 if(f==30)
                 {
                     Debug.Log("Day population "+a.WildCount);
-                    if(a.WildCount!=200) { Finish(11); return; }
+                    if(a.WildCount!=SheepRound.WildSheepCount) { Finish(11); return; }
                     var hud=Object.FindFirstObjectByType<SheepHud>();
                     if(!hud.ReceiveLiveGift("MeadowMusicBox",1,"Smoke",null,"test",paid:true)) { Finish(8); return; }
                 }

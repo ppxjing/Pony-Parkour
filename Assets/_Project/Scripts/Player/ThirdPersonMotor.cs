@@ -81,7 +81,7 @@ namespace Adventure.Player
             bool up = keys.spaceKey.isPressed || keys.qKey.isPressed;
             bool down = keys.ctrlKey.isPressed || keys.eKey.isPressed;
             if (up && down) return 0f;
-            return up ? moveSpeed : down ? -moveSpeed : cameraSpeed;
+            return up ? MoveSpeed : down ? -MoveSpeed : cameraSpeed;
         }
 
         internal float ExtendSpringShoes(float seconds)
@@ -104,14 +104,14 @@ namespace Adventure.Player
         internal float FlockPivotDistance { get; set; }
         internal Transform RocketVisuals => visuals;
         internal float RocketKick { get; set; }
-        public float MoveSpeed => moveSpeed;
+        internal float ArenaSpeedScale => ArenaControls ? .7f : 1f;
+        public float MoveSpeed => moveSpeed * ArenaSpeedScale;
         internal float FlockPace = 1f;
-        public float SprintSpeed => moveSpeed * sprintSpeedMultiplier;
+        public float SprintSpeed => MoveSpeed * sprintSpeedMultiplier;
         /// <summary>Where the sprint trail is emitted, relative to Visuals (per-game override).</summary>
         public Vector3 SprintEffectOffset { get => sprintEffectOffset; set => sprintEffectOffset = value; }
         public bool IsSprinting => sprintRemaining > 0f;
-        internal bool WalkingThisFrame { get; private set; }
-        internal bool SprintingThisFrame { get; private set; }
+        internal bool RunsAtFullSpeed => ArenaControls ? horizontalVelocity.sqrMagnitude > .01f : IsSprinting;
         public float SprintRemaining => sprintRemaining;
         public float SprintCooldownRemaining => sprintCooldownRemaining;
         [Header("Jump and gravity")]
@@ -152,8 +152,6 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         public bool IsGrounded => controller != null && controller.isGrounded;
         public Vector3 FootPosition => controller.bounds.center - Vector3.up * controller.bounds.extents.y;
         public bool ArenaControls { get; set; }
-        /// <summary>Hold Shift to sprint for as long as it is held: no duration or cooldown (Toy Dash sheep game).</summary>
-        public bool UnlimitedSprint { get; set; }
         internal Vector2? TutorialMove { get; set; }
         internal bool TutorialJump { get; set; }
 
@@ -219,23 +217,12 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
 
         private void Update()
         {
-            WalkingThisFrame = SprintingThisFrame = false;
             float dt = Time.deltaTime;
             if (dt <= 0f || footSquashed) return;
             bool bananaAirborne = bananaSpinDuration > 0f;
             if (!bananaAirborne && !bubbleFlight) FollowSupport(dt);
             if (!isActiveAndEnabled) return;
-            if (UnlimitedSprint)
-            {
-                sprintCooldownRemaining = 0f;
-                bool wantSprint = !TutorialMove.HasValue && input.SprintHeld && input.Move.sqrMagnitude > .01f;
-                if (wantSprint && !IsSprinting) TryStartSprint();
-                if (IsSprinting && !wantSprint) EndSprint();
-                if (IsSprinting) sprintRemaining = float.PositiveInfinity;
-                sprintCooldownRemaining = 0f;
-                if (IsSprinting && (!input.isActiveAndEnabled || Time.time < racerControlLockUntil)) EndSprint();
-            }
-            else
+            if (!ArenaControls)
             {
                 UpdateSprint(dt);
                 if (input.SprintPressed) TryStartSprint();
@@ -244,14 +231,14 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             Vector2 stick = movementLocked ? Vector2.zero : Vector2.ClampMagnitude(TutorialMove ?? input.Move, 1f);
             Vector3 forward = bubbleFlight ? cameraTransform.forward : Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
             Vector3 right = bubbleFlight ? cameraTransform.right : Vector3.Cross(Vector3.up, forward);
-            float speedMultiplier = IsSprinting ? sprintSpeedMultiplier : 1f;
-            if (bubbleFlight && !IsSprinting) speedMultiplier = 1.25f;
+            float speedMultiplier = ArenaControls || IsSprinting ? sprintSpeedMultiplier : 1f;
+            if (bubbleFlight && !ArenaControls && !IsSprinting) speedMultiplier = 1.25f;
             if (RocketEquipped) speedMultiplier *= .9f;
             if (!bubbleFlight && !RocketEquipped) speedMultiplier *= FlockPace;
             if (PillowPressed) speedMultiplier *= .22f;
             if (StarBoostActive) speedMultiplier *= 3f;
             if (Time.time < bananaUntil) speedMultiplier *= .5f;
-            Vector3 desired = (forward * stick.y + right * stick.x) * (moveSpeed * speedMultiplier);
+            Vector3 desired = (forward * stick.y + right * stick.x) * (MoveSpeed * speedMultiplier);
             Vector3 planarDesired = Vector3.ProjectOnPlane(desired, Vector3.up);
             horizontalVelocity = ArenaControls ? planarDesired :
                 Vector3.MoveTowards(horizontalVelocity, planarDesired, acceleration * speedMultiplier * dt);
@@ -315,13 +302,6 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             if (bubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
             var flags = controller.Move(aroundBall + (horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
-            if (!TutorialMove.HasValue && stick.sqrMagnitude > .01f &&
-                Vector3.Dot(controller.velocity, planarDesired.normalized) > .1f)
-            {
-                SprintingThisFrame = IsSprinting && input.SprintHeld;
-                WalkingThisFrame = !IsSprinting && !input.SprintHeld && controller.isGrounded &&
-                    !bubbleFlight && !StarBoostActive && !PillowPressed && Time.time >= bananaUntil;
-            }
             if (standingTurntable != previousTurntable) turntableRideTime = 0f;
             if (previousTurntable != null && standingTurntable == null && verticalVelocity <= 0f)
                 externalHorizontalVelocity += Vector3.ProjectOnPlane(previousTurntable.GetTangentialVelocity(FootPosition), Vector3.up);
@@ -354,7 +334,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         }
         public bool TryStartSprint()
         {
-            if (!isActiveAndEnabled || input == null || !input.isActiveAndEnabled ||
+            if (ArenaControls || !isActiveAndEnabled || input == null || !input.isActiveAndEnabled ||
                 controller == null || !controller.enabled || Time.timeScale <= 0f ||
                 IsSlipping || Time.time < racerControlLockUntil || IsSprinting || sprintCooldownRemaining > 0f)
                 return false;
@@ -400,7 +380,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         {
             sprintRemaining = 0f;
             sprintCooldownRemaining = Mathf.Max(0f, sprintCooldown);
-            horizontalVelocity = Vector3.ClampMagnitude(horizontalVelocity, moveSpeed);
+            horizontalVelocity = Vector3.ClampMagnitude(horizontalVelocity, MoveSpeed);
             if (sprintEffect != null)
                 sprintEffect.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }

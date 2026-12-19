@@ -133,8 +133,6 @@ namespace ToyDash
 
         private void ReturnParcelFlock(Parcel box)
         {
-            // Prevent the first pursuit tick from immediately recycling the returned sheep.
-            nextPursuitReposition = Time.time + 1.25f;
             // Reuse the room's validated spawn sites without changing the flock or score.
             var feet = player.FootPosition;
             foreach (var flight in box.Flights)

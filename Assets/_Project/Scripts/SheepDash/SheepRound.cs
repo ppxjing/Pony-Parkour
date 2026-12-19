@@ -8,13 +8,13 @@ namespace ToyDash
     public sealed partial class SheepRound
     {
         public const int StartingSheep = 0;
-        public const int MaxSheep = 2000;
+        public const int MaxSheep = 5000;
         public const int TargetScore = MaxSheep - StartingSheep;
         internal event System.Action<SheepRound> SheepCountChanged;
         public int SheepCount => StartingSheep + Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
-        public const int WildSheepCount = 200;
+        public const int WildSheepCount = 300;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
         public const decimal WaterGunPoints = 0.1m;

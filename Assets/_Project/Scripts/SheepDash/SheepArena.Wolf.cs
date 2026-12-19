@@ -9,7 +9,7 @@ namespace ToyDash
         {
             public MeshRenderer Wolf;
             public Vector3 WolfPosition;
-            public float WolfTime, WolfImpact, WolfBlend, LastWolfFrame;
+            public float GaitSpeed, WolfTime, WolfImpact, WolfBlend, LastWolfFrame;
             public int WolfClip;
         }
 
@@ -19,6 +19,7 @@ namespace ToyDash
         MaterialPropertyBlock wolfPose;
         static readonly int WolfPoseId = Shader.PropertyToID("_WolfPose");
         const int Idle = 0, AlertIdle = 1, Sniff = 2, Running = 3, Falling = 4;
+        [SerializeField, Range(.39f, 1f)] float wolfAvoidanceRadius = .68f;
         readonly (int first, int count, float duration)[] wolfClips = new (int, int, float)[5];
 
         // Tools/BakeWolf.cs samples the FBX skeleton once for the whole flock.
@@ -63,17 +64,21 @@ namespace ToyDash
         {
             int next = s.WolfClip;
             if (airborne) next = Falling;
-            else if (speed > (next == Running ? .12f : .32f)) next = Running;
+            else if (speed > player.ArenaSpeedScale * (next == Running ? .32f : .65f)) next = Running;
             else if (next >= Running) next = Idle;
+            else if (next == Idle && !s.Pursuing) next = Idle;
             else if (s.WolfTime >= wolfClips[next].duration) next = next == Idle ? AlertIdle : next == AlertIdle ? Sniff : Idle;
 
             if (next != s.WolfClip)
             {
                 s.LastWolfFrame = WolfFrame(s.WolfClip, s.WolfTime);
                 s.WolfClip = next;
-                s.WolfTime = s.WolfBlend = 0;
+                s.WolfTime = 0f;
+                s.WolfBlend = 0f;
             }
-            s.WolfTime += dt * (next == Running ? Mathf.Clamp(speed / 2.6f, .65f, 2f) : 1f);
+            // Join the pack clock even when a runner enters mid-stride.
+            if (next == Running && s.Pursuing) s.WolfTime = actionTime * .8f * player.ArenaSpeedScale;
+            else s.WolfTime += dt * (next == Running ? .34f * player.ArenaSpeedScale : 1f);
             s.WolfBlend = Mathf.Min(1, s.WolfBlend + dt * (next >= Running ? 10 : 6));
             float hit = Mathf.Sin(Mathf.PI * s.WolfImpact / .36f);
             s.WolfImpact = Mathf.Max(0, s.WolfImpact - dt);
@@ -112,7 +117,9 @@ namespace ToyDash
                 float step = Vector3.ProjectOnPlane(pos - s.WolfPosition, Vector3.up).magnitude;
                 s.WolfPosition = pos;
                 bool airborne = s.JumpDuration > 0 || (s.Traversal && s.Traversal.IsJumping);
-                wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, airborne, Time.deltaTime));
+                float pace = Mathf.Min(step / Time.deltaTime, s.Agent.speed);
+                s.GaitSpeed = Mathf.Lerp(s.GaitSpeed, pace, 1f - Mathf.Exp(-12f * Time.deltaTime));
+                wolfPose.SetVector(WolfPoseId, AnimateWolf(s, s.GaitSpeed, airborne, Time.deltaTime));
                 s.Wolf.SetPropertyBlock(wolfPose);
             }
         }

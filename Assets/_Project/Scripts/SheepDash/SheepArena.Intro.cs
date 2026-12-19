@@ -171,11 +171,10 @@ namespace ToyDash
                 if(!IntroRound.TryCatch()) break;
                 flock[i]=flock[0];
                 flock[0]=sheep;
-                ShowContactFlash(pos,0);
-                SpawnCatchPop(sheep);
+                SpawnCatchPop(sheep, amountOnly: true);
                 JoinFollowerChain(sheep);
                 if(!sheep.Dressed && sheep.Model) sheep.Model.sharedMaterial=ViewerAppearance(sheep,teamModelMaterial);
-                PlayContactFeedback(true,pos,false);
+                PlayCatchSound();
                 caught=true;
                 break;
             }

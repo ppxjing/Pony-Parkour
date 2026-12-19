@@ -90,7 +90,7 @@ public static class GameLanguageScreens
             foreach(var card in view.receipts) card.root.gameObject.SetActive(false);
             foreach(var face in view.faces) if(face && !face.texture) face.enabled=false;
             Call("ApplyRoot",board,"ToyDash_Playtest");
-            string[] keys={"Shepherdess","Bring all {0} sheep home!","Hold to sprint and dodge","Victory countdown","Send Owner's Foot to remove sheep and prevent victory","Next round"};
+            string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Owner's Foot to remove sheep and prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
             for(int i=0;i<keys.Length;i++)
                 Call("Plate",board.transform,keys[i],0f,145f-i*78,widths[i]*1f,63f,sizes[i],(Color)new Color32(255,234,189,255));
@@ -105,11 +105,11 @@ public static class GameLanguageScreens
             type.GetField("introRoot",members).SetValue(model,board.transform);
             type.GetMethod("BuildPracticePrompts",members).Invoke(model,null);
             var draw=type.GetMethod("DrawPracticePrompts",members);
-            foreach(float time in new[]{11f,17f})
+            foreach(float time in new[]{32f,11f,17f})
             {
                 draw.Invoke(model,new object[]{time,false});
                 var labels=board.GetComponentsInChildren<Text>();
-                if(!labels.Any(l=>l.text=="WASD") || !labels.Any(l=>l.text=="Shift"))
+                if(!labels.Any(l=>l.text=="WASD") || labels.Any(l=>l.text=="Shift") || !labels.Any(l=>l.text==(string)Call("T","Move")))
                     throw new Exception("Missing practice key at "+time);
             }
             Capture(board,code+"-intro-catch");
@@ -125,23 +125,6 @@ public static class GameLanguageScreens
             Capture(board,code+"-wolf");
             Object.DestroyImmediate(caption.gameObject);
             Object.DestroyImmediate(((RectTransform)type.GetField("hintBar",members).GetValue(model)).gameObject);
-            type.GetField("gameplay",members).SetValue(model,board);
-            var reminder=type.GetMethod("DrawSprintReminder",members);
-            void CheckReminder(bool walking,bool sprinting,float dt,bool visible)
-            {
-                reminder.Invoke(model,new object[]{true,walking,sprinting,dt});
-                if(board.GetComponentsInChildren<Text>().Any(l=>l.text=="Shift")!=visible)
-                    throw new Exception("Unexpected Shift reminder after "+dt+" seconds");
-            }
-            CheckReminder(true,false,9,false);
-            CheckReminder(false,false,1,false);
-            CheckReminder(true,false,9,false);
-            CheckReminder(true,false,1,true);
-            CheckReminder(false,false,1,true);
-            Capture(board,code+"-sprint-reminder");
-            CheckReminder(false,true,.016f,false);
-            CheckReminder(true,false,10,true);
-            CheckReminder(false,true,.016f,false);
             foreach(var sprite in (System.Collections.Generic.List<Sprite>)type.GetField("callSlices",members).GetValue(model))
                 Object.DestroyImmediate(sprite);
             var template=host.AddComponent<Text>();
