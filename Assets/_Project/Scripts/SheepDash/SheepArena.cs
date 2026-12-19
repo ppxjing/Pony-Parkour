@@ -2401,6 +2401,7 @@ namespace ToyDash
         private void OnDestroy()
         {
             if (shellMesh) Destroy(shellMesh);
+            if (shellMaterial) Destroy(shellMaterial);
             if (fleeceMaterial) Destroy(fleeceMaterial);
             if (player) player.FlockPace = 1f;
 #if UNITY_EDITOR

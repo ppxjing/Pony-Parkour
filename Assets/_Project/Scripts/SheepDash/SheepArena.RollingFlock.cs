@@ -35,6 +35,8 @@ namespace ToyDash
         readonly List<(Sheep animal,float left)> departures = new();
         Adventure.Player.ShepherdAnimator shepherdPose;
         Mesh shellMesh;
+        Material shellMaterial;
+        static readonly int ShepherdProperty = Shader.PropertyToID("_Shepherd");
         Transform ball;
         float radius, baseRadius, unitSize;
         [SerializeField, Range(1f, 1.8f)] float catchPeakScale = 1.45f;
@@ -118,6 +120,9 @@ namespace ToyDash
         // Bake once. Every visible sheep shares this pose and material, with no agent or animator.
         void BuildShell()
         {
+            var sightline = Resources.Load<Shader>("ToyDash/FlockSightline");
+            if (sightline && sightline.isSupported && wildModelMaterial && wildModelMaterial.HasProperty("_MainTex"))
+                shellMaterial = new Material(wildModelMaterial) { shader = sightline };
             var source = Instantiate(sheepModel, transform);
             var renderer = source.GetComponentInChildren<Renderer>();
             shellMesh = new Mesh { name = "Wool shell pose" };
@@ -177,7 +182,7 @@ namespace ToyDash
             var go = new GameObject("Wool",typeof(MeshFilter),typeof(MeshRenderer));
             go.transform.SetParent(parent,false);
             go.GetComponent<MeshFilter>().sharedMesh = shellMesh;
-            go.GetComponent<MeshRenderer>().sharedMaterial = wildModelMaterial;
+            go.GetComponent<MeshRenderer>().sharedMaterial = parent == ball && shellMaterial ? shellMaterial : wildModelMaterial;
             go.transform.localScale = Vector3.one * unitSize;
             return go.transform;
         }
@@ -324,8 +329,15 @@ namespace ToyDash
                         wool[i].localPosition = surface[i] * distance;
                 }
                 GroundFlock(feet,pop,distance);
+                if (shellMaterial)
+                {
+                    var bounds = playerCapsule.bounds;
+                    var centerPoint = bounds.center;
+                    shellMaterial.SetVector(ShepherdProperty, new Vector4(centerPoint.x, centerPoint.y, centerPoint.z, bounds.size.y));
+                }
+                // Keep wall clearance. Only push away from wool when the cutaway shader is unavailable.
                 if (orbit && !MiniGame && !RocketViewActive)
-                    orbit.ProtectFlockView(ball.position, (distance + sheepExtent) * pop);
+                    orbit.ProtectFlockView(ball.position, shellMaterial ? 0f : (distance + sheepExtent) * pop);
             }
             else if (orbit) orbit.ProtectFlockView(Vector3.zero, 0f);
             TickBurst(dt, count <= 0 ? pop : 1f);
