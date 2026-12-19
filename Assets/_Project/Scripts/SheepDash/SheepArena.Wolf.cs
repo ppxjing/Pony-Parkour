@@ -9,35 +9,75 @@ namespace ToyDash
         {
             public MeshRenderer Wolf;
             public Vector3 WolfPosition;
-            public float Stride, WolfImpact;
+            public float WolfTime, WolfImpact, WolfBlend, LastWolfFrame;
+            public int WolfClip;
         }
 
         Mesh wolfMesh;
         Material wolfMaterial;
+        Texture2D wolfFrames;
         MaterialPropertyBlock wolfPose;
-        static readonly int StrideId = Shader.PropertyToID("_WolfPose");
+        static readonly int WolfPoseId = Shader.PropertyToID("_WolfPose");
+        const int Idle = 0, AlertIdle = 1, Sniff = 2, Running = 3, Falling = 4;
+        readonly (int first, int count, float duration)[] wolfClips = new (int, int, float)[5];
 
-        // Tools/BakeNightWolf.py exports Unity-space vertices, diagonal leg pairs and sRGB colours.
+        // Tools/BakeWolf.cs samples the FBX skeleton once for the whole flock.
         void LoadWolf()
         {
             wolfPose = new MaterialPropertyBlock();
             using var reader = new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("ToyDash/NightWolf").bytes));
-            var vertices = new Vector3[reader.ReadInt32()];
+            int width = reader.ReadInt32();
             var triangles = new int[reader.ReadInt32()];
-            var colors = new Color32[vertices.Length];
-            var legs = new Vector2[vertices.Length];
-            for (int i = 0; i < vertices.Length; i++)
+            var fur = new Vector2[width];
+            var lookup = new Vector2[width];
+            for (int i = 0; i < width; i++)
             {
-                vertices[i] = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                legs[i].x = reader.ReadSingle();
-                colors[i] = new Color32(reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte());
+                fur[i] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+                lookup[i].x = (i + .5f) / width;
             }
             for (int i = 0; i < triangles.Length; i++) triangles[i] = reader.ReadUInt16();
-            wolfMesh = new Mesh { name = "Night Wolf", vertices = vertices, colors32 = colors, uv = legs, triangles = triangles };
-            wolfMesh.RecalculateNormals();
-            wolfMesh.bounds = new Bounds(Vector3.up * .19f, new Vector3(.42f, .56f, .68f));
+            int rows = 0;
+            for (int i = 0; i < wolfClips.Length; i++)
+            {
+                wolfClips[i] = (rows, reader.ReadInt32(), reader.ReadSingle());
+                rows += wolfClips[i].count + 1;
+            }
+            wolfFrames = new Texture2D(width, rows*2, TextureFormat.RGBAHalf, false, true)
+                { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            wolfFrames.LoadRawTextureData(reader.ReadBytes(width * rows * 16));
+            wolfFrames.Apply(false, true);
+            wolfMesh = new Mesh { name = "Night Wolf", vertices = new Vector3[width], uv2 = fur, uv = lookup, triangles = triangles };
+            wolfMesh.bounds = new Bounds(Vector3.up * .19f, new Vector3(.56f, .64f, .96f));
             wolfMesh.UploadMeshData(true);
-            wolfMaterial = new Material(Resources.Load<Shader>("ToyDash/NightWolfCoat")) { enableInstancing = true };
+            wolfMaterial = new Material(Resources.Load<Shader>("ToyDash/NightWolfCoat")) { enableInstancing = true, mainTexture = Resources.Load<Texture2D>("ToyDash/NightWolfFur") };
+            wolfMaterial.SetTexture("_Frames", wolfFrames);
+        }
+
+        float WolfFrame(int clip, float time)
+        {
+            var c = wolfClips[clip];
+            return c.first + Mathf.Repeat(time / c.duration, 1f) * c.count;
+        }
+
+        Vector4 AnimateWolf(Sheep s, float speed, bool airborne, float dt)
+        {
+            int next = s.WolfClip;
+            if (airborne) next = Falling;
+            else if (speed > (next == Running ? .12f : .32f)) next = Running;
+            else if (next >= Running) next = Idle;
+            else if (s.WolfTime >= wolfClips[next].duration) next = next == Idle ? AlertIdle : next == AlertIdle ? Sniff : Idle;
+
+            if (next != s.WolfClip)
+            {
+                s.LastWolfFrame = WolfFrame(s.WolfClip, s.WolfTime);
+                s.WolfClip = next;
+                s.WolfTime = s.WolfBlend = 0;
+            }
+            s.WolfTime += dt * (next == Running ? Mathf.Clamp(speed / 2.6f, .65f, 2f) : 1f);
+            s.WolfBlend = Mathf.Min(1, s.WolfBlend + dt * (next >= Running ? 10 : 6));
+            float hit = Mathf.Sin(Mathf.PI * s.WolfImpact / .36f);
+            s.WolfImpact = Mathf.Max(0, s.WolfImpact - dt);
+            return new Vector4(WolfFrame(next, s.WolfTime), s.LastWolfFrame, s.WolfBlend, hit);
         }
 
         void SyncWolves()
@@ -53,31 +93,26 @@ namespace ToyDash
                     var go = new GameObject("Night Wolf", typeof(MeshFilter), typeof(MeshRenderer));
                     go.transform.SetParent(s.Visual, false);
                     go.transform.localScale = Vector3.one * 2f;
+                    // Idle paws sit 0.017 units above the baked origin, before the 2x visual scale.
+                    go.transform.localPosition = Vector3.down * .034f;
                     go.GetComponent<MeshFilter>().sharedMesh = wolfMesh;
                     s.Wolf = go.GetComponent<MeshRenderer>();
                     s.Wolf.sharedMaterial = wolfMaterial;
                     s.WolfPosition = s.Visual.position;
+                    s.WolfTime = Mathf.Abs(go.GetInstanceID() % 500) * .01f;
+                    s.WolfBlend = 1;
                 }
                 // Keep the original skinned bounds available to targeting, names and gift effects.
                 s.Model.forceRenderingOff = night;
                 if (s.Horns) s.Horns.forceRenderingOff = night;
                 s.Wolf.enabled = night && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
-                if (!night) { s.WolfImpact = 0; continue; }
+                if (!night) { s.WolfImpact = 0; s.WolfPosition = s.Visual.position; continue; }
                 if (!s.Wolf.enabled || Round.Status == RoundStatus.Paused || Time.deltaTime <= 0) continue;
                 var pos = s.Visual.position;
                 float step = Vector3.ProjectOnPlane(pos - s.WolfPosition, Vector3.up).magnitude;
                 s.WolfPosition = pos;
-                float run = Mathf.Clamp01(step / (Time.deltaTime * 1.6f));
-                s.Stride = Mathf.Repeat(s.Stride + Mathf.Min(step * 7, Time.deltaTime * 23), Mathf.PI * 2);
-                float flight = s.JumpDuration > 0 ? s.JumpElapsed / s.JumpDuration :
-                    s.Traversal && s.Traversal.IsJumping ? s.Traversal.JumpProgress : -1;
-                float lift = flight < 0 ? 0 : Mathf.Sin(Mathf.PI * Mathf.Clamp01(flight));
-                float tuck = flight < 0 ? 0 : lift * Mathf.Cos(Mathf.PI * 2 * flight);
-                float t = 1 - s.WolfImpact / .36f;
-                float hit = t < .32f ? Mathf.Sin(t * Mathf.PI / .32f) :
-                    -.48f * Mathf.Sin((t - .32f) * Mathf.PI / .68f);
-                s.WolfImpact = Mathf.Max(0, s.WolfImpact - Time.deltaTime);
-                wolfPose.SetVector(StrideId, new Vector4(Mathf.Sin(s.Stride) * run * (1-lift), lift, tuck, hit));
+                bool airborne = s.JumpDuration > 0 || (s.Traversal && s.Traversal.IsJumping);
+                wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, airborne, Time.deltaTime));
                 s.Wolf.SetPropertyBlock(wolfPose);
             }
         }

@@ -6,7 +6,11 @@ Shader "ToyDash/FlockSightline"
         _Color ("Tint", Color) = (1,1,1,1)
         _Glossiness ("Smoothness", Range(0,1)) = .15
         _Metallic ("Metallic", Range(0,1)) = 0
+        [HideInInspector] _RoomProp ("Room prop", Float) = 0
+        [HideInInspector] _CutawayFade ("Cutaway strength", Float) = 1
+        _MetallicGlossMap ("Metallic map", 2D) = "white" {}
         [HideInInspector] _Shepherd ("Centre and height", Vector) = (0,0,0,0)
+        [HideInInspector] _Flock ("Centre and radius", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -14,10 +18,13 @@ Shader "ToyDash/FlockSightline"
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows
         #pragma target 3.0
+        #pragma multi_compile_local _ _METALLICGLOSSMAP
+        sampler2D _MetallicGlossMap;
+        half _RoomProp, _CutawayFade;
         sampler2D _MainTex;
         fixed4 _Color;
         half _Glossiness, _Metallic;
-        float4 _Shepherd;
+        float4 _Shepherd, _Flock;
         struct Input { float2 uv_MainTex; float3 worldPos; float4 screenPos; };
 
         void surf(Input IN, inout SurfaceOutputStandard o)
@@ -26,14 +33,26 @@ Shader "ToyDash/FlockSightline"
             float3 toPlayer = _Shepherd.xyz - _WorldSpaceCameraPos;
             float height = max(.01, _Shepherd.w);
             float depth = dot(offset, toPlayer) / max(.001, dot(toPlayer, toPlayer));
-            float visible = smoothstep(.45, 1.35, length(offset) / height);
-            if (depth > 0 && depth < 1)
+            // Wool may hide the shepherdess. Only fade wool immediately around the lens.
+            float visible = smoothstep(.18, .55, length(offset) / height);
+            if (_RoomProp > .5 && depth > 0 && depth < 1)
             {
                 // Project onto the player's plane so the opening stays the same size through all layers.
                 float3 delta = (offset / depth - toPlayer) / height;
-                delta.y *= .62;
-                visible *= smoothstep(.39, .66, length(delta));
+                delta.y *= .85;
+                float front = smoothstep(0, .12 * height, (1 - depth) * length(toPlayer));
+                visible *= lerp(1, smoothstep(.74, 1.25, length(delta)), front);
             }
+            if (_RoomProp > .5 && _Flock.w > 0)
+            {
+                float3 ball = _Flock.xyz - _WorldSpaceCameraPos;
+                float3 ray = normalize(offset);
+                float along = dot(ball, ray);
+                if (along > length(offset))
+                    visible *= lerp(1, smoothstep(.98, 1.28, length(ball - along * ray) / _Flock.w),
+                        smoothstep(0, .12 * _Flock.w, along - length(offset)));
+            }
+            if (_RoomProp > .5) visible = lerp(1, visible, _CutawayFade);
             // Match the train's screen-space pattern across overlapping pieces of wool.
             float2 pixel = floor(IN.screenPos.xy * _ScreenParams.xy / IN.screenPos.w);
             float noise = frac(52.982 * frac(dot(pixel, float2(.06711, .005837))));
@@ -41,6 +60,11 @@ Shader "ToyDash/FlockSightline"
             o.Albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
             o.Metallic = _Metallic;
             o.Smoothness = _Glossiness;
+            #ifdef _METALLICGLOSSMAP
+                half4 metal = tex2D(_MetallicGlossMap, IN.uv_MainTex);
+                o.Metallic = metal.r;
+                o.Smoothness = metal.a;
+            #endif
             o.Alpha = 1;
         }
         ENDCG

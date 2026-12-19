@@ -42121,6 +42121,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: facf1d698343a264aa281307e9c97043, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ToyDash.SheepArena
+  cameraBaseDistance: 1.55
+  flockZoom: 2.15
+  flockVerticalFocus: 0.98
   PreviewDash: 0
   player: {fileID: 461739633}
   sheepPrefab: {fileID: 6911773013272389963, guid: 2dd7cf3bb73893f40b349262cd629977, type: 3}

@@ -215,6 +215,7 @@ namespace ToyDash
                 view.gameObject.AddComponent<ToyDashColorGrade>();
             }
             SealFloorGaps();
+            if (orbit && arenaFloor) orbit.ConfigureRoomSightline(arenaFloor);
 
             PreloadVacuumAssets();
             // Sprint trail: colourful glow from the feet instead of behind the waist.
@@ -390,6 +391,10 @@ namespace ToyDash
         private void LateUpdate()
         {
             TickArena();
+            if (Round.Status == RoundStatus.Paused || SheepHud.CinematicPlaying || Time.deltaTime <= 0)
+                MuteStorm(true);
+            else if (Round.Status != RoundStatus.Playing || Round.Side != Polarity.Chase)
+                EndStorm();
             SyncWolves();
             UpdateRollingFlock();
         }
@@ -526,6 +531,10 @@ namespace ToyDash
             rescueWasActive = rescueActive;
             if (chasing && !toySeated && !fleeTrain && !disco && !frozen && (flipped || cloneTargetsChanged || actionTime >= nextAttackSelection))
                 SelectAttackers(feet);
+            if (!chasing || disco || trainRunning || RocketViewActive || VacuumActive || toySeated)
+                EndStorm();
+            else
+                TickStorm(feet, frozen || rescueActive || actionTime < rescueUntil || shockwaveGrace > 0);
             if (!frozen && chasing && !toySeated && !fleeTrain && !disco && !crowded && !rescueActive && actionTime >= rescueUntil && needed <= 0 && Time.time >= nextPursuitReposition)
             {
                 nextPursuitReposition = Time.time + (sparseView ? .4f : FrontReinforcementInterval);
@@ -601,6 +610,7 @@ namespace ToyDash
                     if (!canCatch && Round.TryTakeHit(sheep == king ? 5 : 1))
                     {
                         LastDamage = beforeHit - Round.SheepCount;
+                        recentHits = Mathf.Min(4, recentHits + 1.35f);
                         pendingWolfDrops += Mathf.Clamp(LastDamage, 0, Mathf.Max(0, beforeHit));
                         PulseFlock(caught: false);
                         PlayContactFeedback(false, sheepPosition, false);
@@ -1452,11 +1462,13 @@ namespace ToyDash
                 }
                 if (Round.Enraged) baseSpeed *= 1.1f;
             }
+            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+            if (chasing && sheep != king && sheep.CloseAttacker && preyClonePositions.Count == 0)
+                DirectFront(sheep, position, feet, filter, ref baseSpeed, ref target);
             agent.speed = baseSpeed * ActionGiftSpeed(sheep) * (sheep.Boosted && !following ? .65f : 1f);
             agent.autoBraking = !chasing;
             agent.stoppingDistance = following ? .78f + leaderPadding + FollowerPadding(sheep) : .05f;
 
-            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
             if (!following && !chasing)
             {
                 if (sheep.Boosted || (!TryStartDodgeJump(sheep, position, feet, filter) &&
@@ -1473,7 +1485,6 @@ namespace ToyDash
                 return;
             }
 
-            // Every ordinary pursuer aims at the same feet. Only the front wave can pounce or hit.
             if (chasing && sheep != king && !sheep.CloseAttacker && preyClonePositions.Count == 0)
             {
                 agent.autoBraking = true;
@@ -2467,7 +2478,7 @@ namespace ToyDash
                         if (immunityMaterials[i][j] != originalMaterials[i][j])
                             Destroy(immunityMaterials[i][j]);
             if (roomMusic) roomMusic.pitch = roomPitch;
-            Destroy(wolfMesh); Destroy(wolfMaterial);
+            Destroy(wolfMesh); Destroy(wolfMaterial); Destroy(wolfFrames);
             Destroy(hornMesh); Destroy(hornInk); Destroy(royalHornInk);
             Destroy(warningInk); Destroy(emberInk);
             Destroy(normalEye);

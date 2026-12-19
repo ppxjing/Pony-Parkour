@@ -12,11 +12,11 @@ namespace ToyDash
         const float CameraMaxRadiusInHeights = 2.5f;
         [SerializeField, Range(.5f, 2f)] float flockSizeMultiplier = 1f;
         [SerializeField, Range(-.3f, 2f)] float flockGap;
-        [SerializeField, Range(.5f, 15f)] float cameraBaseDistance = 4.5f;
+        [SerializeField, Range(.5f, 15f)] float cameraBaseDistance = 1.55f;
         [SerializeField, Range(-2f, 4f)] float cameraHeightOffset;
-        [SerializeField, Range(0f, 4f)] float flockZoom = 1.55f;
+        [SerializeField, Range(0f, 4f)] float flockZoom = 2.15f;
         [SerializeField, Range(0f, 1f)] float flockForwardFocus = .75f;
-        [SerializeField, Range(0f, 1.5f)] float flockVerticalFocus = .65f;
+        [SerializeField, Range(0f, 1.5f)] float flockVerticalFocus = .98f;
         [SerializeField, Range(.1f, 20f)] float flockZoomSpeed = 2f;
 
         float FlockRadius(int count, float maximum)
@@ -27,7 +27,9 @@ namespace ToyDash
         }
         readonly Vector3[] surface = new Vector3[ShellLimit];
         readonly Quaternion[] inversePose = new Quaternion[ShellLimit];
-        readonly RaycastHit[] floorHits = new RaycastHit[12];
+        readonly RaycastHit[] floorHits = new RaycastHit[64];
+        readonly Collider[] flockOverlaps = new Collider[64];
+        SphereCollider flockProbe;
         Vector3[] contactVertices;
         float sheepExtent;
         Vector3 flockCenter;
@@ -107,6 +109,7 @@ namespace ToyDash
             departures.Clear();
             foreach(var b in burst) if (b.Part) b.Part.gameObject.SetActive(false);
             if (ball) ball.gameObject.SetActive(false);
+            if (orbit) orbit.VisibleFlock = Vector4.zero;
             radius = baseRadius = 0;
             pulseWeight = pulseHold = 0;
             pulseRising = false;
@@ -152,6 +155,11 @@ namespace ToyDash
             Destroy(source);
             ball = new GameObject("Rolling flock").transform;
             ball.SetParent(transform,false);
+            // Query shape only. Keep it off the scaled, animated shell and out of simulation.
+            flockProbe = new GameObject("Flock clearance").AddComponent<SphereCollider>();
+            flockProbe.enabled = false;
+            flockProbe.isTrigger = true;
+            flockProbe.transform.SetParent(transform,true);
             // Greedy farthest-first ordering keeps earlier occupants in their original slots.
             var points = new Vector3[ShellLimit];
             var distances = new float[ShellLimit];
@@ -187,22 +195,104 @@ namespace ToyDash
             return go.transform;
         }
 
+        bool SolidForFlock(Collider shape)
+        {
+            return !shape.transform.IsChildOf(player.transform) && !shape.GetComponentInParent<NavMeshAgent>();
+        }
+
+        float RollOverHeight => Mathf.Min(.32f,radius*.68f);
+
+        Vector3 StopAtWalls(Vector3 from, Vector3 to, float clearance, float floorY)
+        {
+            // Sweep the whole motion, including lateral turns. Project the remainder along the wall.
+            from.y=to.y;
+            float stepTop=floorY+RollOverHeight;
+            for (int pass=0;pass<3;pass++)
+            {
+                Vector3 travel=to-from;
+                float length=travel.magnitude;
+                if (length<.0001f) break;
+                Vector3 direction=travel/length;
+                int n=Physics.SphereCastNonAlloc(from,clearance,direction,floorHits,length+.005f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                float stop=length;
+                Vector3 wall=Vector3.zero;
+                for(int i=0;i<n;i++)
+                {
+                    var hit=floorHits[i];
+                    if(hit.distance<=0 || hit.distance>stop+.005f || hit.normal.y>.65f ||
+                        hit.collider.bounds.max.y<=stepTop || !SolidForFlock(hit.collider)) continue;
+                    var side=Vector3.ProjectOnPlane(hit.normal,Vector3.up).normalized;
+                    if(Vector3.Dot(direction,side)>=-.0001f) continue;
+                    wall=side;
+                    stop=Mathf.Max(0,hit.distance-.005f);
+                }
+                if(wall==Vector3.zero) break;
+                from+=direction*stop;
+                to=from+Vector3.ProjectOnPlane(to-from,wall);
+            }
+            // Sweeps cannot detect an initial overlap after growth, a pickup pulse or a respawn.
+            flockProbe.radius=clearance;
+            for(int pass=0;pass<4;pass++)
+            {
+                int n=Physics.OverlapSphereNonAlloc(to,clearance,flockOverlaps,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                bool moved=false;
+                for(int i=0;i<n;i++)
+                {
+                    var shape=flockOverlaps[i];
+                    if(shape.bounds.max.y<=stepTop || !SolidForFlock(shape)) continue;
+                    Vector3 normal=Vector3.zero;
+                    float depth=0;
+                    if(shape is BoxCollider || shape is SphereCollider || shape is CapsuleCollider)
+                    {
+                        var separation=to-shape.ClosestPoint(to);
+                        float length=separation.magnitude;
+                        if(length>=clearance) continue;
+                        if(length>.0001f)
+                        {
+                            normal=separation/length;
+                            depth=clearance-length;
+                        }
+                    }
+                    if(depth==0)
+                    {
+                        // PhysX needs an active shape when the center is already inside a solid.
+                        flockProbe.enabled=true;
+                        bool penetrates=Physics.ComputePenetration(flockProbe,to,Quaternion.identity,shape,
+                            shape.transform.position,shape.transform.rotation,out normal,out depth);
+                        flockProbe.enabled=false;
+                        if(!penetrates) continue;
+                    }
+                    if(normal.y>.65f) continue;
+                    Vector3 side=Vector3.ProjectOnPlane(normal,Vector3.up);
+                    if(side.sqrMagnitude<.01f) continue;
+                    to+=side*((depth+.003f)/side.sqrMagnitude);
+                    moved=true;
+                }
+                if(!moved) break;
+            }
+            return to;
+        }
+
         void GroundFlock(Vector3 feet, float pop, float spacing)
         {
             // Probe below the ball, not the character. Leave the entire arc of a jump alone.
             if (!player.IsGrounded) return;
-            Vector3 origin = new Vector3(flockCenter.x,feet.y+.45f,flockCenter.z);
-            int hits = Physics.RaycastNonAlloc(origin,Vector3.down,floorHits,1.25f,
+            // A round footprint climbs the edge progressively instead of snapping to its top.
+            float tread=radius*pop;
+            Vector3 origin = new Vector3(flockCenter.x,feet.y+.45f+tread,flockCenter.z);
+            int hits = Physics.SphereCastNonAlloc(origin,tread,Vector3.down,floorHits,1.25f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             float nearest = float.PositiveInfinity;
             Vector3 normal = Vector3.up;
             for (int i=0;i<hits;i++)
             {
                 var hit = floorHits[i];
-                if (hit.distance>=nearest || hit.normal.y<.65f || hit.transform.IsChildOf(player.transform)
-                    || hit.collider.GetComponentInParent<NavMeshAgent>()) continue;
+                if (hit.distance<=0 || hit.distance>=nearest || hit.normal.y<.3f || !SolidForFlock(hit.collider)) continue;
+                if (hit.normal.y<.65f && hit.collider.bounds.max.y>feet.y+RollOverHeight) continue;
                 nearest = hit.distance;
-                normal = hit.normal;
+                normal = hit.collider.bounds.max.y<=feet.y+RollOverHeight ? Vector3.up : hit.normal;
             }
             if (float.IsInfinity(nearest)) return;
 
@@ -221,7 +311,7 @@ namespace ToyDash
                 lowest=Mathf.Max(lowest,center+extent*unitSize);
             }
             var position=flockCenter;
-            position.y=origin.y-nearest+(lowest*pop-.002f)/normal.y;
+            position.y=origin.y-nearest+(lowest*pop-tread-.002f)/normal.y;
             ball.position=position;
         }
 
@@ -269,6 +359,7 @@ namespace ToyDash
             if (orbit && !MiniGame && !RocketViewActive)
                 orbit.DistanceOverride = Mathf.Lerp(orbit.DistanceOverride,cameraBaseDistance + cameraRadius*flockZoom,1-Mathf.Exp(-flockZoomSpeed*dt));
             ball.gameObject.SetActive(count>0);
+            if (orbit) orbit.VisibleFlock = Vector4.zero;
             player.FlockPivotDistance = 0;
             Vector3 framing = MiniGame || RocketViewActive ? Vector3.zero : Vector3.up * cameraHeightOffset;
             if (count>0)
@@ -290,8 +381,6 @@ namespace ToyDash
                     offset = Mathf.Min(offset,reach + .28f*bodyHeight - inset);
                 }
                 offset = Mathf.Max(playerCapsule.bounds.extents.x,offset+flockGap);
-                if (Physics.SphereCast(center,radius*.85f,forward,out var hit,offset,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                    && !hit.transform.IsChildOf(player.transform)) offset = hit.distance;
                 if (!MiniGame && !RocketViewActive)
                 {
                     player.FlockPivotDistance = offset;
@@ -300,6 +389,22 @@ namespace ToyDash
                 }
                 Vector3 previous = flockCenter;
                 flockCenter = center + forward*offset;
+                if (!MiniGame && !RocketViewActive && playerCapsule.enabled)
+                {
+                    float clearance=(radius-initial+sheepExtent)*pop;
+                    var desired=flockCenter;
+                    var start=lastCount<=0 || (previous-desired).sqrMagnitude>64 ? center : previous;
+                    var resolved=StopAtWalls(start,desired,clearance,feet.y);
+                    var correction=resolved-desired;
+                    if(correction.sqrMagnitude>.000001f)
+                    {
+                        // Keep the shepherd behind the ball instead of retracting it into her body.
+                        if(player.IsGrounded) correction.y=-.002f;
+                        playerCapsule.Move(correction);
+                        feet=player.FootPosition;
+                    }
+                    flockCenter=resolved;
+                }
                 ball.position = flockCenter;
                 Vector3 step = Vector3.ProjectOnPlane(flockCenter-previous,Vector3.up);
                 // Roll by arc length. Allow long sprint frames, but ignore teleport jumps.
@@ -329,6 +434,11 @@ namespace ToyDash
                         wool[i].localPosition = surface[i] * distance;
                 }
                 GroundFlock(feet,pop,distance);
+                if (orbit && !MiniGame && !RocketViewActive)
+                {
+                    var p = ball.position;
+                    orbit.VisibleFlock = new Vector4(p.x, p.y, p.z, radius * pop);
+                }
                 if (shellMaterial)
                 {
                     var bounds = playerCapsule.bounds;

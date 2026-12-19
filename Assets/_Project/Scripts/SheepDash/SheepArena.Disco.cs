@@ -17,6 +17,7 @@ namespace ToyDash
 
         private void OnDisable()
         {
+            EndStorm();
             RestoreCatchVisuals();
             lift = default;
             StopFlockPose();

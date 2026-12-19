@@ -26,25 +26,43 @@ public static class NightWolfPreview
         camera.transform.position = new Vector3(0,.84f,2);
         camera.transform.LookAt(Vector3.up*.21f);
         camera.targetTexture = new RenderTexture(1440,480,24);
-        var poses = new [] { Vector4.zero, new Vector4(1,0,0,0), new Vector4(0,1,-1,0), new Vector4(0,0,0,1) };
-        for (int i=0;i<poses.Length;i++)
+        var animate = type.GetMethod("AnimateWolf",flags);
+        var sheep = type.GetNestedType("Sheep", BindingFlags.NonPublic);
+        var actors = new object[4];
+        var renderers = new MeshRenderer[4];
+        for (int i=0;i<actors.Length;i++)
         {
+            actors[i] = Activator.CreateInstance(sheep,true);
+            sheep.GetField("WolfClip").SetValue(actors[i], new[]{0,3,3,2}[i]);
+            sheep.GetField("WolfBlend").SetValue(actors[i],1f);
             var go = new GameObject("Pose",typeof(MeshFilter),typeof(MeshRenderer));
-            go.transform.position = new Vector3(.81f-.54f*i,i==2?.13f:0,0);
             go.transform.rotation = Quaternion.Euler(0,i==0?24:67,0);
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
-            var r = go.GetComponent<MeshRenderer>();
-            r.sharedMaterial = mat;
-            var props = new MaterialPropertyBlock();
-            props.SetVector("_WolfPose",poses[i]);
-            r.SetPropertyBlock(props);
+            renderers[i] = go.GetComponent<MeshRenderer>();
+            renderers[i].sharedMaterial = mat;
         }
-        camera.Render();
-        RenderTexture.active = camera.targetTexture;
+        camera.orthographicSize = .48f;
         var frame = new Texture2D(1440,480,TextureFormat.RGB24,false);
-        frame.ReadPixels(new Rect(0,0,1440,480),0,0);
-        frame.Apply();
-        System.IO.File.WriteAllBytes("Logs/WolfPoses.png",frame.EncodeToPNG());
+        var props = new MaterialPropertyBlock();
+        for (int step=0;step<40;step++)
+        {
+            for (int i=0;i<actors.Length;i++)
+            {
+                bool air = i==2 && step>=8 && step<24;
+                float height = air ? .13f*Mathf.Sin(Mathf.PI*(step-8)/16) : 0;
+                renderers[i].transform.position = new Vector3(1.08f-.72f*i,height,0);
+                float speed = i==1 || (i==2 && step<30) ? 2.6f : 0;
+                var pose = (Vector4)animate.Invoke(arena,new object[]{actors[i],speed,air,1/24f});
+                props.SetVector("_WolfPose", pose);
+                renderers[i].SetPropertyBlock(props);
+            }
+            camera.Render();
+            RenderTexture.active = camera.targetTexture;
+            frame.ReadPixels(new Rect(0,0,1440,480),0,0);
+            frame.Apply();
+            System.IO.File.WriteAllBytes($"Logs/Wolf{step:00}.png",frame.EncodeToPNG());
+        }
+        System.IO.File.Copy("Logs/Wolf15.png","Logs/WolfPoses.png",true);
         if (UnityEditor.ShaderUtil.ShaderHasError(mat.shader)) throw new Exception("Wolf shader failed");
     }
 }

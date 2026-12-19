@@ -4,7 +4,7 @@ namespace Adventure.Player
 {
     [RequireComponent(typeof(Camera))]
     [DisallowMultipleComponent]
-    public sealed class ThirdPersonOrbitCamera : MonoBehaviour
+    public sealed partial class ThirdPersonOrbitCamera : MonoBehaviour
     {
         [Header("References")]
         [SerializeField] private Transform target;
@@ -92,6 +92,7 @@ namespace Adventure.Player
         // Only change the rendered pose. Movement and the opener both use the orbit's forward axis.
         private void OnPreCull()
         {
+            BeginRoomCutaway();
             if (!FootPortrait || !HasGiftSubject()) return;
             Bounds capsule = giftSubject.bounds;
             Vector3 focus = capsule.center + Vector3.up * (capsule.size.y * .25f);
@@ -135,6 +136,7 @@ namespace Adventure.Player
 
         private void OnPostRender()
         {
+            RestoreRoomMaterials();
             if (beforePortrait is not Pose pose) return;
             portraitFill.enabled = false;
             transform.SetPositionAndRotation(pose.position, pose.rotation);
@@ -610,6 +612,7 @@ namespace Adventure.Player
         // Test the rendered frame without feeding an automatic pitch back into mouse look.
         internal void ProtectFlockView(Vector3 center, float radius)
         {
+            if (RoomView) { clearancePitch = 0; return; }
             if (!isActiveAndEnabled || inputBlocked || IntroApproach || RocketView || WaterAim ||
                 StageBlend > 0 || FieldView || FootFocus > 0 || FootWide > 0 || FootFinal > 0 ||
                 SpringFocus > 0 || PillowFocus > 0 || MagnetFocus > 0 || !HasGiftSubject())
@@ -666,9 +669,10 @@ namespace Adventure.Player
         private void PlaceCamera(bool snap)
         {
             probeRadius = ProbeRadius;
+            bool throughProps = RoomView;
             if (snap) clearancePitch = 0;
             // A forward focus or a lagging pivot can cross a thin wall before the orbit cast starts.
-            if (!inputBlocked && !IntroApproach && StageBlend == 0 && !FieldView && FootFocus == 0 &&
+            if (!throughProps && !inputBlocked && !IntroApproach && StageBlend == 0 && !FieldView && FootFocus == 0 &&
                 !WaterAim && SpringFocus == 0 && MagnetFocus == 0 && PillowFocus == 0 && HasGiftSubject())
             {
                 Vector3 origin = giftSubject.bounds.center;
@@ -679,12 +683,8 @@ namespace Adventure.Player
             }
             Quaternion pose = smoothedRotation;
             Vector3 backward = pose * Vector3.back;
-            float safeDistance = ClearCameraDistance(backward);
-            bool regular = !snap && !inputBlocked && !IntroApproach && !RocketView && !WaterAim &&
-                ShoulderBlend == 0 && StageBlend == 0 && !FieldView && FootFocus == 0 && FootWide == 0 &&
-                FootFinal == 0 && SpringFocus == 0 && PillowFocus == 0 && MagnetFocus == 0 &&
-                coveredGift == 0 && giftCorrection == Vector2.zero;
-            if (regular && Time.deltaTime > 0f && previousBack != Vector3.zero)
+            float safeDistance = throughProps ? FollowDistance : ClearCameraDistance(backward);
+            if (!snap && OrdinaryFollow && !throughProps && Time.deltaTime > 0f && previousBack != Vector3.zero)
                 PreviewObstacles(ref pose, ref backward, ref safeDistance, Time.deltaTime);
             else
             {
@@ -770,6 +770,8 @@ namespace Adventure.Player
                 ClearGiftSightline(ref pose, ref backward, ref safeDistance);
             // Move inward immediately to avoid clipping; ease outward when an obstruction clears.
             currentDistance = snap || safeDistance < currentDistance ? safeDistance : Mathf.Lerp(currentDistance, safeDistance, 1f - Mathf.Exp(-distanceSharpness * Time.deltaTime));
+            if (throughProps) FitRoomOrbit(ref pose, ref backward, snap);
+            else groundLift = 0f;
             Vector3 cameraOffset = backward * currentDistance + Vector3.up * introLift;
             if (introLift > 0f && currentDistance > .01f)
                 pose = Quaternion.LookRotation(-cameraOffset);
@@ -806,7 +808,7 @@ namespace Adventure.Player
         { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; ownsCursor = true; }
         private void ReleaseCursor()
         { if (!ownsCursor) return; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; ownsCursor = false; }
-        private void OnDisable() { ReleaseCursor(); }
+        private void OnDisable() { RestoreRoomMaterials(); ReleaseCursor(); }
         private void OnApplicationFocus(bool focused) { if (!focused) ReleaseCursor(); }
         private void OnValidate()
         { maxPitch = Mathf.Max(minPitch, maxPitch); pitch = Mathf.Clamp(pitch, minPitch, maxPitch); }
