@@ -33,8 +33,6 @@ public static class NightWolfPreview
         for (int i=0;i<actors.Length;i++)
         {
             actors[i] = Activator.CreateInstance(sheep,true);
-            sheep.GetField("WolfClip").SetValue(actors[i], new[]{0,3,3,2}[i]);
-            sheep.GetField("WolfBlend").SetValue(actors[i],1f);
             var go = new GameObject("Pose",typeof(MeshFilter),typeof(MeshRenderer));
             go.transform.rotation = Quaternion.Euler(0,i==0?24:67,0);
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -51,8 +49,9 @@ public static class NightWolfPreview
                 bool air = i==2 && step>=8 && step<24;
                 float height = air ? .13f*Mathf.Sin(Mathf.PI*(step-8)/16) : 0;
                 renderers[i].transform.position = new Vector3(1.08f-.72f*i,height,0);
-                float speed = i==1 || (i==2 && step<30) ? 2.6f : 0;
-                var pose = (Vector4)animate.Invoke(arena,new object[]{actors[i],speed,air,1/24f});
+                float speed = i==1 || (i==2 && step<30) || (i==3 && step<12) ? 2.6f : 0;
+                if (i == 3 && step == 12) sheep.GetField("WolfImpact").SetValue(actors[i], .36f);
+                var pose = (Vector4)animate.Invoke(arena,new object[]{actors[i],speed,1/24f});
                 props.SetVector("_WolfPose", pose);
                 renderers[i].SetPropertyBlock(props);
             }

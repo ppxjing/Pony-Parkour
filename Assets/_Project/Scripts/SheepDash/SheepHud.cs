@@ -54,6 +54,7 @@ namespace ToyDash
 
             BuildRoleHud();
             BuildSwitchHud();
+            BuildSkyGift();
             BuildEndConfirmation();
         }
 
@@ -225,6 +226,7 @@ namespace ToyDash
         }
         private void OnDestroy()
         {
+            if (skyPhoto) Destroy(skyPhoto);
             if (arena) arena.Round.SheepCountChanged -= DrawFlockCount;
             if (arena) arena.GiftStarted -= TrackEffect;
             if (arena) arena.GiftStarted -= AdvanceReceipt;
@@ -380,7 +382,7 @@ namespace ToyDash
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;
             bool clawGoal = PlaceClawGoal(round.Status);
-            gameplay.SetActive(!complete && !arena.ClawActive && !arena.VacuumActive);
+            gameplay.SetActive(!complete && !arena.ClawActive);
             RefreshClawReceipt(clawGoal);
             if (clawGoal) DrawFlockCount(round);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
@@ -407,6 +409,8 @@ namespace ToyDash
             DrawFootStorm();
             DrawMeter(round);
             DrawSwitchHud(round);
+            if (skyLayer && skyLayer.gameObject.activeSelf)
+                DrawSkyGift(complete ? 2f : skyAge + (paused ? 0 : Time.deltaTime));
         }
     }
 }

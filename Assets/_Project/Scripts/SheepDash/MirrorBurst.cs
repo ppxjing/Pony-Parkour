@@ -27,7 +27,9 @@ namespace ToyDash
         public void Register(int index, Transform actor)
         {
             if (!ghost) return;
-            for (int j=0;j<16;j++) history[index,j]=actor.position+Vector3.up*.85f;
+            var wings = CreateAura(actor, false);
+            if (wings) wings.localPosition = Vector3.up * .27f;
+            for (int j=0;j<16;j++) history[index,j]=actor.position+Vector3.up*.43f;
             foreach (var r in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 var slots = r.sharedMaterials;
@@ -40,6 +42,25 @@ namespace ToyDash
                 r.sharedMaterials = slots;
                 r.shadowCastingMode = ShadowCastingMode.Off;
             }
+        }
+
+        internal static Transform CreateAura(Transform parent, bool wave)
+        {
+            var shader = Resources.Load<Shader>("ToyDash/EchoAura");
+            if (!shader || !shader.isSupported) return null;
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            obj.name = wave ? "Wool nova" : "Aurora wings";
+            obj.GetComponent<Collider>().enabled = false;
+            Destroy(obj.GetComponent<Collider>());
+            obj.transform.SetParent(parent, false);
+            var renderer = obj.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            var owner = obj.AddComponent<EchoAuraOwner>();
+            renderer.sharedMaterial = owner.paint = new Material(shader);
+            owner.paint.SetFloat("_Wave", wave ? 1 : 0);
+            obj.transform.localScale = Vector3.one * .91f;
+            return obj.transform;
         }
 
         public void Setup(Camera camera, Transform[] actors, Vector3 start)
@@ -121,11 +142,11 @@ namespace ToyDash
         {
             float burst=Mathf.Clamp01((t-.24f)/.94f);
             float alpha=Mathf.Clamp01(t*8)*(1-burst*burst);
-            float radius=1.32f*Mathf.SmoothStep(.12f,1,t*4.6f);
+            float radius=.66f*Mathf.SmoothStep(.12f,1,t*4.6f);
             if(t<.72f)
             {
-                float rim=alpha*Mathf.Clamp01((.72f-t)*4);
-                Ring(center,right,up,radius,.021f,rim);
+                float rim=.72f*alpha*Mathf.Clamp01((.72f-t)*4);
+                Ring(center,right,up,radius,.011f,rim);
                 Ring(center,right,up,radius*.92f,.008f,rim);
                 for(int k=0;k<18;k++)
                 {
@@ -134,23 +155,22 @@ namespace ToyDash
                     Vector3 shift=dir*burst*burst*7;
                     Vector3 a=center+shift+dir*radius*.92f;
                     Vector3 b=center+shift+Radial(angle+Mathf.PI/9)*radius*.92f;
-                    Vector3 c=center+shift+Radial(angle-.12f)*radius*(.29f+.16f*Mathf.Sin(k*13));
+                    Vector3 c=center+shift+Radial(angle-.12f)*radius*(.79f+.08f*Mathf.Sin(k*13));
                     Triangle(a,b,c,k%3==0?Violet:Blue,rim*(.32f+.18f*Mathf.Sin(k*8+t*12)));
-                    Triangle(center+shift,b,c,Blue,rim*.17f);
+
                     Beam(c,a,.005f,Ice,rim*.8f);
                     Beam(c,b,.004f,Ice,rim*.48f);
-                    Beam(c,center+shift,.006f,Ice,rim*.58f);
                 }
             }
-            for(int i=0;i<54;i++)
+            for(int i=0;i<28;i++)
             {
                 float angle=i*2.399963f;
                 float seed=(i*37%53)/53f;
                 Vector3 dir=Radial(angle);
                 Vector3 cross=Radial(angle+Mathf.PI*.5f+burst*7);
-                Vector3 p=center+dir*(radius*(.28f+seed*.7f)+burst*(1.3f+seed*2.4f))
+                Vector3 p=center+dir*(radius*(1.06f+seed*.36f)+burst*(1.3f+seed*2.4f))
                     - normal*(burst*(i%5)*.48f)-Vector3.up*(burst*burst*1.6f);
-                float size=(.1f+seed*.22f)*(1-burst*.55f);
+                float size=(.045f+seed*.095f)*(1-burst*.55f);
                 Vector3 a=p-dir*size, b=p+dir*size+cross*size*.32f, c=p+cross*size*1.15f;
                 Triangle(a,b,c,i%3==0?Violet:Blue,alpha*(.28f+.35f*Mathf.Cos(angle+t*10)));
                 Beam(a,b,.009f,Ice,alpha*.88f);
@@ -172,7 +192,7 @@ namespace ToyDash
             if(t>1.3f) key.enabled=false;
             if(t<1.18f)
             {
-                Shatter(origin+Vector3.up*1.15f+normal*.72f,t);
+                Shatter(origin+Vector3.up*.65f+normal*.42f,t);
                 float wave=Mathf.Clamp01((t-.18f)/.95f);
                 Ring(origin+Vector3.up*.055f,Vector3.right,Vector3.forward,
                     .35f+3.5f*(1-(1-wave)*(1-wave)),.022f,(1-wave)*Mathf.Clamp01(t*6));
@@ -183,15 +203,20 @@ namespace ToyDash
             for(int i=0;i<echoes.Length;i++)
             {
                 if(!echoes[i] || !echoes[i].gameObject.activeSelf) continue;
-                Vector3 head=echoes[i].position+Vector3.up*.85f;
-                for(int j=15;j>0;j--) history[i,j]=history[i,j-1];
+                Vector3 head=echoes[i].position+Vector3.up*.43f;
+                // Smooth the trail along the path and discard discontinuities on recall.
+                if ((head-history[i,0]).sqrMagnitude > 1.44f)
+                    for (int k=0;k<16;k++) history[i,k]=head;
+                float follow=1-Mathf.Exp(-Time.deltaTime*47);
+                for(int j=15;j>0;j--) history[i,j]=Vector3.Lerp(history[i,j],history[i,j-1],follow);
                 history[i,0]=head;
-                float power=t<1.1f || (t>9 && t<10) ? 1 : .42f;
-                for(int j=1;j<16;j++)
+                float power=.62f;
+                for(int j=1;j<10;j++)
                 {
-                    float s=1-j/16f;
+                    float s=1-j/10f;
                     Vector3 a=history[i,j-1], b=history[i,j];
-                    Glow(a,b,.032f*s*power,s*power);
+                    if ((a-b).sqrMagnitude > 1.44f) break;
+                    Glow(a,b,.022f*s*power,s*power);
                     Vector3 offset=Vector3.up*.105f;
                     Beam(a+offset,b+offset,.009f*s,Violet,power*s);
                 }
@@ -200,4 +225,8 @@ namespace ToyDash
             mesh.SetVertices(vertices); mesh.SetColors(colors); mesh.SetTriangles(indices,0);
         }
     }
-}
+    internal sealed class EchoAuraOwner : MonoBehaviour
+    {
+        internal Material paint;
+        void OnDestroy() { if (paint) Destroy(paint); }
+    }}

@@ -121,6 +121,125 @@ public static class GameGiftScreens
         finally { Object.DestroyImmediate(host); Object.DestroyImmediate(board); }
     }
 
+    static void CheckWakeRain(int w,int h)
+    {
+        var board=new GameObject("Toy Dash Canvas",typeof(RectTransform),typeof(Canvas));
+        var host=new GameObject("Wake rain check");
+        host.SetActive(false);
+        var ball=new GameObject("Moving target");
+        try
+        {
+            Size(board.GetComponent<Canvas>(),w,h,1280,720);
+            var arena=host.AddComponent<SheepArena>();
+            var type=typeof(SheepArena);
+            var field=type.GetField("disco",Private);
+            var stage=host.AddComponent(field.FieldType);
+            field.SetValue(arena,stage);
+            type.GetField("view",Private).SetValue(arena,camera);
+            type.GetField("ball",Private).SetValue(arena,ball.transform);
+            ball.transform.position=camera.ViewportToWorldPoint(new Vector3(.5f,.2f,7));
+            var age=field.FieldType.GetField("age",Private);
+            var update=type.GetMethod("UpdateCatchPops",Private);
+            var launch=type.GetMethod("LaunchDiscoSheep",Private);
+            for(int batch=0;batch<7;batch++)
+                launch.Invoke(arena,new object[]{batch*1000/60,(batch+1)*1000/60,1.65f+.15f*batch});
+            var icons=board.GetComponentsInChildren<RawImage>();
+            if(icons.Length!=116 || icons.Any(x=>x.rectTransform.anchorMin.y<=1) ||
+               icons.Min(x=>x.rectTransform.anchorMin.x)>.04f || icons.Max(x=>x.rectTransform.anchorMin.x)<.96f)
+                throw new Exception("Wake rain must span the top edge");
+            age.SetValue(stage,1.6f);
+            update.Invoke(arena,null);
+            prefix=$"wake-{w}x{h}";
+            Check(board,"rain",true,icons[16]);
+            var goal=new Vector2(.68f,.28f);
+            ball.transform.position=camera.ViewportToWorldPoint(new Vector3(goal.x,goal.y,7));
+            age.SetValue(stage,2.549f);
+            update.Invoke(arena,null);
+            var last=board.GetComponentsInChildren<RawImage>();
+            if(last.Length!=16 || last.Any(x=>Vector2.Distance(x.rectTransform.anchorMin,goal)>.005f))
+                throw new Exception("Wake rain missed moving ball");
+            age.SetValue(stage,2.6f);
+            update.Invoke(arena,null);
+            if(board.GetComponentsInChildren<RawImage>().Length!=0) throw new Exception("Wake rain did not clear");
+        }
+        finally { Object.DestroyImmediate(host); Object.DestroyImmediate(board); Object.DestroyImmediate(ball); }
+    }
+
+    static void RecordSkyGifts(SheepArena arena, GameObject clock, GameObject reminder)
+    {
+        Directory.CreateDirectory(Dir+"Sky/");
+        var queue=new ToyGiftQueue();
+        // Render the production sky and post effect behind the ungraded HUD.
+        var skyCamera=new GameObject("Sky preview").AddComponent<Camera>();
+        skyCamera.enabled=false;
+        skyCamera.cullingMask=0;
+        skyCamera.clearFlags=CameraClearFlags.Skybox;
+        skyCamera.transform.rotation=Quaternion.Euler(-14,83,0);
+        var sky=new Material(Resources.Load<Shader>("ToyDash/BedroomSky"));
+        skyCamera.gameObject.AddComponent<Skybox>().material=sky;
+        var grade=new Material(Resources.Load<Shader>("ToyDash/ColorGrade"));
+        if(!grade.shader.isSupported || ShaderUtil.ShaderHasError(grade.shader))
+            throw new Exception("ColorGrade shader failed");
+        grade.SetFloat("_Saturation",1.14f);
+        grade.SetVector("_WorldFlip",new Vector4(2,0,0,0));
+        var source=RenderTexture.GetTemporary(frame.width,frame.height,24);
+        var graded=RenderTexture.GetTemporary(frame.width,frame.height);
+        skyCamera.targetTexture=source;
+        var backdrop=new GameObject("Backdrop",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+        backdrop.transform.SetParent(clock.transform.parent,false);
+        backdrop.transform.SetAsFirstSibling();
+        backdrop.rectTransform.anchorMin=Vector2.zero;
+        backdrop.rectTransform.anchorMax=Vector2.one;
+        backdrop.rectTransform.sizeDelta=Vector2.zero;
+        backdrop.texture=graded;
+        float blend=0;
+        const int fps=24;
+        arena.Round.Tick(90);
+        for(int i=0;i<fps*16;i++)
+        {
+            if(i>0) arena.Round.Tick(1f/fps);
+            if(i is 0 or 48 or 102 or 150 or 246 or 294)
+            {
+                bool day=i is 0 or 102 or 294;
+                queue.Enqueue(day ? "EnterDay" : "EnterNight",1,day?"Luna":"Mia");
+            }
+            if(i is 60 or 63 or 66) queue.Enqueue("EnterNight",1,"Mia");
+            queue.DispatchNamed(8,(slot,name,url)=>Invoke("Schedule",slot,name,url,name));
+            var round=arena.Round;
+            blend=Mathf.MoveTowards(blend,round.NightProgress,1f/(fps*.65f));
+            float night=Mathf.SmoothStep(0,1,blend);
+            sky.SetFloat("_Night",night);
+            grade.SetFloat("_Night",night);
+            grade.SetVector("_Renewal",new Vector4(round.RenewalAge/SheepRound.RenewalDuration,
+                round.RenewalSide==Polarity.Chase ? 1 : 0,0,0));
+            skyCamera.Render();
+            Graphics.Blit(source,graded,grade);
+            clock.SetActive(true);
+            reminder.SetActive(true);
+            Invoke("DrawPhaseClock",arena.Round);
+            Invoke("DrawSwitchHud",arena.Round);
+            Invoke("DrawSkyGift",Field<float>("skyAge")+1f/fps);
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            RenderTexture.active=camera.targetTexture;
+            frame.ReadPixels(new Rect(0,0,frame.width,frame.height),0,0);
+            frame.Apply();
+            RenderTexture.active=null;
+            File.WriteAllBytes(Dir+"Sky/"+i.ToString("D4")+".jpg",frame.EncodeToJPG(95));
+        }
+        skyCamera.targetTexture=null;
+        Object.DestroyImmediate(backdrop.gameObject);
+        Object.DestroyImmediate(skyCamera.gameObject);
+        Object.DestroyImmediate(sky);
+        Object.DestroyImmediate(grade);
+        RenderTexture.ReleaseTemporary(source);
+        RenderTexture.ReleaseTemporary(graded);
+        reminder.SetActive(false);
+        Invoke("DrawSkyGift",2f);
+        Invoke("DrawSwitchHud",new SheepRound());
+        arena.Round.Force(Polarity.Catch);
+    }
+
     static void Replay(string code,int w,int h)
     {
         prefix=$"{code}-{w}x{h}";
@@ -157,10 +276,26 @@ public static class GameGiftScreens
         Set("score",view.count);
         Set("countFont",font);
         Set("gameplay",game);
+        Invoke("BuildLikeBox");
+        var reward=(Text)typeof(SheepHud).GetField("likeBoxLabel",Private).GetValue(model);
+        reward.gameObject.SetActive(true);
+        reward.rectTransform.anchorMin=reward.rectTransform.anchorMax=reward.rectTransform.pivot=Vector2.one*.5f;
+        reward.rectTransform.anchoredPosition=Vector2.zero;
+        reward.rectTransform.sizeDelta=new Vector2(335,32);
+        reward.rectTransform.localScale=Vector3.one*.8f;
+        reward.font=font;
+        reward.resizeTextForBestFit=true;
+        foreach(var key in new[]{"Banana Peel","Star Accelerator"})
+        {
+            reward.text=(string)Lang.GetMethod("T",Static).Invoke(null,new object[]{key});
+            Check(reward.gameObject,"like-"+key,save);
+        }
+        reward.gameObject.SetActive(false);
         Set("sideLabel",label);
         view.ConfigureFlockGoal();
         Set("pkBar",view.bar);
         Invoke("BuildSwitchHud");
+        Invoke("BuildSkyGift");
         var phase=new SheepRound();
         phase.TryStart(0);
         foreach(var side in new[]{Polarity.Catch,Polarity.Chase})
@@ -173,9 +308,28 @@ public static class GameGiftScreens
             var strip=view.count.transform.parent.parent.Find("Phase reminder");
             Check(strip.gameObject,"transition-"+side,false);
         }
+        var sky=Field<RectTransform>("skyLayer");
+        for(int k=0;k<8;k++)
+        {
+            bool day=k%2==0;
+            Invoke("ShowSkyGift",day,k/2 is 0 or 2,k>=4,"Rainbow_123456789012345","","viewer");
+            Invoke("ShowSkyGift",day,k/2 is 0 or 2,k>=4,"Rainbow_123456789012345","","viewer");
+            Invoke("DrawSkyGift",.48f);
+            var card=Field<RectTransform>("skyCard");
+            var reminderRect=(RectTransform)view.count.transform.parent.parent.Find("Phase reminder");
+            if(reminderRect.InverseTransformPoint(card.TransformPoint(Vector3.up*50)).y > reminderRect.rect.yMin)
+                throw new Exception("Sky gift covers phase reminder " + prefix);
+            Check(sky.gameObject,"sky-"+k, w==1920 && code is ("zh-CN" or "ar" or "he" or "de" or "my"));
+            Invoke("DrawSkyGift",2f);
+        }
         game.transform.Find("Day cycle").gameObject.SetActive(false);
         view.count.transform.parent.parent.Find("Phase reminder").gameObject.SetActive(false);
         Invoke("DrawSwitchHud",new SheepRound());
+        Invoke("BuildSpectacleToast");
+        Invoke("ShowSpectacleToast",13,"Mia_直播_Test");
+        var rainToast = Field<Text>("spectacleToast");
+        Check(rainToast.gameObject,"bomb-rain-warning",save);
+        rainToast.gameObject.SetActive(false);
         Invoke("BuildReceiptDocks",view);
         if(code=="zh-CN" && (w==1920 || w==1080))
         {
@@ -195,11 +349,59 @@ public static class GameGiftScreens
             model.ReceiveLiveGift("GiantStomp",1,"Mia",null,"a",paid:true);
             model.ReceiveLiveGift("ClawMachine",1,"Mia",null,"a",paid:true);
             Invoke("RefreshGiftRanks",true);
+            const int expectedSpend = 10 + 3*1000 + 3*1 + 2*20 + 2*20 + 199 + 2*3000 + 500;
             if(view.rows[0].Amount!=3229 || view.rows[3].Amount!=3219 ||
-                arena.Gifts.TotalCoins!=8812 || arena.Gifts.OverallTopThree().Single().Contribution!=8812)
-                throw new Exception("Mixed gift ranks failed");
+                arena.Gifts.TotalCoins!=expectedSpend || arena.Gifts.OverallTopThree().Single().Contribution!=expectedSpend)
+                throw new Exception($"Mixed gift ranks failed: {view.rows[0].Amount}, {view.rows[3].Amount}, {arena.Gifts.TotalCoins}");
             Check(board,"gift-ranks",true);
             arena.Gifts.Reset();
+            var clock = game.transform.Find("Day cycle").gameObject;
+            clock.SetActive(true);
+            if(w==1920 && Environment.GetEnvironmentVariable("RECORD_SKY_GIFTS")=="1")
+                RecordSkyGifts(arena,clock,view.count.transform.parent.parent.Find("Phase reminder").gameObject);
+            var phases = new ToyGiftQueue();
+            void SendPhase(string command)
+            {
+                if (!phases.Enqueue(command, 1) || phases.Dispatch(1, slot => Invoke("Schedule", slot, "Mia", "", "test")) != 1)
+                    throw new Exception("Phase dispatch failed " + command);
+            }
+            foreach (string command in new[] { "EnterDay", "EnterNight", "EnterNight", "EnterDay" })
+            {
+                var expected = command == "EnterDay" ? Polarity.Catch : Polarity.Chase;
+                var before = arena.Round.Side;
+                arena.Round.Tick(before == expected ? SheepRound.PhaseSeconds - 2 : 10);
+                SendPhase(command);
+                if (arena.Round.RenewalAge!=0 || arena.Round.RenewalSide!=expected || !Field<Image>("skyRipple").isActiveAndEnabled)
+                    throw new Exception("Missing or wrong sky gift effect " + command);
+                if (before != expected)
+                {
+                    if (arena.Round.Side != before || arena.Round.SwitchRemaining != SheepRound.WarningSeconds)
+                        throw new Exception("Missing phase countdown " + command);
+                    arena.Round.Tick(1);
+                    float expectedNight=before==Polarity.Catch ? 1f/SheepRound.WarningSeconds : 1-1f/SheepRound.WarningSeconds;
+                    if(!Mathf.Approximately(arena.Round.NightProgress, expectedNight))
+                        throw new Exception("Wrong sky transition " + command);
+                    SendPhase(command);
+                    if (arena.Round.RenewalAge!=1 || arena.Round.RenewalSide!=expected)
+                        throw new Exception("Repeated gift restarted the sweep " + command);
+                    if (arena.Round.Side != before || arena.Round.SwitchRemaining != SheepRound.WarningSeconds - 1)
+                        throw new Exception("Repeated gift changed countdown " + command);
+                    Invoke("DrawPhaseClock", arena.Round);
+                    Invoke("DrawSwitchHud", arena.Round);
+                    var reminder = view.count.transform.parent.parent.Find("Phase reminder").gameObject;
+                    reminder.SetActive(true);
+                    Check(reminder, "countdown-" + command, save);
+                    Check(Field<RectTransform>("switchRoot").gameObject, "seconds-" + command, false);
+                    reminder.SetActive(false);
+                    arena.Round.Tick(SheepRound.WarningSeconds - 1);
+                }
+                if (arena.Round.Side != expected || arena.Round.PhaseRemaining != SheepRound.PhaseSeconds || arena.Round.SwitchRemaining != 0)
+                    throw new Exception("Phase gift failed " + command);
+                Invoke("DrawPhaseClock", arena.Round);
+                Invoke("DrawSwitchHud", arena.Round);
+                Check(clock, "gift-" + command, save);
+            }
+            clock.SetActive(false);
             Invoke("RefreshGiftRanks",true);
             Invoke("ClearReceipts");
             Invoke("BuildSlotMachines");
@@ -511,8 +713,9 @@ public static class GameGiftScreens
             Invoke("ClearReceipts");
             Invoke("QueueReceipt",slot,3,"Mia","single");
             Invoke("DispatchReceipt",slot,1);
-            if(slot is not (2 or 5 or 6 or 11 or 12 or 20)) Invoke("AdvanceReceipt",slot,1);
+            if(slot is not (2 or 5 or 6 or 11 or 12 or 20 or 27 or 28 or 29)) Invoke("AdvanceReceipt",slot,1);
             Invoke("RefreshReceipts",slot==13?9f:0f);
+            if (slot == 2) Check(board,"named-wolf",save);
             if(slot is 14 or 21 or 23 or 24 or 25) continue; // Checked with active models above.
             if(cards.Append(Field<SheepHud.Receipt>("rocketReceipt")).Count(c=>c.root.gameObject.activeSelf && c.gift.text.Contains("×1/3"))!=1)
                 throw new Exception("Missing or duplicate playback for "+ToyGiftQueue.Effects[slot]);
@@ -669,6 +872,26 @@ public static class GameGiftScreens
         log.WriteLine("Day/night, slot reversal, negative flock, overflow and victory passed");
     }
 
+    public static void RunCreator()
+    {
+        if(!Application.isBatchMode) throw new Exception("Batch mode required");
+        Directory.CreateDirectory(Dir);
+        EditorSceneManager.OpenScene("Assets/_Project/Scenes/ToyDash_Playtest.unity");
+        camera=new GameObject("Camera").AddComponent<Camera>();
+        camera.clearFlags=CameraClearFlags.SolidColor;
+        camera.backgroundColor=new Color32(40,80,91,255);
+        CheckCreator();
+        Debug.Log("Creator sheep and wolf checks passed");
+    }
+
+    static void CheckCreator()
+    {
+        Language("Initialize","zh-CN");
+        var creator = new GameObject("Creator checks");
+        try { creator.AddComponent<SheepArena>().LabCheckCreator(camera, Dir); }
+        finally { Object.DestroyImmediate(creator); }
+    }
+
     public static void Run()
     {
         if(!Application.isBatchMode) throw new Exception("Batch mode required");
@@ -679,6 +902,12 @@ public static class GameGiftScreens
         camera.backgroundColor=new Color32(40,80,91,255);
         using var writer=new StreamWriter(Dir+"checks.txt");
         log=writer;
+        CheckCreator();
+        log.WriteLine("Creator portrait, nickname and restoration passed");
+        var courier = new GameObject("Courier checks");
+        try { courier.AddComponent<SheepArena>().LabCheckCouriers(camera, Dir); }
+        finally { Object.DestroyImmediate(courier); }
+        log.WriteLine("Courier arrivals and counts passed");
         var probe = new GameObject("Flock intro checks");
         probe.SetActive(false);
         try { probe.AddComponent<SheepHud>().LabCheckFlockIntros(); }
@@ -689,7 +918,7 @@ public static class GameGiftScreens
         clawProbe.SetActive(false);
         var clawArena = clawProbe.AddComponent<SheepArena>();
         clawArena.LabCheckNaming();
-        log.WriteLine("Named sheep passed: 1/5/10/30 tiers, batch parity, separate expiry, 50 slots, oldest replacement and renewal");
+        log.WriteLine("Named wolf: empty flock, dodge, recoil and six bites across both phases passed. Legacy naming: 1/5/10/30 tiers, batch parity, separate expiry, 50 slots, oldest replacement and renewal");
         var clawTarget = typeof(SheepArena).GetMethod("ClawTarget",Private);
         int Grab(int total,int locked,bool gold,int room=4000) =>
             (int)clawTarget.Invoke(clawArena,new object[]{total,locked,gold,room});
@@ -755,12 +984,15 @@ public static class GameGiftScreens
         }
         log.WriteLine("Parcel scoring passed: both modes, empty/partial/full, overflow and duplicate after switch");
         var codes=Resources.Load<TextAsset>("GameLanguages").text.Split('\n')[0].Trim().Split('\t');
+        if (Environment.GetEnvironmentVariable("RECORD_SKY_GIFTS")=="1")
+            codes=codes.OrderByDescending(code=>code=="zh-CN").ToArray();
         foreach(var (w,h) in new[]{(1920,1080),(960,540),(1024,768),(2560,1080),(1080,1920),(1366,768),(2560,1440)})
         {
             var target=new RenderTexture(w,h,24);
             camera.targetTexture=target;
             frame=new Texture2D(w,h,TextureFormat.RGB24,false);
             CheckPreyClone(w,h);
+            CheckWakeRain(w,h);
             foreach(var code in codes)
             {
                 Language("Initialize",code);

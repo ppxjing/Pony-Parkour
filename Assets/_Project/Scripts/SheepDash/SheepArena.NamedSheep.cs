@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.AI;
+using UnityEngine.UI;
 
 namespace ToyDash
 {
@@ -8,6 +8,15 @@ namespace ToyDash
     {
         private sealed partial class Sheep
         {
+            internal long BitesLeft;
+            internal float Recoil, PursuitTime, Strike, Flank;
+            internal Vector3 Launch, ExitDirection, Aim;
+            internal RectTransform Plate;
+            internal Image Rim;
+            internal Image[] Gems;
+            internal Transform Diadem;
+            internal RawImage Face;
+            internal Text Caption;
             internal Transform NameTag;
             internal int DisplayedCount;
             internal float LastCombo, LastStep;
@@ -110,8 +119,7 @@ namespace ToyDash
 
         internal void ResetNamedSheep(bool clearQueue = true)
         {
-            foreach (var sheep in namedSheep) ClearNaming(sheep);
-            namedSheep.Clear();
+            while (namedSheep.Count > 0) RemoveGiftWolf(namedSheep[^1]);
             if (!clearQueue) return;
             namingQueue.Clear();
             lastQueuedName = null;
@@ -195,91 +203,205 @@ namespace ToyDash
             return namedSheep.Count == NamedLimit ? namedSheep[0] : null;
         }
 
+        private const int BitesPerWolf = 3;
+
+        private void RemoveGiftWolf(Sheep wolf)
+        {
+            if (wolf.Plate) Destroy(wolf.Plate.gameObject);
+            ClearNaming(wolf);
+            Destroy(wolf.Visual.gameObject);
+            namedSheep.Remove(wolf);
+        }
+
         private void TickNamedSheep()
         {
-            for (int i = 0; i < namedSheep.Count; i++)
-            {
-                var previous = namedSheep[i];
-                if (NamingExpired(previous, Time.deltaTime))
-                {
-                    namedSheep.RemoveAt(i--);
-                    ClearNaming(previous);
-                    continue;
-                }
-                if (previous.NameTag) continue;
-                // A gameplay removal keeps the identity without replaying the gift.
-                var next = ExistingNamingSheep();
-                if (next == null) continue;
-                next.Portrait = previous.Portrait;
-                previous.Portrait = null;
-                next.NamedCount = previous.NamedCount;
-                next.NameSeconds = previous.NameSeconds;
-                next.BoostSeconds = previous.BoostSeconds;
-                next.DisplayedCount = next.NamedCount;
-                next.Badge = previous.Badge;
-                AssignName(next, new NamingRequest { Viewer = previous.Viewer, Nickname = previous.Nickname,
-                    Avatar = previous.AvatarUrl });
-                next.Agent.autoTraverseOffMeshLink = !next.Boosted;
-                DressViewerSheep(next, ComboTier(next.NamedCount));
-                namedSheep[i] = next;
-            }
+            if (!view || Round.Status != RoundStatus.Playing) return;
+            // Keep pending gifts and remaining bites until control returns.
+            if (creatorActive && Round.Side == Polarity.Chase) return;
             for (int i = 0; i < NamingBudget && namingQueue.Count > 0; i++)
             {
                 var request = namingQueue.Peek();
-                var sheep = NamingSlot(request.Viewer);
-                if (sheep != null)
+                var wolf = NamingSlot(request.Viewer);
+                if (wolf != null && wolf.Viewer != request.Viewer) break;
+                namingQueue.Dequeue();
+                if (namingQueue.Count == 0) lastQueuedName = null;
+                if (wolf == null)
                 {
-                    if (!sheep.NameTag) break;
-                    namedSheep.Remove(sheep);
-                    if (sheep.Viewer != request.Viewer) ClearNaming(sheep);
+                    if (!wolfMesh) LoadWolf();
+                    var root = new GameObject("Named Wolf", typeof(MeshFilter), typeof(MeshRenderer));
+                    root.transform.SetParent(transform, false);
+                    root.transform.localScale = Vector3.one * 3.22f;
+                    float flank = namedSheep.Count % 2 == 0 ? -1 : 1;
+                    root.transform.position = player.FootPosition + ViewForward() * 6f
+                        + Vector3.Cross(Vector3.up, ViewForward()) * (flank * 1.9f);
+                    root.GetComponent<MeshFilter>().sharedMesh = wolfMesh;
+                    wolf = new Sheep { Visual = root.transform, Wolf = root.GetComponent<MeshRenderer>(), Pursuing = true, Flank = flank };
+                    wolf.Wolf.sharedMaterial = wolfMaterial;
+                    AssignName(wolf, request);
+                    DressGiftWolf(wolf);
+                    namedSheep.Add(wolf);
+                    GiftCue(2);
+                }
+                wolf.NamedCount += request.Count;
+                wolf.Badge = "×" + wolf.NamedCount;
+                wolf.BitesLeft += (long)BitesPerWolf * request.Count;
+                LiveMetrics.Current?.Instant(2, request.Count);
+                NamedSheepApplied += request.Count;
+            }
+            for (int i = namedSheep.Count - 1; i >= 0; i--)
+                ChaseBall(namedSheep[i], Time.deltaTime);
+        }
+
+        private void DressGiftWolf(Sheep wolf)
+        {
+            if (!fineryMaterial) fineryMaterial = new Material(Resources.Load<Shader>("ToyDash/EnamelFinery"));
+            AddFinery(wolf.NameTag,5);
+            wolf.Diadem = AddFinery(wolf.NameTag,6);
+            wolf.Diadem.localScale = Vector3.one*.53f;
+            EnsureInk();
+            var tail = new GameObject("Velvet wake").transform;
+            tail.SetParent(wolf.Visual,false);
+            tail.localPosition = new Vector3(0,.28f,-.28f);
+            var trail = wolf.Trail = tail.gameObject.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = emberInk;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.time = .19f;
+            trail.minVertexDistance = .035f;
+            trail.widthMultiplier = .32f;
+            trail.widthCurve = AnimationCurve.EaseInOut(0,1,1,0);
+            trail.startColor = new Color(1,.79f,.23f,.92f);
+            trail.endColor = new Color(1,.08f,.04f,0);
+        }
+
+        private static readonly int SponsorGlow = Shader.PropertyToID("_SponsorGlow");
+        private MaterialPropertyBlock wolfHighlight;
+        const float WolfRetreat = .64f;
+        const float WolfWindup = .24f;
+        const float WolfLeap = .26f;
+
+        private void ChaseBall(Sheep wolf, float dt)
+        {
+            var tr = wolf.Visual;
+            bool hasBall = Round.SheepCount > 0 && ball && ball.gameObject.activeInHierarchy;
+            var feet = player.FootPosition;
+            var target = hasBall ? ball.position : feet;
+            target.y = feet.y;
+            var forward = ViewForward();
+            var side = Vector3.Cross(Vector3.up, forward).normalized * wolf.Flank;
+            var offset = Vector3.ProjectOnPlane(tr.position - target, Vector3.up);
+            var outward = offset.sqrMagnitude > .001f ? offset.normalized : side;
+            float reach = (hasBall ? 1.32f + Mathf.Sqrt(Mathf.Max(0, radius*radius -
+                Mathf.Pow(ball.position.y - feet.y - .5f, 2))) : 1.04f + playerCapsule.bounds.extents.x);
+            var previous = tr.position;
+            float speed = 0, pitch = 0, squash = 0;
+            if (wolf.Recoil > 0)
+            {
+                wolf.Recoil = Mathf.Max(0, wolf.Recoil - dt);
+                float t = 1 - wolf.Recoil / WolfRetreat;
+                // Pause on contact, then spring back along a curved path to a clear flank.
+                float u = Mathf.InverseLerp(.19f, 1, t);
+                var away = (wolf.ExitDirection + forward * .62f + side * .3f).normalized;
+                tr.position = wolf.Launch + away * (2.18f * u * (2-u))
+                    + Vector3.up * (.46f * 4*u*(1-u)) + forward * (.65f * Mathf.Sin(u*Mathf.PI));
+                pitch = 19 * (1 - Mathf.SmoothStep(0,1,u*3)) - 14 * Mathf.Sin(2 * Mathf.PI * u);
+                if (wolf.BitesLeft == 0)
+                {
+                    tr.localScale = Vector3.one * (3.22f * (1 - Mathf.SmoothStep(0,1,Mathf.InverseLerp(.6f,1,t))));
+                    if (wolf.Recoil <= 0) { RemoveGiftWolf(wolf); return; }
+                }
+            }
+            else
+            {
+                wolf.PursuitTime += dt;
+                if (wolf.Strike <= 0)
+                {
+                    var staging = target + (side + forward * 1.04f).normalized * (reach + 1.4f);
+                    speed = Mathf.Max(9f, 10f * player.ArenaSpeedScale) + wolf.PursuitTime * 9;
+                    tr.position = Vector3.MoveTowards(tr.position, staging, speed*dt);
+                    if ((tr.position-staging).sqrMagnitude < .16f || wolf.PursuitTime > 1.2f)
+                    {
+                        wolf.Strike = WolfWindup + WolfLeap;
+                        wolf.Launch = tr.position;
+                        // Turn inward as the wolf jumps so the bite reads in profile.
+                        wolf.ExitDirection = (side + forward * .34f).normalized;
+                        wolf.Aim = target + wolf.ExitDirection * reach;
+                    }
                 }
                 else
                 {
-                    if (!view) break;
-                    sheep = FindNamingSheep();
-                    if (sheep == null) break;
+                    wolf.Strike = Mathf.Max(0, wolf.Strike - dt);
+                    if (wolf.Strike > WolfLeap)
+                    {
+                        squash = Mathf.Sin(Mathf.PI * (wolf.Strike-WolfLeap)/WolfWindup);
+                        tr.position = wolf.Launch + wolf.ExitDirection * (.34f * squash);
+                        pitch = 10 * squash;
+                    }
+                    else
+                    {
+                        float t = 1 - wolf.Strike/WolfLeap;
+                        // Keep tracking through the leap. Only the last few frames commit to a point.
+                        if (t < .82f || wolf.Strike == 0 && wolf.PursuitTime > 1.6f)
+                            wolf.Aim = target + wolf.ExitDirection * reach;
+                        tr.position = Vector3.Lerp(wolf.Launch, wolf.Aim, t) + Vector3.up * (1.65f*t*(1-t));
+                        pitch = Mathf.Lerp(-13, 19, Mathf.SmoothStep(0,1,t));
+                        speed = 7;
+                        if (wolf.Strike == 0)
+                        {
+                            var gap = tr.position - target;
+                            float miss = Mathf.Max(0, gap.magnitude - reach - .32f);
+                            if (TryWolfBite(wolf, Round, miss*miss))
+                            {
+                                wolf.Launch = tr.position;
+                                wolf.ExitDirection = gap.sqrMagnitude > .01f ? gap.normalized : outward;
+                                player.PushFromWolf(-wolf.ExitDirection);
+                                wolf.Flank *= -1;
+                                LastDamage = 1;
+                                if (hasBall) SpawnFlockDrops(1);
+                                var hit = tr.position - wolf.ExitDirection * 1.39f + Vector3.up * .34f;
+                                ShowWolfBite(hit, sponsored: true);
+                                EmitActionBurst(hit, new Color(1,.66f,.16f), 10, Vector3.up, .13f, .29f);
+                            }
+                        }
+                    }
                 }
-
-                namingQueue.Dequeue();
-                if (namingQueue.Count == 0) lastQueuedName = null;
-                namedSheep.Add(sheep);
-                if (!sheep.NameTag)
-                {
-                    GiftCue(2);
-                    AssignName(sheep, request);
-                }
-                ExtendName(sheep, request.Count);
             }
-            foreach (var sheep in namedSheep) if (sheep.NameTag) UpdateNamedLook(sheep);
+            var face = Vector3.ProjectOnPlane(target - tr.position, Vector3.up);
+            if (speed > 0 && wolf.Strike == 0 && wolf.Recoil <= 0)
+                face = Vector3.ProjectOnPlane(tr.position-previous, Vector3.up);
+            if (face.sqrMagnitude > .001f)
+                tr.rotation = Quaternion.RotateTowards(tr.rotation, Quaternion.LookRotation(face) * Quaternion.Euler(pitch,0,0), 830f*dt);
+            if (wolf.BitesLeft > 0) tr.localScale = new Vector3(1,1-.18f*squash,1+.06f*squash)*3.22f;
+            wolfHighlight ??= new MaterialPropertyBlock();
+            // The running loop starts suspended. Settle on a planted stride before springing.
+            Vector4 pose = AnimateGiftWolf(wolf, speed, dt);
+            if (wolf.Strike > WolfLeap || wolf.Recoil > 0)
+                pose.x = pose.y = WolfFrame(Running, wolfClips[Running].duration*.31f);
+            wolfHighlight.SetVector(WolfPoseId, pose);
+            float cycle = (pose.x-wolfClips[Running].first)/wolfClips[Running].count;
+            float snapTime = 1 - pose.w;
+            float snap = (.35f + .65f * Mathf.SmoothStep(0,1,snapTime/.18f))
+                * (1 - Mathf.SmoothStep(0,1,(snapTime-.2f)/.8f));
+            wolf.Diadem.localPosition = new Vector3(0,.318f+.032f*Mathf.Cos((cycle+.1f)*Mathf.PI*2),.195f+.095f*snap);
+            wolf.Diadem.localRotation = Quaternion.Euler(-9,0,-7);
+            wolf.Trail.emitting = speed > 0 || wolf.Recoil > .25f;
+            wolf.Trail.widthMultiplier = wolf.Strike > 0 ? .46f : .22f;
+            wolfHighlight.SetFloat(SponsorGlow, .54f + squash * .4f + wolf.WolfImpact);
+            wolf.Wolf.SetPropertyBlock(wolfHighlight);
+            UpdateWolfPlate(wolf);
         }
 
-        private Sheep FindNamingSheep()
+        private static bool TryWolfBite(Sheep wolf, SheepRound round, float distanceSquared)
         {
-            if ((Round.Side != Polarity.Chase || flock.Count < Round.ChaseCapacity) &&
-                TryFindNamedSpawn(out var position))
-                return CreateSheep(position);
-
-            return ExistingNamingSheep();
-        }
-
-        private Sheep ExistingNamingSheep()
-        {
-            // Use an existing sheep when the camera is crowded or the chase flock is full.
-            Sheep nearest = null;
-            float best = float.PositiveInfinity;
-            foreach (var sheep in flock)
-            {
-                if (sheep.NameTag || sheep.Follows || sheep == king || sheep.Trap != null ||
-                    sheep.HammerReserved || sheep.StarReserved || sheep.MagnetPull || sheep.BubbleBouncing ||
-                    sheep.JumpDuration > 0 || !sheep.Visual.gameObject.activeSelf || driftingFlock.ContainsKey(sheep) ||
-                    clawLocks.Contains(sheep) || !sheep.Agent.isOnNavMesh || sheep.Agent.isOnOffMeshLink) continue;
-                float distance = (sheep.Agent.transform.position - player.FootPosition).sqrMagnitude;
-                if (!OnScreenAny(sheep, out _)) distance += 10000f;
-                if (distance >= best) continue;
-                best = distance;
-                nearest = sheep;
-            }
-            return nearest;
+            if (distanceSquared > .04f || wolf.Recoil > 0 || wolf.BitesLeft <= 0)
+                return false;
+            int before = round.SheepCount;
+            round.PenalizeGiftHit();
+            if (round.SheepCount == before) return false;
+            wolf.BitesLeft--;
+            wolf.Recoil = WolfRetreat;
+            wolf.PursuitTime = 0;
+            wolf.WolfImpact = .36f;
+            return true;
         }
 
         private void AssignName(Sheep sheep, NamingRequest request)
@@ -295,56 +417,6 @@ namespace ToyDash
                 StartCoroutine(LoadNamedPortrait(sheep, tag, request.Avatar));
         }
 
-        private bool TryFindNamedSpawn(out Vector3 position)
-        {
-            position = default;
-            var feet = player.FootPosition;
-            var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
-            var forward = ViewForward();
-            for (int i = 0; i < 16; i++)
-            {
-                var direction = Quaternion.AngleAxis(Random.Range(-43f, 43f), Vector3.up) * forward;
-                var candidate = feet + direction * Random.Range(5f, 9f);
-                if (!NavMesh.SamplePosition(candidate, out var hit, 1.5f, filter) ||
-                    OnStationTop(hit.position) || SpawnClearance(hit.position, feet) < .8f || !VisibleNamingSite(hit.position)) continue;
-                position = hit.position;
-                return true;
-            }
-            return false;
-        }
-
-        private bool VisibleNamingSite(Vector3 feet)
-        {
-            // Test the enlarged silhouette, including the space above the head for its badge.
-            var origin = view.transform.position;
-            var right = view.transform.right;
-            float scale = NamedScale * (Round.Enraged ? 1.2f : 1f);
-            for (int row = 0; row < 3; row++)
-            for (int column = -1; column <= 1; column++)
-            {
-                var sample = feet + scale * (Vector3.up * (.08f + .18f * row) + right * (.18f * column));
-                var vp = view.WorldToViewportPoint(sample);
-                if (vp.z <= view.nearClipPlane || vp.z >= view.farClipPlane ||
-                    vp.x < .04f || vp.x > .96f || vp.y < .05f || vp.y > .91f ||
-                    Physics.Linecast(origin, sample, view.cullingMask, QueryTriggerInteraction.Ignore))
-                    return false;
-            }
-            var badge = view.WorldToViewportPoint(feet + Vector3.up * (1f + scale * .5f));
-            if (badge.y > .88f || badge.z <= view.nearClipPlane) return false;
-
-            // NavMesh agents can lack colliders, especially when several gifts arrive in one frame.
-            var center = feet + Vector3.up * (.25f * scale);
-            foreach (var other in namedSheep)
-            {
-                if (!other.NameTag) continue;
-                var offset = other.Agent.transform.position + Vector3.up * (.25f * scale) - origin;
-                var ray = center - origin;
-                float t = Mathf.Clamp01(Vector3.Dot(offset, ray) / ray.sqrMagnitude);
-                if ((offset - ray * t).sqrMagnitude < 1.44f) return false;
-            }
-            return true;
-        }
-
         private System.Collections.IEnumerator LoadNamedPortrait(Sheep sheep, Transform tag, string url)
         {
             using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url, true);
@@ -353,26 +425,109 @@ namespace ToyDash
             sheep.Portrait = UnityEngine.Networking.DownloadHandlerTexture.GetContent(request);
         }
 
-        // Project the visible model, not the navigation pivot. Close followers can fill the
-        // viewport even when the top of the fleece is beyond the camera's upper edge.
-        private Vector3 NamedBadgeAnchor(Sheep sheep, float bubbleHeight)
-        {
-            var bounds = sheep.Model ? sheep.Model.bounds :
-                new Bounds(sheep.Visual.TransformPoint(Vector3.up * .25f), sheep.Visual.lossyScale * .5f);
-            var center = view.WorldToScreenPoint(bounds.center);
-            if (center.z <= view.nearClipPlane) return center;
-
-            var top = view.WorldToScreenPoint(bounds.center + Vector3.up * bounds.extents.y);
-            float rise = top.z > view.nearClipPlane ? Mathf.Max(0, top.y - center.y) : 0f;
-            // Small sheep get the pointer at their head. On a close-up keep it on the fleece.
-            float y = center.y + rise - Mathf.Max(0, rise - bubbleHeight) * .28f;
-            float ceiling = view.pixelHeight - bubbleHeight;
-            if (y > ceiling && center.y - rise <= ceiling) y = ceiling;
-            return new Vector3(center.x, y, center.z);
-        }
-
-        private const float NamedBadgeScale = .60f;
         private Canvas namedBubbleCanvas;
+        private Sprite wolfPill;
+
+        private void UpdateWolfPlate(Sheep wolf)
+        {
+            if (!namedBubbleCanvas) namedBubbleCanvas = GameObject.Find("Toy Dash Canvas")?.GetComponent<Canvas>();
+            if (!namedBubbleCanvas) return;
+            if (!wolf.Plate)
+            {
+                if (!wolfPill)
+                {
+                    var tex = new Texture2D(48,48,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
+                    for (int row=0;row<48;row++)
+                    for (int col=0;col<48;col++)
+                        tex.SetPixel(col,row,new Color(1,1,1,Mathf.Clamp01(24-Vector2.Distance(new Vector2(col,row),new Vector2(23.5f,23.5f)))));
+                    tex.Apply(false,true);
+                    wolfPill = Sprite.Create(tex,new Rect(0,0,48,48),Vector2.one*.5f,100,0,SpriteMeshType.FullRect,Vector4.one*23);
+                }
+                RectTransform Part(string name, Transform parent, float width, float height, float x)
+                {
+                    var rt = (RectTransform)new GameObject(name,typeof(RectTransform)).transform;
+                    rt.SetParent(parent,false);
+                    rt.sizeDelta = new Vector2(width,height);
+                    rt.anchoredPosition = new Vector2(x,0);
+                    return rt;
+                }
+                Image Pill(RectTransform rt, Color color)
+                {
+                    var image = rt.gameObject.AddComponent<Image>();
+                    image.raycastTarget = false;
+                    image.sprite = wolfPill;
+                    image.type = Image.Type.Sliced;
+                    image.color = color;
+                    return image;
+                }
+                if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
+                wolf.Plate = Part("Wolf sponsor", namedBubbleCanvas.transform,232,54,0);
+                wolf.Rim = Pill(wolf.Plate,new Color32(255,197,68,255));
+                Pill(Part("Ink",wolf.Plate,226,48,0),new Color32(40,21,54,247));
+                var mask = Part("Portrait",wolf.Plate,42,42,-88);
+                Pill(mask,Color.white);
+                mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+                wolf.Face = Part("Avatar",mask,42,42,0).gameObject.AddComponent<RawImage>();
+                wolf.Face.raycastTarget = false;
+                wolf.Caption = Part("Sponsor",wolf.Plate,166,44,22).gameObject.AddComponent<Text>();
+                wolf.Caption.font = GameLanguage.Font;
+                wolf.Caption.fontStyle = FontStyle.Bold;
+                wolf.Gems = new Image[BitesPerWolf];
+                for (int i=0;i<BitesPerWolf;i++)
+                {
+                    var socket = Part("Bite",wolf.Plate,17,17,(i-1)*25);
+                    socket.anchoredPosition += Vector2.down*27;
+                    socket.localRotation = Quaternion.Euler(0,0,45);
+                    var gemBack = socket.gameObject.AddComponent<Image>();
+                    gemBack.raycastTarget = false;
+                    gemBack.color = new Color32(38,15,50,255);
+                    var bezel = Part("Bezel",socket,13,13,0).gameObject.AddComponent<Image>();
+                    bezel.color = new Color32(255,197,71,255);
+                    bezel.raycastTarget = false;
+                    wolf.Gems[i] = Part("Jewel",socket,9,9,0).gameObject.AddComponent<Image>();
+                    wolf.Gems[i].raycastTarget = false;
+                }
+                wolf.Caption.fontSize = 26;
+                wolf.Caption.resizeTextForBestFit = true;
+                wolf.Caption.resizeTextMinSize = 13;
+                wolf.Caption.resizeTextMaxSize = 26;
+                wolf.Caption.supportRichText = false;
+                wolf.Caption.alignment = TextAnchor.MiddleCenter;
+                wolf.Caption.raycastTarget = false;
+            }
+            wolf.Face.texture = wolf.Portrait ? wolf.Portrait : defaultViewerPortrait;
+            if (wolf.DisplayedCount != wolf.NamedCount)
+            {
+                wolf.DisplayedCount = wolf.NamedCount;
+                wolf.Caption.text = string.IsNullOrEmpty(wolf.Nickname) ? wolf.Badge : wolf.Nickname + "  " + wolf.Badge;
+            }
+            long lit = wolf.BitesLeft == 0 ? 0 : (wolf.BitesLeft-1)%BitesPerWolf+1;
+            for (int i=0;i<wolf.Gems.Length;i++)
+                wolf.Gems[i].color = i<lit ? new Color32(255,51,75,255) : new Color32(49,26,66,255);
+            float pulse = Mathf.Clamp01(wolf.WolfImpact/.36f);
+            var tier = ComboTier(wolf.NamedCount);
+            Color rim = tier == 0 ? new Color32(255,199,75,255) : ComboColors[tier];
+            wolf.Rim.color = Color.Lerp(rim,Color.white,pulse);
+            var canvas = (RectTransform)namedBubbleCanvas.transform;
+            var pos = view.WorldToViewportPoint(wolf.Visual.position + Vector3.up * 1.42f);
+            if (pos.z < 0) { pos.x = 1-pos.x; pos.y = 0; }
+            float fade = wolf.BitesLeft == 0 ? Mathf.SmoothStep(0,1,wolf.Recoil/.24f) : 1;
+            float scale = Mathf.Clamp(canvas.rect.height/1240f,.64f,.91f)*(1+.10f*pulse)*fade;
+            wolf.Plate.localScale = Vector3.one*scale;
+            float inset = Mathf.Min(.45f, 120f * scale / Mathf.Max(1,canvas.rect.width));
+            float edge = Mathf.Max(.36f, inset);
+            var anchor = new Vector2(Mathf.Clamp(pos.x,edge,1-edge), Mathf.Clamp(pos.y+.064f,.18f,.72f));
+            foreach (var other in namedSheep)
+            {
+                if (other == wolf) break;
+                if (!other.Plate) continue;
+                var diff = (other.Plate.anchorMin - anchor) * canvas.rect.size;
+                if (Mathf.Abs(diff.x) < 236*scale && Mathf.Abs(diff.y) < 73*scale)
+                    anchor.y = Mathf.Max(.1f, other.Plate.anchorMin.y - 75*scale/Mathf.Max(1,canvas.rect.height));
+            }
+            wolf.Plate.anchorMin = wolf.Plate.anchorMax = anchor;
+            wolf.Plate.anchoredPosition = Vector2.zero;
+        }
 
         private void OnGUI()
         {
@@ -381,68 +536,10 @@ namespace ToyDash
             DrawToyStation();
             DrawDanceHint();
             DrawClawHud();
+            DrawGiftPortraits();
+            DrawCourierFaces();
             DrawVacuumHud();
             DrawParcelHint();
-            if (VacuumActive || !view || namedSheep.Count == 0) return;
-            if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
-            Vector2 center = new Vector2(Screen.width, Screen.height) * .5f;
-            if (!namedBubbleCanvas)
-                namedBubbleCanvas = GameObject.Find("Toy Dash Canvas")?.GetComponent<Canvas>();
-            if (!namedBubbleCanvas) return;
-            // SheepEmoji atlas cells are 96px square, including transparent margins.
-            float unit = NamedBadgeScale * SheepEmojiSize * namedBubbleCanvas.scaleFactor / 96f;
-            float size = 56f * unit;
-            var half = Vector2.one * (37f * unit);
-            float tail = 18f * unit;
-            var skin = MamaBubbleTexture();
-            foreach (var sheep in namedSheep)
-            {
-                if (!sheep.Agent || !sheep.NameTag) continue;
-                var screen = NamedBadgeAnchor(sheep, 106f * unit);
-                Vector2 target = new Vector2(screen.x, Screen.height - screen.y);
-                Vector2 dir = target - center;
-                bool outside = screen.z <= 0 || Mathf.Abs(dir.x) > center.x || Mathf.Abs(dir.y) > center.y;
-                if (screen.z <= 0) dir = -dir;
-                if (dir.sqrMagnitude < .001f) dir = Vector2.down;
-                Vector2 bodyCenter = target - Vector2.up * (half.y + tail);
-                if (outside)
-                {
-                    var limit = center - half - Vector2.one * (tail + 3);
-                    float ratio = Mathf.Max(Mathf.Abs(dir.x) / Mathf.Max(1, limit.x),
-                        Mathf.Abs(dir.y) / Mathf.Max(1, limit.y));
-                    bodyCenter = center + dir / ratio;
-                }
-                bodyCenter.x = Mathf.Clamp(bodyCenter.x, 48f * unit, Screen.width - 48f * unit);
-                bodyCenter.y = Mathf.Clamp(bodyCenter.y, 48f * unit, Screen.height - 48f * unit);
-                var body = new Rect(bodyCenter - half, half * 2);
-                // Draw the original bubble tail independently so it can point toward any screen edge.
-                Vector2 aim = (outside ? dir : target - bodyCenter).normalized;
-                if (aim == Vector2.zero) aim = Vector2.up;
-                float distance = 1f / Mathf.Max(Mathf.Abs(aim.x) / half.x, Mathf.Abs(aim.y) / half.y);
-                var basePoint = bodyCenter + aim * (distance - 2);
-                var matrix = GUI.matrix;
-                GUIUtility.RotateAroundPivot(Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg - 90f, basePoint);
-                GUI.DrawTextureWithTexCoords(new Rect(basePoint.x-tail, basePoint.y-2, tail*2, tail+2),
-                    skin, new Rect(.38f, 0, .24f, 32f/132f));
-                GUI.matrix = matrix;
-                var portrait = new Rect(body.center.x - size * .5f, body.center.y - size * .5f, size, size);
-                DrawNamedBadge(sheep, portrait, unit);
-            }
-        }
-
-        private void ExtendName(Sheep sheep, int count)
-        {
-            if (!sheep.Boosted)
-            {
-                sheep.NextPathUpdate = 0;
-                sheep.Agent.autoTraverseOffMeshLink = sheep.Follows;
-            }
-            RenewNaming(sheep, count);
-            if (sheep.Follows) followerOrderDirty = true;
-            LiveMetrics.Current?.Instant(2, count);
-            NamedSheepApplied += count;
-
         }
     }
 }
-

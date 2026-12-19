@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Networking;
 
 namespace ToyDash
 {
@@ -14,7 +15,7 @@ namespace ToyDash
         private bool TryBananaLanding(out Vector3 ground)
         {
             Vector3 feet = player.FootPosition;
-            Vector3 forward = Vector3.ProjectOnPlane(player.GiftFacing * Vector3.forward, Vector3.up).normalized;
+            Vector3 forward = ViewForward();
             Vector3 target = feet + forward * 4f;
             // A ray starting off the baked surface can report a hit at the player's feet.
             if (NavMesh.SamplePosition(feet, out var source, 1.5f, NavMesh.AllAreas) &&
@@ -27,11 +28,20 @@ namespace ToyDash
 
             // NavMesh suggests a spot. Only a physics hit can support the peel.
             // Over a gap, shorten the throw until there is solid ground.
-            for (int i = 0; i <= 4; i++)
-                if (TryGroundBelow(Vector3.Lerp(target, feet, i * .25f), out ground))
+            for (int i = 0; i < 4; i++)
+                if (TryGroundBelow(Vector3.Lerp(target, feet, i * .25f), out ground) &&
+                    BananaInView(ground))
                     return true;
             ground = default;
             return false;
+        }
+
+        private bool BananaInView(Vector3 ground)
+        {
+            if (!view) return true;
+            var point = view.WorldToViewportPoint(ground);
+            return point.z > view.nearClipPlane && point.z < view.farClipPlane &&
+                   point.x > .05f && point.x < .95f && point.y > .05f && point.y < .95f;
         }
 
         private Vector3 SpreadBananaLanding(Vector3 target, float width)
@@ -59,74 +69,135 @@ namespace ToyDash
                 }
                 if (occupied) continue;
                 if (i == 0) return target;
-                if (TryGroundBelow(point, out var floor) && Mathf.Abs(floor.y - target.y) < .3f)
+                if (TryGroundBelow(point, out var floor) && Mathf.Abs(floor.y - target.y) < .3f &&
+                    BananaInView(floor))
                     return floor;
             }
             return target;
         }
 
-        internal void DropBanana()
+        private const int PeelsPerGift = 3;
+        private const float PeelLifetime = 60f;
+        private sealed class GiftPortrait
+        {
+            internal readonly List<Transform> Targets = new(PeelsPerGift);
+            internal Texture2D Portrait;
+            internal bool IsBanana;
+        }
+
+        private readonly List<GiftPortrait> giftPortraits = new();
+
+        private void ClearBananaPortraits()
+        {
+            foreach (var gift in giftPortraits)
+                if (gift.Portrait) Destroy(gift.Portrait);
+            giftPortraits.Clear();
+        }
+
+        private IEnumerator LoadGiftPortrait(GiftPortrait gift, string url)
+        {
+            using var request = UnityWebRequestTexture.GetTexture(url, true);
+            request.timeout = 10;
+            yield return request.SendWebRequest();
+            if (giftPortraits.Contains(gift) && request.result == UnityWebRequest.Result.Success)
+                gift.Portrait = DownloadHandlerTexture.GetContent(request);
+        }
+
+        private void DrawGiftPortraits()
+        {
+            if (!view || giftPortraits.Count == 0 || Event.current.type != EventType.Repaint) return;
+            if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
+            float maxSize = Mathf.Clamp(Screen.height * .044f, 24f, 72f);
+            // Project a 0.25-unit portrait with the same perspective as the peel.
+            float projectedDiameter = .25f * view.pixelHeight * .5f * view.projectionMatrix.m11;
+            foreach (var gift in giftPortraits)
+            {
+                var face = gift.Portrait ? gift.Portrait : defaultViewerPortrait;
+                if (!face) continue;
+                foreach (var peel in gift.Targets)
+                {
+                    if (!peel) continue;
+                    var point = view.WorldToScreenPoint(peel.position + Vector3.up * .65f);
+                    if (point.z <= view.nearClipPlane || point.z >= view.farClipPlane) continue;
+                    float size = gift.IsBanana ? Mathf.Min(maxSize, projectedDiameter / point.z) : maxSize;
+                    var rect = new Rect(point.x - size / 2, Screen.height - point.y - size, size, size);
+                    GUI.DrawTexture(rect, face, ScaleMode.ScaleAndCrop, true, 0, Color.white, 0, size / 2);
+                }
+            }
+        }
+
+        private GiftPortrait CreateGiftPortrait(string avatar)
+        {
+            var gift = new GiftPortrait();
+            giftPortraits.Add(gift);
+            if (System.Uri.TryCreate(avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
+                StartCoroutine(LoadGiftPortrait(gift, avatar));
+            return gift;
+        }
+
+        internal void DropBanana(string avatar)
         {
             if (!TryBananaLanding(out var target)) { LiveMetrics.Current?.Failed(ToyGiftQueue.BananaSlot); return; }
-            var root = new GameObject("Banana Peel").transform;
-            root.SetParent(transform, true);
-            var model = Instantiate(Resources.Load<GameObject>("ToyDash/BananaPeel"), root);
-            foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
-            var renderer = model.GetComponentInChildren<Renderer>();
-            if (!peelSurface)
-            {
-                peelSurface = new Material(renderer.sharedMaterial);
-                peelSurface.EnableKeyword("_EMISSION");
-                peelSurface.SetColor("_EmissionColor", new Color(.24f, .105f, .004f));
-                peelSurface.SetFloat("_GlossMapScale", .68f);
-            }
-            renderer.sharedMaterial = peelSurface;
-            float width = playerCapsule.bounds.size.x * 5f;
-            target = SpreadBananaLanding(target, width);
-            model.transform.localScale *= width / Mathf.Max(.01f, renderer.bounds.size.x, renderer.bounds.size.z);
-            model.transform.position += root.position - new Vector3(renderer.bounds.center.x, renderer.bounds.min.y, renderer.bounds.center.z);
-            bananaRoots.Add(root);
+            var gift = CreateGiftPortrait(avatar);
+            gift.IsBanana = true;
             LiveMetrics.Current?.Started(ToyGiftQueue.BananaSlot);
 #if UNITY_EDITOR
             LabApplied[ToyGiftQueue.BananaSlot] += 1;
 #endif
             bananaLandingUntil = Time.time + PeelFallSeconds + PeelBounceSeconds;
-            StartCoroutine(TrackBanana(root, model.transform, target, width));
+            for (int i = 0; i < PeelsPerGift; i++) SpawnPeel(gift, target);
         }
 
-        private Material bananaInk, peelSurface, peelGloss, glintInk;
-        private Mesh glintMesh;
+        private void SpawnPeel(GiftPortrait gift, Vector3 target)
+        {
+            var root = new GameObject("Banana Peel").transform;
+            root.SetParent(transform, true);
+            var model = Instantiate(Resources.Load<GameObject>("ToyDash/BananaPeel"), root);
+            foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
+            var renderer = model.GetComponentInChildren<Renderer>();
+            float width = playerCapsule.bounds.size.x * 5f;
+            target = SpreadBananaLanding(target, width);
+            model.transform.localScale *= width / Mathf.Max(.01f, renderer.bounds.size.x, renderer.bounds.size.z);
+            model.transform.position += root.position - new Vector3(renderer.bounds.center.x, renderer.bounds.min.y, renderer.bounds.center.z);
+            bananaRoots.Add(root);
+            gift.Targets.Add(root);
+            StartCoroutine(TrackBanana(gift, root, model.transform, target, width));
+        }
 
-        private Transform AddPeelGlints(Transform model)
+        private Material bananaInk, peelSurface, peelSpots, odorInk;
+        private Mesh odorMesh;
+
+        private Transform AddPeelOdor(Transform model)
         {
             var mesh = model.GetComponent<MeshFilter>().sharedMesh;
-            if (!glintMesh)
+            if (!odorMesh)
             {
-                peelGloss = new Material(Resources.Load<Shader>("ToyDash/PeelGloss"));
+                peelSurface = new Material(model.GetComponent<MeshRenderer>().sharedMaterial);
+                peelSurface.DisableKeyword("_EMISSION");
+                peelSpots = new Material(Resources.Load<Shader>("ToyDash/PeelGloss"));
                 var bounds = mesh.bounds;
                 var center = bounds.center;
-                peelGloss.SetVector("_PeelBounds", new Vector4(center.x, center.y, center.z,
+                peelSpots.SetVector("_PeelBounds", new Vector4(center.x, center.y, center.z,
                     1f / Mathf.Max(bounds.size.x, bounds.size.z)));
-                glintInk = new Material(Resources.Load<Shader>("ToyDash/PeelGlints"));
-                glintMesh = BuildGlintMesh(mesh);
+                odorInk = new Material(Resources.Load<Shader>("ToyDash/PeelGlints"));
+                odorMesh = BuildOdorMesh(mesh);
             }
-            model.GetComponent<MeshRenderer>().sharedMaterials = new[] { peelSurface, peelGloss };
-            var glints = new GameObject("Peel highlights", typeof(MeshFilter), typeof(MeshRenderer));
-            glints.transform.SetParent(model, false);
-            glints.GetComponent<MeshFilter>().sharedMesh = glintMesh;
-            var renderer = glints.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = glintInk;
+            model.GetComponent<MeshRenderer>().sharedMaterials = new[] { peelSurface, peelSpots };
+            var clouds = new GameObject("Peel odor", typeof(MeshFilter), typeof(MeshRenderer));
+            clouds.transform.SetParent(model, false);
+            clouds.GetComponent<MeshFilter>().sharedMesh = odorMesh;
+            var renderer = clouds.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = odorInk;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            return glints.transform;
+            return clouds.transform;
         }
 
-        // Spread the highlights over the actual peel, starting at the stem.
-        // Each quad expands in camera space, so its centre follows the squash animation.
-        private static Mesh BuildGlintMesh(Mesh peel)
+        // Five drifting clouds and three flies share a single camera-facing mesh.
+        private static Mesh BuildOdorMesh(Mesh peel)
         {
-            const int count = 7;
-            var points = peel.vertices;
+            const int count = 8;
+            var size = Mathf.Max(peel.bounds.size.x, peel.bounds.size.z);
             var vertices = new Vector3[count * 4];
             var corners = new Vector2[count * 4];
             var timing = new Vector2[count * 4];
@@ -134,21 +205,11 @@ namespace ToyDash
             for (int i = 0; i < count; i++)
             {
                 int first = 4 * i;
-                float best = float.NegativeInfinity;
-                foreach (var point in points)
-                {
-                    float score = i == 0 ? point.y : float.PositiveInfinity;
-                    for (int j = 0; j < first; j += 4)
-                        score = Mathf.Min(score, (point - vertices[j]).sqrMagnitude);
-                    if (score <= best) continue;
-                    best = score;
-                    vertices[first] = point;
-                }
                 for (int k = 0; k < 4; k++)
                 {
-                    vertices[first + k] = vertices[first];
+                    vertices[first + k] = peel.bounds.center;
                     corners[first + k] = new Vector2(k == 0 || k == 3 ? -1 : 1, k < 2 ? -1 : 1);
-                    timing[first + k] = new Vector2(i * 3f / count, i % 3 == 0 ? .31f : .22f);
+                    timing[first + k] = new Vector2(i, size);
                 }
                 int t = 6 * i;
                 indices[t] = indices[t + 3] = first;
@@ -156,8 +217,8 @@ namespace ToyDash
                 indices[t + 2] = indices[t + 4] = first + 2;
                 indices[t + 5] = first + 3;
             }
-            return new Mesh { name = "Banana glints", vertices = vertices, uv = corners,
-                uv2 = timing, triangles = indices, bounds = peel.bounds };
+            return new Mesh { name = "Banana odor", vertices = vertices, uv = corners,
+                uv2 = timing, triangles = indices, bounds = new Bounds(peel.bounds.center, Vector3.one * size * 3f) };
         }
         private AudioClip peelWhistle, peelBounce, peelChime;
         private float nextPeelWhistle;
@@ -246,15 +307,32 @@ namespace ToyDash
             }
         }
 
-        private IEnumerator TrackBanana(Transform root, Transform model, Vector3 ground, float width)
+        private void EnsurePeelSounds()
         {
-            float start = Time.time;
             if (!peelWhistle)
             {
                 peelWhistle = MakeContactSound("Peel whistle", 1050, 260, .45f);
                 peelBounce = MakeContactSound("Peel spring", 190, 1250, .34f);
                 peelChime = MakeContactSound("Dizzy stars", 1420, 1750, .21f);
             }
+        }
+
+        private void TriggerBananaSlip()
+        {
+            EnsurePeelSounds();
+            GiftRipple(player.FootPosition, new Color(1,.76f,.04f));
+            player.StepOnGiftBanana();
+            if (feedbackAudio != null) feedbackAudio.PlayOneShot(peelBounce, .36f);
+            if (bananaReaction) Destroy(bananaReaction.gameObject);
+            bananaReaction = new GameObject("Banana reaction").transform;
+            bananaReaction.SetParent(transform, true);
+            StartCoroutine(AnimateBananaReaction(bananaReaction));
+        }
+
+        private IEnumerator TrackBanana(GiftPortrait gift, Transform root, Transform model, Vector3 ground, float width)
+        {
+            float start = Time.time;
+            EnsurePeelSounds();
             if (feedbackAudio != null && start >= nextPeelWhistle)
             {
                 feedbackAudio.PlayOneShot(peelWhistle, .16f);
@@ -278,11 +356,16 @@ namespace ToyDash
                 streak.transform.localPosition = Quaternion.Euler(90, 0, 0) * PeelDirection(i / 7f) * width * .28f;
                 streak.SetPosition(1, Vector3.up * (1.4f + i % 3 * .42f));
             }
-            var shine = AddPeelGlints(model);
+            var odor = AddPeelOdor(model);
             bool landed = false;
             while (root)
             {
                 float age = Time.time - start;
+                if (age >= PeelLifetime)
+                {
+                    RemovePeel(gift, root);
+                    yield break;
+                }
                 float fall = Mathf.Clamp01(age / PeelFallSeconds);
                 if (!landed)
                 {
@@ -309,14 +392,8 @@ namespace ToyDash
                 yield return null;
             }
             if (!root) yield break;
-            GiftRipple(player.FootPosition, new Color(1,.76f,.04f));
-            player.StepOnGiftBanana();
-            if (feedbackAudio != null) feedbackAudio.PlayOneShot(peelBounce, .36f);
-            shine.gameObject.SetActive(false);
-            if (bananaReaction) Destroy(bananaReaction.gameObject);
-            bananaReaction = new GameObject("Banana reaction").transform;
-            bananaReaction.SetParent(transform, true);
-            StartCoroutine(AnimateBananaReaction(bananaReaction));
+            odor.gameObject.SetActive(false);
+            TriggerBananaSlip();
             float hit = Time.time;
             while (root)
             {
@@ -329,7 +406,17 @@ namespace ToyDash
             }
             if (!root) yield break;
             PeelDust(root.position, .08f);
-            LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot);
+            RemovePeel(gift, root);
+        }
+
+        private void RemovePeel(GiftPortrait gift, Transform root)
+        {
+            gift.Targets.Remove(root);
+            if (gift.Targets.Count == 0 && giftPortraits.Remove(gift))
+            {
+                if (gift.Portrait) Destroy(gift.Portrait);
+                LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot);
+            }
             bananaRoots.Remove(root);
             Destroy(root.gameObject);
         }

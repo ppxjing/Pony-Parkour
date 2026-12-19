@@ -149,6 +149,28 @@ namespace ToyDash
 
         public void LabCheckNaming()
         {
+            var test = new SheepRound();
+            test.TryStart(0);
+            var wolf = new Sheep { BitesLeft = 2 * BitesPerWolf };
+            var empty = new Sheep { BitesLeft = BitesPerWolf };
+            for (int i = 1; i <= BitesPerWolf; i++)
+            {
+                if (!TryWolfBite(empty, test, 0) || test.SheepCount != -i)
+                    throw new InvalidOperationException("Empty flock bite");
+                empty.Recoil = 0;
+            }
+            test.LabSetSheep(10);
+            for (int i = 0; i < 6; i++)
+            {
+                test.LabSetDarkness(i < 3 ? 0 : SheepRound.MeterMax);
+                if (TryWolfBite(wolf, test, 4) || !TryWolfBite(wolf, test, 0) ||
+                    TryWolfBite(wolf, test, 0) || test.SheepCount != 9 - i)
+                    throw new InvalidOperationException("Named wolf contact or recovery");
+                wolf.Recoil = 0;
+            }
+            if (TryWolfBite(wolf, test, 0) || wolf.BitesLeft != 0)
+                throw new InvalidOperationException("Named wolf combo budget");
+
             foreach (var (count, boost, name) in new[] {
                 (1,15f,60f), (4,30f,105f), (5,40f,150f), (9,60f,210f),
                 (10,75f,240f), (29,150f,525f), (30,150f,float.PositiveInfinity) })
@@ -188,6 +210,16 @@ namespace ToyDash
 
         public int LabFootScoreDelta { get; private set; }
         public int LabFollowers => followers;
+        public float LabHeroSize { get; private set; } = 1f;
+        public float LabSheepSize { get; private set; } = 1f;
+
+        public void LabSetSizes(float hero, float sheep)
+        {
+            LabSheepSize = sheep;
+            if (hero == LabHeroSize || !player || !player.RocketVisuals) return;
+            player.LabResizeVisuals(hero / LabHeroSize);
+            LabHeroSize = hero;
+        }
         public int LabTotal => flock.Count;
         public int LabAttackers => flock.FindAll(s => s.CloseAttacker).Count;
         public bool LabApproach(bool royal)
@@ -314,7 +346,7 @@ namespace ToyDash
         }
         public int LabMixMask =>
             (WindStrength > 0 ? 1 : 0) | (spectacle.Exists(g => g.Slot == 17) ? 2 : 0) |
-            (parcels.Count > 0 ? 4 : 0) | (ProtectionSeconds > 0 ? 8 : 0) |
+            (parcels.Count > 0 ? 4 : 0) | (BubbleCombo > 0 ? 8 : 0) |
             (spectacle.Exists(g => g.Slot == 9) ? 16 : 0) | (spectacle.Exists(g => g.Slot == 13) ? 32 : 0) |
             (player.StarBoostActive ? 64 : 0) | (PalmsBusy ? 128 : 0) |
             ((previewPillows || Array.Exists(pillowStarted, t => t > 0)) ? 256 : 0) | (bananaRoots.Count > 0 ? 512 : 0);

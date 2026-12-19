@@ -12,7 +12,6 @@ namespace ToyDash
         private float MagnetRadius => playerCapsule.bounds.extents.x + 2f;
         private readonly Transform[] equippedPrizes = new Transform[2];
         private readonly float[] prizeUntil = new float[2];
-        private Vector3 chestLanding;
         private float chestAge;
         private readonly LineRenderer[] springSpeedLines = new LineRenderer[14];
         private float springTrailSide;
@@ -31,13 +30,13 @@ namespace ToyDash
 
         internal bool LikeChestPlaying => likeChest;
         internal string LikeChestMessage => chestAge < .85f ? "Like Mystery Box" :
-            chestPrize == 0 ? "Magnet!" : "Spring Shoes!";
+            chestPrize == 0 ? "Banana Peel" : "Star Accelerator";
 
-        internal void StartLikeChest(bool previewShoes = false, bool previewMagnet = false)
+        internal void StartLikeChest(bool previewStar = false, bool previewBanana = false)
         {
             EnsureGiftMaterials();
-            if (previewMagnet) chestPrize = 0;
-            else if (previewShoes) chestPrize = 1;
+            if (previewBanana) chestPrize = 0;
+            else if (previewStar) chestPrize = 1;
             else if (nextPairedPrize < 0)
             {
                 chestPrize = Random.Range(0, 2);
@@ -49,15 +48,47 @@ namespace ToyDash
                 nextPairedPrize = -1;
             }
             chestAge = 0;
-            Vector3 feet = player.FootPosition;
-            Vector3 ahead = feet + ViewForward() * 2.4f;
-            chestLanding = Physics.Raycast(ahead + Vector3.up * .45f, Vector3.down, out var floor, 3f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? floor.point : feet;
             likeChest = GiftRoot("Like Mystery Chest");
-            likeChest.position = chestLanding + Vector3.up * 3.5f;
+            PositionLikeChest();
             closedParcel = MakeLikeParcel("LikeParcelClosed", "Cardboard_Box_02");
             openParcel = MakeLikeParcel("LikeParcelOpen", "Cardboard_Box_01");
             openParcel.gameObject.SetActive(false);
+        }
+
+        // Follow the final camera heading and player pose, including jumps and turns.
+        private void PositionLikeChest()
+        {
+            if (!likeChest) return;
+            Vector3 forward = ViewForward();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Bounds body = playerCapsule.bounds;
+            float size = Mathf.Min(body.size.y * .5f, .5f);
+            if (view)
+            {
+                // Leave room above the open lid for the prize and its particles.
+                float depth = Mathf.Max(view.nearClipPlane, Vector3.Dot(body.center - view.transform.position, view.transform.forward));
+                float visibleHeight = 2f * (view.orthographic ? view.orthographicSize :
+                    depth * Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad));
+                size = Mathf.Min(size, visibleHeight * Mathf.Min(.205f, view.aspect * .24f));
+            }
+            Vector3 anchor = player.FootPosition + right * (body.extents.x + size * .83f)
+                + forward * (size * .45f) + Vector3.up * (size * .12f);
+            float fall = Mathf.Clamp01(chestAge / .64f);
+            likeChest.localScale = Vector3.one * size;
+            likeChest.SetPositionAndRotation(anchor + Vector3.up * (size * 1.15f * (1f - fall * fall)),
+                Quaternion.LookRotation(-forward));
+            if (likeSparklePlane && view) likeSparklePlane.rotation = view.transform.rotation;
+            if (!revealedPrize) return;
+
+            Vector3 showcase = anchor + Vector3.up * (size * Mathf.SmoothStep(.55f, 1.45f, (chestAge - .85f) / .38f));
+            float travel = Mathf.SmoothStep(0f, 1f, (chestAge - 2f) / .48f);
+            Vector3 destination = body.center + Vector3.up * (body.extents.y + size * .16f);
+            revealedPrize.position = Vector3.Lerp(showcase, destination, travel)
+                + Vector3.up * (size * .42f * Mathf.Sin(travel * Mathf.PI));
+            float turn = 32f * Mathf.Sin(chestAge * 4f);
+            revealedPrize.rotation = Quaternion.LookRotation(forward) * Quaternion.Euler(0, turn, 0);
+            revealedPrize.localScale = Vector3.one * size * Mathf.Lerp(.52f, 1f, Mathf.Clamp01((chestAge - .85f) / .25f))
+                * Mathf.Lerp(1f, .7f, travel);
         }
 
         private Transform MakeLikeParcel(string resourceName, string modelName)
@@ -112,53 +143,25 @@ namespace ToyDash
 
             if (!likeChest) return;
             chestAge += Time.deltaTime;
-            float fall = Mathf.Clamp01(chestAge / .64f);
-            likeChest.position = chestLanding + Vector3.up * (3.5f * (1f - fall * fall));
-            likeChest.rotation = Quaternion.LookRotation(-ViewForward());
             if (chestAge < .85f) return;
             if (!revealedPrize)
             {
                 if (closedParcel) closedParcel.gameObject.SetActive(false);
                 if (openParcel) openParcel.gameObject.SetActive(true);
                 revealedPrize = MakeLikePrize(chestPrize);
-                if (chestPrize == 1) FindShoeBones();
-                BeginLikeSparkles();
+                if (chestPrize == 1) BeginLikeSparkles();
             }
-            UpdateLikeSparkles(chestAge - .85f);
+            if (chestPrize == 1) UpdateLikeSparkles(chestAge - .85f);
 
-            Vector3 showcase = chestLanding + Vector3.up * Mathf.SmoothStep(.55f, 1.65f, (chestAge - .85f) / .38f);
-            float travel = Mathf.SmoothStep(0f, 1f, (chestAge - 2f) / .48f);
-            Vector3 destination = chestPrize == 0 ? head : player.FootPosition;
-            revealedPrize.position = Vector3.Lerp(showcase, destination, travel) + Vector3.up * Mathf.Sin(travel * Mathf.PI) * .58f;
-            float turn = chestPrize == 1 ? 147f + 13f * Mathf.Sin((chestAge - .85f) * 4f) : 32f * Mathf.Sin((chestAge - .85f) * 4f);
-            if (chestPrize == 0) UpdatePoleArc(revealedPrize);
-            revealedPrize.rotation = Quaternion.LookRotation(ViewForward()) * Quaternion.Euler(0, turn, 0);
-            revealedPrize.localScale = Vector3.one * Mathf.Lerp(.52f, 1f, Mathf.Clamp01((chestAge - .85f) / .25f)) *
-                Mathf.Lerp(1f, .7f, travel);
-            if (chestPrize == 1)
-            {
-                revealedPrize.localScale *= Mathf.Lerp(1.48f, 1.12f, travel);
-                revealedPrize.position += Vector3.up * (.14f * (1f - travel));
-                FitSpringShoes(revealedPrize, travel);
-            }
             if (chestAge < 2.48f) return;
-
-            if (equippedPrizes[chestPrize]) Destroy(equippedPrizes[chestPrize].gameObject);
-            equippedPrizes[chestPrize] = revealedPrize;
+            Destroy(revealedPrize.gameObject);
             revealedPrize = null;
-            if (chestPrize == 0)
-            {
-                magnetStarted = Time.time;
-                prizeUntil[0] = magnetUntil = Mathf.Max(Time.time, magnetUntil) + 6f;
-            }
+            if (chestPrize == 0) TriggerBananaSlip();
             else
             {
-                prizeUntil[1] = player.ExtendSpringShoes(8f);
-                for (int index = 0; index < springTrails.Length; index++)
-                    springTrails[index] = equippedPrizes[1].GetChild(index).GetComponentInChildren<TrailRenderer>();
+                starVfx ??= new StarGiftVfx(transform);
+                BeginStarBoost(playerCapsule.bounds, fromChest: true);
             }
-            if (chestPrize == 0) magnetHit = Time.time;
-            else PlaySpringPulse(.24f);
             Destroy(likeChest.gameObject);
             likeChest = null;
         }
@@ -238,7 +241,7 @@ namespace ToyDash
             likeSparkles.SetTriangles(sparkleIndices, 0);
         }
 
-        // Triangle fans for the soft flash, four-point glints and curved hearts.
+        // Triangle fans for the soft flash, four-point clouds and curved hearts.
         private void AddSparkle(Vector2 center, float radius, float tilt, Color color, SparkleShape shape)
         {
             int segments = shape == SparkleShape.Heart ? 32 : shape == SparkleShape.Star ? 8 : 24;
@@ -267,22 +270,17 @@ namespace ToyDash
 
         private Transform MakeLikePrize(int prize)
         {
-            var model = GiftRoot(prize == 0 ? "Like Prize Magnet" : "Like Prize Spring Shoes");
+            var model = GiftRoot(prize == 0 ? "Like Prize Banana" : "Like Prize Star");
             if (prize == 0)
             {
-                BuildMagnet(model);
+                var peel = Instantiate(Resources.Load<GameObject>("ToyDash/BananaPeel"), model);
+                foreach (var collider in peel.GetComponentsInChildren<Collider>()) collider.enabled = false;
+                var renderer = peel.GetComponentInChildren<Renderer>();
+                peel.transform.localScale *= 1.2f / Mathf.Max(.01f, renderer.bounds.size.x, renderer.bounds.size.z);
+                peel.transform.position += model.position - renderer.bounds.center;
+                AddPeelOdor(peel.transform);
             }
-            else
-            {
-                EnsureSpringAssets();
-                foreach (float x in new[] { -.16f, .16f })
-                {
-                    var shoe = new GameObject(x < 0 ? "Left Spring Shoe" : "Right Spring Shoe").transform;
-                    shoe.SetParent(model, false);
-                    shoe.localPosition = Vector3.right * x;
-                    BuildSpringShoe(shoe);
-                }
-            }
+            else if (!TryAddStarModel(model, player.GetInstanceID())) AddFlatStar(model.gameObject);
             return model;
         }
 

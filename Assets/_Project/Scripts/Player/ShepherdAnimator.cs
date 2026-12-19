@@ -135,7 +135,7 @@ namespace Adventure.Player
 
             int state;
             float playSpeed = 1f;
-            if (RidingVacuum || motor.BananaAirborne || FlockPose) state = IdleState;
+            if (motor.WatchingCreator || RidingVacuum || motor.BananaAirborne || FlockPose) state = IdleState;
             else if (motor.Swimming)
             {
                 state = IdleState;
@@ -162,7 +162,7 @@ namespace Adventure.Player
                 playSpeed = Mathf.Clamp(speed / Mathf.Max(.1f, motor.MoveSpeed) * 1.5f, .7f, 1.7f);
             }
 
-            if (Dancing && state == IdleState && !RidingVacuum && !motor.BananaAirborne && !motor.Swimming)
+            if (!motor.WatchingCreator && Dancing && state == IdleState && !RidingVacuum && !motor.BananaAirborne && !motor.Swimming)
             {
                 var clip = animator.GetCurrentAnimatorStateInfo(0);
                 if (clip.shortNameHash == DanceStates[danceIndex] && !animator.IsInTransition(0) &&
@@ -175,10 +175,21 @@ namespace Adventure.Player
             PlayMotion(state, playSpeed);
         }
 
+        internal void LookAtCreator()
+        {
+            if (spine) spine.Rotate(yawSource.right,-10,Space.World);
+            if (head) head.Rotate(yawSource.right,-24,Space.World);
+        }
+
         internal bool PushingFlock { get; set; }
 
         private void LateUpdate()
         {
+            if (motor && motor.WatchingCreator)
+            {
+                if (Time.deltaTime > 0 && animator && animator.enabled) LookAtCreator();
+                return;
+            }
             if (RidingVacuum && animator && animator.enabled)
             {
                 float angle = VacuumWin ? 135 : 46;
@@ -187,6 +198,11 @@ namespace Adventure.Player
                 return;
             }
             if (!motor || !motor.enabled || !animator || !animator.enabled || !hips || Time.deltaTime <= 0) return;
+            if (motor.BlastPhase < 1f)
+            {
+                PoseBombBlast(motor.BlastPhase);
+                return;
+            }
             if (motor.TrainFlip < 1f || motor.BananaAirborne || motor.BananaSlowRemaining > 0f)
             {
                 PoseAirFlip();
@@ -240,6 +256,26 @@ namespace Adventure.Player
             float kick = Mathf.Sin(stroke * 2) * 18f * swimBlend;
             if (leftLeg) leftLeg.Rotate(axis, kick, Space.World);
             if (rightLeg) rightLeg.Rotate(axis, -kick, Space.World);
+        }
+
+        private void PoseBombBlast(float phase)
+        {
+            // Splay on launch, tumble off-axis, then open up before landing.
+            float weight = Mathf.SmoothStep(0, 1, phase * 12) * Mathf.SmoothStep(0, 1, (1 - phase) * 8);
+            float kick = Mathf.Sin(phase * 8 * Mathf.PI) * weight;
+            float tuck = Mathf.Sin(phase * Mathf.PI);
+            Vector3 axis = yawSource.right;
+            hips.Rotate(axis, -720f * Mathf.SmoothStep(0, 1, phase), Space.World);
+            hips.Rotate(yawSource.forward, 38f * tuck + 9f * kick, Space.World);
+            axis = hips.right;
+            if (spine) spine.Rotate(axis, 24f * tuck, Space.World);
+            if (head) head.Rotate(axis, -18f * weight + 12f * kick, Space.World);
+            if (leftLeg) leftLeg.Rotate(axis, -52f * tuck + 48f * kick, Space.World);
+            if (rightLeg) rightLeg.Rotate(axis, -52f * tuck - 48f * kick, Space.World);
+            if (leftShin) leftShin.Rotate(axis, 60f * weight - 40f * kick, Space.World);
+            if (rightShin) rightShin.Rotate(axis, 60f * weight + 40f * kick, Space.World);
+            if (leftArm) leftArm.Rotate(hips.forward, -105f * weight - 38f * kick, Space.World);
+            if (rightArm) rightArm.Rotate(hips.forward, 105f * weight - 38f * kick, Space.World);
         }
 
         private void PoseAirFlip()

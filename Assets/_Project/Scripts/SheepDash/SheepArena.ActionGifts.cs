@@ -53,9 +53,10 @@ namespace ToyDash
         internal bool IsActionGift(int slot) => slot is HammerSlot or StarSlot or PillowSlot or TornadoSlot or HairDryerSlot;
         internal long ActionGiftDone(int slot) => actionDone[slot];
 
-        internal bool QueueActionGift(int slot)
+        internal bool QueueActionGift(int slot, string avatar = null)
         {
             if (!IsActionGift(slot)) return false;
+            if (slot == StarSlot) courierQueue.AddLast(avatar);
             actionWaiting[slot]++;
             return true;
         }
@@ -67,10 +68,11 @@ namespace ToyDash
             StopFlockPose();
             ResetPalms(resetCounts);
             if (resetCounts) carryBoost = 0;
-            if (!resetCounts) actionWaiting[StarSlot] += fallingStars.Count;
+            ClearCouriers(resetCounts);
             ClearPlayerStar(true);
             foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);
             bananaRoots.Clear();
+            ClearBananaPortraits();
             bananaLandingUntil = 0;
             if (bananaReaction) Destroy(bananaReaction.gameObject);
             if (resetCounts)
@@ -114,6 +116,8 @@ namespace ToyDash
         private sealed class PalmHand
         {
             public Transform Root, Flash;
+            public string Avatar;
+            public GiftPortrait Badge;
             public Renderer Ink;
             public Vector3 Direction;
             public float Side, Size;
@@ -130,12 +134,12 @@ namespace ToyDash
         private readonly List<PalmStrike> palmStrikes = new();
         private MaterialPropertyBlock palmProperties;
         private Material glovePaint, palmInk;
-        private int pendingPalms;
-        private float nextPalm, lastPalmSide, palmBaseY, lastPalmHit = float.NegativeInfinity;
+        private readonly List<string> pendingPalms = new();
+        private float nextPalm, lastPalmSide, lastPalmHit = float.NegativeInfinity;
         private const float PalmContact = .45f;
-        private bool PalmsBusy => pendingPalms > 0 || palmStrikes.Count > 0;
+        private bool PalmsBusy => pendingPalms.Count > 0 || palmStrikes.Count > 0;
 
-        internal void BeginPalm() => pendingPalms++;
+        internal void BeginPalm(string avatar) => pendingPalms.Add(avatar);
 
         private PalmHand MakeHand(float side)
         {
@@ -145,24 +149,33 @@ namespace ToyDash
             var glove = Instantiate(Resources.Load<GameObject>("ToyDash/StarGlove"), root);
             glove.transform.localRotation = Quaternion.Euler(0, 90, 0);
             glove.GetComponentInChildren<Renderer>().sharedMaterial = glovePaint;
-            var flash = DeliveryQuad(transform, palmInk, "Palm brush and glints");
-            return new PalmHand { Root = root, Flash = flash, Ink = flash.GetComponent<Renderer>(),
+            var flash = DeliveryQuad(transform, palmInk, "Palm brush and clouds");
+            var avatar = pendingPalms[0];
+            pendingPalms.RemoveAt(0);
+            var badge = CreateGiftPortrait(avatar);
+            badge.Targets.Add(root);
+            return new PalmHand { Avatar = avatar, Badge = badge, Root = root, Flash = flash, Ink = flash.GetComponent<Renderer>(),
                 Side = side, Direction = Vector3.Cross(Vector3.up, ViewForward()).normalized * side };
         }
 
-        private static void RemoveHand(PalmHand hand)
+        private void RemoveHand(PalmHand hand)
         {
             if (hand == null) return;
+            giftPortraits.Remove(hand.Badge);
+            if (hand.Badge.Portrait) Destroy(hand.Badge.Portrait);
             if (hand.Root) Destroy(hand.Root.gameObject);
             if (hand.Flash) Destroy(hand.Flash.gameObject);
         }
 
         private void ResetPalms(bool resetCounts)
         {
-            if (resetCounts) pendingPalms = 0;
+            if (resetCounts) pendingPalms.Clear();
             foreach (var strike in palmStrikes)
             {
-                if (!resetCounts && !strike.Hit) pendingPalms += strike.Count;
+                if (!resetCounts && !strike.Hit) {
+                    pendingPalms.Add(strike.First.Avatar);
+                    if (strike.Second != null) pendingPalms.Add(strike.Second.Avatar);
+                }
                 RemoveHand(strike.First);
                 RemoveHand(strike.Second);
             }
@@ -171,32 +184,52 @@ namespace ToyDash
             lastPalmHit = float.NegativeInfinity;
         }
 
-        private void DrawHand(PalmHand hand, Vector3 feet, float age, float dt, bool hit)
+        // Positive values flatten the flock. Negative values stretch it on rebound.
+        private static readonly AnimationCurve PalmCompression = new AnimationCurve(
+            new Keyframe(0f, .42f, 15f, 15f),
+            new Keyframe(.045f, 1f),
+            new Keyframe(.085f, .96f),
+            new Keyframe(.215f, -.44f),
+            new Keyframe(.34f, .21f),
+            new Keyframe(.46f, -.09f),
+            new Keyframe(.565f, .035f),
+            new Keyframe(.68f, 0f));
+
+        private static Vector3 PalmScale(float elapsed)
+        {
+            if (elapsed < 0 || elapsed >= .68f) return Vector3.one;
+            float press = PalmCompression.Evaluate(elapsed);
+            float width = 1f + .38f * press;
+            return new Vector3(width, 1f - .74f * press, width);
+        }
+
+        private void DrawHand(PalmHand hand, float age, float dt, bool hit)
         {
             if (hand == null) return;
             float t = age - PalmContact;
             var root = hand.Root;
             if (hit)
             {
-                float fade = Mathf.Clamp01(t / .24f);
-                root.position += (hand.Direction * (3f - 7f * fade) + Vector3.up * 2f * fade) * dt;
-                root.Rotate(Vector3.forward, -dt * 135f, Space.Self);
+                float fade = Mathf.Clamp01((t - .08f) / .23f);
+                float recoil = 1f - (1f - fade) * (1f - fade);
+                var top = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
+                root.position = top + (Vector3.up * (.18f + .85f * recoil) - hand.Direction * (.42f + .32f * recoil)) * hand.Size;
+                hand.Flash.position = top - view.transform.forward * (.5f * hand.Size);
+                root.Rotate(Vector3.forward, -dt * 240f * recoil, Space.Self);
                 root.localScale = Vector3.one * (hand.Size * (1 - fade * fade));
             }
             else
             {
                 float swing = Mathf.Clamp01((age - .27f) / .18f);
                 swing *= swing;
-                float size = hand.Size = Mathf.Max(.4f, playerCapsule.bounds.size.y * .44f);
-                bool bubble = ProtectionSeconds > 0 && protectionShell;
-                Vector3 target = bubble ? playerCapsule.bounds.center : feet + Vector3.up * size;
-                float radius = bubble ? protectionShell.localScale.x * .5f : 0;
+                float size = hand.Size = Mathf.Max(.35f, radius * 1.15f);
+                var target = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
                 root.localScale = Vector3.one * (size * Mathf.SmoothStep(0, 1, age / .16f));
-                root.position = target + Vector3.up * (size * (1 - swing))
-                    - hand.Direction * (radius + size * Mathf.Lerp(1.73f, .48f, swing));
+                root.position = target + Vector3.up * (size * Mathf.Lerp(1.65f, .18f, swing))
+                    - hand.Direction * (size * Mathf.Lerp(1.35f, .42f, swing));
                 root.rotation = Quaternion.LookRotation(Vector3.Cross(hand.Direction, Vector3.up))
-                    * Quaternion.Euler(0, Mathf.Lerp(62 * hand.Side, 0, swing), Mathf.Lerp(25, -12, swing));
-                hand.Flash.position = target - hand.Direction * radius - view.transform.forward * (size * .5f);
+                    * Quaternion.Euler(0, 0, Mathf.Lerp(-30, -90, swing));
+                hand.Flash.position = target - view.transform.forward * (size * .5f);
             }
             hand.Flash.gameObject.SetActive(t >= -.205f && t < .49f);
             if (!hand.Flash.gameObject.activeSelf) return;
@@ -207,22 +240,30 @@ namespace ToyDash
             hand.Ink.SetPropertyBlock(palmProperties);
         }
 
-        private void TickPalms(Vector3 feet, float dt)
+        private void ResolvePalmContact(PalmStrike strike)
+        {
+            strike.Age = PalmContact;
+            strike.Hit = true;
+            lastPalmHit = actionTime;
+            // Both hands in a paired strike share one impact.
+            if (Round.SheepCount > 0) Round.PenalizeGiftHit();
+        }
+
+        private void TickPalms(float dt)
         {
             // Keep excess gifts in the dispatcher while impacts are blocked.
-            if (pendingPalms > 0 && actionTime >= nextPalm && palmStrikes.Count < 7 && !player.BananaAirborne)
+            if (pendingPalms.Count > 0 && actionTime >= nextPalm && palmStrikes.Count < 7 && ball && radius > 0)
             {
-                int mode = Random.Range(0, pendingPalms >= 2 ? 3 : 2);
+                int mode = Random.Range(0, pendingPalms.Count >= 2 ? 3 : 2);
                 if (lastPalmSide == 0) lastPalmSide = Random.value < .5f ? -1 : 1;
                 if (mode == 1) lastPalmSide *= -1;
                 var strike = new PalmStrike { First = MakeHand(lastPalmSide) };
                 if (mode == 2) strike.Second = MakeHand(-lastPalmSide);
-                pendingPalms -= strike.Count;
                 palmStrikes.Add(strike);
                 nextPalm = actionTime + .2f;
             }
 
-            bool waiting = false;
+
             for (int i = 0; i < palmStrikes.Count; i++)
             {
                 var strike = palmStrikes[i];
@@ -230,41 +271,16 @@ namespace ToyDash
                 strike.Age += dt;
                 if (!strike.Hit && strike.Age >= PalmContact)
                 {
-                    // Resolve both hands together so the second is never lost to cooldown.
-                    var impulse = strike.Second != null ? Vector3.up * 8f :
-                        strike.First.Direction * 4.4f + Vector3.up * 6.4f;
-                    // Sustained combos must not keep adding height every 0.2 seconds.
-                    bool newCombo = actionTime - lastPalmHit > .65f;
-                    bool high = !newCombo && feet.y > palmBaseY + 1.5f;
-                    if (high) impulse.y = strike.Second != null ? 2f : 1f;
-                    if (waiting || player.BananaAirborne ||
-                        !player.TryReceiveSheepImpact(impulse, .13f, .18f, high ? .1f : 1f))
-                    {
-                        waiting = true;
-                        strike.Age = PalmContact - .001f;
-                    }
-                    else
-                    {
-                        strike.Age = PalmContact;
-                        strike.Hit = true;
-                        if (newCombo) palmBaseY = feet.y;
-                        lastPalmHit = actionTime;
-                        if (ProtectionSeconds > 0)
-                        {
-                            dentDirection = -strike.First.Direction;
-                            dentTime = Time.time;
-                            palmDentTime = Time.time;
-                        }
-                        GiftCue(PalmSlot);
-                        GiftStarted?.Invoke(PalmSlot, strike.Count);
-                        if (orbit) orbit.ShakeForStomp();
+                    ResolvePalmContact(strike);
+                    GiftCue(PalmSlot);
+                    GiftStarted?.Invoke(PalmSlot, strike.Count);
+                    if (orbit) orbit.ShakeForStomp();
 #if UNITY_EDITOR
-                        LabApplied[PalmSlot] += strike.Count;
+                    LabApplied[PalmSlot] += strike.Count;
 #endif
-                    }
                 }
-                DrawHand(strike.First, feet, strike.Age, dt, recovering);
-                DrawHand(strike.Second, feet, strike.Age, dt, recovering);
+                DrawHand(strike.First, strike.Age, dt, recovering);
+                DrawHand(strike.Second, strike.Age, dt, recovering);
                 if (strike.Age < PalmContact + .5f) continue;
                 RemoveHand(strike.First);
                 RemoveHand(strike.Second);
@@ -276,7 +292,7 @@ namespace ToyDash
         private void TickActionGifts(Vector3 feet)
         {
             actionTime += Time.deltaTime;
-            if (PalmsBusy) TickPalms(feet, Time.deltaTime);
+            if (PalmsBusy) TickPalms(Time.deltaTime);
 
             for (int i = fallingGifts.Count - 1; i >= 0; i--)
             {
@@ -417,9 +433,7 @@ namespace ToyDash
             return true;
         }
 
-        private readonly List<(Transform visual, float landsAt, float side)> fallingStars = new();
-        private bool playerStar => fallingStars.Count > 0;
-        private float nextStarLanding, starSide, lastStarImpact;
+        private float lastStarImpact;
         private float boostEnds, boostStarted, carryBoost;
         private StarGiftVfx starVfx;
         private Material[][] starMaterials;
@@ -438,7 +452,8 @@ namespace ToyDash
 
         private void TickPlayerStar()
         {
-            if (HoldFieldStarts && !playerStar)
+            TickCouriers();
+            if (HoldFieldStarts)
             {
                 if (player.StarBoostActive)
                 {
@@ -455,58 +470,12 @@ namespace ToyDash
             }
             if (player.StarBoostActive && actionTime >= boostEnds)
             {
-                LiveMetrics.Current?.Done(StarSlot, int.MaxValue);
                 ClearPlayerStar(false);
             }
             if (player.StarBoostActive) UpdateStarSprint();
-            if (!HoldFieldStarts && actionWaiting[StarSlot] > 0)
-            {
-                // Keep the opening spin. Follow-ups enter directly into their fall.
-                bool first = !playerStar && !player.StarBoostActive;
-                if (first || actionTime + ActionGiftFallSeconds >= nextStarLanding)
-                {
-                    float landsAt = first ? actionTime + .5f + ActionGiftFallSeconds
-                        : Mathf.Max(nextStarLanding, actionTime + ActionGiftFallSeconds - Time.deltaTime);
-                    nextStarLanding = landsAt + .2f;
-                    starSide = first ? 0 : starSide > 0 ? -1 : 1;
-                    var visual = new GameObject("Gift Star").transform;
-                    visual.SetParent(player.transform, false);
-                    if (!TryAddStarModel(visual, player.GetInstanceID())) AddFlatStar(visual.gameObject);
-                    starVfx ??= new StarGiftVfx(transform);
-                    fallingStars.Add((visual, landsAt, starSide));
-                    actionWaiting[StarSlot]--;
-                }
-            }
-            for (int i = fallingStars.Count - 1; i >= 0; i--)
-            {
-                var star = fallingStars[i];
-                float remaining = star.landsAt - actionTime;
-                if (remaining > 0)
-                {
-                    AnimateStar(star.visual, remaining, star.side, i == 0);
-                    continue;
-                }
-                Destroy(star.visual.gameObject);
-                fallingStars.RemoveAt(i);
-                BeginStarBoost(playerCapsule.bounds);
-            }
         }
 
-        private void AnimateStar(Transform visual, float remaining, float side, bool leading)
-        {
-            float elapsed = ActionGiftFallSeconds - remaining + (side == 0 ? .5f : 0f);
-            float fall = Mathf.Clamp01(1f - remaining / ActionGiftFallSeconds);
-            var bounds = playerCapsule.bounds;
-            var facing = view ? view.transform.rotation : Quaternion.identity;
-            visual.position = bounds.center + Vector3.up * (bounds.extents.y + 2f * (1f - fall * fall) - .3f * fall)
-                + facing * Vector3.right * (side * 1.25f * (1f - fall * fall));
-            float pop = Mathf.SmoothStep(.12f, 1f, elapsed / .16f) + .12f * Mathf.Sin(Mathf.Clamp01(elapsed / .26f) * Mathf.PI);
-            visual.rotation = facing * Quaternion.Euler(0, Mathf.Min(elapsed, .5f) * 720f, 12f * Mathf.Sin(elapsed * 8f));
-            visual.localScale = new Vector3(1f, 1f + .55f * fall * fall, 1f) * pop;
-            if (leading) starVfx.Charge(visual.position, facing, elapsed, pop * (1f - fall));
-        }
-
-        private void BeginStarBoost(Bounds bounds, float remaining = 0)
+        private void BeginStarBoost(Bounds bounds, float remaining = 0, bool fromChest = false)
         {
             bool extending = player.StarBoostActive;
             player.StarBoostActive = true;
@@ -514,12 +483,8 @@ namespace ToyDash
             lastStarImpact = actionTime;
             boostEnds = extending ? boostEnds + 1f : actionTime + (remaining > 0 ? remaining : 1f);
             starGuardUntil = boostEnds + .5f;
-            if (remaining <= 0)
-            {
-                actionDone[StarSlot]++;
-                GiftStarted?.Invoke(StarSlot, 1);
-            }
             GiftCue(StarSlot);
+            starVfx ??= new StarGiftVfx(transform);
             starVfx.Impact(bounds);
             if (!extending && candyStar && originalMaterials != null)
             {
@@ -541,12 +506,6 @@ namespace ToyDash
 
         private void ClearPlayerStar(bool clear)
         {
-            if (clear)
-            {
-                foreach (var star in fallingStars) if (star.visual) Destroy(star.visual.gameObject);
-                fallingStars.Clear();
-                nextStarLanding = 0;
-            }
             starVfx?.Stop(clear);
             if (!player) return;
             if (player.StarBoostActive)
@@ -1462,9 +1421,9 @@ namespace ToyDash
             if (starInk) Destroy(starInk);
             if (bananaInk) Destroy(bananaInk);
             if (peelSurface) Destroy(peelSurface);
-            if (glintMesh) Destroy(glintMesh);
-            if (glintInk) Destroy(glintInk);
-            if (peelGloss) Destroy(peelGloss);
+            if (odorMesh) Destroy(odorMesh);
+            if (odorInk) Destroy(odorInk);
+            if (peelSpots) Destroy(peelSpots);
             if (puffTexture) Destroy(puffTexture);
             if (puffMaterial) Destroy(puffMaterial);
             if (peelWhistle) Destroy(peelWhistle);

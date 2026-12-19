@@ -9,8 +9,7 @@ namespace ToyDash
         {
             public MeshRenderer Wolf;
             public Vector3 WolfPosition;
-            public float GaitSpeed, WolfTime, WolfImpact, WolfBlend, LastWolfFrame;
-            public int WolfClip;
+            public float WolfTime, WolfImpact, WolfIdleTime, WolfRunWeight;
         }
 
         Mesh wolfMesh;
@@ -18,7 +17,7 @@ namespace ToyDash
         Texture2D wolfFrames;
         MaterialPropertyBlock wolfPose;
         static readonly int WolfPoseId = Shader.PropertyToID("_WolfPose");
-        const int Idle = 0, AlertIdle = 1, Sniff = 2, Running = 3, Falling = 4;
+        const int WolfIdle = 0, Running = 3; // Baked frame table indices
         [SerializeField, Range(.39f, 1f)] float wolfAvoidanceRadius = .68f;
         readonly (int first, int count, float duration)[] wolfClips = new (int, int, float)[5];
 
@@ -48,7 +47,7 @@ namespace ToyDash
             wolfFrames.LoadRawTextureData(reader.ReadBytes(width * rows * 16));
             wolfFrames.Apply(false, true);
             wolfMesh = new Mesh { name = "Night Wolf", vertices = new Vector3[width], uv2 = fur, uv = lookup, triangles = triangles };
-            wolfMesh.bounds = new Bounds(Vector3.up * .19f, new Vector3(.56f, .64f, .96f));
+            wolfMesh.bounds = new Bounds(Vector3.up * .19f, new Vector3(.56f, .84f, 1.3f));
             wolfMesh.UploadMeshData(true);
             wolfMaterial = new Material(Resources.Load<Shader>("ToyDash/NightWolfCoat")) { enableInstancing = true, mainTexture = Resources.Load<Texture2D>("ToyDash/NightWolfFur") };
             wolfMaterial.SetTexture("_Frames", wolfFrames);
@@ -60,29 +59,42 @@ namespace ToyDash
             return c.first + Mathf.Repeat(time / c.duration, 1f) * c.count;
         }
 
-        Vector4 AnimateWolf(Sheep s, float speed, bool airborne, float dt)
+        Vector4 AnimateWolf(Sheep s, float speed, float dt)
         {
-            int next = s.WolfClip;
-            if (airborne) next = Falling;
-            else if (speed > player.ArenaSpeedScale * (next == Running ? .32f : .65f)) next = Running;
-            else if (next >= Running) next = Idle;
-            else if (next == Idle && !s.Pursuing) next = Idle;
-            else if (s.WolfTime >= wolfClips[next].duration) next = next == Idle ? AlertIdle : next == AlertIdle ? Sniff : Idle;
+            float scale = player ? player.ArenaSpeedScale : 1f;
+            float pace = speed / Mathf.Max(.01f, scale);
+            float bite = Mathf.Clamp01(s.WolfImpact / .36f);
+            s.WolfImpact = Mathf.Max(0f, s.WolfImpact - dt);
 
-            if (next != s.WolfClip)
+            // The first run frame is airborne. Keep both loops alive through braking
+            // and blend into a standing pose even when contact stops the agent instantly.
+            float target = bite > 0 ? 0 : Mathf.InverseLerp(.15f, 1.55f, pace);
+            float transition = bite > 0 ? .1f : target > s.WolfRunWeight ? .14f : .19f;
+            s.WolfRunWeight = Mathf.MoveTowards(s.WolfRunWeight, target, dt / transition);
+            s.WolfIdleTime += dt;
+            if (s.WolfRunWeight > 0)
+                s.WolfTime += dt * scale * Mathf.Clamp(.55f + pace * .2f, .75f, 2.1f);
+            float idle = WolfFrame(WolfIdle, s.WolfIdleTime);
+            if (s.WolfRunWeight == 0) return new Vector4(idle, idle, 1, bite);
+            return new Vector4(WolfFrame(Running, s.WolfTime), idle,
+                Mathf.SmoothStep(0, 1, s.WolfRunWeight), bite);
+        }
+
+        Vector4 AnimateGiftWolf(Sheep s, float speed, float dt)
+        {
+            float scale = player ? player.ArenaSpeedScale : 1f;
+            // Hold the stride during the strike, including the gift wolf recoil.
+            float bite = Mathf.Clamp01(s.WolfImpact / .36f);
+            if (bite <= 0f)
             {
-                s.LastWolfFrame = WolfFrame(s.WolfClip, s.WolfTime);
-                s.WolfClip = next;
-                s.WolfTime = 0f;
-                s.WolfBlend = 0f;
+                float pace = speed / Mathf.Max(.01f, scale);
+                s.WolfTime = pace > .05f
+                    ? s.WolfTime + dt * scale * Mathf.Clamp(.95f + pace * .12f, 1.1f, 2.1f)
+                    : 0f;
             }
-            // Join the pack clock even when a runner enters mid-stride.
-            if (next == Running && s.Pursuing) s.WolfTime = actionTime * .8f * player.ArenaSpeedScale;
-            else s.WolfTime += dt * (next == Running ? .34f * player.ArenaSpeedScale : 1f);
-            s.WolfBlend = Mathf.Min(1, s.WolfBlend + dt * (next >= Running ? 10 : 6));
-            float hit = Mathf.Sin(Mathf.PI * s.WolfImpact / .36f);
+            float frame = WolfFrame(Running, s.WolfTime);
             s.WolfImpact = Mathf.Max(0, s.WolfImpact - dt);
-            return new Vector4(WolfFrame(next, s.WolfTime), s.LastWolfFrame, s.WolfBlend, hit);
+            return new Vector4(frame, frame, 1f, bite);
         }
 
         void SyncWolves()
@@ -103,23 +115,20 @@ namespace ToyDash
                     go.GetComponent<MeshFilter>().sharedMesh = wolfMesh;
                     s.Wolf = go.GetComponent<MeshRenderer>();
                     s.Wolf.sharedMaterial = wolfMaterial;
+                    s.WolfIdleTime = s.PathPhase * wolfClips[WolfIdle].duration;
+                    s.WolfTime = s.PathPhase * wolfClips[Running].duration;
                     s.WolfPosition = s.Visual.position;
-                    s.WolfTime = Mathf.Abs(go.GetInstanceID() % 500) * .01f;
-                    s.WolfBlend = 1;
                 }
                 // Keep the original skinned bounds available to targeting, names and gift effects.
                 s.Model.forceRenderingOff = night;
                 if (s.Horns) s.Horns.forceRenderingOff = night;
                 s.Wolf.enabled = night && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
-                if (!night) { s.WolfImpact = 0; s.WolfPosition = s.Visual.position; continue; }
+                if (!night) { s.WolfRunWeight = s.WolfImpact = 0; s.WolfPosition = s.Visual.position; continue; }
                 if (!s.Wolf.enabled || Round.Status == RoundStatus.Paused || Time.deltaTime <= 0) continue;
                 var pos = s.Visual.position;
                 float step = Vector3.ProjectOnPlane(pos - s.WolfPosition, Vector3.up).magnitude;
                 s.WolfPosition = pos;
-                bool airborne = s.JumpDuration > 0 || (s.Traversal && s.Traversal.IsJumping);
-                float pace = Mathf.Min(step / Time.deltaTime, s.Agent.speed);
-                s.GaitSpeed = Mathf.Lerp(s.GaitSpeed, pace, 1f - Mathf.Exp(-12f * Time.deltaTime));
-                wolfPose.SetVector(WolfPoseId, AnimateWolf(s, s.GaitSpeed, airborne, Time.deltaTime));
+                wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, Time.deltaTime));
                 s.Wolf.SetPropertyBlock(wolfPose);
             }
         }

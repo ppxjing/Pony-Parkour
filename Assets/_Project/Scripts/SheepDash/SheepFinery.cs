@@ -27,6 +27,8 @@ namespace ToyDash
             else if (tier == 1) Bell();
             else if (tier == 2) Royal();
             else if (tier == 3) Celestial();
+            else if (tier == 5) WolfMantle();
+            else if (tier == 6) Crown(Vector3.zero);
             else Orbit();
             var mesh = new Mesh { name = "Sheep finery " + tier };
             mesh.SetVertices(vertices);
@@ -130,9 +132,8 @@ namespace ToyDash
             Star(new Vector3(0,.53f,.22f),.067f,Lemon);
         }
 
-        private void Royal()
+        private void Crown(Vector3 center)
         {
-            var center = new Vector3(0,.485f,.078f);
             Bead(center+Vector3.up*.053f,new Vector3(.128f,.084f,.128f),Ruby,28);
             Surface(96,6,Gold,(u,t)=>{
                 float tip = Pow(.5f+.5f*Cos(8*Tau*u),3);
@@ -146,6 +147,45 @@ namespace ToyDash
                 Bead(center+outward*.164f+Vector3.up*.14f,Vector3.one*.019f,Lemon);
                 Bead(center+outward*.157f+Vector3.up*.06f,new Vector3(.023f,.032f,.023f),i%2==0?Ruby:Sky,6);
             }
+        }
+
+        // Pleated velvet over the shoulders, swept back clear of the hind legs.
+        private void WolfMantle()
+        {
+            Vector3 Cloth(float u,float t)
+            {
+                float x = 2*u-1;
+                float hem = t*(.43f-.072f*x*x);
+                return new Vector3(x*(.112f+.079f*t),
+                    .34f-.125f*x*x-.065f*t+.012f*Cos(6*PI*x)*t+.035f*Sin(2*PI*t),
+                    .115f-hem-.032f*Abs(x));
+            }
+            Vector2 Ripple(float u,float t) => new Vector2(0,t*t*.54f);
+            Surface(36,16,Ruby,Cloth,Ripple,(u,t)=>Color32.Lerp(Wine,Ruby,.6f+.39f*Cos(12*PI*u)));
+            void Trim(float from,float width,Color32 tint)
+            {
+                Surface(36,3,tint,(u,v)=>Cloth(u,from+width*v)+Vector3.up*.003f,
+                    (u,v)=>Ripple(u,from+width*v));
+            }
+            Trim(.94f,.06f,Gold);
+            Trim(.87f,.022f,Lemon);
+            for (int i=0;i<22;i++)
+            {
+                var r = Radial(i/22f);
+                var point = new Vector3(r.x*.106f,.264f+r.z*.082f,.115f-r.z*.016f);
+                Bead(point,Vector3.one*.033f,Cream,8);
+                if (i==5 || i==17)
+                {
+                    point.x *= 1.22f;
+                    Bead(point,Vector3.one*.033f,Gold,10);
+                    Bead(point+Vector3.right*Sign(r.x)*.02f,Vector3.one*.024f,Ruby,8);
+                }
+            }
+        }
+
+        private void Royal()
+        {
+            Crown(new Vector3(0,.485f,.078f));
             Vector3 Cape(float u,float t)
             {
                 float x=2*u-1;

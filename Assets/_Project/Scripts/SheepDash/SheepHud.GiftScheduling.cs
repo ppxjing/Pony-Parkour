@@ -9,9 +9,9 @@ namespace ToyDash
         // Reservations include gifts accepted by the HUD but not yet started by LateUpdate.
         internal bool MiniGame => usingClaw || autoEnterClaw || vacuumRoot || vacuumQueue.Count > 0;
         private bool Drying => dryerModel || actionWaiting[HairDryerSlot] > 0;
-        private bool ShieldedByBubble => ProtectionSeconds > 0 || BubbleFlightSeconds > 0 || bubbleQueue.Count > 0;
+        private bool BubbleBatchBusy => BubbleCombo > 0 || bubbleQueue.Count > 0;
         private bool OwnerBusy => giantGifts.Count > 0 || spectacle.Exists(g => g.Slot >= 18);
-        internal bool PremiumActive => usingClaw || autoEnterClaw || DiscoPlaying ||
+        internal bool PremiumActive => creatorActive || usingClaw || autoEnterClaw || DiscoPlaying ||
             (giantGifts.Count > 0 && giantGifts.Peek().Slot == 19) || spectacle.Exists(g => g.Slot == 19);
         internal bool HoldFieldStarts { get; set; }
         internal bool SettlementHudBusy { get; set; }
@@ -19,11 +19,11 @@ namespace ToyDash
             (SettlementHudBusy || MiniGame || PremiumActive || TrainsBusy ||
              (Round.SettlementRemaining == SheepRound.SettlementSeconds && FieldBusy));
         // Only running effects must finish. Queued boxes can wait indefinitely for a valid floor.
-        private bool FieldBusy => Drying || ShieldedByBubble || flockFlight > 0 ||
+        private bool FieldBusy => Drying || BubbleBatchBusy || flockFlight > 0 ||
             PalmsBusy || OwnerBusy || trainGifts.Count > 0 || spectacle.Count > 0 || parcels.Count > 0 ||
             shieldSeconds > 0 || previewPillows || Array.Exists(pillowStarted, t => t > 0) ||
             tornadoes.Count > 0 || fallingGifts.Count > 0 || player.BananaAirborne || player.IsSlipping ||
-            playerStar || LikeChestPlaying || equippedPrizes[0] || equippedPrizes[1];
+            couriers.Count > 0 || LikeChestPlaying || equippedPrizes[0] || equippedPrizes[1];
 
         internal bool TrainsBusy => trainGifts.Count > 0 || spectacle.Exists(g => g.Slot == 17);
 
@@ -33,11 +33,11 @@ namespace ToyDash
             return slot switch
             {
                 ClawSlot or WakeSlot or 19 => FieldBusy,
-                VacuumSlot => Drying || ShieldedByBubble || PalmsBusy || DiscoPlaying ||
+                VacuumSlot => Drying || BubbleBatchBusy || PalmsBusy || DiscoPlaying ||
                     OwnerBusy || TrainsBusy,
                 HairDryerSlot => Drying,
-                BubbleSlot => ShieldedByBubble || DiscoPlaying,
-                PalmSlot => pendingPalms >= 4 || OwnerBusy || DiscoPlaying,
+                BubbleSlot => BubbleBatchBusy || DiscoPlaying,
+                PalmSlot => pendingPalms.Count >= 4 || !ball || radius <= 0 || OwnerBusy || DiscoPlaying,
                 17 => TrainsBusy,
                 _ => false
             };
@@ -45,6 +45,7 @@ namespace ToyDash
 
         internal string GiftBlock(int slot)
         {
+            if (creatorActive || (slot == CreatorSlot && (MiniGame || PremiumActive || FieldBusy))) return "Field busy";
             if (ChannelOf(slot) == Channel.Control)
             {
                 if (ConflictsWithGift(slot)) return "Another control effect is active";
@@ -52,8 +53,8 @@ namespace ToyDash
             }
             return slot switch
             {
-                PalmSlot when player.BananaAirborne || !player.CanReceiveRacerImpact => "Waiting for the shepherdess to recover",
-                BananaSlot when bananaRoots.Count >= 32 => "Waiting for a banana peel to be stepped on",
+
+                BananaSlot when bananaRoots.Count + PeelsPerGift > 32 => "Waiting for a banana peel to be stepped on",
                 BananaSlot when MiniGame => "Waiting for the shepherdess to return",
                 BananaSlot when !player || !TryBananaLanding(out _) => "Waiting for a banana peel landing spot",
                 18 when DiscoPlaying || PalmsBusy || giantGifts.Count >= 4 => "Waiting for the owner to finish",
@@ -77,7 +78,7 @@ namespace ToyDash
         public int LabMaxParcels { get; private set; }
         internal void SampleConcurrency()
         {
-            LabConcurrentControls |= dryerModel && ProtectionSeconds > 0;
+            LabConcurrentControls |= dryerModel && BubbleCombo > 0;
             LabTrainFoot |= spectacle.Exists(g => g.Slot == 17) && spectacle.Exists(g => g.Slot == 19);
             LabMaxParcels = Math.Max(LabMaxParcels, parcels.Count);
         }

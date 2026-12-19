@@ -320,9 +320,9 @@ internal static class SheepLabChecks
         q.DispatchNamed(128, (_, sender, avatar) => order.Add(sender));
         Check(string.Concat(order) == "AAB" && q.Counts[25] == 3 && q.LabWaiting == 0,
             "唤醒主人连送和追加送礼逐份保留发送者");
-        Check(SheepHud.LabGiftPrice(2) == 30 && SheepHud.LabGiftPrice(3) == 30 &&
-              SheepHud.LabGiftPrice(9) == 100 && SheepHud.LabGiftPrice(13) == 299,
-            "冠名大羊、弹飞泡泡、影分身、火箭炮支援按飞书计价");
+        Check(SheepHud.LabGiftPrice(2) == 20 && SheepHud.LabGiftPrice(3) == 20 &&
+              SheepHud.LabGiftPrice(9) == 30 && SheepHud.LabGiftPrice(13) == 299,
+            "冠名大狼、送羊泡泡、影分身、火箭炮支援按飞书计价");
         log($"规则检查共 {total} 项，失败 {failed} 项");
         return failed;
     }
@@ -530,14 +530,14 @@ internal static class SheepLabChecks
 
         Require(h.ReceiveLiveGift("bounce_bubble", 1, "Bubble Tester", null), "弹飞泡泡单送接收");
         while (a.ActiveBubbleSender != "Bubble Tester") yield return "等待单送生效";
-        Require(a.BubbleFlightSeconds > 3.5f && a.BubbleFlightSeconds <= 4f && !a.LabOceanActive, "单送飞行四秒");
+        Require(a.BubbleCombo == 1 && a.BubbleFlightSeconds == 0 && a.ProtectionSeconds == 0 && !a.LabOceanActive, "单送仅泡泡羊");
         Require(h.ReceiveLiveGift("弹飞泡泡", 10, "Flight Tester", null), "十连接收");
         while (a.ActiveBubbleSender != "Flight Tester") yield return "等待十连合并生效";
-        Require(a.BubbleFlightSeconds > 9.5f && a.BubbleFlightSeconds <= 10f && a.LabOceanActive &&
-            a.ProtectionSeconds == a.BubbleFlightSeconds, "十连海洋世界、飞行和保护同步十秒");
+        Require(a.BubbleFlightSeconds == 0 && a.ProtectionSeconds == 0 && !a.LabOceanActive &&
+            a.BubbleCombo == 10, "十连泡泡羊不影响牧羊女");
         Require(h.ReceiveLiveGift("bounce_bubble", 50, "Flock Tester", null), "五十连接收");
         while (a.ActiveBubbleSender != "Flock Tester") yield return "等待大额泡泡首批生效";
-        Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds > 9.5f && a.BubbleFlightSeconds <= 10f && a.LabOceanActive, "大额泡泡首批按十连生效");
+        Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds == 0 && a.ProtectionSeconds == 0 && !a.LabOceanActive, "大额泡泡首批按十连生效");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重新生成回归测试羊群";
         while(r.Score==0)

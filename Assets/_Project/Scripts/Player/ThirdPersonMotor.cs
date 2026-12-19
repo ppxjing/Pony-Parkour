@@ -33,6 +33,8 @@ namespace Adventure.Player
         private float SpringShoeJumpHeight => jumpHeight * 4f;
         internal float SpringJumpSpeed => springJumpActive ? verticalVelocity : 0f;
         internal bool SpringJumpActive => springJumpActive;
+        internal bool JumpedThisFrame => jumpFrame == Time.frameCount;
+        private int jumpFrame = -1;
         private bool bubbleFlight;
         private const float SwimRecoilDrag = 24f;
         private const float SwimLiftDrag = 20f;
@@ -130,6 +132,26 @@ namespace Adventure.Player
         private float rollerRideTime;
         public RollingCylinderBridge StandingRoller => standingRoller;
         private Vector3 externalHorizontalVelocity;
+        private Vector3 wolfPush;
+        private float wolfPushRemaining;
+        private const float WolfPushSeconds = .18f;
+
+        internal void PushFromWolf(Vector3 direction)
+        {
+            if (!isActiveAndEnabled || !controller.enabled || footSquashed || WatchingCreator) return;
+            // Replace overlapping impulses so several gifts cannot launch the player across the map.
+            wolfPush = Vector3.ProjectOnPlane(direction, Vector3.up).normalized * .38f;
+            wolfPushRemaining = WolfPushSeconds;
+        }
+
+        private Vector3 StepWolfPush(float dt)
+        {
+            if (wolfPushRemaining <= 0) return Vector3.zero;
+            float before = wolfPushRemaining / WolfPushSeconds;
+            wolfPushRemaining = Mathf.Max(0, wolfPushRemaining - dt);
+            float after = wolfPushRemaining / WolfPushSeconds;
+            return wolfPush * (before * before - after * after);
+        }
         private float racerControlLockUntil, racerImpactCooldownUntil;
         public Vector3 PlanarVelocity => horizontalVelocity + externalHorizontalVelocity;
         public bool CanReceiveRacerImpact => isActiveAndEnabled && controller != null && controller.enabled && Time.time >= racerImpactCooldownUntil;
@@ -151,7 +173,17 @@ namespace Adventure.Player
 private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpRequested = float.NegativeInfinity;
         public bool IsGrounded => controller != null && controller.isGrounded;
         public Vector3 FootPosition => controller.bounds.center - Vector3.up * controller.bounds.extents.y;
+        internal bool WatchingCreator;
         public bool ArenaControls { get; set; }
+
+        internal void ScaleMovement(float scale)
+        {
+            moveSpeed *= scale;
+            acceleration *= scale;
+            jumpHeight *= scale;
+            gravity *= scale;
+            terminalSpeed *= scale;
+        }
         internal Vector2? TutorialMove { get; set; }
         internal bool TutorialJump { get; set; }
 
@@ -165,6 +197,13 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             { Debug.LogError("ThirdPersonMotor needs Camera Transform and Visuals references.", this); enabled = false; }
         }
         private bool footSquashed;
+#if UNITY_EDITOR
+        internal void LabResizeVisuals(float ratio)
+        {
+            visuals.localScale *= ratio;
+            if (footSquashed) beforeFootPress *= ratio;
+        }
+#endif
         private Vector3 beforeFootPress;
 
         internal void ReceiveOwnerFoot(Vector3 kick)
@@ -218,7 +257,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         private void Update()
         {
             float dt = Time.deltaTime;
-            if (dt <= 0f || footSquashed) return;
+            if (WatchingCreator || dt <= 0f || footSquashed) return;
             bool bananaAirborne = bananaSpinDuration > 0f;
             if (!bananaAirborne && !bubbleFlight) FollowSupport(dt);
             if (!isActiveAndEnabled) return;
@@ -275,6 +314,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
                         externalHorizontalVelocity += Vector3.ProjectOnPlane(standingRoller.GetTangentialVelocity(FootPosition), Vector3.up);
                     ClearSupport();
                     springJumpActive = Time.time < springShoesUntil;
+                    jumpFrame = Time.frameCount;
                     float height = springJumpActive ? SpringShoeJumpHeight : jumpHeight;
                     verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(gravity) * height);
                     jumpRequested = lastGrounded = float.NegativeInfinity;
@@ -300,7 +340,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             }
             float swimVertical = bubbleFlight ? desired.y : 0f;
             if (bubbleFlight) swimVertical = BubbleVerticalSpeed(swimVertical, dt);
-            var flags = controller.Move(aroundBall + (horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
+            var flags = controller.Move(aroundBall + StepWolfPush(dt) + (horizontalVelocity + externalHorizontalVelocity + Vector3.up * (verticalVelocity + swimVertical)) * dt);
             if (!isActiveAndEnabled) return;
             if (standingTurntable != previousTurntable) turntableRideTime = 0f;
             if (previousTurntable != null && standingTurntable == null && verticalVelocity <= 0f)
@@ -527,6 +567,22 @@ if (!isActiveAndEnabled) return;
             racerImpactCooldownUntil = Time.time + Mathf.Max(0f, cooldown);
             return true;
         }
+        private float blastStart, blastDuration;
+        internal float BlastPhase => blastDuration > 0f
+            ? Mathf.Clamp01((Time.time - blastStart) / blastDuration) : 1f;
+
+        internal bool TryReceiveBombBlast(Vector3 away)
+        {
+            const float height = 4.6f;
+            float g = Mathf.Abs(gravity);
+            float lift = Mathf.Sqrt(2f * g * height);
+            if (!TryReceiveSheepImpact(away * 7.5f + Vector3.up * lift, .38f, .55f)) return false;
+            trainSlowUntil = trainFlipDuration = 0f;
+            blastStart = Time.time;
+            blastDuration = bubbleFlight ? .95f : 1.85f * lift / g;
+            return true;
+        }
+
         internal bool BananaAirborne => bananaSpinDuration > 0f;
         internal float BananaFlip => BananaAirborne
             ? Mathf.SmoothStep(0f, 1f, (Time.time - bananaSpinStart) / bananaSpinDuration) : 0f;
@@ -669,7 +725,7 @@ if (!isActiveAndEnabled) return;
 
         private void CancelSlip()
         {
-            trainFlipDuration = trainSlowUntil = 0;
+            blastDuration = trainFlipDuration = trainSlowUntil = 0;
             if (bananaSpinDuration > 0f && visuals) visuals.rotation = bananaFacing;
             bananaSpinDuration = 0f;
             bananaUntil = 0f;
@@ -697,6 +753,7 @@ if (!isActiveAndEnabled) return;
             externalHorizontalVelocity = Vector3.zero;
             detachUntil = 0f;
             obstacleRespawnCooldownUntil = 0f;
+            wolfPushRemaining = 0f;
             racerControlLockUntil = racerImpactCooldownUntil = 0f;
             horizontalVelocity = Vector3.zero;
             verticalVelocity = 0f;
@@ -744,6 +801,7 @@ if (!isActiveAndEnabled) return;
             springJumpActive = false;
             CancelSlip();
             ResetSprint();
+            wolfPushRemaining = 0f;
             racerControlLockUntil = racerImpactCooldownUntil = 0f;
             ClearSupport();
             externalHorizontalVelocity = Vector3.zero;

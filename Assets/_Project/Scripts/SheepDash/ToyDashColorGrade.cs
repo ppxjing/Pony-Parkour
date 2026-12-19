@@ -21,7 +21,7 @@ namespace ToyDash
         {
             if (!mirror) return 0;
             float t = mirror.Age;
-            // Ease back before another close-up on overlapping gifts.
+            // Separate overlapping mirror flashes without changing the gameplay framing.
             if (previousMirrorPulse <= 0)
                 return Mathf.SmoothStep(0, 1, t / .23f) * Mathf.SmoothStep(1, 0, (t - .51f) / .85f);
             float dip = previousMirrorPulse * .65f;
@@ -52,11 +52,11 @@ namespace ToyDash
                 }
             }
             float pulse = MirrorPulse();
-            if (material) material.SetFloat("_Mirror", pulse);
+            if (material) material.SetFloat("_Mirror", pulse * .52f);
             float kick = .075f * Mathf.SmoothStep(1,0,flipAge/.34f);
-            if ((pulse <= 0 && kick <= 0) || zoomed) return;
+            if (kick <= 0 || zoomed) return;
             originalFov = lens.fieldOfView;
-            lens.fieldOfView = originalFov * (1f - Mathf.Max(.56f * pulse, kick));
+            lens.fieldOfView = originalFov * (1f - kick);
             zoomed = true;
         }
 
@@ -160,16 +160,23 @@ namespace ToyDash
         private void LateUpdate()
         {
             if (!arena) return;
-            if (material) material.SetFloat("_Vacuum",arena.VacuumActive ? 1 : 0);
+            if (material) material.SetFloat("_Vacuum",0);
             if (material) material.SetVector("_Storm",arena.StormLight);
             if (sky) sky.SetVector("_Storm",arena.StormLight);
             var round = arena.IntroRound ?? arena.Round;
             bool playing = round.Status != RoundStatus.Setup;
-            float target = playing && (round.Side == Polarity.Chase || arena.DiscoPlaying) ? 1 : 0;
+            float side = round.Side == Polarity.Chase ? 1 : 0;
+            float target = !playing ? 0 : arena.DiscoPlaying ? 1 : round.NightProgress;
             flipAge = playing && arena.isActiveAndEnabled && !arena.DiscoPlaying
-                && !arena.RocketViewActive && !arena.VacuumActive ? arena.WorldFlipAge : 2f;
-            if (material) material.SetVector("_WorldFlip", new Vector4(flipAge, target, 0, 0));
-            float next = started && flipAge >= 1.55f ? Mathf.MoveTowards(blend, target, Time.unscaledDeltaTime / .65f) : target;
+                && !arena.RocketViewActive ? arena.WorldFlipAge : 2f;
+            if (material)
+            {
+                material.SetVector("_WorldFlip", new Vector4(flipAge, side, 0, 0));
+                material.SetVector("_Renewal", new Vector4(round.RenewalAge / SheepRound.RenewalDuration,
+                    round.RenewalSide == Polarity.Chase ? 1 : 0, 0, 0));
+            }
+            float next = started && (flipAge >= 1.55f || round.SwitchRemaining > 0)
+                ? Mathf.MoveTowards(blend, target, Time.deltaTime / .65f) : target;
             started = playing;
             float night = Mathf.SmoothStep(0, 1, next);
             // Restore the camera sky even if the role hasn't changed since a material reset.

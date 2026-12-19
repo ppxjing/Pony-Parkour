@@ -1,5 +1,5 @@
 using UnityEngine;
-using UnityEngine.AI;
+
 using static ToyDash.ToyGiftQueue;
 
 namespace ToyDash
@@ -21,7 +21,7 @@ namespace ToyDash
         private float DryerSign => dryerDirection < 2 ? 1f : -1f;
         private Vector3 WindAxisVector => WindAxis == 0 ? Vector3.right : Vector3.forward;
         private Vector3 DryerTiltAxis => Vector3.Cross(WindAxisVector * DryerSign, Vector3.up);
-        private bool dryerHit, checkedLanding;
+        private int dryerBudget, dryerWave, dryerLost;
         private float dryerScreenSide;
         private Quaternion dryerLean = Quaternion.identity;
         private float WindStrength => dryerModel ? Mathf.SmoothStep(0,1,(dryerAge-DryerStart)/.18f) *
@@ -52,7 +52,7 @@ namespace ToyDash
             if (!carriedDryerAge.HasValue) dryerDirection = (dryerDirection + 1) % 4;
             carriedDryerAge = null;
             dryerPulse = 0;
-            dryerHit = checkedLanding = false;
+            if (dryerAge == 0) dryerBudget = dryerWave = dryerLost = 0;
             dryerModel = GiftRoot("Giant hair dryer");
             var body = Instantiate(Resources.Load<GameObject>("ToyDash/SalonDryer"), dryerModel, false).transform;
             dryerOutlet = body.Find("Outlet");
@@ -94,7 +94,13 @@ namespace ToyDash
                 carriedDryerAge = dryerAge;
                 actionWaiting[HairDryerSlot]++;
             }
-            if (dryerModel) Destroy(dryerModel.gameObject);
+            if (dryerModel)
+            {
+                // Restore hidden shell members too, including sheep removed by the final gust.
+                for (int i=0; i<wool.Length; i++)
+                    if (wool[i]) wool[i].localRotation = Quaternion.Inverse(inversePose[i]);
+                Destroy(dryerModel.gameObject);
+            }
             dryerModel = null;
             dryerSound = null;
             if (player && player.GiftVisuals)
@@ -123,12 +129,12 @@ namespace ToyDash
             if (active > 0)
             {
                 if (previous < DryerStart && orbit) orbit.ShakeForStomp();
-                PushDryerTargets(active);
+                ScatterFlock(previous, wind, active);
             }
             if (dryerAge >= DryerExit)
             {
                 ClearDryer();
-                LiveMetrics.Current?.Done(HairDryerSlot);
+                LiveMetrics.Current?.Done(HairDryerSlot, points: -dryerLost);
                 actionDone[HairDryerSlot]++;
                 return;
             }
@@ -160,12 +166,14 @@ namespace ToyDash
             // Keep the body inside the HUD margins even at the shortest camera distance.
             bool vertical = WindAxis == 2;
             float travel = .025f*recoil + .38f*(arrive+leave);
-            float x = vertical ? .57f : .5f + dryerScreenSide * (.29f + travel);
-            float y = (vertical ? .50f + dryerScreenSide*(.245f+travel) : .63f + .38f*(arrive+leave))
+            if (!vertical && dryerScreenSide < 0) travel += .12f*(arrive+leave);
+            float x = vertical ? .57f : .5f + dryerScreenSide * ((dryerScreenSide < 0 ? .18f : .29f) + travel);
+            float y = (vertical ? .50f + dryerScreenSide*(.245f+travel) : .39f + .62f*(arrive+leave))
                 + .009f*Mathf.Sin(6*dryerAge);
             float depth = Mathf.Clamp(view.WorldToViewportPoint(player.FootPosition).z*.7f, 1f, 10f);
             float halfHeight = Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f);
             float scalePerMeter = halfHeight*Mathf.Min(.098f, .067f*view.aspect);
+            if (!vertical && dryerScreenSide < 0) scalePerMeter *= .76f;
             // Test the whole silhouette, including the lower grip, against scenery.
             Ray ray = view.ViewportPointToRay(new Vector3(x,y,0));
             float radius = scalePerMeter*depth*4.4f;
@@ -180,7 +188,7 @@ namespace ToyDash
             dryerModel.position = view.ViewportToWorldPoint(new Vector3(x,y,depth));
             Vector3 aim = vertical
                 ? -view.transform.up*dryerScreenSide - view.transform.right*.21f + view.transform.forward*.28f
-                : -view.transform.right*dryerScreenSide - view.transform.up*.2f + view.transform.forward*.16f;
+                : -view.transform.right*dryerScreenSide + view.transform.up*.32f + view.transform.forward*.16f;
             dryerModel.rotation = Quaternion.LookRotation(aim, vertical ? view.transform.right : view.transform.up)
                 * Quaternion.Euler(22*arrive-35*leave,0,45*arrive-60*leave);
         }
@@ -217,18 +225,19 @@ namespace ToyDash
                 if (!line.enabled) continue;
                 float alpha = speed*(i <= 5 ? .82f : Mathf.Sin(phase*Mathf.PI));
                 line.startColor = line.endColor = new Color(.32f,.91f,1,alpha);
-                line.widthMultiplier = (i <= 5 ? 2.65f : .66f)*scale;
+                line.widthMultiplier = (i <= 5 ? 1.15f : .46f)*scale;
                 for (int j = 0; j < line.positionCount; j++)
                 {
                     float t = Mathf.Lerp(start,end,(float)j/(line.positionCount-1));
                     float a = i*2.4f+t*3.4f-time*3;
-                    float spread = 6.45f*(1-Mathf.Exp(-5*t));
+                    float spread = 3.4f*(1-Mathf.Exp(-5*t));
                     Vector3 point = mouth+scale*(axis*(t*19)+side*(spread*Mathf.Cos(a))
                         +up*(spread*.65f*Mathf.Sin(a)-1.35f*Mathf.Sin(t*2.8f)));
                     float floor = roomFloorY.Value+.24f*scale;
                     float height = point.y-floor;
                     point.y = Mathf.Lerp(point.y, floor+.5f*(height+Mathf.Sqrt(height*height+.8f*scale*scale)),
                         Mathf.SmoothStep(0,1,t*4));
+                    if (ball && ball.gameObject.activeSelf) point += (ball.position - mouth - axis*scale*19f)*t*t;
                     line.SetPosition(j,point);
                 }
             }
@@ -246,9 +255,9 @@ namespace ToyDash
                     for (int j = 0; j < feather.positionCount; j++)
                     {
                         float u = j / 6f;
-                        float r = .3f + (1-dryerPulse)*1.8f + u*.94f;
+                        float r = radius*.7f + (1-dryerPulse)*1.8f + u*.94f;
                         float theta = a + u*.65f;
-                        feather.SetPosition(j, player.FootPosition + Vector3.up*1.15f
+                        feather.SetPosition(j, (ball ? ball.position : player.FootPosition) + Vector3.up*.1f
                             + r*(DryerTiltAxis*Mathf.Cos(theta)+Vector3.up*Mathf.Sin(theta))
                             - WindAxisVector*DryerSign*(.2f+u*u));
                     }
@@ -301,74 +310,111 @@ namespace ToyDash
             }
         }
 
-        // If furniture blocks the last part of the gust, land on clear floor along the same wall.
-        private void FinishDryerSlide(float target)
+        private const int DryerLimit = 30, DryerWaves = 10;
+        private readonly LooseWool[] airborne = new LooseWool[DryerLimit];
+
+        // Rock around the ground contact without feeding the offset into player movement.
+        private void RockFlockInWind()
         {
-            Vector3 feet = player.FootPosition;
-            float radius = playerCapsule.bounds.extents[WindAxis];
-            float height = playerCapsule.bounds.size.y;
-            for (int i = 0; i <= Mathf.CeilToInt(roomBounds.size[CrossAxis])*2; i++)
+            if (!dryerModel || !view || dryerAge <= DryerStart) return;
+            float t = dryerAge - DryerStart;
+            float tail = Mathf.Max(0, dryerAge - DryerStop);
+            float envelope = Mathf.SmoothStep(0,1,t/.17f) * Mathf.SmoothStep(1,0,tail/.5f);
+            // Rapid reversals with slower, irregular gusts and a short settling tail.
+            float phase = t * 9f * 2f * Mathf.PI + .65f*Mathf.Sin(t*13f) + .31f*Mathf.Sin(t*21f);
+            float gust = envelope * (.82f + .12f*Mathf.Sin(t*11f) + .06f*Mathf.Sin(t*17f));
+            float swing = (.105f*Mathf.Sin(phase) + .021f*Mathf.Sin(t*87f)) * gust;
+            var right = Vector3.ProjectOnPlane(view.transform.right,Vector3.up).normalized;
+            // Nearby sheep flutter together, with a phase delay across the shell.
+            Vector3 localRight = ball.InverseTransformDirection(right);
+            Vector3 localUp = ball.InverseTransformDirection(Vector3.up);
+            Vector3 axis = Vector3.Cross(localUp,localRight);
+            for (int i=0; i<visibleWool; i++)
             {
-                float z = feet[CrossAxis] + (i%2 == 0 ? i/2 : -(i+1)/2);
-                if (z < roomBounds.min[CrossAxis]+radius || z > roomBounds.max[CrossAxis]-radius) continue;
-                Vector3 spot = Vector3.up * (roomFloorY.Value+.06f);
-                spot[WindAxis] = target-DryerSign*.12f;
-                spot[CrossAxis] = z;
-                if (!NavMesh.SamplePosition(spot,out var floor,1.2f,NavMesh.AllAreas) ||
-                    Mathf.Abs(floor.position.y-spot.y)>.3f) continue;
-                spot.y = floor.position.y+.08f;
-                if (Physics.CheckCapsule(spot+Vector3.up*radius,spot+Vector3.up*(height-radius),
-                    radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
-                playerCapsule.enabled = false;
-                player.transform.position += spot-feet;
-                playerCapsule.enabled = true;
-                return;
+                float height = Vector3.Dot(surface[i],localUp);
+                float delay = 5f*Vector3.Dot(surface[i],localRight)*dryerScreenSide + 3f*height;
+                float ripple = Mathf.Sin(t*76f + delay + .55f*Mathf.Sin(i*1.7f) + .45f*Mathf.Sin(t*18f));
+                float flutter = (12f*ripple + 4f*Mathf.Sin(t*89f + i*2.4f))*gust;
+                wool[i].localRotation = Quaternion.AngleAxis(flutter*Mathf.SmoothStep(0,1,(height+.8f)*2f),axis)
+                    * Quaternion.Inverse(inversePose[i]);
+            }
+            float angle = -dryerScreenSide*swing;
+            palmSquash.rotation = Quaternion.AngleAxis(angle*Mathf.Rad2Deg, Vector3.Cross(Vector3.up,right));
+            // Compress slightly on each gust, then restore the contact height as the ball tips.
+            float squeeze = .045f*dryerPulse*envelope;
+            palmSquash.localScale = Vector3.Scale(palmSquash.localScale,
+                new Vector3(1+squeeze*.5f,1-squeeze,1+squeeze*.5f));
+            palmSquash.position += Vector3.up*(radius*(1-Mathf.Cos(angle)));
+        }
+
+        private void ScatterFlock(float previous, float wind, float dt)
+        {
+            if (player.GiftVisuals && !player.IsSlipping)
+            {
+                dryerLean = Quaternion.AngleAxis(WindStrength*(21+4*Mathf.Sin(15*dryerAge)),DryerTiltAxis);
+                player.GiftVisuals.rotation = dryerLean * player.GiftVisuals.rotation;
+            }
+            dryerPulse = Mathf.MoveTowards(dryerPulse,0,dt*3);
+            if (previous < DryerStart)
+                dryerBudget = Mathf.Min(DryerLimit, Mathf.Max(0, Round.SheepCount));
+
+            while (dryerWave < DryerWaves && wind >= dryerWave*((DryerStop-DryerStart)/DryerWaves))
+            {
+                int from = Mathf.CeilToInt(dryerBudget*dryerWave/(float)DryerWaves);
+                dryerWave++;
+                int amount = Mathf.Min(Mathf.CeilToInt(dryerBudget*dryerWave/(float)DryerWaves)-from,
+                    Mathf.Max(0, Round.SheepCount));
+                if (amount <= 0 || !ball || !ball.gameObject.activeSelf) continue;
+                Round.PenalizeGiftHit(amount);
+                suppressWolfBurst = true;
+                dryerPulse = 1;
+                // Follow the on-screen nozzle even while the orbit camera is turning.
+                Vector3 windDir = WindAxisVector * DryerSign;
+                if (view)
+                {
+                    var axis = WindAxis == 0 ? view.transform.right : view.transform.forward;
+                    var flat = Vector3.ProjectOnPlane(axis, Vector3.up);
+                    if (flat.sqrMagnitude > .001f) windDir = -dryerScreenSide * flat.normalized;
+                }
+                for (int i=0; i<amount; i++)
+                {
+                    ref var bit = ref airborne[dryerLost++];
+                    if (!bit.Part) bit.Part = ShellPart(transform);
+                    // Spread each trio across the crown, with the middle sheep rising highest.
+                    float lane = i - (amount-1)*.5f;
+                    var across = Vector3.Cross(windDir,Vector3.up);
+                    var outward = (Vector3.up + windDir*Random.Range(.12f,.36f)
+                        + across*(lane*.55f + Random.Range(-.08f,.08f))).normalized;
+                    bit.Origin = ball.position + outward*radius;
+                    bit.Part.rotation = Quaternion.FromToRotation(Vector3.up,outward)
+                        * Quaternion.LookRotation(windDir);
+                    // Gravity is 18 units/s². Compensate for the lower starting points on large balls.
+                    float rise = radius*(1f-outward.y) + Random.Range(.60f,.80f) - .16f*Mathf.Abs(lane);
+                    bit.Travel = windDir*Random.Range(4.5f,6f) + across*(lane*.32f)
+                        + Vector3.up*Mathf.Sqrt(36f*rise);
+                    bit.Age = 0;
+                    bit.Part.position = bit.Origin;
+                    bit.Part.localScale = Vector3.one*unitSize;
+                    bit.Part.gameObject.SetActive(true);
+                }
             }
         }
 
-        private void PushDryerTargets(float dt)
+        private void TickAirborneSheep(float dt)
         {
-            float edge = DryerSign > 0 ? roomBounds.max[WindAxis] : roomBounds.min[WindAxis];
-            float step = (roomBounds.size[WindAxis]/5f+12f)*dt;
-            // Keep even the smaller dressed sheep on the shepherd's wall line.
-            float inset = Mathf.Max(WildRadius, playerCapsule.bounds.extents[WindAxis]);
-            float target = edge - DryerSign * inset;
-            float flockTarget = target;
-            if (playerCapsule.enabled)
+            if (!roomFloorY.HasValue) return;
+            for (int i=0; i<airborne.Length; i++)
             {
-                float x = player.FootPosition[WindAxis];
-                playerCapsule.Move(WindAxisVector*(Mathf.MoveTowards(x,target,step)-x));
-                const float landingTolerance = 1f;
-                if (!checkedLanding && dryerAge >= DryerStop-.55f)
-                {
-                    checkedLanding = true;
-                    if (Mathf.Abs(player.FootPosition[WindAxis]-target)>landingTolerance) FinishDryerSlide(target);
-                }
-                // A wall collider can stop the capsule inside the floor bounds.
-                // Never pull the flock back to a player blocked by distant furniture.
-                float landed = player.FootPosition[WindAxis];
-                float shortfall = DryerSign * (target - landed);
-                if (shortfall > 0f && shortfall <= landingTolerance && DryerSign * (landed - x) < step * .5f)
-                    flockTarget = landed;
-                if (player.GiftVisuals && !player.IsSlipping)
-                {
-                    dryerLean = Quaternion.AngleAxis(WindStrength*(21+4*Mathf.Sin(15*dryerAge)),DryerTiltAxis);
-                    player.GiftVisuals.rotation = dryerLean * player.GiftVisuals.rotation;
-                }
-                if (!dryerHit && Mathf.Abs(player.FootPosition[WindAxis]-target)<.35f)
-                {
-                    dryerHit = true;
-                    dryerPulse = 1;
-                }
-            }
-            dryerPulse = Mathf.MoveTowards(dryerPulse,0,dt*3);
-            foreach (var sheep in flock)
-            {
-                var agent = sheep.Agent;
-                if (!agent || !agent.isActiveAndEnabled || !agent.isOnNavMesh || sheep.JumpDuration>0 ||
-                    sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing) continue;
-                float x = agent.transform.position[WindAxis];
-                agent.Move(WindAxisVector*(Mathf.MoveTowards(x,flockTarget,step)-x));
+                ref var bit = ref airborne[i];
+                if (!bit.Part || !bit.Part.gameObject.activeSelf) continue;
+                bit.Age += dt;
+                var pos = bit.Origin + bit.Travel*bit.Age - Vector3.up*(9f*bit.Age*bit.Age);
+                pos.x = Mathf.Clamp(pos.x,roomBounds.min.x,roomBounds.max.x);
+                pos.z = Mathf.Clamp(pos.z,roomBounds.min.z,roomBounds.max.z);
+                bit.Part.position = pos;
+                bit.Part.Rotate(Vector3.Cross(bit.Travel, Vector3.up).normalized, (220+i%5*57)*dt, Space.World);
+                if (pos.y <= roomFloorY.Value + sheepExtent*.65f && bit.Age > .34f)
+                    bit.Part.gameObject.SetActive(false);
             }
         }
     }

@@ -9,8 +9,6 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         private readonly Queue<(string name, string avatar)> vacuumQueue = new();
-        // Clear patch between the west ramp and the bedroom cartons.
-        private static readonly Vector2 VacuumSite = new(-1.3f, 8.2f);
         private readonly List<Renderer> hiddenForDuel = new();
         private Transform vacuumRoot, hostDisc, viewerDisc;
         private Vector3 vacuumReturn, riderOffset, hostVelocity, viewerVelocity;
@@ -59,29 +57,6 @@ namespace ToyDash
             return body;
         }
 
-        private void ClearVacuumSite()
-        {
-            // Exclude wandering sheep and loose toys without moving them or resetting their state.
-            foreach (var sheep in flock)
-                if (sheep.Agent) HideForVacuum(sheep.Agent.transform);
-            // Clear the enlarged floor and the camera sight line for this duel only.
-            float clearance = arenaRadius*3.6f;
-            foreach (var part in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
-            {
-                if (!part.enabled || part.forceRenderingOff || part.transform.IsChildOf(player.transform)) continue;
-                var bounds = part.bounds;
-                if (bounds.max.y <= vacuumRoot.position.y || bounds.min.y > vacuumRoot.position.y+arenaRadius*3) continue;
-                float height = Mathf.Clamp(bounds.max.y-vacuumRoot.position.y,0,arenaRadius*2);
-                var probe = vacuumRoot.position-vacuumRoot.forward*height*.8f;
-                var nearest = bounds.ClosestPoint(probe);
-                var delta = vacuumRoot.InverseTransformPoint(nearest);
-                delta.y = 0;
-                delta.z = Mathf.Max(0,delta.z);
-                if (delta.sqrMagnitude > clearance*clearance || bounds.max.x < vacuumRoot.position.x-clearance) continue;
-                part.forceRenderingOff = true;
-                hiddenForDuel.Add(part);
-            }
-        }
         private void HideForVacuum(Transform item)
         {
             foreach (var part in item.GetComponentsInChildren<Renderer>())
@@ -92,65 +67,167 @@ namespace ToyDash
             }
         }
 
-        private void BeginVacuum()
+        readonly List<(Transform target, Vector3 start, Vector3 scale, float time)> suction = new();
+        Mesh intakeMesh;
+        Material intakePaint, wakePaint;
+        Texture2D wakeMask;
+        Transform intake;
+        float intakePulse;
+
+        // One draw for the pressure skirt, raised wind ribbons and streaks of debris.
+        void BuildIntake()
         {
-            LeaveToyStation();
-            // Conversation updates pause during the duel, leaving existing bubbles frozen.
-            HideConversationBubbles();
-            var gift = vacuumQueue.Dequeue();
-            GiftStarted?.Invoke(ToyGiftQueue.VacuumSlot, 1);
-            vacuumName = gift.name;
-            firstDuel = !lessonSeen;
-            lesson = firstDuel ? LessonStep.Move : LessonStep.None;
-            VacuumStart = firstDuel ? MovePromptAt+MoveWait : VacuumEntry+CountdownDuration;
-            touching = false;
-            vacuumReturn = player.transform.position;
-            vacuumFacing = player.transform.rotation;
-            riderOffset = vacuumReturn - player.FootPosition;
-            discSize = Mathf.Clamp(playerCapsule.bounds.size.x * 2, .6f, .84f);
-            arenaRadius = discSize * 6.6f;
-            vacuumRoot = new GameObject("Robot Vacuum Duel").transform;
-            vacuumRoot.SetParent(transform, true);
-            vacuumRoot.position = new Vector3(VacuumSite.x, (roomFloorY ?? .15f) + .04f, VacuumSite.y);
-            vacuumRoot.rotation = Quaternion.LookRotation(Vector3.left);
-            ClearVacuumSite();
-            hostDisc = MakeVacuum("Shepherd Vacuum", new Color(.18f,.48f,.94f), -1);
-            viewerDisc = MakeVacuum("Viewer Vacuum", new Color(1,.48f,.1f), 1);
-            viewerDisc.localScale = Vector3.one*ViewerScale;
-            BuildVacuumStage();
-            StartInferno();
-            BuildViewerArmor();
-            DetailDisc(hostDisc,new Color(.03f,.4f,1),0);
-            DetailDisc(viewerDisc,new Color(1,.38f,.02f),2);
-            duelAge = hitPulse = hitStop = hostRecoil = 0;
-            vacuumResultTime = 1;
-            rider = player.GetComponentInChildren<Adventure.Player.ShepherdAnimator>();
-            if (rider) rider.RidingVacuum = true;
-            GiftCue(ToyGiftQueue.VacuumSlot);
-            hostVelocity = viewerVelocity = Vector3.zero;
-            vacuumSeconds = DuelDuration;
-            dashLeft = dashCooldown = 0;
-            timedOut = launched = landed = false;
-            hostMargin = viewerMargin = arenaRadius*.52f;
-            rivalMove = RivalMove.Approach;
-            rivalTimer = 0;
-            lessonHit = false;
-            firstHitAt = -1;
-            contacts = 0;
-            BuildCheeringSection();
-            vacuumResult = null;
-            player.enabled = false;
-            if (orbit) orbit.enabled = false;
-            if (System.Uri.TryCreate(gift.avatar,System.UriKind.Absolute,out var uri) && uri.Scheme=="https")
-                StartCoroutine(FetchVacuumPortrait(vacuumRoot,gift.avatar));
+            intake = new GameObject("Cyclone",typeof(MeshFilter),typeof(MeshRenderer)).transform;
+            intake.SetParent(vacuumRoot,false);
+            intake.localScale = Vector3.one*discSize;
+            var positions = new List<Vector3>();
+            var triangles = new List<int>();
+            void Strip(int id,int segments)
+            {
+                int first = positions.Count;
+                for (int i=0;i<=segments;i++)
+                {
+                    float t = (float)i/segments;
+                    positions.Add(new Vector3(t,-1,id));
+                    positions.Add(new Vector3(t,1,id));
+                    if (i==0) continue;
+                    int a = first+2*i;
+                    triangles.Add(a-2); triangles.Add(a-1); triangles.Add(a);
+                    triangles.Add(a); triangles.Add(a-1); triangles.Add(a+1);
+                }
+            }
+            Strip(0,128);
+            for (int i=1;i<=16;i++) Strip(i,56);
+            for (int i=17;i<=156;i++) Strip(i,5);
+            intakeMesh = new Mesh { name="Cyclone strips" };
+            intakeMesh.SetVertices(positions);
+            intakeMesh.SetTriangles(triangles,0);
+            intakeMesh.bounds = new Bounds(Vector3.up*.25f,new Vector3(3.4f,1.5f,3.4f));
+            intake.GetComponent<MeshFilter>().sharedMesh = intakeMesh;
+            intakePaint = new Material(Resources.Load<Shader>("ToyDash/VacuumCyclone"));
+            var draw = intake.GetComponent<MeshRenderer>();
+            draw.sharedMaterial = intakePaint;
+            draw.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            draw.receiveShadows = false;
+            // Feather the wake across its width as well as along the movement path.
+            wakeMask = new Texture2D(1,64,TextureFormat.RGBA32,false) { wrapMode=TextureWrapMode.Clamp };
+            for (int row=0;row<64;row++)
+            {
+                float x = row/31.5f-1;
+                wakeMask.SetPixel(0,row,new Color(1,1,1,Mathf.Exp(-7*x*x)));
+            }
+            wakeMask.Apply(false,true);
+            wakePaint = new Material(vacuumLineMaterial) { mainTexture=wakeMask };
+            intakePulse = 0;
         }
 
-        private IEnumerator FetchVacuumPortrait(Transform owner,string url)
+        void TickIntake(float dt,float strength)
         {
-            using var request = UnityWebRequestTexture.GetTexture(url);
-            yield return request.SendWebRequest();
-            if (owner && owner == vacuumRoot && request.result == UnityWebRequest.Result.Success)
-                vacuumPortrait = DownloadHandlerTexture.GetContent(request);
+            intake.rotation = Quaternion.identity;
+            intakePulse = Mathf.MoveTowards(intakePulse,0,dt*3.5f);
+            intakePaint.SetVector("_Flow",new Vector4(duelAge,strength,intakePulse,0));
+        }
+
+        Vector3 riderHome;
+        float previousZoom;
+        int vacuumCount;
+
+        void BeginVacuum()
+        {
+            LeaveToyStation();
+            vacuumName = vacuumQueue.Dequeue().name;
+            GiftStarted?.Invoke(ToyGiftQueue.VacuumSlot,1);
+            discSize = Mathf.Clamp(playerCapsule.bounds.size.y*4f,2.9f,5f);
+            vacuumRoot = new GameObject("Robot Vacuum").transform;
+            vacuumRoot.SetParent(transform,true);
+            vacuumRoot.SetPositionAndRotation(player.FootPosition,player.transform.rotation);
+            vacuumReturn = player.transform.position;
+            hostDisc = MakeVacuum("Shepherd Vacuum",new Color(.04f,.52f,1),0);
+            hostDisc.localScale = new Vector3(1,.52f,1);
+            vacuumLineMaterial = new Material(Shader.Find("Sprites/Default"));
+            DetailDisc(hostDisc,new Color(.03f,.4f,1),0);
+            BuildIntake();
+            for (int i=0;i<2;i++)
+            {
+                var rim = new GameObject("Turbo rim").AddComponent<LineRenderer>();
+                rim.transform.SetParent(hostDisc,false);
+                rim.useWorldSpace = false;
+                rim.sharedMaterial = vacuumLineMaterial;
+                rim.loop = true;
+                rim.positionCount = 96;
+                rim.widthMultiplier = discSize*(i==0?.016f:.01f);
+                rim.startColor = rim.endColor = i==0 ? Color.cyan : Color.white;
+                float radius = i==0 ? .493f : .416f;
+                for (int j=0;j<96;j++)
+                {
+                    float angle = j*Mathf.PI/48;
+                    rim.SetPosition(j,new Vector3(Mathf.Cos(angle)*radius,i==0?.24f:.304f,Mathf.Sin(angle)*radius)*discSize);
+                }
+            }
+            rider = player.GetComponentInChildren<Adventure.Player.ShepherdAnimator>();
+            if (rider)
+            {
+                rider.RidingVacuum = true;
+                riderHome = rider.transform.localPosition;
+                rider.transform.position += Vector3.up*(.155f*discSize);
+            }
+            if (orbit) previousZoom = orbit.DistanceOverride;
+            duelAge = 0;
+            vacuumSeconds = DuelDuration;
+            duelPayout = vacuumCount = woolLanded = woolLaunched = 0;
+#if UNITY_EDITOR
+            PreviewStartingScore = Round.SheepCount;
+#endif
+            GiftCue(ToyGiftQueue.VacuumSlot);
+        }
+
+        readonly RaycastHit[] vacuumHits = new RaycastHit[16];
+        bool VacuumBlocked(Sheep sheep,Vector3 delta)
+        {
+            int hits = Physics.RaycastNonAlloc(player.FootPosition+Vector3.up*.32f,delta.normalized,
+                vacuumHits,delta.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for (int i=0;i<hits;i++)
+            {
+                var obstacle = vacuumHits[i].transform;
+                if (obstacle.IsChildOf(player.transform) || obstacle.IsChildOf(sheep.Agent.transform) ||
+                    obstacle.GetComponentInParent<UnityEngine.AI.NavMeshAgent>()) continue;
+                return true;
+            }
+            return false;
+        }
+
+        bool TryVacuum(Sheep sheep,Vector3 pos)
+        {
+            if (!vacuumRoot || vacuumSeconds <= 0 || sheep.Follows || sheep.HammerReserved || sheep.StarReserved ||
+                sheep.Boosted || driftingFlock.ContainsKey(sheep)) return false;
+            Vector3 delta = pos-player.FootPosition;
+            if (Mathf.Abs(delta.y) > discSize*.38f || delta.sqrMagnitude > discSize*discSize*1.85f ||
+                VacuumBlocked(sheep,delta)) return false;
+            var visual = sheep.Visual;
+            visual.SetParent(vacuumRoot,true);
+            intakePulse = Mathf.Min(1,intakePulse+.65f);
+            var wake = new GameObject("Suction wake").AddComponent<TrailRenderer>();
+            wake.transform.SetParent(visual,false);
+            wake.transform.position = visual.position+Vector3.up*.16f;
+            wake.sharedMaterial = wakePaint;
+            wake.numCapVertices = 4;
+            wake.numCornerVertices = 3;
+            wake.time = .16f;
+            wake.minVertexDistance = .045f;
+            wake.startWidth = .12f*discSize;
+            wake.endWidth = 0;
+            wake.startColor = new Color(.96f,1,1,.85f);
+            wake.endColor = new Color(.08f,.76f,1,0);
+            wake.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            suction.Add((visual,visual.position,visual.localScale,duelAge));
+            SpawnCatchPop(sheep,amountOnly:true);
+            RemoveGiftSheep(sheep);
+            int before = Round.SheepCount;
+            Round.ApplyVacuumScore(1);
+            duelPayout += Round.SheepCount-before;
+            vacuumCount++;
+            PlayCatchSound();
+            return true;
         }
 
         const float VacuumEntry = 1f, CountdownDuration = 3f;
@@ -222,74 +299,65 @@ namespace ToyDash
             SeatRider(0);
         }
 
-        private bool TickVacuum()
+        void TickVacuum()
         {
             if (!vacuumRoot)
             {
-                if (vacuumQueue.Count == 0 || !view) return false;
+                if (vacuumQueue.Count==0 || !view) return;
                 BeginVacuum();
             }
-            // The duel skips UpdateConversation, which normally advances these animations.
-            UpdateCatchPops();
-            if (orbit) orbit.enabled = false;
-            player.enabled = false;
             float dt = Time.deltaTime;
             duelAge += dt;
-            if (!Teaching && duelAge < VacuumStart)
+            vacuumSeconds = Mathf.Max(0,DuelDuration-duelAge);
+            if (vacuumSeconds<=0)
             {
-                EnterLane();
+                TickWoolReturn(dt);
+                return;
             }
-            else if (vacuumResult == null)
+            vacuumRoot.SetPositionAndRotation(player.FootPosition,player.transform.rotation);
+            if (orbit) orbit.VacuumFocus = Mathf.Clamp01(duelAge*2.5f);
+            if (orbit) orbit.DistanceOverride = Mathf.Lerp(orbit.DistanceOverride,
+                Mathf.Max(previousZoom,discSize*1.85f),1-Mathf.Exp(-dt*7));
+            for (int j=0;j<2;j++) sweepers[j].Rotate(0,880*dt,0);
+            TickIntake(dt,Mathf.SmoothStep(0,1,duelAge/.32f));
+            for (int i=suction.Count-1;i>=0;i--)
             {
-                var k = Keyboard.current;
-                Vector3 input = k == null ? Vector3.zero : new Vector3(k.dKey.ReadValue()-k.aKey.ReadValue(),0,k.wKey.ReadValue()-k.sKey.ReadValue());
-                bool dash = k != null && (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame);
+                var (target,start,size,time) = suction[i];
+                float t = Mathf.Clamp01((duelAge-time)/.36f);
+                if (!target || t>=1)
+                {
+                    if (target) Destroy(target.gameObject);
+                    suction.RemoveAt(i);
+                    continue;
+                }
+                Vector3 end = player.FootPosition;
+                Vector3 sweep = Quaternion.AngleAxis(82*t*t,Vector3.up)*(start-end);
+                target.position = end+sweep*(1-t)+Vector3.up*(discSize*.23f*Mathf.Sin(t*Mathf.PI));
+                target.localScale = size*(1-t*t);
+            }
 #if UNITY_EDITOR
-                if (PreviewDrive.HasValue)
-                {
-                    input = PreviewDrive.Value;
-                    dash = PreviewDash;
-                    PreviewDash = false;
-                }
+            if (PreviewDrive.HasValue) player.TutorialMove = new Vector2(PreviewDrive.Value.x,PreviewDrive.Value.z);
 #endif
-                if (Teaching)
-                {
-                    GuideFirstDrive(dt,ref input,dash);
-                    if (Teaching)
-                    {
-                        ShowStage(dt);
-                        return true;
-                    }
-                }
-                if (dash && dashCooldown <= 0 && hitStop <= 0)
-                {
-                    dashHeading = input == Vector3.zero ? hostDisc.forward : vacuumRoot.TransformDirection(input.normalized);
-                    dashLeft = .20f;
-                    dashCooldown = DashInterval;
-                    hostRecoil = 0;
-                }
-                float remaining = Mathf.Min(dt, Mathf.Min(vacuumSeconds, duelAge-VacuumStart));
-                // Slow only the duel simulation. The coach and the rest of the game use real frame time.
-                if (ShowingHit) remaining *= .5f;
-                while (remaining>0 && vacuumResult == null)
-                {
-                    float step = Mathf.Min(remaining,1f/90);
-                    MoveVacuums(step,input);
-                    remaining -= step;
-                }
-                SeatRider(0);
-            }
-            else
-            {
-                vacuumResultTime = Mathf.Max(0,vacuumResultTime-dt);
-                if (!timedOut) AnimateKnockout(dt);
-                if (vacuumResultTime <= 0) { FinishVacuum(); return true; }
-            }
-            ShowStage(dt);
-            return true;
         }
 
 #if UNITY_EDITOR
+        public Vector3 PreviewSteer()
+        {
+            Vector3 aim = Vector3.zero;
+            float nearest = float.PositiveInfinity;
+            foreach (var sheep in flock)
+            {
+                if (!sheep.Agent || sheep.Follows || sheep.Trap != null) continue;
+                Vector3 delta = sheep.Agent.transform.position-player.FootPosition;
+                if (Mathf.Abs(delta.y)>1 || delta.sqrMagnitude>=nearest || VacuumBlocked(sheep,delta)) continue;
+                nearest = delta.sqrMagnitude;
+                aim = Vector3.ProjectOnPlane(delta,Vector3.up).normalized;
+            }
+            var forward = ViewForward();
+            return aim == Vector3.zero ? Vector3.right : new Vector3(Vector3.Dot(aim,Vector3.Cross(Vector3.up,forward)),0,Vector3.Dot(aim,forward));
+        }
+        public int VacuumCollected => vacuumCount;
+        public int VacuumPoints => duelPayout;
         public Vector3? PreviewDrive;
         public bool PreviewDash;
         public float DuelCooldown => dashCooldown;
@@ -514,16 +582,93 @@ namespace ToyDash
             // Keep light contacts moving. Only strong impacts pause for up to two simulation steps.
             hitStop = Mathf.InverseLerp(.65f,1f,strength)*(2f/90);
         }
+        // Score is already credited. Only the visible flock waits for each landing.
+        const float WoolFlight = .76f;
+        int woolLaunched, woolLanded;
+        float woolBounce, woolVelocity;
+        readonly List<Transform> returningWool = new();
+        float WoolInterval => Mathf.Min(.095f,2.2f/Mathf.Max(1,vacuumCount-1));
+
+        void TickWoolReturn(float dt)
+        {
+            float age = duelAge-DuelDuration;
+            vacuumRoot.SetPositionAndRotation(player.FootPosition,player.transform.rotation);
+            float shrink = 1-Mathf.SmoothStep(0,1,age/.44f);
+            hostDisc.localScale = new Vector3(1,.52f,1)*shrink;
+            if (rider)
+            {
+                rider.transform.localPosition = riderHome;
+                rider.transform.position += Vector3.up*(.155f*discSize*shrink);
+            }
+            if (intake.gameObject.activeSelf)
+            {
+                TickIntake(dt,shrink);
+                if (shrink<=0) intake.gameObject.SetActive(false);
+            }
+            foreach (var bit in suction) if (bit.target) Destroy(bit.target.gameObject);
+            suction.Clear();
+#if UNITY_EDITOR
+            if (PreviewDrive.HasValue) player.TutorialMove = Vector2.zero;
+#endif
+            float interval = WoolInterval;
+            float end = vacuumCount==0 ? .45f : (vacuumCount-1)*interval+WoolFlight+.45f;
+            if (orbit)
+            {
+                float blend = Mathf.SmoothStep(0,1,(end-age)/.45f);
+                orbit.VacuumFocus = blend*.62f;
+                orbit.DistanceOverride = Mathf.Lerp(previousZoom,Mathf.Max(previousZoom,discSize*1.85f),blend);
+            }
+            while (woolLaunched<vacuumCount && woolLaunched*interval<=age) woolLaunched++;
+            int previous = woolLanded;
+            while (woolLanded<woolLaunched && woolLanded*interval+WoolFlight<=age) woolLanded++;
+            if (woolLanded>previous)
+            {
+                bool accent = previous==0 || woolLanded==vacuumCount || (int)(age*5)!=(int)((age-dt)*5);
+                woolVelocity = Mathf.Min(5,woolVelocity+(accent ? 4.2f : .28f));
+                if (previous==0 || woolLanded==vacuumCount || (int)(age*8)!=(int)((age-dt)*8))
+                    PlayCatchSound();
+            }
+            if (age>=end) FinishVacuum();
+        }
+
+        void DrawReturningWool()
+        {
+            float age = duelAge-DuelDuration;
+            Vector3 center = ball.gameObject.activeSelf ? ball.position :
+                player.FootPosition + player.transform.forward*.45f + Vector3.up*unitSize*.5f;
+            int active = woolLaunched-woolLanded;
+            while (returningWool.Count<active) returningWool.Add(ShellPart(vacuumRoot));
+            for (int i=0;i<returningWool.Count;i++)
+            {
+                var part = returningWool[i];
+                part.gameObject.SetActive(i<active);
+                if (i>=active) continue;
+                int index = woolLanded+i;
+                float t = Mathf.Clamp01((age-index*WoolInterval)/WoolFlight);
+                float angle = index*2.39996f;
+                Vector3 radial = new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle));
+                Vector3 start = player.FootPosition + (radial*.4f+Vector3.up*.12f)*discSize;
+                Vector3 target = center + Vector3.up*radius*.78f;
+                float arc = 4*t*(1-t);
+                part.position = Vector3.Lerp(start,target,t)+arc*(Vector3.up*discSize*(.72f+.12f*Mathf.Sin(index))+radial*discSize*.32f);
+                part.rotation = Quaternion.Euler(360*t,angle*Mathf.Rad2Deg,12*Mathf.Sin(t*6));
+                part.localScale = Vector3.one*unitSize*1.2f*Mathf.SmoothStep(0,1,t*6)*Mathf.SmoothStep(0,1,(1-t)*6);
+            }
+        }
+
+#if UNITY_EDITOR
+        public int PreviewStartingScore { get; private set; }
+        public int PreviewLanded => woolLanded;
+        public int PreviewLaunched => woolLaunched;
+        public bool PreviewBallVisible => ball && ball.gameObject.activeSelf;
+        public float PreviewBounce => woolBounce;
+#endif
         private void FinishVacuum()
         {
-#if UNITY_EDITOR
-            if (!PreviewDrive.HasValue)
-#endif
-                RecordDuel(winner == hostDisc);
             ReleaseVacuum();
-            int before = Round.SheepCount;
-            Round.ApplyVacuumScore(duelPayout);
-            int change = Round.SheepCount - before;
+            // Give control back before nearby wolves can bite on the release frame.
+            shockwaveGrace = Mathf.Max(shockwaveGrace,.65f);
+            int change = duelPayout;
             LiveMetrics.Current?.Done(ToyGiftQueue.VacuumSlot, points: change);
             if (change != 0 && view)
             {
@@ -539,22 +684,24 @@ namespace ToyDash
         private void ReleaseVacuum()
         {
             if (!vacuumRoot) return;
-            if (rider) rider.RidingVacuum = rider.VacuumWin = false;
-            foreach (var part in hiddenForDuel)
-                if (part) part.forceRenderingOff = false;
-            hiddenForDuel.Clear();
-            loser = winner = null;
-            player.transform.SetPositionAndRotation(vacuumReturn,vacuumFacing);
-            StopInferno();
-            if (armorMesh) Destroy(armorMesh);
-            if (armorPaint) Destroy(armorPaint);
-            if (arenaInk) Destroy(arenaInk);
+            if (rider)
+            {
+                rider.RidingVacuum = rider.VacuumWin = false;
+                rider.transform.localPosition = riderHome;
+            }
+            if (orbit) { orbit.DistanceOverride = previousZoom; orbit.VacuumFocus = 0; }
+#if UNITY_EDITOR
+            if (PreviewDrive.HasValue) player.TutorialMove = null;
+#endif
+            suction.Clear();
+            returningWool.Clear();
+            Destroy(intakeMesh);
+            Destroy(intakePaint);
+            Destroy(wakePaint);
+            Destroy(wakeMask);
             Destroy(vacuumRoot.gameObject);
             vacuumRoot = null;
-            if (vacuumLineMaterial) Destroy(vacuumLineMaterial);
-            if (vacuumPortrait) Destroy(vacuumPortrait);
-            vacuumPortrait = null;
-            if (orbit) orbit.SnapToTarget();
+            Destroy(vacuumLineMaterial);
         }
 
         private void ResetVacuum(bool keepWaiting = false)
@@ -726,90 +873,17 @@ namespace ToyDash
 
         private void DrawVacuumHud()
         {
-            WarmDuelText();
-            if (!vacuumRoot || !view || Event.current.type != EventType.Repaint) return;
+            if (!vacuumRoot || vacuumSeconds<=0 || !view || Event.current.type != EventType.Repaint) return;
             hudUnit = Mathf.Min(Screen.width/780f,Screen.height/920f);
             duelText ??= new GUIStyle(GUI.skin.label) { alignment=TextAnchor.MiddleCenter,
                 fontStyle=FontStyle.Bold, padding=new RectOffset(), wordWrap=false, richText=false,
                 clipping=TextClipping.Clip };
             duelText.font = GameLanguage.Font;
-            if (!duelCup) duelCup = Resources.Load<Texture2D>("RoundResults/Trophy");
-            if (!duelAngry) duelAngry = Resources.Load<Texture2D>("HunterHUD/PK/Mood4");
-            if (vacuumResult != null)
-            {
-                if (loser && landed && vacuumResultTime > ResultTail)
-                {
-                    Vector3 center = view.WorldToViewportPoint(blastPoint);
-                    blastInk.SetVector("_Blast",new Vector4(center.x,center.y,BlastDuration+ResultTail-vacuumResultTime,loser==hostDisc ? 1 : 0));
-                    Graphics.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture,blastInk);
-                }
-                if (vacuumResultTime > ResultCardTime) DrawVacuumDistances();
-                else DrawDuelReceipt();
-                return;
-            }
-            bool preparing = duelAge < VacuumStart;
-            bool urgent = !preparing && vacuumSeconds <= 3 && !ShowingHit && !ShowingReward;
-            int seconds = Mathf.CeilToInt(vacuumSeconds);
-            float bottom = Screen.height/hudUnit;
-            DuelPanel(DuelBox(-355,18,710,63),DuelInk);
-            DuelLabel(DuelBox(-340,18,680,63),urgent || (ShowRules && duelAge>=VacuumEntry) ? CenterRule :
-                GameLanguage.T("Knock your opponent out of the ring!"),36,urgent ? DuelGold : DuelCream);
-            if (Teaching || duelAge < VacuumEntry)
-            {
-                DuelPanel(DuelBox(-330,90,660,52),DuelInk);
-                DuelLabel(DuelBox(-320,90,290,52),GameLanguage.T("Challenger"),27,DuelGold);
-                DuelLabel(DuelBox(-20,90,335,52),RivalName,30,Color.white);
-            }
-            else if (ShowingHit || ShowingReward)
-            {
-                Color accent = ShowingHit ? DuelBlue : DuelGold;
-                DuelPanel(DuelBox(-332,91,664,76),accent,22);
-                DuelPanel(DuelBox(-328,95,656,68),DuelInk,19);
-                DuelLabel(DuelBox(-315,96,630,66),ShowingHit ? GameLanguage.T("Nice hit!") : WinReward(),
-                    ShowingHit ? 43 : 37,accent);
-            }
-            else if (!urgent && ShowRules) DrawDuelRules(seconds);
-            if (duelAge > .45f) DrawDuelDrivers();
-            if (Teaching)
-            {
-                if (duelAge < MovePromptAt) return;
-                bool charge = lesson==LessonStep.Dash;
-                float y = bottom*.5f+146;
-                Color accent = charge ? DuelGold : DuelBlue;
-                float beat = .5f+.5f*Mathf.Cos(duelAge*7);
-                DuelPanel(DuelBox(-349,y-4,698,108),Color.Lerp(accent,DuelCream,beat*.45f),27);
-                DuelPanel(DuelBox(-345,y,690,100),DuelInk,24);
-                DuelPanel(DuelBox(-328,y+15,155,70),accent,14);
-                DuelLabel(DuelBox(-321,y+15,141,70),charge ? "SHIFT" : "D",charge ? 37 : 48,DuelInk);
-                DuelLabel(DuelBox(-158,y+5,485,90),charge ? GameLanguage.T("Ram the orange car out!") :
-                    GameLanguage.T("Move toward the orange car"),39,DuelCream);
-                float duration = charge ? DashWait : MoveWait;
-                DuelPanel(DuelBox(-318,y+115,636*Mathf.Clamp01((VacuumStart-duelAge)/duration),7),accent,4);
-            }
-            else if (preparing)
-            {
-                if (duelAge >= VacuumEntry) DrawVacuumCountdown();
-            }
-            else
-            {
-                DrawVacuumDistances();
-                if (urgent)
-                {
-                    float pulse = Mathf.SmoothStep(0,1,(vacuumSeconds-seconds+.74f)/.25f);
-                    Vector3 center = view.WorldToScreenPoint(vacuumRoot.position);
-                    float mark = 30*hudUnit;
-                    DuelPanel(new Rect(center.x-mark/2,Screen.height-center.y-mark/2,mark,mark),DuelGold,15);
-                    DuelPanel(new Rect(center.x-mark/4,Screen.height-center.y-mark/4,mark/2,mark/2),DuelInk,8);
-                    DuelPanel(DuelBox(-90,94,180,98),new Color(.76f,.1f,.12f));
-                    DuelLabel(DuelBox(-88,94,176,98),$"{seconds}s",64+(int)(12*pulse),Color.white);
-                }
-                else if (!ShowRules)
-                {
-                    DuelPanel(DuelBox(-78,180,156,65),DuelInk);
-                    DuelLabel(DuelBox(-74,180,148,65),$"{seconds:00}s",44,Color.white);
-                }
-                DrawDashStatus();
-            }
+            float top = Screen.height/hudUnit-110;
+            DuelPanel(DuelBox(-180,top,360,70),new Color(.03f,.08f,.16f,.9f));
+            DuelLabel(DuelBox(-170,top+4,100,60),Mathf.CeilToInt(vacuumSeconds).ToString(),36,vacuumSeconds<=3?Color.red:Color.white);
+            DuelLabel(DuelBox(-65,top+4,115,60),"+"+duelPayout,38,Color.green);
+            DuelLabel(DuelBox(55,top+4,115,60),"WASD",28,Color.white);
         }
 
         void DrawDuelDrivers()

@@ -267,6 +267,7 @@ namespace ToyDash
                 pos.x += center.x < .5f ? 158 : -128;
                 pos.y -= unit * .16f;
             }
+            if (size.x > size.y) pos = new Vector2(size.x*.5f, size.y*.25f);
             root.anchoredPosition = new Vector2(Mathf.Clamp(pos.x, 176, size.x - 146),
                 Mathf.Clamp(pos.y, 34, size.y - 34));
             root.gameObject.SetActive(true);
@@ -344,12 +345,13 @@ namespace ToyDash
                 return;
             }
             // Naming, non-cinematic flock boosts and banana drops take effect on dispatch.
-            if (slot is 2 or 5 or 6 or 11 or 12 or ToyGiftQueue.BananaSlot)
+            if (slot is 2 or 5 or 6 or 11 or 12 or ToyGiftQueue.BananaSlot or ToyGiftQueue.DaySlot or ToyGiftQueue.NightSlot or ToyGiftQueue.CreatorSlot)
                 AdvanceReceipt(slot, count);
         }
 
         private void ClearReceipts()
         {
+            if (skyLayer) DrawSkyGift(2);
             foreach (var queue in receiptQueues) queue.Clear();
             discoNotice = null;
             singlePillows.Clear();

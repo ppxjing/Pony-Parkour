@@ -491,13 +491,22 @@ namespace ToyDash
 
         private int PendingSlotMachines => waitingMachines.Count;
 
-        private void BuildSlotMachines()
+        private void BuildSpectacleToast()
         {
             spectacleToast = Instantiate(sideLabel, gameplay.transform);
-            Place(spectacleToast.rectTransform, 0, 150, 600, 32);
+            Place(spectacleToast.rectTransform, 0, 150, 510, 32);
+            spectacleToast.alignment = TextAnchor.MiddleCenter;
             spectacleToast.supportRichText = false;
+            spectacleToast.resizeTextForBestFit = true;
+            spectacleToast.resizeTextMinSize = 12;
+            spectacleToast.resizeTextMaxSize = 24;
             spectacleToast.raycastTarget = false;
             spectacleToast.gameObject.SetActive(false);
+        }
+
+        private void BuildSlotMachines()
+        {
+            if (!spectacleToast) BuildSpectacleToast();
             blasterReticle = Instantiate(spectacleToast, gameplay.transform);
             Place(blasterReticle.rectTransform, 0, 0, 50, 46);
             blasterReticle.text = "+";
@@ -634,7 +643,7 @@ namespace ToyDash
             lastSpectacleSlot = slot;
             lastSpectacleSender = name;
             spectacleToastUntil = Time.time + 2.2f;
-            string controls = slot == 13 ? "   ·   "+GameLanguage.T("Click the left mouse button") : "";
+            string controls = slot == 13 ? "   ·   "+GameLanguage.T("Dodge the bombs!") : "";
             string combo = spectacleCombo > 1 ? $"  ×{spectacleCombo}" : "";
             spectacleToast.text = $"{AudienceName(name)}  ·  {GameLanguage.T(ToyGiftQueue.Effects[slot])}{combo}{controls}";
             spectacleToast.color = new Color(1f, .83f, .38f);

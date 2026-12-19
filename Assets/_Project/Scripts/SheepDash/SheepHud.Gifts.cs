@@ -45,16 +45,16 @@ namespace ToyDash
         private void UpdateLikeBox(bool playing)
         {
 #if UNITY_EDITOR
-            if (playing && (previewSpringShoes || previewMagnet) && !arena.LikeChestPlaying && Time.deltaTime > 0f)
+            if (playing && (previewChestStar || previewChestBanana) && !arena.LikeChestPlaying && Time.deltaTime > 0f)
             {
-                arena.StartLikeChest(previewSpringShoes, previewMagnet);
-                previewSpringShoes = false;
-                previewMagnet = false;
+                arena.StartLikeChest(previewChestStar, previewChestBanana);
+                previewChestStar = false;
+                previewChestBanana = false;
             }
-            if (!playing) previewSpringShoes = previewMagnet = false;
+            if (!playing) previewChestStar = previewChestBanana = false;
 #endif
-            likePanel.gameObject.SetActive(playing && !arena.VacuumActive);
-            likeBoxLabel.gameObject.SetActive(playing && !arena.VacuumActive && (arena.LikeChestPlaying || pendingLikeBoxes > 0));
+            likePanel.gameObject.SetActive(playing);
+            likeBoxLabel.gameObject.SetActive(playing && (arena.LikeChestPlaying || pendingLikeBoxes > 0));
             if (!playing) return;
 
             if (Time.deltaTime > 0f && !arena.LikeChestPlaying && !arena.HoldFieldStarts && pendingLikeBoxes > 0)
@@ -79,20 +79,20 @@ namespace ToyDash
         private static readonly (int Price, int Slot, GiftCategory Category)[] panelGifts = {
             (1, ToyGiftQueue.BananaSlot, GiftCategory.Darken),
             (1, 1, GiftCategory.Purify),
-            (1, ToyGiftQueue.PillowSlot, GiftCategory.Darken),
-            (30, ToyGiftQueue.BubbleSlot, GiftCategory.Both),
-            (30, 2, GiftCategory.Both),
+            (10, ToyGiftQueue.PillowSlot, GiftCategory.Darken),
+            (20, ToyGiftQueue.BubbleSlot, GiftCategory.Both),
+            (20, 2, GiftCategory.Both),
             (20, 7, GiftCategory.Purify),
             (20, 8, GiftCategory.Darken),
-            (100, 9, GiftCategory.Purify),
-            (100, ToyGiftQueue.HairDryerSlot, GiftCategory.Darken),
-            (299, 13, GiftCategory.Purify),
+            (30, 9, GiftCategory.Purify),
+            (30, ToyGiftQueue.HairDryerSlot, GiftCategory.Darken),
+            (299, 13, GiftCategory.Darken),
             (199, 14, GiftCategory.Both),
             (299, ToyGiftQueue.VacuumSlot, GiftCategory.Both),
-            (ToyGiftQueue.TrainPrice, 17, GiftCategory.Darken),
+            (1000, 17, GiftCategory.Darken),
             (500, ToyGiftQueue.ParcelSlot, GiftCategory.Purify),
-            (1000, -1, GiftCategory.Common),
-            (ToyGiftQueue.ClawPrice, ToyGiftQueue.ClawSlot, GiftCategory.Purify),
+            (1000, ToyGiftQueue.CreatorSlot, GiftCategory.Common),
+            (500, ToyGiftQueue.ClawSlot, GiftCategory.Purify),
             (OwnerPrice, 19, GiftCategory.Darken),
             (OwnerPrice, ToyGiftQueue.WakeSlot, GiftCategory.Purify),
             (1, ToyGiftQueue.PalmSlot, GiftCategory.Darken),
@@ -102,16 +102,23 @@ namespace ToyDash
             (FlockMPrice, 12, GiftCategory.Darken),
             (FlockLPrice, 15, GiftCategory.Purify),
             (FlockLPrice, 16, GiftCategory.Darken),
+            (100, ToyGiftQueue.DaySlot, GiftCategory.Purify),
+            (100, ToyGiftQueue.NightSlot, GiftCategory.Darken),
         };
 #if UNITY_EDITOR
         private static string GiftTitle(int slot) => slot < 0 ? "Black Hole" : ToyGiftQueue.Effects[slot];
 
-        public static bool GiftHidden(int slot) => slot == ToyGiftQueue.PillowSlot;
+        private static readonly int[] panelOrder = {
+            20, 1, 26, 4, 2, 3, 9, 21, 27, 28, 13, 14, 22, 24, 17, 23, 29, 19, 25
+        };
+
+        // The testing tools share the sheet's allowlist. Live accounting keeps legacy slots.
+        public static bool GiftHidden(int slot) => System.Array.IndexOf(panelOrder, slot) < 0;
 
         public static int? LabGiftPrice(int slot)
         {
             foreach (var gift in panelGifts)
-                if (slot >= 0 && gift.Slot == slot && gift.Price > 0) return gift.Price;
+                if (!GiftHidden(slot) && gift.Slot == slot && gift.Price > 0) return gift.Price;
             return null;
         }
 
@@ -119,8 +126,8 @@ namespace ToyDash
         private bool previousVisibility;
         private float giftPanelTimeScale;
         public static bool GiftPanelOpen { get; private set; }
-        private bool previewSpringShoes;
-        private bool previewMagnet;
+        private bool previewChestStar;
+        private bool previewChestBanana;
         public bool ReceiveGift(string instruction, int count) => ReceiveLiveGift(instruction, count, null, null);
 
         private static readonly int[] giftMultipliers = { 1, 10, 50, 100 };
@@ -144,11 +151,11 @@ namespace ToyDash
             shade.raycastTarget = true;
             panel.GetComponentInChildren<Text>(true).gameObject.SetActive(false);
 
-            // The skin uses top-left pixel coordinates. Scale it once with the 1280 x 720 HUD.
-            var skin = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Editor/GiftPanel.png");
-            var board = Artwork(panel, skin, "Gift board").rectTransform;
+            var surface = Artwork(panel, Texture2D.whiteTexture, "Gift board");
+            surface.color = new Color32(255,244,222,255);
+            var board = surface.rectTransform;
             Place(board, 0, 0, 1671, 941);
-            board.localScale = Vector3.one * .76f;
+            board.localScale = Vector3.one * .74f;
             var rounded = UnityEditor.AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
             var font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial" }, 30);
 
@@ -188,83 +195,55 @@ namespace ToyDash
                 button.colors = colors;
                 return button;
             }
-
-            void Coin(Transform parent, float x, float y, float size)
+            Button ActionButton(string label, int x, int y, int width)
             {
-                var coin = Artwork(parent, skin, "Coin");
-                coin.uvRect = new Rect(1216f / 1671, 835f / 941, 46f / 1671, 46f / 941);
-                Place(coin.rectTransform, x, y, size, size);
+                var b = Control(label, x, y, width, 62);
+                b.colors = ColorBlock.defaultColorBlock;
+                b.image.color = GiftMint;
+                Caption(b.transform, label, 0, 0, width - 16, 26, Color.white);
+                return b;
             }
-
-            Control("Close", 1536, 80, 80, 80).onClick.AddListener(() => ShowGiftPanel(false));
-            var magnet = Control("Magnet", 836, 259, 286, 59);
-            magnet.image.sprite = null;
-            magnet.colors = ColorBlock.defaultColorBlock;
-            magnet.image.color = GiftMint;
-            Caption(magnet.transform, GameLanguage.T("Magnet!")+"  F10", 0, 0, 178, 27, Color.white);
-            magnet.onClick.AddListener(PreviewMagnet);
-            int[] rows = { 228, 362, 493, 623 };
-            for (int i = 0; i < panelGifts.Length; i++)
+            Caption(board, "HUNTER OR PREY   /   GIFT LAB", -433, 420, 720, 34, GiftInk, true);
+            ActionButton("×", 1602, 50, 76).onClick.AddListener(() => ShowGiftPanel(false));
+            // Display order is independent of keyboard and gameplay slots.
+            var order = panelOrder;
+            string[] names = {"Blue Lightning","Yellow Lightning","Red Lightning","待绑定",
+                "Energy Capsule","Energy Drop","Power Chip","Wooden Box","","","Bell","Gear",
+                "Scroll","Magic Potion","Mystery Box","Iron Anchor","","Rotary Backpack","Summoning Horn",
+                "Health Potion","Pull Rod","Beacon"};
+            int[] pending = {399,399,2999};
+            for (int cell = 0; cell < names.Length; cell++)
             {
-                int index = i;
-                var gift = panelGifts[i];
-                string title = GiftTitle(gift.Slot);
-                // Keep baked icons and shortcuts aligned. Split the two push cells by tier.
-                int lane = System.Array.IndexOf(pushSlots, gift.Slot);
-                int cell = i < 5 ? i : i + 2;
-                if (GiftHidden(gift.Slot))
-                {
-                    // Keep the baked icon grid and keyboard positions aligned.
-                    var cover = Artwork(board, Texture2D.whiteTexture, "Hidden gift");
-                    cover.transform.SetSiblingIndex(magnet.transform.GetSiblingIndex());
-                    cover.color = new Color32(255, 233, 188, 255);
-                    cover.raycastTarget = false;
-                    Place(cover.rectTransform, 249 + cell % 5 * 293.5f - 835.5f, 470.5f - rows[cell / 5], 290, 128);
-                    continue;
-                }
-                bool palm = gift.Slot == ToyGiftQueue.PalmSlot;
-                var tile = lane >= 0 ? Control(title, 249 + lane % 2 * 293.5f, 320 + lane / 2 * 42, 286, 41)
-                    : palm ? Control("Palm", 836, 197, 286, 59) : Control("Gift " + (i + 1), 249 + cell % 5 * 293.5f, rows[cell / 5], 286, 121);
-                tile.interactable = gift.Slot >= 0;
+                bool ready = cell < order.Length;
+                int slot = ready ? order[cell] : -1;
+                int index = System.Array.FindIndex(panelGifts, item => item.Slot == slot);
+                int price = ready ? panelGifts[index].Price : pending[cell - order.Length];
+                string title = ready ? GiftTitle(slot) : "待配置";
+                var tile = Control(title, 170 + cell % 6 * 266 + (cell >= 18 ? 266 : 0), 161 + cell / 6 * 145, 256, 106);
+                tile.colors = ColorBlock.defaultColorBlock;
+                tile.image.color = ready ? Color.white : Color.gray;
+                tile.interactable = ready;
+                Caption(tile.transform, title, 0, 22, 238, 27, GiftInk);
+                Caption(tile.transform, names[cell] == "" ? ToyGiftQueue.Commands[slot] : names[cell],
+                    -37, -19, 168, 19, GiftInk);
+                Caption(tile.transform, price.ToString(), 85, -19, 68, 23, GiftMint);
+                if (!ready) continue;
                 tile.onClick.AddListener(() => { selectedGift = index; PreparePanelFoot(); RefreshGiftLabels(); });
                 var frame = new GameObject("Selected", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
                 frame.transform.SetParent(tile.transform, false);
-                Place(frame.rectTransform, 0, 0, 289, lane >= 0 ? 43 : palm ? 61 : 125);
+                Place(frame.rectTransform, 0, 0, 257, 107);
                 frame.sprite = rounded;
                 frame.type = Image.Type.Sliced;
-                frame.pixelsPerUnitMultiplier = .46f;
                 frame.fillCenter = false;
                 frame.color = GiftMint;
                 frame.raycastTarget = false;
-                giftFrames[i] = frame;
-                if (palm || lane >= 0)
-                {
-                    tile.image.sprite = null;
-                    tile.colors = ColorBlock.defaultColorBlock;
-                    tile.image.color = palm ? new Color32(255, 233, 188, 255) :
-                        lane % 2 == 0 ? new Color32(184, 247, 242, 255) : new Color32(255, 205, 222, 255);
-                    Caption(tile.transform, title, -49, 0, 165, 24, GiftInk);
-                    if (lane >= 0)
-                    {
-                        Caption(tile.transform, pushPoints[lane / 2].ToString(), 83, 0, 105, 22, GiftInk);
-                        continue;
-                    }
-                    Coin(tile.transform, 50, 0, 32);
-                    Caption(tile.transform, gift.Price.ToString(), 99, 0, 65, 24, GiftInk);
-                    continue;
-                }
-                Caption(tile.transform, title, 61, 12, 148, 27, GiftInk, true);
-                Coin(tile.transform, 4, -30, 34);
-                Caption(tile.transform, gift.Price.ToString(), 75, -30, 99, 30, new Color32(151, 61, 8, 255), true);
-                string key = gift.Slot < 0 ? "Soon" : (cell >= 10 ? "Shift+" : "") + ((cell + 1) % 10);
-                Caption(tile.transform, key, 91, 43, 84, 19, new Color32(112, 86, 65, 255));
+                giftFrames[index] = frame;
             }
-
-            BindPreview(Control("Likes", 318, 735, 322, 60).gameObject, PreviewLikeBox);
-            Control("Spring shoes", 673, 735, 300, 60).onClick.AddListener(() => PreviewLikeBox(1, true));
-            Control("Purify", 1010, 735, 288, 60).onClick.AddListener(() => PreviewComment("CATCH"));
-            Control("Blacken", 1358, 735, 315, 60).onClick.AddListener(() => PreviewComment("RUN"));
-
+            BindPreview(ActionButton("F9  点赞盲盒", 186, 721, 288).gameObject, PreviewLikeBox);
+            ActionButton("Shift F9  星星小人", 508, 721, 310).onClick.AddListener(() => PreviewLikeBox(1, true));
+            ActionButton("F10  香蕉皮", 830, 721, 290).onClick.AddListener(PreviewChestBanana);
+            ActionButton("F6  CATCH", 1150, 721, 300).onClick.AddListener(() => PreviewComment("CATCH"));
+            ActionButton("F7  RUN", 1475, 721, 300).onClick.AddListener(() => PreviewComment("RUN"));
             Caption(board, "Combo", -665, -366, 90, 32, GiftInk);
             for (int i = 0; i < giftMultipliers.Length; i++)
             {
@@ -276,9 +255,9 @@ namespace ToyDash
             }
             giftSummary = Caption(board, "", -43, -366, 290, 29, GiftMint);
             Caption(board, "Total", 163, -366, 80, 30, GiftInk);
-            Coin(board, 227, -366, 42);
+            
             giftTotal = Caption(board, "", 314, -366, 123, 32, GiftInk, true);
-            Control("Send gift", 1387, 837, 342, 84).onClick.AddListener(
+            ActionButton("Send gift", 1387, 837, 342).onClick.AddListener(
                 () => PreviewPanelGift(selectedGift, giftMultipliers[selectedMultiplier]));
             giftPanel.SetActive(false);
         }
@@ -376,30 +355,24 @@ namespace ToyDash
             ReceiveLiveComment(message);
         }
 
-        private void PreviewMagnet()
+        private void PreviewChestBanana()
         {
             ShowGiftPanel(false);
-            previewMagnet = true;
+            previewChestBanana = true;
         }
 
-        private void PreviewLikeBox(int count, bool springShoes)
+        private void PreviewLikeBox(int count, bool forceStar)
         {
             ShowGiftPanel(false);
-            if (springShoes) previewSpringShoes = true;
+            if (forceStar) previewChestStar = true;
             else ReceiveGift("web_like", count * LikesPerBox);
         }
 
         private void UpdateGiftInput(Keyboard keyboard, RoundStatus status)
         {
             if (status != RoundStatus.Playing) return;
-            if (keyboard.f5Key.wasPressedThisFrame)
-            {
-                ShowGiftPanel(false);
-                ReceiveLiveGift(ToyGiftQueue.Commands[7], 4, "Luna", null);
-                ReceiveLiveGift(ToyGiftQueue.Commands[8], 5, "Nova", null);
-            }
             if (keyboard.f9Key.wasPressedThisFrame) PreviewLikeBox(PreviewCount(keyboard), keyboard.shiftKey.isPressed);
-            if (keyboard.f10Key.wasPressedThisFrame) PreviewMagnet();
+            if (keyboard.f10Key.wasPressedThisFrame) PreviewChestBanana();
             if (keyboard.tKey.wasPressedThisFrame || keyboard.f8Key.wasPressedThisFrame)
                 ShowGiftPanel(!giftPanel.activeSelf);
             if (keyboard.f6Key.wasPressedThisFrame) PreviewComment("CATCH");
@@ -411,8 +384,8 @@ namespace ToyDash
                 if (keyboard[key].wasPressedThisFrame || keyboard[pad].wasPressedThisFrame)
                 {
                     int cell = i + (keyboard.shiftKey.isPressed ? 10 : 0);
-                    int index = cell is 5 or 6 ? System.Array.FindIndex(panelGifts, g => g.Slot == cell)
-                        : cell < 5 ? cell : cell - 2;
+                    if (cell >= 5 && cell <= 8) continue; // Retired shortcuts stay unassigned.
+                    int index = cell < 5 ? cell : cell - 2;
                     PreviewPanelGift(index, PreviewCount(keyboard));
                 }
             }

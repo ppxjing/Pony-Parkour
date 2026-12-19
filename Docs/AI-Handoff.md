@@ -1,5 +1,13 @@
 # Toy Dash · AI 交接（2026-12-11）
 
+## 2026-12-19 泡泡羊
+
+平台边缘修正后，悬空落点沿用脚下高度，镜头遮挡时前移泡泡。隔离工程横竖屏 8 组位置断言通过，GameGiftScreens 6753 项零警告，已看横屏送礼榜。见 Logs/LambEdge-manifest.json。未在原场景实机复现。
+
+后续调整取消玩家泡泡、保护、飞行和十连海洋效果，每批独立计时四秒。Unity 编译通过，已核对横屏礼物榜，GameGiftScreens 在中文 EnterNight 倒计时文字为空时中止。见 Logs/LambOnly-manifest.json。未跑 SheepLab 实战回归。
+
+BounceBubble 保留护盾与飞行，每批六次弹跳入球，每次增加该批礼物份数对应的羊。Unity 6000.3.23f1 隔离副本 GameGiftScreens 完成 4920 项检查，零警告，已看横竖屏礼物榜。时序模拟见 Logs/BubbleTiming.txt，证据见 Logs/BubbleBounce-manifest.json。尚未实测场景演出、实际加羊、完整对局、真机、直播或导出包。
+
 ## 2026-12-16 牧场音乐盒分数上限
 
 单次开奖限 ±200、±300、±600 三轮相加，三连翻倍，绝对值最高 3600。目标无法满足时保留三连判定，从固定组合抽取。Unity 6000.3.23f1 隔离副本 GameGiftScreens 通过 5632 次开奖和 3076 项显示检查，零警告，已核对横竖屏三连截图。证据见 Logs/SlotCap-manifest.json。未测完整对局、真机、直播或导出包。

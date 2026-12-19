@@ -17,6 +17,17 @@ namespace ToyDash
 
         private void Schedule(int slot,string name,string avatar,string viewerId)
         {
+            if (slot == ToyGiftQueue.CreatorSlot) { arena.BeginCreator(name, avatar); LiveMetrics.Current?.Instant(slot, 1); return; }
+            if (slot is ToyGiftQueue.DaySlot or ToyGiftQueue.NightSlot)
+            {
+                var target = slot == ToyGiftQueue.DaySlot ? Polarity.Catch : Polarity.Chase;
+                var round = arena.Round;
+                bool same = round.Side == target, warning = round.SwitchRemaining > 0;
+                round.ApplySkyGift(target);
+                ShowSkyGift(target == Polarity.Catch, same, warning, name, avatar, viewerId);
+                LiveMetrics.Current?.Instant(slot, 1);
+                return;
+            }
             if (ToyGiftQueue.CinematicFile(slot) != null)
             {
                 QueueCinematic(slot, name, avatar);
@@ -24,8 +35,8 @@ namespace ToyDash
             }
             if (slot == ToyGiftQueue.ParcelSlot) { arena.QueueParcelGroup(); return; }
             if (slot == ToyGiftQueue.VacuumSlot) { arena.QueueVacuum(name, avatar); return; }
-            if (slot == ToyGiftQueue.PalmSlot) { arena.BeginPalm(); return; }
-            if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(); return; }
+            if (slot == ToyGiftQueue.PalmSlot) { arena.BeginPalm(avatar); return; }
+            if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(avatar); return; }
             if (slot == 2)
             {
                 arena.QueueNamedSheep(viewerId, name, avatar);
@@ -42,7 +53,7 @@ namespace ToyDash
                 StartTimedPush(lane, name, avatar, giftQueue.DispatchCombo);
                 return;
             }
-            if (arena.QueueActionGift(slot) || arena.QueueSpectacleGift(slot, name, avatar)) return;
+            if (arena.QueueActionGift(slot, avatar) || arena.QueueSpectacleGift(slot, name, avatar)) return;
             if (slot == 14)
             {
                 arena.Round.ReversePhase();
@@ -140,9 +151,7 @@ namespace ToyDash
 
         internal void LandDiscoSheep(Vector3 screen, int points, int sheep)
         {
-            int before = arena.Round.SheepCount;
             arena.Round.ApplyGiftSheep(sheep);
-            arena.FlyGiftSheep(screen, false, arena.Round.SheepCount - before);
             LandOwnerPoints(screen, -points, null, null);
         }
 

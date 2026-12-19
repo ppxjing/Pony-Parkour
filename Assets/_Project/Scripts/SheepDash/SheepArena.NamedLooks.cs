@@ -7,8 +7,7 @@ namespace ToyDash
         private static readonly Color[] ComboColors = {
             Color.white, new Color(1f,.76f,.14f), new Color(1f,.18f,.27f), new Color(.44f,.93f,1f)
         };
-        private readonly Mesh[] fineryMeshes = new Mesh[5];
-        private readonly Texture2D[] frames = new Texture2D[4];
+        private readonly Mesh[] fineryMeshes = new Mesh[7];
         private Material fineryMaterial;
         private readonly System.Collections.Generic.Dictionary<Material, Material> constellationFleece = new();
 
@@ -28,11 +27,7 @@ namespace ToyDash
             constellationFleece.Add(original, copy);
             return copy;
         }
-        private GUIStyle comboText;
         private MaterialPropertyBlock woolTint;
-
-        private static float ComboPulse(Sheep sheep) =>
-            Mathf.Sin(Mathf.Clamp01((Time.time - sheep.LastCombo) / .29f) * Mathf.PI);
 
         private void UpdateNamedLook(Sheep sheep)
         {
@@ -123,34 +118,6 @@ namespace ToyDash
             part.GetComponent<MeshFilter>().sharedMesh = fineryMeshes[tier];
             part.GetComponent<MeshRenderer>().sharedMaterial = fineryMaterial;
             return part.transform;
-        }
-
-        private void DrawNamedBadge(Sheep sheep, Rect portrait, float unit)
-        {
-            int tier = ComboTier(sheep.NamedCount);
-            var color = ComboColors[tier];
-            if (!frames[tier]) frames[tier] = Resources.Load<Texture2D>("ToyDash/SheepFrame" + tier);
-            GUI.DrawTexture(portrait, sheep.Portrait ? sheep.Portrait : defaultViewerPortrait,
-                ScaleMode.ScaleAndCrop, true, 0, Color.white, 0, 12*unit);
-            var frame = new Rect(portrait.center - Vector2.one * (48*unit), Vector2.one * (96*unit));
-            GUI.DrawTexture(frame, frames[tier]);
-            comboText ??= new GUIStyle(GUIStyle.none) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            float fontSize = 20f * (1 + .22f * ComboPulse(sheep));
-            comboText.fontSize = Mathf.Max(11, Mathf.RoundToInt(unit * fontSize));
-            comboText.normal.textColor = Color.white;
-            var content = new GUIContent(sheep.Badge);
-            float width = comboText.CalcSize(content).x + 14*unit;
-            float height = comboText.fontSize + 9*unit;
-            // Keep the crest clear, mirroring the counter at the right screen edge.
-            float left = portrait.xMax - 9f * unit;
-            if (left + width > Screen.width)
-                left = portrait.xMin + 9f * unit - width;
-            var badge = new Rect(Mathf.Max(0, left), Mathf.Max(0,portrait.y-height*.44f),width,height);
-            GUI.DrawTexture(badge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,0,height*.5f);
-            float edge = Mathf.Max(1f,unit*1.6f);
-            var inset = new Rect(badge.x+edge,badge.y+edge,width-2*edge,height-2*edge);
-            GUI.DrawTexture(inset,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.17f,.075f,.205f),0,height*.5f);
-            GUI.Label(badge,content,comboText);
         }
 
         private void DestroyNamedLooks()

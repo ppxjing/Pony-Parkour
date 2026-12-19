@@ -8,7 +8,7 @@ namespace ToyDash
         static readonly string[] cues = {
             "Hammer", "Star", "Sheep", "Bubble", null, "Light", "Dark", "DiceUp", "DiceDown",
             "Clones", "Gust", "LightM", "DarkM", "Rocket", "Meadow", "LightL", "DarkL",
-            "Train", "Hand", "Foot", null, null, "Vacuum", "Parcel", "Claw", null, "Hand"
+            "Train", "Hand", "Foot", null, null, "Vacuum", "Parcel", "Claw", null, "Hand", "LightM", "DarkM", "Creator"
         };
         readonly AudioClip[] clips = new AudioClip[cues.Length];
         readonly AudioSource[] voices = new AudioSource[4];
@@ -82,7 +82,7 @@ namespace ToyDash
             var clip=clips[slot];
             if (!clip || paused) return;
             int rank=slot switch {
-                19 or 24 => 4, 17 or 23 => 3, 13 or 14 => 2, _ => 0
+                ToyGiftQueue.CreatorSlot => 5, 19 or 24 => 4, 17 or 23 => 3, 13 or 14 => 2, _ => 0
             };
             if (rank==0) { PlayOneShot(clip,.42f); return; }
             if (stage || Music<=0 || (theme.isPlaying && themeRank>=rank)) return;

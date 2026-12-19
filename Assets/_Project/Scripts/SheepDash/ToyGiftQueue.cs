@@ -7,12 +7,12 @@ namespace ToyDash
     {
         // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
-            "Hammer", "Star Accelerator", "Name a Sheep", "Bounce Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Light Dice", "Dark Dice", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Darken Flock M", "Rocket Support", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Owner's Foot", "Banana Peel", "Hair Dryer", "Bumper Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner", "Palm"
+            "Hammer", "Sheep Courier", "Name a Big Wolf", "Bounce Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Light Dice", "Dark Dice", "Shadow Clones", "Tornado",
+            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Owner's Foot", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner", "Palm", "Enter Day", "Enter Night", "Creator Descends"
         };
         public static readonly string[] Commands = {
             "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",
-            "PurifyFlockM", "BlackenFlockM", "RocketSupport", "MeadowMusicBox", "PurifyFlockL", "BlackenFlockL", "ToyTrain", "OwnerHand", "GiantStomp", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WaketheOwner", "Palm"
+            "PurifyFlockM", "BlackenFlockM", "RocketSupport", "MeadowMusicBox", "PurifyFlockL", "BlackenFlockL", "ToyTrain", "OwnerHand", "GiantStomp", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WaketheOwner", "Palm", "EnterDay", "EnterNight", "CreatorDescends"
         };
         private static readonly string[] LegacyCommands = {
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
@@ -20,6 +20,7 @@ namespace ToyDash
             "HarvestFlamethrower", "TralaleroTralala", "StreamerClones", "HayRain",
             "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WakeOwner", "Palm"
         };
+        internal const int DaySlot = 27, NightSlot = 28, CreatorSlot = 29;
         internal const int PalmSlot = 26, WakeSlot = 25, ClawSlot = 24, ParcelSlot = 23, VacuumSlot = 22, HairDryerSlot = 21, BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
         private sealed class Batch
@@ -151,9 +152,12 @@ namespace ToyDash
             for (int i = 0; i < Commands.Length; i++)
             {
                 if (Commands[i].Length == 0) continue;
-                map.Add(LegacyCommands[i], i);
+                if (i < LegacyCommands.Length) map.Add(LegacyCommands[i], i);
                 map.Add("Gift" + (i + 1).ToString("00"), i);
             }
+            map["进入白天"] = DaySlot;
+            map["造物主降临"] = CreatorSlot;
+            map["进入黑夜"] = NightSlot;
             map["ToySlots"] = 14;
             // HUNTER or PREY instruction titles alongside their TT command keys.
             map["LuckySheepSpin"] = 14;
@@ -173,6 +177,7 @@ namespace ToyDash
             map["香蕉皮"] = BananaSlot;
             map["SheepSlow"] = HammerSlot;
             map["StarBoost"] = StarSlot;
+            map["NamedWolf"] = 2;
             map["NamedSheep"] = 2;
             map["RedLightning"] = PalmSlot;
             map["巨掌拍飞"] = PalmSlot;
@@ -185,6 +190,7 @@ namespace ToyDash
             map["OwnerSneeze"] = TornadoSlot;
             map["Airdrop"] = TornadoSlot;
             map["ToyBlaster"] = 13;
+            map["Rocket Support"] = 13;
             map["火箭炮支援"] = 13;
             map["WeaponDrop"] = 13;
             map["EnergyCapsule"] = 9;
@@ -251,7 +257,7 @@ namespace ToyDash
 #endif
             Pending[slot] += count;
             LastAcceptedSlot = slot;
-            int lane = CinematicFile(slot) != null ? WakeSlot : slot;
+            int lane = CinematicFile(slot) != null ? WakeSlot : slot == NightSlot ? DaySlot : slot;
             var pending = lanes[lane] ??= new IntakeLane(lane == WakeSlot);
             if (pending.Empty) ready.Enqueue(pending);
             var group = pending.Cinema?.Group(slot);

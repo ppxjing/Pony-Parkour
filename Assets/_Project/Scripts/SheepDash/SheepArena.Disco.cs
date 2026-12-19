@@ -17,6 +17,8 @@ namespace ToyDash
 
         private void OnDisable()
         {
+            EndCreator();
+            ClearCreatorRain();
             EndStorm();
             RestoreCatchVisuals();
             lift = default;
@@ -60,7 +62,7 @@ namespace ToyDash
             }
             discoHud = FindFirstObjectByType<SheepHud>();
             var dancerWool = WhiteDiscoFlock ? wildModelMaterial : ConstellationWool(wildModelMaterial);
-            disco.Begin(view, sheepModel, wildModelMaterial, dancerWool, discoHud);
+            disco.Begin(this, sheepModel, dancerWool, discoHud);
             if (WhiteDiscoFlock) RefreshDiscoFlock();
             if (discoHud) discoHud.BindDiscoReceipt(sender);
             FrameConcert();
@@ -262,7 +264,7 @@ namespace ToyDash
             if (sheep.Approaching && disco.Gathering && !sheep.Follows)
             {
                 sheep.Agent.isStopped = false;
-                AnimateSheep(sheep, false, false, false, SheepWalkSpeed, player.FootPosition);
+                AnimateSheep(sheep, false, player.FootPosition);
                 sheep.PreviousPosition = sheep.Agent.transform.position;
                 return;
             }
@@ -322,7 +324,7 @@ namespace ToyDash
                 sheep.Approaching = false;
                 if (sheep.LeftHoof) sheep.LeftHoof.localRotation = sheep.LeftRest;
                 if (sheep.RightHoof) sheep.RightHoof.localRotation = sheep.RightRest;
-                if (sheep.Animator) sheep.Animator.speed = 1;
+                if (sheep.Animator) sheep.Animator.speed = 0f;
                 sheep.Visual.localPosition = Vector3.zero;
                 sheep.Visual.localRotation = Quaternion.identity;
                 sheep.NextPathUpdate = 0;

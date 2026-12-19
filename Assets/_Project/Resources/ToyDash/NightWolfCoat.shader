@@ -8,6 +8,7 @@ Shader "ToyDash/NightWolfCoat"
         #include "UnityCG.cginc"
         UNITY_INSTANCING_BUFFER_START(Pose)
             UNITY_DEFINE_INSTANCED_PROP(float4, _WolfPose)
+            UNITY_DEFINE_INSTANCED_PROP(float, _SponsorGlow)
         UNITY_INSTANCING_BUFFER_END(Pose)
         sampler2D _Frames;
         float4 _Frames_TexelSize;
@@ -30,7 +31,18 @@ Shader "ToyDash/NightWolfCoat"
             float4 pose = UNITY_ACCESS_INSTANCED_PROP(Pose, _WolfPose);
             float3 v = sampleWolf(x,pose.x,row);
             if (pose.z < 1) v = lerp(sampleWolf(x,pose.y,row),v,pose.z);
-            if (row == 0) v.z += .052 * pose.w;
+            if (row == 0 && pose.w > 0)
+            {
+                // Fast forward snap, then settle back on the paws.
+                float t = 1 - pose.w;
+                float strike = (.35 + .65 * smoothstep(0, .18, t)) * (1 - smoothstep(.2, 1, t));
+                float head = smoothstep(.08, .26, v.z);
+                float muzzle = smoothstep(.23, .34, v.z);
+                float jaw = 1 - smoothstep(.245, .29, v.y);
+                float openMouth = 1 - smoothstep(.04, .22, t);
+                v.y += strike * (.047 - .075 * head) - .047 * muzzle * jaw * openMouth;
+                v.z += strike * (.092 + .045 * head);
+            }
             return v;
         }
         ENDCG
@@ -44,7 +56,7 @@ Shader "ToyDash/NightWolfCoat"
             sampler2D _MainTex;
             float _RushGlow;
             float4 _StormTarget;
-            struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; };
+            struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; half sponsor : TEXCOORD3; };
             Output vert(Input v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
@@ -54,6 +66,7 @@ Shader "ToyDash/NightWolfCoat"
                 o.pos = UnityObjectToClipPos(v.pos);
                 o.normal = mul((float3x3)UNITY_MATRIX_V, UnityObjectToWorldNormal(normal));
                 o.fur = v.fur;
+                o.sponsor = UNITY_ACCESS_INSTANCED_PROP(Pose, _SponsorGlow);
                 o.ray = mul(unity_ObjectToWorld,v.pos).xyz - _WorldSpaceCameraPos;
                 return o;
             }
@@ -73,6 +86,14 @@ Shader "ToyDash/NightWolfCoat"
                 half3 n = normalize(i.normal);
                 half3 c = tex2D(_MainTex,i.fur).rgb * (.69 + .38 * saturate(dot(n,half3(-.42,.74,.52))));
                 c += half3(.15,.19,.31) * pow(1-saturate(n.z),3);
+                half rim = pow(1 - saturate(n.z), 2.4);
+                if (i.sponsor > 0)
+                {
+                    half value = dot(c,half3(.3,.59,.11));
+                    half3 velvet = lerp(half3(.023,.014,.068),half3(.165,.18,.41),saturate(value*1.65));
+                    c = lerp(velvet,half3(.93,.91,1),smoothstep(.34,.76,value));
+                    c += i.sponsor * half3(1,.54,.14) * (rim + .028);
+                }
                 // Mirrored amber irises in the 1024px NightWolfFur atlas.
                 float2 iris = i.fur*1024-float2(171,610);
                 iris.x = abs(iris.x)-25.5;

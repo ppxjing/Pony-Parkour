@@ -76,6 +76,10 @@ namespace ToyDash
             if (count < 1 || string.IsNullOrWhiteSpace(instruction)) return false;
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
             instruction = instruction.Trim();
+            if (instruction.Equals("ADD", ignoreCase) ||
+                ((instruction.Equals("AudienceComment", ignoreCase) || instruction.Equals("web_comment", ignoreCase)) &&
+                 string.Equals(text?.Trim(), "ADD", ignoreCase)))
+                return arena && arena.QueueCommentAnimals(count);
             int side = CommentSide(instruction);
             if (side == 0)
             {

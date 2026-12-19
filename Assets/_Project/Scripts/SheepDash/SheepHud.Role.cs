@@ -96,7 +96,7 @@ namespace ToyDash
         {
             if (!roleOverlay || !arena || arena.Round == null) return;
             bool visible = gameplay.activeInHierarchy && arena.Round.Status == RoundStatus.Playing &&
-                !arena.RocketViewActive && !arena.VacuumActive && !arena.ClawActive;
+                !arena.RocketViewActive && !arena.ClawActive;
             arena.SetRingVisible(visible);
             roleOverlay.gameObject.SetActive(visible);
             if (!visible) return;

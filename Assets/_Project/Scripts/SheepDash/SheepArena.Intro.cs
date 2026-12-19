@@ -141,7 +141,7 @@ namespace ToyDash
                 }
                 var at=agent.transform.position;
                 RunFromAim(sheep,at,CannonThreat,true);
-                AnimateSheep(sheep,false,true,true,SheepWalkSpeed,CannonThreat);
+                AnimateSheep(sheep, true, CannonThreat);
                 sheep.PreviousPosition=at;
             }
         }
@@ -251,7 +251,7 @@ namespace ToyDash
                     Vector3 dir=toward.sqrMagnitude>.0001f ? toward.normalized : player.transform.forward;
                     LastDamage=1;
                     player.TryReceiveSheepImpact(dir*7+Vector3.up*4.3f,.25f,0);
-                    PlayContactFeedback(false,tr.position,false);
+                    PlayContactFeedback(false,tr.position,false, wolfBite: true);
                     ShowContactFlash(tr.position,LastDamage);
                 }
                 sheep.PreviousPosition=tr.position;

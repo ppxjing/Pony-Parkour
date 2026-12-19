@@ -3,7 +3,7 @@ Shader "ToyDash/PeelGloss"
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
-        ZWrite Off Blend One One
+        ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
         Pass
         {
             CGPROGRAM
@@ -11,22 +11,22 @@ Shader "ToyDash/PeelGloss"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float4 _PeelBounds;
-            struct Output { float4 pos:SV_POSITION; float3 normal:TEXCOORD0; float3 eye:TEXCOORD1; float band:TEXCOORD2; };
+            struct Output { float4 pos:SV_POSITION; float3 p:TEXCOORD0; };
             Output vert(appdata_base v)
             {
                 Output o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.normal = UnityObjectToWorldNormal(v.normal);
-                o.eye = WorldSpaceViewDir(v.vertex);
-                o.band = dot((v.vertex.xyz-_PeelBounds.xyz)*_PeelBounds.w,float3(.85,.31,.45));
+                o.p = (v.vertex.xyz-_PeelBounds.xyz)*_PeelBounds.w;
                 return o;
             }
             float4 frag(Output i):SV_Target
             {
-                float rim = pow(1-saturate(dot(normalize(i.normal),normalize(i.eye))),3);
-                float d = i.band - (frac(_Time.y*.47)*1.65-.82);
-                float sweep = exp(-320*d*d) + .45*exp(-1800*(d+.095)*(d+.095));
-                return float4(float3(1,.87,.55)*(.29*rim + (.42+.44*rim)*sweep),1);
+                float3 cell = i.p * 14;
+                float seed = frac(sin(dot(floor(cell),float3(17.3,47.1,13.7))) * 4375.5);
+                float d = length(frac(cell)-.5);
+                float spots = smoothstep(.52,.92,seed)*(1-smoothstep(.12,.47,d));
+                float bruise = .5+.25*sin(i.p.x*21+i.p.y*14)+.25*cos(i.p.z*23-i.p.x*9);
+                return float4(.105,.065,.012,saturate(.12+.34*bruise*bruise+.78*spots));
             }
             ENDCG
         }

@@ -176,6 +176,13 @@ public sealed class SheepLabWindow : EditorWindow
             if(Button("黑化推条"))r.Push(amount,0);
             if(Button("双方同时推"))r.Push(amount,amount);
         }
+        Header("模型大小（仅本次运行，不改变碰撞范围）");
+        EditorGUI.BeginChangeCheck();
+        int hero = EditorGUILayout.IntSlider("牧羊女 (%)", Mathf.RoundToInt(arena.LabHeroSize * 100), 50, 200);
+        int sheep = EditorGUILayout.IntSlider("羊 (%)", Mathf.RoundToInt(arena.LabSheepSize * 100), 50, 200);
+        if (EditorGUI.EndChangeCheck()) arena.LabSetSizes(hero / 100f, sheep / 100f);
+        if (Button("恢复默认大小")) arena.LabSetSizes(1f, 1f);
+
         Header("羊数和实际碰撞");
         using(new EditorGUILayout.HorizontalScope())
         {

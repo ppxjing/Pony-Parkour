@@ -17,6 +17,10 @@ namespace ToyDash
             internal float FiredAt = -1f;
             internal Vector3 Muzzle, Landing;
             internal bool RocketLanded;
+            internal RainBomb[] Bombs;
+            internal int WavesDropped;
+            internal float WarnedAt;
+            internal bool Warning;
             internal int RocketMinimum, RocketMaximum;
             internal bool RocketAuto;
             internal List<Sheep> RocketExtras;
@@ -83,7 +87,7 @@ namespace ToyDash
         internal bool IsSpectacleGift(int slot) => slot is 9 or 13 or 17 or 18 or 19;
         internal long SpectacleDone(int slot) => spectacleDone[slot];
 
-        private const float RocketDuration = 10f;
+        private const float RocketDuration = RainInterval * RainWaves;
         private const int RocketWaveSize = 14;
         private const float RocketSuperStart = RocketDuration - 1f;
 
@@ -91,7 +95,7 @@ namespace ToyDash
         {
             foreach (var gift in spectacle)
             {
-                if (gift.Slot != 13 || gift.Age >= RocketDuration || gift.Contacts[0].Count >= gift.RocketMaximum) continue;
+                if (gift.Slot != 13 || gift.Age >= RocketDuration) continue;
                 seconds = RocketDuration - gift.Age;
                 super = gift.SuperActive;
                 return true;
@@ -249,11 +253,9 @@ namespace ToyDash
                             continue;
                         }
                         gift.Root.gameObject.SetActive(true);
-                        TickBlaster(gift, feet);
-                        if (NeedsRocketWave(gift)) continue;
-                        duration = gift.Contacts[0].Count >= gift.RocketMaximum
-                            ? gift.FiredAt + .55f : Mathf.Max(RocketDuration, gift.FiredAt + .55f);
-                        if (gift.Age >= duration) EndRocketView();
+                        TickBombRain(gift, feet);
+                        if (gift.Warning || gift.WavesDropped < RainWaves) continue;
+                        duration = RocketDuration;
                         break;
                     case 17:
                         // Pause the route while another interaction owns the character controller.
@@ -300,7 +302,7 @@ namespace ToyDash
                 if (view && view.TryGetComponent<ToyDashColorGrade>(out var grade))
                     grade.PlayMirrorPulse(gift.Mirror);
             }
-            else if (slot == 13) BuildBlaster(gift);
+            else if (slot == 13) BuildBombRain(gift);
             else if (slot == 17) BuildTrain(gift);
             else if (slot == 19) BuildFoot(gift);
             else BuildGiant(gift);
@@ -367,9 +369,14 @@ namespace ToyDash
             var actor = new GameObject("Shepherd Echo").transform;
             actor.SetParent(gift.Root, false);
             actor.position = feet;
-            actor.rotation = player.GiftFacing * Quaternion.Euler(0, i * 137.5f, 0);
+            var forward = view ? Vector3.ProjectOnPlane(view.transform.forward, Vector3.up) : Vector3.zero;
+            var basis = forward.sqrMagnitude > .001f ? Quaternion.LookRotation(forward) : player.GiftFacing;
+            float side = i % 2 == 0 ? 1f : -1f;
+            actor.rotation = basis * Quaternion.Euler(0, side * (38 + i % 4 * 6), 0);
+            EmitActionBurst(feet + Vector3.up*.7f, gift.DarkClones ? Color.magenta : Color.cyan,
+                16, actor.forward*2 + Vector3.up, .13f, .4f);
             gift.Directions[i] = actor.forward;
-            var landing = feet + actor.forward * 1.6f;
+            var landing = feet + actor.forward * 1.68f;
             gift.Landings[i] = NavMesh.SamplePosition(landing, out var ground, 2f, NavMesh.AllAreas)
                 ? ground.position : feet;
             if (visual)
@@ -391,7 +398,7 @@ namespace ToyDash
             {
                 var tag = new GameObject("Clone Owner").AddComponent<TextMesh>();
                 tag.transform.SetParent(actor, false);
-                tag.transform.localPosition = Vector3.up * 1.82f;
+                tag.transform.localPosition = Vector3.up * .68f;
                 tag.anchor = TextAnchor.MiddleCenter;
                 tag.fontSize = 38;
                 tag.characterSize = .061f;
@@ -400,6 +407,7 @@ namespace ToyDash
                 tag.text = SheepHud.AudienceName(gift.Name);
             }
             gift.Actors[i] = actor;
+            actor.localScale = Vector3.one * 1.68f;
             gift.Mirror.Register(i, actor);
             if (!gift.Mirror.enabled) EmitActionBurst(feet, Color.cyan, 4, actor.forward);
         }
@@ -413,7 +421,6 @@ namespace ToyDash
             while (gift.Launched < ClonesDue(gift.Age))
                 LaunchClone(gift, feet);
             bool live = gift.Age < CloneCount * CloneInterval;
-            if (gift.CloneLabel && view) gift.CloneLabel.rotation = view.transform.rotation;
             bool refresh = gift.Age >= gift.NextTick;
             if (refresh) gift.NextTick = gift.Age + .2f;
             for (int i = 0; i < gift.Launched; i++)
@@ -428,7 +435,7 @@ namespace ToyDash
                     float t = age / .6f;
                     if (animation) animation.AnimateClone(0f, t > 0f);
                     actor.position = Vector3.Lerp(gift.Launches[i], gift.Landings[i], t)
-                        + Vector3.up * (.35f * Mathf.Sin(t * Mathf.PI));
+                        + Vector3.up * (.46f * Mathf.Sin(t * Mathf.PI));
                     continue;
                 }
                 var cargo = gift.Deliveries[i];
@@ -449,6 +456,13 @@ namespace ToyDash
                             if (!CloneCanCatch(candidate)) continue;
                             float score = (candidate.Agent.transform.position - actor.position).sqrMagnitude;
                             if (score >= bestScore) continue;
+                            if (view)
+                            {
+                                var screen = view.WorldToViewportPoint(candidate.Agent.transform.position);
+                                if (screen.z <= 0 || screen.x < .06f || screen.x > .94f ||
+                                    screen.y < .08f || screen.y > .92f) score += 100f;
+                                if (score >= bestScore) continue;
+                            }
                             int owner = Array.IndexOf(gift.Targets, candidate);
                             if (owner >= 0 && owner != i) continue;
                             best = candidate;
@@ -532,11 +546,21 @@ namespace ToyDash
                 ApplySheepAppearance(hit, false, chasing);
                 var model = hit.Visual;
                 model.SetParent(actor, true);
-                model.localPosition = index == 2 ? new Vector3(0, 1.52f, .32f)
-                    : new Vector3(index == 0 ? -.38f : .38f, .88f, .35f);
+                model.localPosition = index == 2 ? new Vector3(0, .46f, .1f)
+                    : new Vector3(index == 0 ? -.13f : .13f, .26f, .12f);
                 model.localRotation = Quaternion.Euler(0, 90, 0);
-                model.localScale *= chasing ? .42f : .72f;
+                model.localScale *= chasing ? .3f : .5f;
                 if (hit.Animator) hit.Animator.speed = 0;
+            }
+            if (gift.CloneLabel && view)
+            {
+                var label = gift.CloneLabel;
+                label.rotation = view.transform.rotation;
+                var point = view.WorldToViewportPoint(label.position);
+                float size = point.z * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f);
+                label.localScale = point.z > 0 && point.y > .09f && point.y < .77f &&
+                    point.x > .15f && point.x < .85f && gift.Age > 1.15f
+                    ? Vector3.one * Mathf.Min(.78f, size * .105f) : Vector3.zero;
             }
             return live;
         }
@@ -592,7 +616,7 @@ namespace ToyDash
                 sheep.Visual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 sheep.Visual.localScale = Vector3.one * sheep.VisualSize;
                 agent.gameObject.SetActive(true);
-                if (sheep.Animator) sheep.Animator.speed = 1f;
+                if (sheep.Animator) sheep.Animator.speed = 0f;
                 sheep.PreviousPosition = floor.position;
                 RemoveGiftSheep(sheep);
             }
@@ -683,18 +707,120 @@ namespace ToyDash
             return nearest;
         }
 
-        private void BuildBlaster(GiftEffect gift)
+        private const int RainWaves = 10, BombsPerWave = 10;
+        private const int SheepLostPerBlast = 5;
+        private const float RainInterval = 1.2f, RainWarning = .74f, BlastRadius = 1.85f;
+
+        private sealed class RainBomb
         {
-            gift.RocketMinimum = 90 + GiftLimitOffset();
-            gift.RocketMaximum = 110 + GiftLimitOffset();
-            gift.RocketExtras = new List<Sheep>(RocketWaveSize);
-            player.RocketEquipped = true;
-            var tube = AssembleRocket(gift);
-            var rocket = Mark(gift.Root, PrimitiveType.Sphere, Vector3.zero, Vector3.one, giftGold);
-            rocket.gameObject.SetActive(false);
-            gift.Actors = new[] { tube, rocket };
-            gift.AimRing = BuildLandingGuide(gift.Root, RocketRadius);
-            BuildRocketImpact(gift);
+            public Transform Body;
+            public Renderer Guide;
+            public Renderer[] Explosion;
+            public Vector3 Target;
+        }
+
+        private void BuildBombRain(GiftEffect gift)
+        {
+            gift.Bombs = new RainBomb[BombsPerWave];
+            for (int i = 0; i < gift.Bombs.Length; i++)
+            {
+                var body = Mark(gift.Root, PrimitiveType.Sphere, Vector3.zero, Vector3.one * .78f, giftInk);
+                body.name = "Falling bomb";
+                Mark(body, PrimitiveType.Cylinder, Vector3.zero, new Vector3(1.02f,.07f,1.02f), giftPink);
+                Mark(body, PrimitiveType.Cylinder, Vector3.up*.52f, new Vector3(.32f,.1f,.32f), giftGold);
+                Mark(body, PrimitiveType.Sphere, Vector3.up*.7f, Vector3.one*.21f, giftGold);
+                gift.Bombs[i] = new RainBomb { Body = body, Explosion = CreateBurstLayers(gift.Root), Guide = BuildLandingGuide(gift.Root, BlastRadius) };
+            }
+        }
+
+        private void TickBombRain(GiftEffect gift, Vector3 feet)
+        {
+            if (!gift.Warning)
+            {
+                if (gift.WavesDropped > 0) DrawRainExplosion(gift, gift.Age - gift.WarnedAt - RainWarning);
+                if (gift.WavesDropped >= RainWaves || gift.Age < gift.WavesDropped * RainInterval) return;
+                if (!TryGroundBelow(feet, out var center))
+                {
+                    gift.Age -= Time.deltaTime;
+                    foreach (var pending in gift.Bombs) pending.Body.gameObject.SetActive(false);
+                    return;
+                }
+                gift.WarnedAt = gift.Age;
+                gift.Warning = true;
+                var lead = Vector3.ClampMagnitude(player.PlanarVelocity * RainWarning, 8f);
+                var side = Vector3.Cross(Vector3.up, lead.normalized);
+                float phase = Random.Range(0f, 360f);
+                for (int i = 0; i < gift.Bombs.Length; i++)
+                {
+                    var bomb = gift.Bombs[i];
+                    var dir = Quaternion.Euler(0, phase + i * 60f, 0) * Vector3.forward;
+                    var spot = center + dir * (i % 2 == 0 ? 5.5f : 3.5f);
+                    if (lead.sqrMagnitude > 4f && i >= 1 && i <= 3)
+                        spot = center + (i == 1 ? lead : lead * .65f + side * (i == 2 ? -2f : 2f));
+                    else if (lead.sqrMagnitude <= 4f && i >= 1 && i <= 3)
+                        spot = center + Quaternion.Euler(0, phase + i * 120f, 0) * Vector3.forward * 2.6f;
+                    if (i == 0 || !TryGroundBelow(spot + Vector3.up, out bomb.Target)
+                        || Mathf.Abs(bomb.Target.y - center.y) > 1.2f)
+                        bomb.Target = center;
+                    bomb.Body.gameObject.SetActive(true);
+                }
+            }
+
+            float t = Mathf.Clamp01((gift.Age - gift.WarnedAt) / RainWarning);
+            float closest = float.PositiveInfinity;
+            Vector3 away = Vector3.zero;
+            foreach (var bomb in gift.Bombs)
+            {
+                if (t < 1)
+                {
+                    ShowLandingGuide(bomb.Guide, bomb.Target, Vector3.up, new Color(1,.035f,.01f), .7f+.3f*t);
+                    bomb.Body.position = bomb.Target + Vector3.up * (.39f + 8f * (1 - t*t));
+                    bomb.Body.rotation = Quaternion.Euler(0, 0, 24 * Mathf.Sin(6*t));
+                    continue;
+                }
+                bomb.Guide.enabled = false;
+                bomb.Body.gameObject.SetActive(false);
+                EmitActionBurst(bomb.Target + Vector3.up*.25f, new Color(1,.35f,.02f), 14, Vector3.up*4);
+                var delta = feet - bomb.Target;
+                if (Mathf.Abs(delta.y) > 1.6f) continue;
+                delta.y = 0;
+                if (delta.sqrMagnitude >= closest) continue;
+                closest = delta.sqrMagnitude;
+                away = delta;
+            }
+            if (t < 1) return;
+            gift.Warning = false;
+            gift.WavesDropped++;
+            DrawRainExplosion(gift, 0);
+            if (feedbackAudio != null) feedbackAudio.PlayOneShot(rocketBoom, .38f, 2);
+            if (closest > BlastRadius * BlastRadius || ProtectionSeconds > 0) return;
+            if (away.sqrMagnitude < .01f) away = -ViewForward();
+            if (!player.TryReceiveBombBlast(away.normalized)) return;
+            int before = Round.SheepCount;
+            Round.PenalizeGiftHit(SheepLostPerBlast);
+            LastDamage = before - Round.SheepCount;
+            if (LastDamage > 0) ShowContactFlash(feet - away.normalized, LastDamage);
+            if (orbit) orbit.ShakeForStomp();
+        }
+
+        private void DrawRainExplosion(GiftEffect gift, float elapsed)
+        {
+            foreach (var bomb in gift.Bombs)
+            for (int i = 0; i < bomb.Explosion.Length; i++)
+            {
+                var layer = bomb.Explosion[i];
+                bool wave = i == (int)BurstLayer.Wave;
+                bool flash = i == (int)BurstLayer.Flash;
+                float age = Mathf.Clamp01(elapsed / (flash ? .12f : wave ? .34f : .44f));
+                layer.enabled = age < 1;
+                if (!layer.enabled) continue;
+                float size = BlastRadius * (wave ? 2.4f : flash ? 1.2f : 2.6f);
+                var pos = bomb.Target + Vector3.up * (wave ? .06f : .55f + age * .85f);
+                layer.transform.SetPositionAndRotation(pos, wave ? Quaternion.Euler(90,0,0) : view.transform.rotation);
+                layer.transform.localScale = Vector3.one * size * Mathf.SmoothStep(.65f, 1f, age * 4);
+                burstProperties.SetVector(RocketBeat, new Vector4(age, i, 1, 0));
+                layer.SetPropertyBlock(burstProperties);
+            }
         }
 
         private void BuildRocketImpact(GiftEffect gift)
@@ -954,7 +1080,7 @@ namespace ToyDash
         private sealed class Express
         {
             internal Transform Engine, Lane, Rod, SignalPost;
-            internal bool Active, Hit, Finale;
+            internal bool Active, Hit, Finale, HitBall;
             internal float Started, Lead;
             internal int LastWagon;
             internal float Tail;
@@ -1128,7 +1254,7 @@ namespace ToyDash
         {
             var train = gift.Trains[index];
             train.Active = true;
-            train.Hit = false;
+            train.Hit = train.HitBall = false;
             train.Finale = gift.NextPass == TrainPassCount - 1;
             train.Lead = WarningLead(gift.NextPass);
             train.Started = gift.Age;
@@ -1253,6 +1379,17 @@ namespace ToyDash
                 float radius = playerCapsule.bounds.extents.x;
                 // Sweep the nose between frames. Passing wagons cannot hit again or pin the player.
                 float nose = 1.35f * TrainScale;
+                // Sweep the nose against the shell independently of player damage.
+                if (grounded && !train.Hit && !train.HitBall && ball && ball.gameObject.activeSelf)
+                {
+                    Vector3 p = train.Lane.InverseTransformPoint(ball.position);
+                    Vector3 nearest = new Vector3(
+                        Mathf.Clamp(p.x, -.69f * TrainScale, .69f * TrainScale),
+                        Mathf.Clamp(p.y, 0, 1.5f * TrainScale),
+                        Mathf.Clamp(p.z, Mathf.Min(previous, travel) + nose, Mathf.Max(previous, travel) + nose));
+                    if ((nearest - p).sqrMagnitude <= this.radius * this.radius)
+                        StrikeTrainBall(train, direction);
+                }
                 if (grounded && !train.Hit && Mathf.Abs(localFeet.x) < .69f * TrainScale + radius &&
                     localFeet.y >= -.15f * TrainScale && localFeet.y < 1.5f * TrainScale &&
                     localFeet.z >= previous + nose - radius && localFeet.z <= travel + nose + radius)
@@ -1281,7 +1418,9 @@ namespace ToyDash
                                 gift.TrainStars[j] = star.transform;
                             }
                         }
+                        if (!train.HitBall) StrikeTrainBall(train, push);
                         LastDamage = Round.PenalizeTrainHit(train.Finale ? 40 : 15);
+                        trainLoss = LastDamage > 0;
                         PlayContactFeedback(false, feet, true, .92f + gift.TrainHits * .045f);
                         if (LastDamage > 0) ShowContactFlash(feet - push, LastDamage, trainHit: true);
                         EmitActionBurst(feet + Vector3.up, Color.yellow, train.Finale ? 36 : 15, push * 4f);

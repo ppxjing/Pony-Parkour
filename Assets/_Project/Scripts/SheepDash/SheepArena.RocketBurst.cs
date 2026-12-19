@@ -12,7 +12,7 @@ namespace ToyDash
 
         private enum BurstLayer { Flash, Blast, Wave, Ribbon }
 
-        private void BuildRocketBurst(GiftEffect gift)
+        private Renderer[] CreateBurstLayers(Transform root)
         {
             if (!rocketBurstInk)
             {
@@ -21,16 +21,22 @@ namespace ToyDash
                 rocketThump = RocketSound(false);
                 rocketBoom = RocketSound(true);
             }
-            gift.BurstLayers = new Renderer[3];
-            for (int i = 0; i < gift.BurstLayers.Length; i++)
+            var layers = new Renderer[3];
+            for (int i = 0; i < layers.Length; i++)
             {
-                Transform layer = Mark(gift.Root,PrimitiveType.Quad,Vector3.zero,Vector3.one,rocketBurstInk);
+                Transform layer = Mark(root,PrimitiveType.Quad,Vector3.zero,Vector3.one,rocketBurstInk);
                 layer.name = ((BurstLayer)i).ToString();
                 var renderer = layer.GetComponent<Renderer>();
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.enabled = false;
-                gift.BurstLayers[i] = renderer;
+                layers[i] = renderer;
             }
+            return layers;
+        }
+
+        private void BuildRocketBurst(GiftEffect gift)
+        {
+            gift.BurstLayers = CreateBurstLayers(gift.Root);
             gift.RocketTrail.sharedMaterial = rocketBurstInk;
             gift.RocketTrail.widthMultiplier = 1;
             gift.RocketTrail.startWidth = .13f;

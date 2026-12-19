@@ -10,11 +10,10 @@ namespace ToyDash
         private readonly List<(Light lamp, Color color)> daylight = new();
         private readonly Transform[] arms = new Transform[2], shoes = new Transform[2], beams = new Transform[2];
         private readonly Material[] tiles = new Material[4];
-        private Camera lensView;
+        private SheepArena arena;
+        internal float ShowTime => age;
         private Shader concert;
         private readonly Material[] panels = new Material[2];
-        private readonly Transform[] rings = new Transform[4];
-        private readonly Material[] halos = new Material[4];
         private Transform finale;
         private Material finaleGlow;
         private bool exploded;
@@ -99,7 +98,7 @@ namespace ToyDash
             }
         }
 
-        internal void Begin(Camera lens, GameObject model, Material wool, Material constellation, SheepHud hud)
+        internal void Begin(SheepArena owner, GameObject model, Material constellation, SheepHud hud)
         {
             ambient = RenderSettings.ambientLight;
             foreach (var lamp in FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -116,10 +115,10 @@ namespace ToyDash
             BuildLeader();
             BuildFloor();
             if (model && constellation) BuildDancers(model, constellation);
-            lensView = lens;
+            arena = owner;
             concert = Resources.Load<Shader>("ToyDash/Concert");
             BuildLights();
-            BuildShow(model, wool, hud);
+            BuildShow(hud);
             song = gameObject.AddComponent<AudioSource>();
             song.clip = Resources.Load<AudioClip>("ToyDash/SixSevenChorus") ?? Resources.Load<AudioClip>("ToyDash/WakeOwner");
             song.volume = .76f * HunterOrPrey.HunterSettings.Music;
@@ -256,7 +255,7 @@ namespace ToyDash
             5.05f,5.85f,6.2f,6.5f,7.48f,7.84f,8.35f,8.66f,9.15f,9.39f,
             9.7f,10.2f,10.4f,10.67f,11.16f,11.39f,11.7f };
         private readonly Transform[] speakers = new Transform[2], rays = new Transform[18];
-        private readonly Transform[] drops = new Transform[10];
+        private int launched;
         private readonly Transform[] notes = new Transform[24];
         private readonly float[] born = new float[24];
         private const int Count = 60;
@@ -297,7 +296,7 @@ namespace ToyDash
             }
         }
 
-        private void BuildShow(GameObject model, Material wool, SheepHud hud)
+        private void BuildShow(SheepHud hud)
         {
             meter = hud;
             var shader = Resources.Load<Shader>("ToyDash/DiscoBeam");
@@ -320,33 +319,12 @@ namespace ToyDash
                 born[i]=-2;
                 notes[i].gameObject.SetActive(false);
             }
-            for (int i=0;i<rings.Length;i++)
-            {
-                halos[i]=Neon(gold.color,2);
-                rings[i]=Part(transform,PrimitiveType.Quad,halos[i],Vector3.zero,Vector3.one);
-                rings[i].gameObject.SetActive(false);
-            }
             finaleGlow=Neon(ice.color,2);
             finale=Part(transform,PrimitiveType.Quad,finaleGlow,new(0,10,-6),Vector3.zero);
-            if (wool && wool.HasProperty("_EmissionColor"))
-            {
-                wool = new Material(wool);
-                materials.Add(wool);
-                wool.EnableKeyword("_EMISSION");
-                wool.SetTexture("_EmissionMap", wool.mainTexture);
-                wool.SetColor("_EmissionColor", Color.white*.68f);
-            }
-            for (int i=0;i<drops.Length;i++)
-            {
-                var seat = drops[i] = Pivot(transform,"White sheep",Vector3.zero);
-                if (model && wool) PlaceSheep(seat, model, wool, 2.15f);
-                seat.gameObject.SetActive(false);
-            }
         }
 
         private static float Impact(int index) => 1.65f + index*.15f;
-        private static Vector3 Landing(int index) => new(
-            ((index*7)%17-8)*1.22f,.1f,-4.7f-index%3*.55f);
+        private static int SheepThrough(int batch) => batch * ToyGiftQueue.OwnerSheep / Count;
 
         private void AnimateShow()
         {
@@ -392,41 +370,21 @@ namespace ToyDash
                 panels[i].SetFloat("_Beat",hit);
                 panels[i].SetFloat("_Clock",age);
             }
-            // Drain every missed impact after a long frame, even on the last tick.
-            while (landed<Count && age>=Impact(landed))
+            // Schedule flights and rewards on the same song clock.
+            while (launched < Count && age >= Impact(launched) - SheepArena.DiscoFlightTime)
+            {
+                float arrival = Impact(launched);
+                if (arrival > age)
+                    arena.LaunchDiscoSheep(SheepThrough(launched), SheepThrough(launched+1), arrival);
+                launched++;
+            }
+            while (landed < Count && age >= Impact(landed))
             {
                 int points = (landed+1)*ToyGiftQueue.OwnerPrice/Count - landed*ToyGiftQueue.OwnerPrice/Count;
-                var foot = Landing(landed);
-                var point = transform.TransformPoint(foot+Vector3.up*.65f);
-                int sheep = (landed+1)*ToyGiftQueue.OwnerSheep/Count - landed*ToyGiftQueue.OwnerSheep/Count;
-                if (meter) meter.LandDiscoSheep(lensView.WorldToScreenPoint(point),points,sheep);
+                if (meter) meter.LandDiscoSheep(arena.DiscoBallScreen(), points, SheepThrough(landed+1)-SheepThrough(landed));
                 landed++;
             }
-            for (int i=0;i<rings.Length;i++)
-            {
-                int n = landed-1-i;
-                float t = (age-Impact(n))/.38f;
-                rings[i].gameObject.SetActive(n>=0 && t<1);
-                if (!rings[i].gameObject.activeSelf) continue;
-                rings[i].localPosition = Landing(n)+new Vector3(0,.68f,-.3f);
-                rings[i].localScale = Vector3.one*(2.1f+4.9f*Mathf.Sqrt(t));
-                halos[i].color = new Color(1,.79f,.14f,Mathf.Clamp01((1-t)*2));
-            }
-            for (int k=0;k<drops.Length;k++)
-            {
-                int index = landed + (k-landed%drops.Length+drops.Length)%drops.Length;
-                float t = 1-(Impact(index)-age)/1.27f;
-                var seat = drops[k];
-                seat.gameObject.SetActive(index<Count && t>=0);
-                if (!seat.gameObject.activeSelf) continue;
-                float fall = Mathf.Clamp01(t/.82f);
-                seat.localPosition = Landing(index)+new Vector3(1.3f*Mathf.Sin(index+t*4)*(1-fall),21*(1-fall*fall),0);
-                seat.localRotation = Quaternion.Euler(12*Mathf.Sin(t*6),160+46*Mathf.Sin(index*7),24*Mathf.Sin(t*6+index));
-                float squash = Mathf.InverseLerp(.82f,.96f,t);
-                seat.localScale = new Vector3(1+.32f*squash,1-.65f*squash,1)*Mathf.Clamp01(t*6)*Mathf.Clamp01((1-t)*20);
-            }
         }
-
 
         internal void SetPaused(bool value)
         {

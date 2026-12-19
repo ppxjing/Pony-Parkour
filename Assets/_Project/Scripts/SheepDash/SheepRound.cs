@@ -17,6 +17,7 @@ namespace ToyDash
         public const int WildSheepCount = 300;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
+        internal void AddCommentWolf() => ChaseCapacity++;
         public const decimal WaterGunPoints = 0.1m;
         public const int CannonShotPoints = 10, CannonCapacity = 5, CannonSheepPerHit = 1;
         public int ToyAmmo { get; private set; }
@@ -92,6 +93,29 @@ namespace ToyDash
         private double remaining;
         private double resumeTime;
         public float PhaseRemaining => (float)remaining;
+        // Presentation follows the warning. Gameplay continues to use Side until the clock expires.
+        public float NightProgress
+        {
+            get
+            {
+                float t = SwitchRemaining > 0 ? 1 - SwitchRemaining / WarningSeconds : 0;
+                return Side == Polarity.Chase ? 1 - t : t;
+            }
+        }
+        public const float RenewalDuration = 1.6f;
+        public float RenewalAge { get; private set; } = RenewalDuration;
+        public Polarity RenewalSide { get; private set; }
+
+        internal void ApplySkyGift(Polarity target)
+        {
+            if (Status != RoundStatus.Playing) return;
+            if (target == Side) ResetPhaseClock();
+            else if (SwitchRemaining <= 0) ReversePhase();
+
+            // The sweep belongs to the gift even while gameplay is still on the old side.
+            if (RenewalSide != target || RenewalAge >= RenewalDuration) RenewalAge = 0;
+            RenewalSide = target;
+        }
         public double PointerRatio => Side == Polarity.Catch ? 1 : -1;
         public float Meter => (float)((1 + PointerRatio) * .5);
         public decimal CatchTotal { get; private set; }
@@ -106,9 +130,22 @@ namespace ToyDash
 
         private void SetPhase(Polarity side)
         {
+            RenewalAge = RenewalDuration;
             if (Side == Polarity.Chase && side == Polarity.Catch) Purifications++;
             Side = side;
             ResetChasePopulation();
+            ResetPhaseClock();
+        }
+
+        public void EnterPhase(Polarity side)
+        {
+            if (Status != RoundStatus.Playing) return;
+            if (Side == side) ResetPhaseClock();
+            else SetPhase(side);
+        }
+
+        private void ResetPhaseClock()
+        {
             remaining = PhaseSeconds;
             resumeTime = 0;
             SwitchRemaining = SwitchFeedback = 0;
@@ -136,6 +173,7 @@ namespace ToyDash
                 return;
             }
             resumeTime = remaining;
+            RenewalAge = RenewalDuration;
             remaining = SwitchRemaining = WarningSeconds;
             SwitchFeedback = 0;
         }
@@ -247,6 +285,7 @@ namespace ToyDash
                 if (ToyReload < .00001) { ToyReload = 0; ToyAmmo = CannonCapacity; }
             }
             SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
+            RenewalAge = Math.Min(RenewalDuration, RenewalAge + elapsed);
             AdvancePhase(elapsed);
             ImmunityRemaining = Math.Max(0, ImmunityRemaining - elapsed);
             ComboRemaining = Math.Max(0, ComboRemaining - elapsed);

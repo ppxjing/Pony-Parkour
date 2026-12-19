@@ -28,6 +28,12 @@ namespace Adventure.Player
         [SerializeField, Min(0.05f)] private float collisionRadius = 0.2f;
         [SerializeField, Min(0)] private float collisionPadding = 0.08f;
         [SerializeField] private LayerMask obstructionMask = ~0;
+        internal void ScaleCollisionProbe(float scale)
+        {
+            collisionRadius *= scale;
+            collisionPadding *= scale;
+        }
+
         private RaycastHit[] hits = new RaycastHit[32];
         private Vector3 pivot;
         private Quaternion smoothedRotation;
@@ -71,6 +77,7 @@ namespace Adventure.Player
         private float shoulderRoom;
         internal bool RocketView { get; set; }
         internal bool RocketClickAllowed { get; private set; }
+        internal float VacuumFocus { get; set; }
         internal Vector3 FlockFocus { get; set; }
         public float DistanceOverride { get; set; }
         internal float SpringFocus { get; set; }
@@ -142,13 +149,14 @@ namespace Adventure.Player
             transform.SetPositionAndRotation(pose.position, pose.rotation);
             beforePortrait = null;
         }
+        internal bool WatchingCreator;
         internal float StageBlend { get; set; }
         internal float StageZoomCompensation => StageBlend < .99f ? 1f :
             Mathf.Clamp(DistanceOverride / Mathf.Max(currentDistance, .1f), 1f, 2.5f);
         internal Vector3 StageCenter { get; set; }
         internal Quaternion StageAim { get; set; } = Quaternion.identity;
         private float FollowDistance => Mathf.Lerp(DistanceOverride > 0f ? DistanceOverride : distance, 3f, ShoulderBlend) * (1f - .55f * SpringFocus)
-            + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + WindFocus * 5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
+            + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + WindFocus * 1.5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
         private void Awake()
         {
@@ -220,7 +228,7 @@ namespace Adventure.Player
 
         private void LateUpdate()
         {
-            if (target == null || input == null || StageBlend == 1) return;
+            if (WatchingCreator || target == null || input == null || StageBlend == 1) return;
             if (GamePauseMenu.IsAnyPaused || ToyDash.SheepHud.CinematicPlaying) return;
 #if UNITY_EDITOR
             if (ToyDash.SheepHud.GiftPanelOpen) return;
@@ -267,7 +275,9 @@ namespace Adventure.Player
             var followPoint = target.position + FlockFocus + ParcelOffset * parcelWeight
                 + Vector3.up * (FootFocus * .75f + FootWide * .85f + FootFinal * 3.2f);
             UpdateGiftCeiling();
-            var focus = Vector3.Lerp(FieldPivot(followPoint), StageCenter, StageBlend);
+            // Leave headroom for sheep clearing the crown after the field camera recenters.
+            var fieldTarget = FieldPivot(followPoint) + Vector3.up * (WindFocus * 1.14f);
+            var focus = Vector3.Lerp(fieldTarget, StageCenter, StageBlend);
             var follow = Vector3.Lerp(pivot, focus, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
             // Track strafing directly. Keep a little vertical damping over uneven ground.
             var steady = new Vector3(focus.x, Mathf.Lerp(pivot.y,focus.y,1f-Mathf.Exp(-28f*Time.deltaTime)), focus.z);
@@ -277,11 +287,12 @@ namespace Adventure.Player
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
             framingPitch = Mathf.Lerp(framingPitch, 54f, FootWide);
             framingPitch = Mathf.Lerp(framingPitch, 13f, FootFinal);
+            framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 48f), VacuumFocus);
             // Limit only the automatic turn. Mouse yaw remains immediate.
             if (WindFocus <= 0) windYaw = Mathf.Round(yaw / 180f) * 180f;
             float windTurn = Mathf.Clamp(Mathf.DeltaAngle(yaw, windYaw), -35f, 35f);
             windYawOffset = Mathf.MoveTowards(windYawOffset, windTurn * WindFocus, 70f * Time.deltaTime);
-            float windPitch = Mathf.Lerp(WindAlongDepth ? 38f : 16f, 46f, TrainFocus);
+            float windPitch = Mathf.Lerp(WindAlongDepth ? 38f : 24f, 46f, TrainFocus);
             Quaternion aim = Quaternion.Euler(Mathf.Lerp(framingPitch, windPitch, WindFocus), yaw + windYawOffset, 0);
             aim = Quaternion.Slerp(aim, StageAim, StageBlend);
             float parcelTurn = 0f;
@@ -339,6 +350,13 @@ namespace Adventure.Player
             pitch=Mathf.Lerp(pitch,Mathf.Clamp(Mathf.DeltaAngle(0,angles.x),lower,maxPitch),weight);
             if(seated) transform.rotation=Quaternion.Euler(pitch,yaw,0);
             else SnapToTarget();
+        }
+
+        internal void ResumeAfterCreator()
+        {
+            yaw = transform.eulerAngles.y;
+            pitch = Mathf.Clamp(Mathf.DeltaAngle(0, transform.eulerAngles.x), minPitch, maxPitch);
+            SnapToTarget();
         }
 
         public void SnapToTarget()

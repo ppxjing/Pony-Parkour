@@ -33,6 +33,7 @@ Shader "Hidden/ToyDash/ColorGrade"
             float2 _SeaFrustum;
             float _DeepSea;
             float4 _WorldFlip;
+            float4 _Renewal;
 
             float Seed(float2 p)
             {
@@ -108,6 +109,36 @@ Shader "Hidden/ToyDash/ColorGrade"
                 if (_WorldFlip.y<.5) glint += exp2(-min(d.x,d.y)*85-length(d)*12);
                 result += lerp(half3(1,.93,.65),half3(.98,.36,1),_WorldFlip.y)*shine*glint*strength*2;
                 return lerp(scene,result,fade);
+            }
+
+            // Gift target: a warm sunburst or a violet star front, independent of the role-change flash.
+            half3 Renewal(half3 scene, float2 uv)
+            {
+                float t = _Renewal.x;
+                float night = _Renewal.y;
+                float2 p = uv - float2(.11,.91);
+                p.x *= abs(_MainTex_TexelSize.z / _MainTex_TexelSize.w);
+                float radius = length(p);
+                float wave = radius - t * 2.8;
+                float band = exp2(-wave*wave*12);
+                float rim = exp2(-abs(wave)*39);
+                // Keep the shepherdess and the route ahead clear of the brightest part of the sweep.
+                float outer = smoothstep(.13,.55,length((uv-float2(.5,.43))*float2(1.5,1)));
+                float fade = smoothstep(0,.105,t)*(1-smoothstep(.53,1,t))*(.17+.83*outer);
+                float angle = atan2(p.y,p.x+.0001) + .14*t;
+                float rays = .5+.24*sin(18*angle)+.16*sin(37*angle)+.1*sin(79*angle);
+                float2 grid = p*9 + float2(t*.55,-t*1.4);
+                float2 cell = floor(grid);
+                float seed = Seed(cell);
+                float2 d = abs(frac(grid)-.2-.6*float2(seed,Seed(cell+7)));
+                float stars = exp2(-min(d.x,d.y)*72-length(d)*9)*smoothstep(.28,.82,seed);
+                float sparkle = (.32+.68*band)*stars*(2.6+1.9*sin(seed*53+t*14))*outer;
+                half3 tint = lerp(half3(1,.61,.12),half3(.40,.29,1),night);
+                half3 core = lerp(half3(1,.96,.61),half3(.65,.92,1),night);
+                float fan = rays*rays*exp2(-radius*1.35);
+                float glow = .36*band + fan*lerp(1.12,.52,night);
+                half3 base = scene * (1-fade*lerp(half3(.02,.12,.24),half3(.32,.29,.04),night));
+                return base + fade*(tint*glow*(1-.65*saturate(scene)) + core*(sparkle+.48*rim));
             }
 
             half3 Underwater(half3 scene, float2 uv)
@@ -227,6 +258,8 @@ Shader "Hidden/ToyDash/ColorGrade"
                     color.rgb = ContactLight(color.rgb, edge, _SheepContact);
                 UNITY_BRANCH if (_WorldFlip.x < 1.55 && _Mirror<=0)
                     color.rgb = WorldChange(color.rgb,input.uv);
+                UNITY_BRANCH if (_Renewal.x > 0 && _Renewal.x < 1 && _Mirror<=0)
+                    color.rgb = Renewal(color.rgb,input.uv);
                 UNITY_BRANCH if (_Mirror<=0) return color;
                 half2 p = input.uv - half2(.5,.48);
                 half mirrorEdge = smoothstep(.01,.31,dot(p,p));

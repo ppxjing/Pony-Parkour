@@ -12,6 +12,8 @@ namespace ToyDash
         const float CameraMaxRadiusInHeights = 2.5f;
         [SerializeField, Range(.5f, 2f)] float flockSizeMultiplier = 1f;
         [SerializeField, Range(-.3f, 2f)] float flockGap;
+        const float ArenaScale = .67f;
+        const float PlayerBodyScale = .65f * ArenaScale;
         [SerializeField, Range(.5f, 15f)] float cameraBaseDistance = 1.55f;
         [SerializeField, Range(-2f, 4f)] float cameraHeightOffset;
         [SerializeField, Range(0f, 4f)] float flockZoom = 2.15f;
@@ -39,17 +41,29 @@ namespace ToyDash
         Mesh shellMesh;
         Material shellMaterial;
         static readonly int ShepherdProperty = Shader.PropertyToID("_Shepherd");
-        Transform ball;
+        Transform ball, palmSquash;
+        float nextGainPulse, gainStart;
+        Transform woolNova;
         float radius, baseRadius, unitSize;
         int visibleWool, lastCount;
+        bool flockJumping;
 
         void ResetRollingFlock()
         {
+            foreach(var b in airborne) if (b.Part) b.Part.gameObject.SetActive(false);
             foreach(var b in burst) if (b.Part) b.Part.gameObject.SetActive(false);
             if (ball) ball.gameObject.SetActive(false);
             if (orbit) orbit.VisibleFlock = Vector4.zero;
+            trainBallAge = float.PositiveInfinity; trainBallPhase = 1f;
             radius = baseRadius = 0;
+            flockCatchTime = float.NegativeInfinity;
+            catchImpulsePending = false;
+            trainLoss = false;
             suppressWolfBurst = false;
+            nextGainPulse = 0;
+            if (woolNova) woolNova.gameObject.SetActive(false);
+            woolBounce = woolVelocity = 0;
+            flockJumping = false;
             lastCount = 0;
             player.FlockPivotDistance = 0;
             if (orbit) { orbit.DistanceOverride = cameraBaseDistance; orbit.FlockFocus = Vector3.zero; }
@@ -87,9 +101,11 @@ namespace ToyDash
             shellMesh.RecalculateBounds();
             shellMesh.RecalculateNormals();
             source.SetActive(false);
-            Destroy(source);
+            DisposeCourierObject(source);
             ball = new GameObject("Rolling flock").transform;
-            ball.SetParent(transform,false);
+            palmSquash = new GameObject("Flock squash").transform;
+            palmSquash.SetParent(transform,false);
+            ball.SetParent(palmSquash,false);
             // Query shape only. Keep it off the scaled, animated shell and out of simulation.
             flockProbe = new GameObject("Flock clearance").AddComponent<SphereCollider>();
             flockProbe.enabled = false;
@@ -271,6 +287,54 @@ namespace ToyDash
             ball.position=position;
         }
 
+        float LayoutFlockShell(int count,float maxRadius,float oldRadius,float initial)
+        {
+            int density = Mathf.Clamp(Mathf.CeilToInt(SheepRound.MaxSheep*baseRadius*baseRadius/(maxRadius*maxRadius)),1,ShellLimit);
+            int wanted = Mathf.Min(count, density);
+            bool layoutChanged = oldRadius != radius || visibleWool != wanted;
+            while (visibleWool>wanted) wool[--visibleWool].gameObject.SetActive(false);
+            while (visibleWool<wanted)
+            {
+                int index=visibleWool++;
+                if (!wool[index])
+                {
+                    var part=wool[index]=ShellPart(ball);
+                    part.localRotation=Quaternion.FromToRotation(Vector3.up,surface[index])
+                        * Quaternion.Euler(0,index*137.5f,0) * Quaternion.Euler(index%3==0 ? 55 : -52,0,0);
+                    inversePose[index]=Quaternion.Inverse(part.localRotation);
+                }
+                else wool[index].gameObject.SetActive(true);
+            }
+            float distance = wanted == 1 ? 0 : radius-initial;
+            if (layoutChanged)
+            {
+                for (int i=0;i<wanted;i++)
+                    wool[i].localPosition = surface[i] * distance;
+            }
+            return distance;
+        }
+
+        void EmitFlockPuffs(Vector3 contact, bool landing)
+        {
+            if (!feedbackBurst) return;
+            int count = landing ? 18 : 10;
+            float size = Mathf.Clamp(radius * .24f, .09f, .42f);
+            for (int i = 0; i < count; i++)
+            {
+                float angle = i * (2f * Mathf.PI / count);
+                var outward = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                float speed = (landing ? 2.4f : 1.6f) * Mathf.Max(.55f, radius);
+                feedbackBurst.Emit(new ParticleSystem.EmitParams
+                {
+                    position = contact + outward * (.72f * radius) + Vector3.up * (.5f * size),
+                    velocity = outward * speed + Vector3.up * (landing ? .65f : 1.25f),
+                    startColor = new Color(1f, .96f, .83f),
+                    startSize = i % 2 == 0 ? size : size * .65f,
+                    startLifetime = landing ? .34f : .24f
+                }, 1);
+            }
+        }
+
         void UpdateRollingFlock()
         {
             if (Round.Status == RoundStatus.Paused) return;
@@ -283,6 +347,7 @@ namespace ToyDash
             }
             var feet = player.FootPosition;
             int count = Round.SheepCount;
+            if (vacuumRoot) count = Mathf.Max(0,count-Mathf.Max(0,duelPayout-woolLanded));
             float height = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);
             float maxRadius = MaxRadiusInHeights * height;
             if (!ball && sheepModel && wildModelMaterial) BuildShell();
@@ -290,9 +355,11 @@ namespace ToyDash
             float target = FlockRadius(count,maxRadius);
             float initial = unitSize*.5f;
             float dt = Time.deltaTime;
+            trainBallAge += dt;
             float oldRadius = radius;
-            if (!suppressWolfBurst && lastCount != count && !(lastCount <= 0 && count == 1))
-                FlockBurst(count > lastCount, Mathf.Min(12,Mathf.Abs(count-lastCount)),feet);
+            if (!vacuumRoot && !suppressWolfBurst && !trainLoss && count < lastCount)
+                SpawnFlockDrops(Mathf.Min(12, lastCount - count));
+            trainLoss = false;
             suppressWolfBurst = false;
             if (count <= 0) baseRadius = 0;
             else baseRadius = lastCount <= 0 ? target : Mathf.MoveTowards(baseRadius,target,dt*height*2);
@@ -301,8 +368,34 @@ namespace ToyDash
             float cameraRadius = count <= 0 ? 0 : initial + (height * CameraMaxRadiusInHeights-initial)
                 * Mathf.InverseLerp(initial,maxRadius,baseRadius) * flockSizeMultiplier;
             if (orbit && !MiniGame && !RocketViewActive)
-                orbit.DistanceOverride = Mathf.Lerp(orbit.DistanceOverride,cameraBaseDistance + cameraRadius*flockZoom,1-Mathf.Exp(-flockZoomSpeed*dt));
-            ball.gameObject.SetActive(count>0);
+            {
+                float distance = cameraBaseDistance + cameraRadius * flockZoom;
+                bool wolfAttack = namedSheep.Count > 0;
+                if (wolfAttack) distance = Mathf.Max(distance, 3.55f + .50f * cameraRadius);
+                float zoom = wolfAttack ? Mathf.Max(flockZoomSpeed, 6f) : flockZoomSpeed;
+                orbit.DistanceOverride = Mathf.Lerp(orbit.DistanceOverride, distance, 1-Mathf.Exp(-zoom*dt));
+            }
+            ball.gameObject.SetActive(count>0 && (!vacuumRoot || vacuumSeconds<=0));
+            bool canJump = ball.gameObject.activeSelf && !MiniGame && !RocketViewActive;
+            bool takeoff = canJump && player.JumpedThisFrame;
+            bool landing = canJump && flockJumping && player.IsGrounded && !takeoff;
+            flockJumping = takeoff || (canJump && flockJumping && !landing);
+            if (takeoff) woolVelocity = -5f;
+            if (landing) woolVelocity = 6.5f;
+            bool caught = catchImpulsePending && ball.gameObject.activeSelf;
+            catchImpulsePending = false;
+            if (caught && !takeoff) woolVelocity = 7.5f;
+            // A softer spring decay gives the catch a second, smaller rebound.
+            bool catchBounce = actionTime - flockCatchTime < .46f;
+            float damping = catchBounce ? 10f : 16f;
+            float stepTime = Mathf.Min(dt,.05f);
+            for (int n=0;n<4;n++)
+            {
+                woolVelocity -= (540*woolBounce+damping*woolVelocity)*stepTime*.25f;
+                woolBounce = Mathf.Clamp(woolBounce+woolVelocity*stepTime*.25f,
+                    catchBounce ? -.18f : -.14f, catchBounce ? .24f : .18f);
+            }
+            if (!ball.gameObject.activeSelf && woolNova) woolNova.gameObject.SetActive(false);
             if (orbit) orbit.VisibleFlock = Vector4.zero;
             player.FlockPivotDistance = 0;
             Vector3 framing = MiniGame || RocketViewActive ? Vector3.zero : Vector3.up * cameraHeightOffset;
@@ -351,35 +444,83 @@ namespace ToyDash
                     }
                     flockCenter=resolved;
                 }
+                palmSquash.localRotation = Quaternion.identity;
+                palmSquash.localScale = Vector3.one;
                 ball.position = flockCenter;
                 Vector3 step = Vector3.ProjectOnPlane(flockCenter-previous,Vector3.up);
                 // Roll by arc length. Allow long sprint frames, but ignore teleport jumps.
                 float continuousStep = Mathf.Max(2f,player.SprintSpeed*dt*1.5f);
                 if (lastCount>0 && step.sqrMagnitude<continuousStep*continuousStep)
                     ball.Rotate(Vector3.Cross(Vector3.up,step),.16f*step.magnitude/radius*Mathf.Rad2Deg,Space.World);
-                int density = Mathf.Clamp(Mathf.CeilToInt(SheepRound.MaxSheep*baseRadius*baseRadius/(maxRadius*maxRadius)),1,ShellLimit);
-                int wanted = Mathf.Min(count, density);
-                bool layoutChanged = oldRadius != radius || visibleWool != wanted;
-                while (visibleWool>wanted) wool[--visibleWool].gameObject.SetActive(false);
-                while (visibleWool<wanted)
+                float distance = LayoutFlockShell(count,maxRadius,oldRadius,initial);
+                float flight = Mathf.Clamp01((trainBallAge - .07f) / trainBallDuration);
+                if (flight > trainBallPhase)
                 {
-                    int index=visibleWool++;
-                    if (!wool[index])
-                    {
-                        var part=wool[index]=ShellPart(ball);
-                        part.localRotation=Quaternion.FromToRotation(Vector3.up,surface[index])
-                            * Quaternion.Euler(0,index*137.5f,0) * Quaternion.Euler(index%3==0 ? 55 : -52,0,0);
-                        inversePose[index]=Quaternion.Inverse(part.localRotation);
-                    }
-                    else wool[index].gameObject.SetActive(true);
-                }
-                float distance = wanted == 1 ? 0 : radius-initial;
-                if (layoutChanged)
-                {
-                    for (int i=0;i<wanted;i++)
-                        wool[i].localPosition = surface[i] * distance;
+                    ball.Rotate(trainBallAxis, (flight - trainBallPhase) * trainBallDegrees, Space.World);
+                    trainBallPhase = flight;
                 }
                 GroundFlock(feet,distance);
+                // Keep the squash axis vertical as the inner shell rolls.
+                var grounded = ball.position;
+                palmSquash.position = grounded - Vector3.up * radius;
+                if (takeoff || landing || caught) EmitFlockPuffs(palmSquash.position, landing || caught);
+                ball.position = grounded;
+                palmSquash.localScale = PalmScale(actionTime - lastPalmHit);
+                float sinceHit = actionTime - lambImpact;
+                if (sinceHit < .42f)
+                {
+                    float bounce = lambStrength * Mathf.Exp(-6 * sinceHit) * Mathf.Cos(21 * sinceHit);
+                    palmSquash.localScale = Vector3.Scale(palmSquash.localScale,
+                        new Vector3(1 + .55f * bounce, 1 - bounce, 1 + .55f * bounce));
+                }
+                palmSquash.localScale = Vector3.Scale(palmSquash.localScale,
+                    new Vector3(1+woolBounce*.65f,1-woolBounce,1+woolBounce*.65f));
+                if (ball.gameObject.activeSelf && count > lastCount && Time.time >= nextGainPulse)
+                {
+                    nextGainPulse = Time.time + .34f;
+                    gainStart = Time.time;
+                    if (!woolNova) woolNova = MirrorBurst.CreateAura(palmSquash, true);
+                    if (woolNova) woolNova.gameObject.SetActive(true);
+                    if (!catchBounce && !takeoff && !landing)
+                        woolVelocity = -Mathf.Min(6f, 4f + .45f*(count-lastCount));
+                    if (view && feedbackBurst)
+                    {
+                        var cameraTransform = view.transform;
+                        for (int j = 0; j < 20; j++)
+                        {
+                            float angle = j * Mathf.PI / 10;
+                            var ray = cameraTransform.right*Mathf.Cos(angle) + cameraTransform.up*Mathf.Sin(angle);
+                            EmitActionBurst(ball.position + (ray*.94f-cameraTransform.forward*.38f)*radius,
+                                j%2 == 0 ? Color.white : new Color(1,.77f,.14f), 1,
+                                ray*2f + Vector3.up, Mathf.Clamp(radius*.14f,.1f,.36f), .36f);
+                        }
+                    }
+                }
+                if (woolNova && woolNova.gameObject.activeSelf)
+                {
+                    float phase = (Time.time - gainStart) / .52f;
+                    if (phase >= 1 || !view) woolNova.gameObject.SetActive(false);
+                    else
+                    {
+                        woolNova.position = ball.position + (view.transform.position-ball.position).normalized * radius;
+                        woolNova.localScale = Vector3.one * radius * 3.6f;
+                        woolNova.GetComponent<EchoAuraOwner>().paint.SetFloat("_Phase", phase);
+                    }
+                }
+                RockFlockInWind();
+                ApplyCourierSlam();
+                if (trainBallAge < trainBallDuration + .38f)
+                {
+                    float landingAge = Mathf.Max(0, trainBallAge - .07f - trainBallDuration);
+                    float squash = .51f * Mathf.Exp(-10f * trainBallAge) * Mathf.Cos(22f * trainBallAge);
+                    if (flight >= 1f)
+                        squash += .29f * Mathf.Exp(-12f * landingAge) * Mathf.Cos(27f * landingAge);
+                    float width = 1f / Mathf.Sqrt(1f - squash);
+                    palmSquash.localScale = Vector3.Scale(palmSquash.localScale,
+                        new Vector3(width, 1f - squash, width));
+                    palmSquash.position += Vector3.up * (4f * flight * (1f - flight) *
+                        Mathf.Clamp(radius * .85f, .42f, 1.6f));
+                }
                 if (orbit && !MiniGame && !RocketViewActive)
                 {
                     var p = ball.position;
@@ -392,32 +533,83 @@ namespace ToyDash
                     shellMaterial.SetVector(ShepherdProperty, new Vector4(centerPoint.x, centerPoint.y, centerPoint.z, bounds.size.y));
                 }
                 // Keep wall clearance. Only push away from wool when the cutaway shader is unavailable.
+
                 if (orbit && !MiniGame && !RocketViewActive)
                     orbit.ProtectFlockView(ball.position, shellMaterial ? 0f : distance + sheepExtent);
             }
             else if (orbit) orbit.ProtectFlockView(Vector3.zero, 0f);
+            if (vacuumRoot && vacuumSeconds<=0) DrawReturningWool();
             TickBurst(dt);
+            TickAirborneSheep(dt);
+            // Leave room above a leaping wolf for its crown and sponsor.
+            if (namedSheep.Count > 0 && !MiniGame && !RocketViewActive)
+                framing += Vector3.up * Mathf.Lerp(.54f, .22f, Mathf.Clamp01(cameraRadius));
             if (orbit) orbit.FlockFocus = Vector3.Lerp(orbit.FlockFocus,framing,1-Mathf.Exp(-7*dt));
             lastCount = count;
+        }
+
+        float trainBallAge = float.PositiveInfinity, trainBallPhase = 1f, trainBallDuration = .65f, trainBallDegrees;
+        bool trainLoss;
+        Vector3 trainBallAxis;
+
+        void StrikeTrainBall(Express train, Vector3 direction)
+        {
+            if (!ball || !ball.gameObject.activeSelf || radius <= 0) return;
+            train.HitBall = true;
+            trainBallAge = trainBallPhase = 0;
+            trainBallDuration = train.Finale ? .98f : .65f;
+            trainBallDegrees = train.Finale ? 720f : 360f;
+            trainBallAxis = Vector3.Cross(Vector3.up, direction).normalized;
+            EmitActionBurst(ball.position - direction * radius, Color.yellow, train.Finale ? 42 : 24, -direction * 3f);
+            SpawnFlockDrops(train.Finale ? 40 : 15, direction);
         }
 
         struct LooseWool
         {
             internal Transform Part;
             internal Vector3 Origin, Travel;
-            internal float Age;
-            internal bool Joining;
+            internal float Age, Flight, Lift;
         }
-        readonly LooseWool[] burst = new LooseWool[24];
+        readonly LooseWool[] burst = new LooseWool[40];
         int nextPart;
         bool suppressWolfBurst;
 #if UNITY_EDITOR
         public void LabBlockRepeatHits() => starGuardUntil = actionTime + 1.5f;
         public int ActiveWolfDrops => System.Array.FindAll(burst, b =>
-            !b.Joining && b.Part && b.Part.gameObject.activeSelf).Length;
+            b.Part && b.Part.gameObject.activeSelf).Length;
 #endif
 
-        void FlockBurst(bool joining,int amount,Vector3 feet)
+        float flockCatchTime = float.NegativeInfinity;
+        bool catchImpulsePending;
+
+        void ShowFlockCatch(Vector3 position)
+        {
+            // Let the first squash read even when several sheep join together.
+            if (actionTime - flockCatchTime >= .14f)
+            {
+                flockCatchTime = actionTime;
+                catchImpulsePending = true;
+            }
+            var origin = position + Vector3.up * .85f;
+            var right = view ? view.transform.right : Vector3.right;
+            var up = view ? view.transform.up : Vector3.up;
+            // Spread in the camera plane so the glints stay visible from above.
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = i * Mathf.PI / 6;
+                var ray = right * Mathf.Cos(angle) + up * Mathf.Sin(angle);
+                bool gold = i % 2 == 0;
+                feedbackBurst.Emit(new ParticleSystem.EmitParams {
+                    position = origin + ray * .16f,
+                    velocity = ray * (gold ? 3.6f : 2.4f) + Vector3.up * 1.3f,
+                    startColor = gold ? new Color(1f, .76f, .12f) : Color.white,
+                    startSize = gold ? .29f : .19f,
+                    startLifetime = .36f
+                }, 1);
+            }
+        }
+
+        void SpawnFlockDrops(int amount, Vector3 impulse = default)
         {
             if (lastCount<=0 && Round.SheepCount<=0) return;
             for (int i=0;i<amount;i++)
@@ -425,12 +617,20 @@ namespace ToyDash
                 ref var bit = ref burst[nextPart++ % burst.Length];
                 if (!bit.Part) bit.Part=ShellPart(transform);
                 bit.Part.gameObject.SetActive(true);
-                bit.Age=0;
-                bit.Joining=joining;
+                bit.Age=bit.Flight=0;
                 bit.Part.rotation=Quaternion.identity;
                 var dir=Quaternion.Euler(0,137.5f*nextPart,0)*Vector3.forward;
-                bit.Origin=joining ? feet+dir*(radius+.5f) : ball.position+dir*radius*.7f;
+                bit.Origin=ball.position+dir*radius*.7f;
                 bit.Travel=dir*.68f+Vector3.up*.18f;
+                if (impulse != Vector3.zero)
+                {
+                    float spread = (i * 7 % 13) / 12f;
+                    bit.Flight = .72f + spread * .43f;
+                    bit.Lift = radius * .55f + 1.1f + spread * 1.7f;
+                    bit.Origin += Vector3.up * radius * .32f;
+                    bit.Travel = dir * (radius * .8f + 1.4f + spread * 2f)
+                        + impulse * 1.45f - Vector3.up * radius;
+                }
             }
         }
 
@@ -441,9 +641,16 @@ namespace ToyDash
                 ref var bit=ref burst[i];
                 if (!bit.Part || !bit.Part.gameObject.activeSelf) continue;
                 bit.Age+=dt;
-                float t=Mathf.Clamp01(bit.Age/.36f);
+                float t=Mathf.Clamp01(bit.Age/(bit.Flight > 0 ? bit.Flight : .36f));
                 if (t>=1) { bit.Part.gameObject.SetActive(false); continue; }
-                bit.Part.position = Vector3.Lerp(bit.Origin,bit.Joining?ball.position:bit.Origin+bit.Travel,t)
+                if (bit.Flight > 0)
+                {
+                    bit.Part.position = bit.Origin + bit.Travel * t + Vector3.up * (4f*t*(1f-t)*bit.Lift);
+                    bit.Part.rotation = Quaternion.Euler(540f*t, i*137.5f, 360f*t);
+                    bit.Part.localScale = Vector3.one * unitSize * 1.35f * (1f - Mathf.SmoothStep(0,1,(t-.65f)/.35f));
+                    continue;
+                }
+                bit.Part.position = Vector3.Lerp(bit.Origin,bit.Origin + bit.Travel,t)
                     + Vector3.up*(.52f*Mathf.Sin(t*Mathf.PI));
                 bit.Part.localScale=Vector3.one*unitSize*(1-t*t);
             }
