@@ -53,7 +53,7 @@ public static class DayCycleSmoke
             }
             if (!a || a.Round.Status!=RoundStatus.Playing) return;
             // Spawn sites are sampled over multiple frames and must be out of view.
-            if(frame==29 && a.WildCount<SheepRound.WildSheepCount && Time.frameCount<500) return;
+            if(frame==29 && a.WildCount<a.DayPopulation && Time.frameCount<500) return;
             if(frame==17 && sample<samples.Length)
             {
                 a.Round.LabSetSheep(samples[sample]);
@@ -157,8 +157,8 @@ public static class DayCycleSmoke
                 if(a.ActiveWolfDrops!=0 || a.WildCount!=100) { Finish(18); return; }
                 Capture("WolfHit");
             }
-            // The first impact starts the motor cooldown, blocking the other simultaneous bites.
-            if(f==50 && a.Round.SheepCount!=1899) { Finish(6); return; }
+            // Twelve overlapping wolves can only land eight independent bites.
+            if(f==50 && a.Round.SheepCount!=1900-SheepRound.WolvesPerWave) { Finish(6); return; }
             if(f==59) Capture("WolfRest");
             if(f==30 || f==60 || f==90)
             {
@@ -169,7 +169,7 @@ public static class DayCycleSmoke
                 if(f==30)
                 {
                     Debug.Log("Day population "+a.WildCount);
-                    if(a.WildCount!=SheepRound.WildSheepCount) { Finish(11); return; }
+                    if(a.WildCount!=a.DayPopulation) { Finish(11); return; }
                     var hud=Object.FindFirstObjectByType<SheepHud>();
                     if(!hud.ReceiveLiveGift("MeadowMusicBox",1,"Smoke",null,"test",paid:true)) { Finish(8); return; }
                 }

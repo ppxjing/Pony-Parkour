@@ -76,53 +76,15 @@ namespace ToyDash
             public string Name, Avatar;
         }
 
-        private sealed class PushIndicator
-        {
-            private readonly Vector3 normalScale;
-            private float remaining;
-            public RectTransform Root { get; }
-
-            public PushIndicator(HunterHudView v,int side)
-            {
-                Root = v.buttons[side];
-                normalScale = Root.localScale;
-            }
-
-            public void Press()
-            {
-                remaining = .34f;
-                SetPressed(true);
-            }
-
-            public void Update()
-            {
-                remaining = Mathf.Max(0, remaining - Time.deltaTime);
-                SetPressed(remaining > 0);
-            }
-
-            public void Reset()
-            {
-                remaining = 0;
-                SetPressed(false);
-            }
-
-            private void SetPressed(bool down)
-            {
-                Root.localScale = down ? normalScale * .9f : normalScale;
-            }
-        }
-
-        private readonly PushIndicator[] pushButtons = new PushIndicator[2];
         private const int ButtonFlights = 8, RainFlights = 20;
         // Reserve one flight per concurrent triple, independent of button bursts.
         private const int SlotFlightStart = ButtonFlights + DicePerSide + RainFlights, SlotFlights = 3;
         private readonly PushFlight[,] flights = new PushFlight[2, SlotFlightStart + SlotFlights];
 
-        private void BuildPushButtons(RectTransform board,HunterHudView v)
+        private void BuildPushFlights(RectTransform board)
         {
             for (int side = 0; side < 2; side++)
             {
-                pushButtons[side] = new PushIndicator(v,side);
                 for (int j = 0; j < ButtonFlights + RainFlights + SlotFlights; j++)
                 {
                     var label = BoardLabel(board,"",0,0,235,62,43);
@@ -146,7 +108,6 @@ namespace ToyDash
                 f.Name = f.Avatar = null;
                 f.Label.gameObject.SetActive(false);
             }
-            foreach (var button in pushButtons) button.Reset();
         }
 
         internal void LandDiscoSheep(Vector3 screen, int points, int sheep)
@@ -226,7 +187,6 @@ namespace ToyDash
                 if (flight == null || candidate.Delta == 0 ||
                     (flight.Delta != 0 && candidate.Age < flight.Age)) flight = candidate;
             }
-            pushButtons[side].Press();
             StartFlight(flight, delta, name, avatar, visualOnly);
             return flight;
         }
@@ -253,7 +213,7 @@ namespace ToyDash
             var rect = f.Label.rectTransform;
             var parent = rect.parent;
             bool popup = f.PopupOrigin.HasValue;
-            Vector2 start = f.PopupOrigin ?? (Vector2)parent.InverseTransformPoint(pushButtons[side].Root.position);
+            Vector2 start = f.PopupOrigin ?? Rect.NormalizedToPoint(((RectTransform)parent).rect, new Vector2(side==0 ? .1f : .9f,.24f));
             Vector2 end = parent.InverseTransformPoint(pkScore[side].rectTransform.position);
             if (f.SheepOrigin.HasValue)
             {
@@ -338,8 +298,6 @@ namespace ToyDash
             // Votes already settle in ApplyAudienceFrame. Never count their animation as a gift.
             if (chatCatch > 0) LaunchPush(-chatCatch, null, null, visualOnly: true);
             if (chatRun > 0) LaunchPush(chatRun, null, null, visualOnly: true);
-            pushButtons[0].Update();
-            pushButtons[1].Update();
             round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch);
             CreditKing(wasKing, round, frameName, frameAvatar);
 #if UNITY_EDITOR || TOYDASH_GIFT_TEST

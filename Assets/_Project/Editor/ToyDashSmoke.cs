@@ -72,11 +72,14 @@ public static class ToyDashSmoke
                 arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 100, "Independent rankings");
             var rules = new SheepRound();
             Require(rules.TryStart(-10), "Chase start");
-            Require(rules.TryTakeHit() && !rules.TryTakeHit() && rules.Score == SheepRound.StartingSheep - 1, "Immunity");
-            rules.Tick(1.19f);
-            Require(!rules.TryTakeHit(), "Still immune at 1.19 seconds");
+            rules.Force(Polarity.Chase);
+            for (int i=0; i<SheepRound.WolvesPerWave; i++)
+                Require(rules.TryTakeHit(), "Wolf attack");
+            Require(!rules.TryTakeHit() && rules.Score == SheepRound.StartingSheep - SheepRound.WolvesPerWave, "Wave limit");
+            rules.Tick(SheepRound.WolfWaveInterval - .01f);
+            Require(!rules.TryTakeHit(), "Between waves");
             rules.Tick(.02f);
-            Require(rules.TryTakeHit() && rules.Combo == 2, "Combo");
+            Require(rules.TryTakeHit() && rules.Combo == SheepRound.WolvesPerWave + 1, "Combo");
             rules.SetPaused(true);
             Require(rules.TryEnd() && rules.FinishedRounds == 1 && rules.Wins == 0, "Ended result");
             Require(rules.TryStart(10) && rules.Score == SheepRound.StartingSheep && rules.GiftBalance == 10, "Catch start");
@@ -107,7 +110,7 @@ public static class ToyDashSmoke
 
             if (loadStage == 0)
             {
-                if (arena.WildCount != SheepRound.WildSheepCount || count < arena.WildCount)
+                if (arena.WildCount != arena.DayPopulation || count < arena.WildCount)
                     return;
                 Capture("gameplay");
                 loadStage = 1;
@@ -130,7 +133,7 @@ public static class ToyDashSmoke
                     return;
                 }
 
-                if (arena.WildCount != SheepRound.WildSheepCount)
+                if (arena.WildCount != arena.DayPopulation)
                     return;
 
                 Require(arena.Gifts.Apply(arena.Round, "load", "viewer", "Milo", Polarity.Chase, 500), "Load flip gift");

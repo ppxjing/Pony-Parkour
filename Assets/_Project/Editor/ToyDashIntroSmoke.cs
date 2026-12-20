@@ -137,7 +137,7 @@ public static class ToyDashIntroSmoke
                 }
                 if(now>=29.5f && now<31.5f && !warningShot)
                 {
-                    if(!Panel("dialogue").gameObject.activeInHierarchy || !Panel("switchRoot").gameObject.activeInHierarchy ||
+                    if(!Panel("dialogue").gameObject.activeInHierarchy || !Panel("pkBar").gameObject.activeInHierarchy ||
                        Panel("advanceArea").gameObject.activeInHierarchy || Panel("marker").anchoredPosition.x>=0)
                         throw new System.Exception("Missing automatic darkening warning");
                     warningShot=true;

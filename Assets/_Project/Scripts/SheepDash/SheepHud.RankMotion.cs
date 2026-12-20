@@ -36,6 +36,7 @@ namespace ToyDash
                 exit.Photo.texture=old.Photo.texture;
                 exit.Photo.enabled=old.Photo.enabled;
                 exit.Fallback.color=old.Fallback.color;
+                exit.Fallback.enabled=old.Fallback.enabled;
                 exit.Start=Time.time;
                 exit.From=old.Content.anchoredPosition;
                 exit.Moving=true;

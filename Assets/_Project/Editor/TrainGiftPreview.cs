@@ -68,7 +68,7 @@ internal static class TrainGiftPreview
                 if (firstHitAt < 0) firstHitAt = Time.time;
                 if (flightSample < FlightTimes.Length && Time.time - firstHitAt >= FlightTimes[flightSample])
                 {
-                    bool visible = GameObject.Find("Lose black sheep") != null;
+                    bool visible = GameObject.Find("Lose white sheep") != null;
                     failed |= visible != (flightSample < FlightTimes.Length - 1);
                     ToyDashSmoke.Capture($"train-flight-{flightSample++}");
                 }

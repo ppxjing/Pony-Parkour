@@ -221097,7 +221097,8 @@ MonoBehaviour:
   forestGrove: {fileID: 280966031}
   islandShore: {fileID: 57519781}
   grazingRadius: 20
-  nearbySheep: 105
+  fieldSheepOverride: 0
+  nearbySheepOverride: 0
   fleeNoticeDistance: 6
   contactPadding: 0.2
   animatedSheepModel: {fileID: 8817914737864239531, guid: 9827d2be568759f4db22685e52d79ea9, type: 3}

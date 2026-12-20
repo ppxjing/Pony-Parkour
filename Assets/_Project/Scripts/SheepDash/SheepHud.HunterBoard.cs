@@ -160,7 +160,8 @@ namespace ToyDash
             scoreBase=new HudPose(score);
             var guideDock=BuildReceiptDocks(v);
             BindPkBar(v);
-            BuildPushButtons(board,v);
+            BindPhaseClock(v);
+            BuildPushFlights(board);
             BindRanks(v);
             foreach(var label in new[]{sideLabel,warning,meterText,likeBoxLabel,commentNotice})
             {
@@ -688,42 +689,29 @@ namespace ToyDash
             likes=v.likes;
             likePanel=v.likePanel;
             likeFill=v.likeFill;
-            // Mirror the prefab's right dock without flipping the lettering.
             var rightDock = (RectTransform)v.receipts[0].root.parent;
-            var leftDock = Group(rightDock.parent,"Left receipts",0,0,0,0);
-            leftDock.anchorMin = leftDock.anchorMax = new Vector2(0,rightDock.anchorMin.y);
-            leftDock.pivot = new Vector2(0,rightDock.pivot.y);
-            leftDock.sizeDelta = rightDock.sizeDelta;
-            leftDock.localScale = rightDock.localScale;
-            leftDock.anchoredPosition = Vector2.Scale(rightDock.anchoredPosition,new Vector2(-1,1));
-            // Leave the strip below the last row for the comment guide and like box.
+            var leftDock = v.leftReceipts;
             var guideDock = (RectTransform)likePanel.parent;
-            // Both guide panels share the same centered anchors on the 1678 x 937 dock.
-            foreach (RectTransform panel in guideDock)
-            {
-                panel.localScale = Vector3.one * .8f;
-                panel.anchoredPosition = new Vector2(-614, panel == likePanel ? -269 : -215);
-            }
             for (int i = 0; i < RightRows; i++)
             {
                 var right = receipts[LeftRows + i] = i < v.receipts.Length
                     ? v.receipts[i] : CloneReceipt(v.receipts[0], rightDock);
-                // Keep the outer edge aligned with the ranking above the receipts.
-                right.root.localScale = Vector3.one * 1.12f;
-                right.root.anchoredPosition = new Vector2(559, 14 - 56 * i);
+                if (i >= v.receipts.Length)
+                {
+                    var origin = v.receipts[0].root.anchoredPosition;
+                    right.root.anchoredPosition = origin + i * (v.receipts[1].root.anchoredPosition - origin);
+                }
             }
             for (int i = 0; i < LeftRows; i++)
             {
                 var left = receipts[i] = CloneReceipt(receipts[LeftRows + i], leftDock);
-                // The icon stays on the left, so inset the cloned panel by the icon width.
-                left.root.anchoredPosition = new Vector2(-503, left.root.anchoredPosition.y);
+                var pos=left.root.anchoredPosition;
+                left.root.anchoredPosition = new Vector2(44-pos.x, pos.y);
             }
             for (int i = 0; i < receipts.Length; i++)
             {
                 var card = receipts[i];
                 card.icon = Sticker(card.root,16,-198,2,46,42);
-                card.seconds.rectTransform.localScale = Vector3.one * .54f;
-                card.seconds.alignment = TextAnchor.MiddleRight;
                 card.senderFont = card.sender.font;
                 var hint = card.nextEffect = Instantiate(card.gift, card.root, false);
                 hint.name = "Next combo";

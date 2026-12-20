@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
@@ -69,7 +68,7 @@ namespace ToyDash
                 if(args[i]=="--language" && i+1<args.Length) selected=Match(args[i+1],codes);
                 if(args[i].StartsWith("--language=",StringComparison.Ordinal)) selected=Match(args[i].Substring(11),codes);
             }
-            if(selected<0) selected=Math.Max(0,Match(CultureInfo.CurrentUICulture.Name,codes));
+            if(selected<0) selected=Match("zh-CN",codes);
             words.Clear();
             for(int i=2;i<rows.Length;i++)
             {
@@ -137,12 +136,7 @@ namespace ToyDash
             if(sceneName=="ToyDash_Playtest")
             {
                 foreach(var view in root.GetComponentsInChildren<HunterHudView>(true))
-                {
-                    var art=view.likes.transform.parent.Find("Layer 27");
-                    if(!art) continue;
-                    art.GetComponent<Graphic>().enabled=false;
-                    Plate(art,"Likes",0,0,116,25,20,Color.clear);
-                }
+                    view.PrepareCaptions();
             }
             if(sceneName=="HunterStartPage")
             {
@@ -157,14 +151,13 @@ namespace ToyDash
             {
                 var key=t.text;
                 if(t.name=="Localized" || key=="CATCH" || key=="RUN") continue;
-                if(!words.ContainsKey(key) && !key.StartsWith("WASD:") && !key.StartsWith("Comment <color=")
-                    && !key.StartsWith("or <color=") && key!="QUIT GAME?" && key!="Set Up Next Round") continue;
+                if(!words.ContainsKey(key) && !key.StartsWith("WASD:")
+                    && key!="QUIT GAME?" && key!="Set Up Next Round") continue;
                 void Translate()
                 {
                     if(!t) return;
                     if(key.StartsWith("WASD:")) t.text=$"WASD · {T("Move")}    |    {T("Mouse")} · {T("Look around")}\nSpace · {T("Jump")}\n{T("Bring all {0} sheep home!")}";
-                    else if(key.StartsWith("Comment <color=")) t.text=T("Comment")+" <color=#008FAB>CATCH</color> · "+T("Purify");
-                    else if(key.StartsWith("or <color=")) t.text="<color=#ED174B>RUN</color> · "+T("Darken");
+                    else if(key=="Comment add") t.text=T("Comment add").Replace("add","<color=#006F55>add</color>");
                     else if(key=="QUIT GAME?") t.text=T("Quit game")+"?";
                     else if(key=="Set Up Next Round") t.text=T("Next round");
                     else t.text=T(key);
@@ -179,7 +172,7 @@ namespace ToyDash
                     t.resizeTextMaxSize=18;
                     t.lineSpacing=.90f;
                 }
-                if(codes[selected]=="my" && key.Contains("<color=")) t.resizeTextMaxSize=34;
+                if(codes[selected]=="my" && key is ("Comment add" or "to add sheep or wolves")) t.resizeTextMaxSize=34;
                 if(key=="Sound Effects") t.rectTransform.sizeDelta-=new Vector2(12,0);
                 if(key=="CAUGHT")
                 {

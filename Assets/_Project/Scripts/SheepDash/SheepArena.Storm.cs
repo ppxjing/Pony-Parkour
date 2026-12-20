@@ -18,7 +18,39 @@ namespace ToyDash
         readonly float[] gaps = new float[8];
         AudioSource rain, pack, drums, beat, howl, thunder;
         AudioSource[] stormSources;
+        const float HowlInterval = 8f;
+        float howlWait;
+        bool nightHowling, howlPaused;
+
+        // The clock belongs to the night, even when a gift temporarily replaces the weather.
+        void TickNightHowl()
+        {
+            bool paused = Round.Status == RoundStatus.Paused || SheepHud.CinematicPlaying || Time.deltaTime <= 0;
+            if (Round.Side != Polarity.Chase || (Round.Status != RoundStatus.Playing && Round.Status != RoundStatus.Paused))
+            {
+                if (nightHowling && howl) howl.Stop();
+                nightHowling = howlPaused = false;
+                return;
+            }
+            if (paused)
+            {
+                if (nightHowling && !howlPaused) { howl.Pause(); howlPaused = true; }
+                return;
+            }
+            if (!howl) howl = StormSource("Howl",false);
+            if (howlPaused) { howl.UnPause(); howlPaused = false; }
+            howl.volume = HunterSettings.Effects * .47f;
+            howlWait = nightHowling ? howlWait - Time.deltaTime : 0;
+            nightHowling = true;
+            if (howlWait > .0001f) return;
+            howlWait += HowlInterval;
+            if (howl.clip) howl.Play();
+        }
+
         Light windowFlash, roomLamp, shepherdLight;
+        LineRenderer[] forestBolts;
+        float boltWidth;
+        const float ForestBoltDuration = .44f;
         float lampIntensity, lampDip, nextNoise;
         AudioSource roomNoise;
         AudioClip clatter, slam;
@@ -42,14 +74,14 @@ namespace ToyDash
         {
             if (!windowFlash)
             {
-                var lamp = new GameObject("Lightning through bedroom window");
+                var lamp = new GameObject(ForestActive ? "Forest lightning" : "Lightning through bedroom window");
                 lamp.transform.SetParent(transform,false);
                 windowFlash = lamp.AddComponent<Light>();
                 windowFlash.enabled = false;
-                windowFlash.type = LightType.Spot;
+                windowFlash.type = ForestActive ? LightType.Point : LightType.Spot;
                 windowFlash.spotAngle = 105;
                 windowFlash.color = new Color(.56f,.76f,1);
-                windowFlash.shadows = LightShadows.Hard;
+                windowFlash.shadows = ForestActive ? LightShadows.None : LightShadows.Hard;
                 windowFlash.shadowStrength = .68f;
                 windowFlash.shadowCustomResolution = 512;
                 var fill = new GameObject("Shepherdess warm fill");
@@ -59,13 +91,13 @@ namespace ToyDash
                 shepherdLight.color = new Color(1,.72f,.42f);
                 shepherdLight.intensity = 3.5f;
                 shepherdLight.shadows = LightShadows.None;
-                foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                if (!ForestActive) foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
                 {
                     if (r.gameObject.scene != gameObject.scene) continue;
                     if (r.name == "Window_02") windows.Add(r);
                     else if (r.name.StartsWith("Wood_Toy_") || r.name.StartsWith("Book_")) toys.Add(r);
                 }
-                foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (!ForestActive) foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (light.name == "Point light" && light.gameObject.scene == gameObject.scene)
                         roomLamp = light;
                 var emitter = new GameObject("Storm room sounds");
@@ -85,7 +117,7 @@ namespace ToyDash
             if (stormSources == null)
                 stormSources = new[] { rain = StormSource("Rain",true), pack = StormSource("Pack",true),
                     drums = StormSource("Drums",true), beat = StormSource("Beat",false),
-                    howl = StormSource("Howl",false), thunder = StormSource("Thunder",false), roomNoise };
+                    thunder = StormSource("Thunder",false), roomNoise };
             foreach (var source in stormSources)
             {
                 source.volume = 0;
@@ -100,6 +132,7 @@ namespace ToyDash
         {
             if (waveDuration <= 0) return;
             if (windowFlash) windowFlash.enabled = false;
+            if (forestBolts != null) foreach (var arc in forestBolts) arc.enabled = false;
             if (shepherdLight) shepherdLight.enabled = false;
             if (roomLamp) roomLamp.intensity = lampIntensity;
             if (stormSources != null && waveDuration > 0)
@@ -127,7 +160,6 @@ namespace ToyDash
                 Wave.Rush => RangeSeconds(3,5),
                 _ => RangeSeconds(5,10)
             };
-            if (wave == Wave.Closing && howl.clip) howl.Play();
             if (wave == Wave.Rush && boltAge > 6) Strike(1);
             sampleWait = 0;
         }
@@ -135,6 +167,7 @@ namespace ToyDash
         void Strike(float power)
         {
             Vector3 feet = player.FootPosition;
+            if (ForestActive && view) PlaceForestBolt(feet);
             float best = float.PositiveInfinity;
             foreach (var pane in windows)
             {
@@ -150,6 +183,65 @@ namespace ToyDash
             boltPower = power;
             boltAge = 0;
             nextBolt = RangeSeconds(12,21);
+        }
+
+        // A single world-space strike at the edge of the view. Keep its shape fixed while fading.
+        void PlaceForestBolt(Vector3 feet)
+        {
+            if (forestBolts == null)
+            {
+                EnsureBoltMaterial();
+                forestBolts = new LineRenderer[3];
+                for (int i=0; i<forestBolts.Length; i++)
+                {
+                    var arc = forestBolts[i] = new GameObject("Forest bolt").AddComponent<LineRenderer>();
+                    arc.transform.SetParent(windowFlash.transform,false);
+                    arc.sharedMaterial = wolfBoltInk;
+                    arc.useWorldSpace = true;
+                    arc.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    arc.receiveShadows = false;
+                    arc.numCornerVertices = 2;
+                    arc.positionCount = i == 0 ? 19 : 8;
+                }
+            }
+            float x = RangeSeconds(.18f,.32f);
+            if (weather.Next(2) == 0) x = 1-x;
+            var ray = view.ViewportPointToRay(new Vector3(x,.73f,0));
+            float distance = Mathf.Clamp((ray.origin.y-feet.y)/Mathf.Max(.01f,-ray.direction.y),14,34);
+            var ground = ray.GetPoint(distance);
+            ground.y = feet.y;
+            var right = view.transform.right;
+            var top = ground + (Vector3.up*.78f + right*RangeSeconds(-.19f,.19f))*distance;
+            windowFlash.transform.position = ground + Vector3.up * 2.5f;
+            windowFlash.range = 9;
+            boltWidth = distance * .021f;
+            for (int i=0; i<forestBolts.Length; i++)
+            {
+                var arc = forestBolts[i];
+                var start = i == 0 ? top : forestBolts[0].GetPosition(i==1 ? 11 : 14);
+                var end = i == 0 ? ground : start + ((i==1 ? right : -right)*.12f - Vector3.up*.14f)*distance;
+                for (int j=0; j<arc.positionCount; j++)
+                {
+                    float t = j/(float)(arc.positionCount-1);
+                    float jitter = j==0 || j==arc.positionCount-1 ? 0 : RangeSeconds(-1,1);
+                    arc.SetPosition(j, Vector3.Lerp(start,end,t) + right * jitter * distance * (i==0 ? .037f : .016f));
+                }
+            }
+        }
+
+        void FadeForestBolt()
+        {
+            if (forestBolts == null || boltAge >= ForestBoltDuration && !forestBolts[0].enabled) return;
+            float fade = Mathf.SmoothStep(1,0,boltAge/ForestBoltDuration);
+            windowFlash.enabled = fade > 0;
+            windowFlash.intensity = 5 * boltPower * fade;
+            for (int i=0; i<forestBolts.Length; i++)
+            {
+                var arc = forestBolts[i];
+                arc.enabled = fade > 0;
+                arc.startWidth = boltWidth * fade * (i==0 ? 1 : .54f);
+                arc.endWidth = arc.startWidth * (i==0 ? .68f : .1f);
+            }
         }
 
         // Keep a short, distance-sorted list. Never redirect the king or agents in transit.
@@ -230,8 +322,12 @@ namespace ToyDash
             }
             boltAge += dt;
             float flash = .22f * boltPower * Mathf.Exp(-boltAge*4);
-            windowFlash.enabled = windows.Count > 0 && flash > .06f;
-            windowFlash.intensity = flash*3.2f;
+            if (ForestActive) FadeForestBolt();
+            else
+            {
+                windowFlash.enabled = windows.Count > 0 && flash > .06f;
+                windowFlash.intensity = flash*3.2f;
+            }
             float outage = boltPower >= .8f ? .25f * Mathf.SmoothStep(0,1,(boltAge-.45f)*6) *
                 Mathf.SmoothStep(1,0,(boltAge-1.55f)/.95f) : 0;
             nextNoise -= dt;
@@ -266,7 +362,6 @@ namespace ToyDash
             }
             rain.volume = fx * StormLight.x * .33f;
             pack.volume = fx * (.09f + packDensity*.22f + pressure*.14f) * (frontCount>0 ? 1 : 0);
-            howl.volume = fx * .47f;
             drums.volume = Mathf.MoveTowards(drums.volume,HunterSettings.Music*(.24f*pressure + .38f*surge),dt*.5f);
             beatWait -= dt;
             if (pressure > .44f && beatWait <= 0 && beat.clip)

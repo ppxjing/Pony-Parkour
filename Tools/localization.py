@@ -1,6 +1,7 @@
 """Build the Unity legacy Text table. Install arabic-reshaper and python-bidi."""
 from pathlib import Path
 import argparse
+import json
 import re
 import subprocess
 import arabic_reshaper
@@ -40,6 +41,8 @@ def validate(rows):
                     raise ValueError(f"Invalid format string {n} {code}")
                 if sorted(re.findall(r"\{\d+\}", text)) != sorted(re.findall(r"\{\d+\}", key)):
                     raise ValueError(f"Placeholder mismatch {n} {code}")
+            if row[0] == "Comment add" and not re.search(r"\badd\b", value):
+                raise ValueError(f"Missing add command {n} {code}")
     refs = set()
     for source in (PROJECT / "Scripts").rglob("*.cs"):
         text = source.read_text(encoding="utf-8-sig")
@@ -52,8 +55,13 @@ def validate(rows):
                    PROJECT / "Resources/HunterHUD/HunterGameplayHUD.prefab"]:
         for raw in re.findall(r"^  m_Text: (.+)$", prefab.read_text(encoding="utf-8"), re.M):
             value = raw.strip("' ")
+            if value.startswith('"') and '\\u' in value and prefab.name == "HunterGameplayHUD.prefab":
+                # The HUD stores a Chinese editor preview. Match its localized caption or countdown.
+                preview = json.loads(value)
+                if any(re.fullmatch(re.escape(row[15]).replace(r"\{0\}", r"\d+"), preview) for row in rows[2:]):
+                    continue
             # Key prompts, names and gift preview data are replaced at runtime.
-            if value.startswith(("WASD:", "Comment <color=", "or <color=")) or value in {
+            if value.startswith("WASD:") or value in {
                 "Mia", "sent Bubble x10", "CATCH", "RUN", "QUIT GAME?", "3s"
             }:
                 continue

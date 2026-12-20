@@ -135,10 +135,11 @@ namespace ToyDash
         private static readonly float[] JumpAngles = { 0f, 25f, -25f };
         private int jumpChecksRemaining;
         private int spawnSector;
-        private const int MaxCloseAttackers = 3;
+        private const int MaxCloseAttackers = SheepRound.WolvesPerWave;
         private const int PackLimit = 50;
-        private const float WakeRange = 12f, SleepRange = 15f;
-        private const float WolfRestSeconds = 2.5f;
+        private const float WakeRange = 24f, SleepRange = 30f;
+        private const float CarrySeconds = 2.6f, WolfReturnSeconds = 5f;
+        private float BiteReach => wolfAvoidanceRadius * 2.25f;
         private const int CandidateLimit = PackLimit;
         private readonly Sheep[] attackers = new Sheep[CandidateLimit];
         private readonly float[] attackDistances = new float[CandidateLimit];
@@ -414,6 +415,7 @@ namespace ToyDash
         {
             RestoreCreator();
             TickArena();
+            TickNightHowl();
             if (Round.Status == RoundStatus.Paused || SheepHud.CinematicPlaying || Time.deltaTime <= 0)
                 MuteStorm(true);
             else if (Round.Status != RoundStatus.Playing || Round.Side != Polarity.Chase)
@@ -500,7 +502,7 @@ namespace ToyDash
                 TrimChaseFlock(Round.ChaseCapacity + visitors);
             // Only trim on a population change. Extra sheep from comments can stay.
             if (hunting) previousDayPopulation = 0;
-            else if (previousDayPopulation != DayPopulation)
+            else if (ForestActive && previousDayPopulation != DayPopulation)
             {
                 if (WildCount > DayPopulation + visitors)
                     TrimFlock(DayPopulation + visitors, followersOnly: false, wildOnly: true);
@@ -647,7 +649,7 @@ namespace ToyDash
                     continue;
                 }
                 bool eligible = !canCatch
-                    ? !fleeTrain && actionTime >= starGuardUntil && preyClonePositions.Count == 0 && !disco && shieldSeconds <= 0 && shockwaveGrace <= 0f && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep == king ? phase == Ram.Dash : sheep.CloseAttacker && actionTime >= sheep.RecoverUntil)
+                    ? !fleeTrain && actionTime >= starGuardUntil && preyClonePositions.Count == 0 && !disco && shieldSeconds <= 0 && shockwaveGrace <= 0f && Round.WolfBitesOpen && player.CanReceiveRacerImpact && Round.ImmunityRemaining <= 0 && (sheep == king ? phase == Ram.Dash : sheep.CloseAttacker && actionTime >= sheep.RecoverUntil)
                     : !follows && !sheep.MustSeparate;
                 eligible &= !creatorActive;
                 bool touching = !vacuumRoot && eligible && (IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius) ||
@@ -662,18 +664,19 @@ namespace ToyDash
                         sheep.WolfImpact = .36f;
                         Vector3 toward = Vector3.ProjectOnPlane(feet - sheepPosition, Vector3.up);
                         if (toward.sqrMagnitude > .001f) sheep.Visual.forward = toward.normalized;
-                        // Protect the escape arc from another bite, including later wolves in this frame.
-                        if (!player.Swimming && TryFlockEscape(feet, capsuleHeight, capsuleRadius,
+                        // Forest wolves never interrupt steering or lock out the rest of their wave.
+                        if (!ForestActive && !player.Swimming && TryFlockEscape(feet, capsuleHeight, capsuleRadius,
                             toward.sqrMagnitude > .001f ? toward.normalized : Vector3.forward, out var escape))
                             player.TryReceiveSheepImpact(escape, .25f, .8f);
                         LastDamage = beforeHit - Round.SheepCount;
                         recentHits = Mathf.Min(4, recentHits + 1.35f);
                         ShowWolfBite(sheepPosition);
-                        sheep.RecoverUntil = actionTime + WolfRestSeconds;
-                        sheep.CloseAttacker = sheep.Pursuing = false;
+                        sheep.RecoverUntil = actionTime + WolfReturnSeconds;
+                        sheep.CloseAttacker = sheep.Pursuing = sheep.SkyMoving = sheep.SkyCharger = false;
+                        nextAttackSelection = 0;
+                        RetreatWithSheep(sheep, feet);
                         sheep.NextPathUpdate = 0;
                         sheep.PreviousPosition = sheepPosition;
-                        RestWolf(sheep.Agent);
                         continue;
                     }
                     else if (canCatch && !follows && Round.TryCatch(encore))
@@ -1393,7 +1396,7 @@ namespace ToyDash
         // Keep a stable pursuit group, rotating out blocked agents.
         private void SelectAttackers(Vector3 feet)
         {
-            nextAttackSelection = actionTime + .25f;
+            nextAttackSelection = actionTime + .12f;
             if (preyClonePositions.Count == 0) PlanPursuit(feet);
             int count = 0;
             foreach (var sheep in flock)
@@ -1410,14 +1413,14 @@ namespace ToyDash
                 if (sheep.CloseAttacker && actionTime - sheep.ChaseSampleTime >= 1f)
                 {
                     var point = sheep.Agent.transform.position;
-                    if (distance > 1f && (point - sheep.ChaseSample).sqrMagnitude < .09f &&
+                    if (distance > 4f && (point - sheep.ChaseSample).sqrMagnitude < .09f &&
                         sheep.JumpDuration <= 0 && !sheep.Agent.isOnOffMeshLink)
-                        sheep.BlockedUntil = actionTime + 1.5f;
+                        sheep.BlockedUntil = actionTime + .45f;
                     sheep.ChaseSampleTime = actionTime;
                     sheep.ChaseSample = point;
                 }
                 // A short stall in a crowd shouldn't send a nearby sheep behind distant attackers in the queue.
-                if (actionTime < sheep.BlockedUntil && distance > 1f) continue;
+                if (actionTime < sheep.BlockedUntil && distance > 4f) distance += 9f;
                 else if (sheep.CloseAttacker && distance > 25f) distance = 25f + (distance - 25f) * .8f;
                 int slot = count;
                 while (slot > 0 && distance < attackDistances[slot - 1])
@@ -1656,6 +1659,9 @@ namespace ToyDash
             float t = travel.sqrMagnitude > .00001f ?
                 Mathf.Clamp01(-Vector2.Dot(start, travel) / travel.sqrMagnitude) : 1f;
             float reach = radius + sheepPrefab.radius * sheep.Size + (Round.Side == Polarity.Chase ? contactPadding : .08f);
+            // Leave space for the front row to reach the same player without overlapping.
+            if (ForestActive && Round.Side == Polarity.Chase && sheep != king)
+                reach = Mathf.Max(reach, BiteReach);
             if ((start + travel * t).sqrMagnitude > reach * reach) return false;
 
             Vector3 sheepAtContact = Vector3.Lerp(sheep.PreviousPosition, sheepPosition, t);
@@ -1720,6 +1726,16 @@ namespace ToyDash
             if (!agent.isOnNavMesh || agent.isOnOffMeshLink || sheep.JumpDuration > 0f)
                 return;
 
+            if (chasing && actionTime < sheep.RecoverUntil && !creatorActive)
+            {
+                if (IsCarrying(sheep))
+                {
+                    if (!agent.hasPath && !agent.pathPending && (position-feet).sqrMagnitude < 16)
+                        RetreatWithSheep(sheep,feet);
+                }
+                else WanderWolf(sheep,position);
+                return;
+            }
             if (sheep.SkyMoving)
             {
                 // Use normal navigation and contact checks. A wolf commits to the original aim point.
@@ -1750,9 +1766,9 @@ namespace ToyDash
                 return;
             }
             if (chasing && sheep != king && preyClonePositions.Count == 0 &&
-                (!sheep.Pursuing || actionTime < sheep.RecoverUntil))
+                !sheep.Pursuing)
             {
-                if (actionTime >= sheep.RecoverUntil && (position-feet).sqrMagnitude > 36f)
+                if ((position-feet).sqrMagnitude > 36f)
                     WanderWolf(sheep,position);
                 else
                 {
@@ -1780,9 +1796,8 @@ namespace ToyDash
                 {
                     float gap = Vector3.ProjectOnPlane(position - feet, Vector3.up).magnitude;
                     float catchUp = Mathf.InverseLerp(3f, 9f, gap);
-                    baseSpeed = player.RunsAtFullSpeed
-                        ? player.SprintSpeed * Mathf.Lerp(.98f, 1.12f, catchUp)
-                        : player.MoveSpeed * Mathf.Lerp(.99f, 1.25f, catchUp);
+                    // Match actual island movement, including the travel multiplier, even from a standstill.
+                    baseSpeed = player.SprintSpeed * player.ArenaTravelMultiplier * Mathf.Lerp(.98f, 1.12f, catchUp);
                 }
                 if (Round.Enraged) baseSpeed *= 1.1f;
             }
@@ -1802,17 +1817,15 @@ namespace ToyDash
             }
 
             sheep.WasFleeing = false;
-            if (chasing && sheep != king && actionTime < sheep.RecoverUntil)
-            {
-                agent.speed = 0;
-                sheep.NextPathUpdate = 0;
-                return;
-            }
-
             if (chasing && sheep != king && !sheep.CloseAttacker && preyClonePositions.Count == 0)
             {
                 agent.autoBraking = true;
-                agent.stoppingDistance = 3f + sheep.PathPhase * 4.5f;
+                agent.stoppingDistance = BiteReach + .15f + sheep.PathPhase * 1.25f;
+            }
+            else if (chasing && ForestActive && sheep != king && preyClonePositions.Count == 0)
+            {
+                // Stay in contact without trying to pass through the shepherdess.
+                agent.stoppingDistance = BiteReach * .65f;
             }
             else if (chasing && !sheep.Boosted && TryStartPursuitJump(sheep, position, feet, filter))
                 return;

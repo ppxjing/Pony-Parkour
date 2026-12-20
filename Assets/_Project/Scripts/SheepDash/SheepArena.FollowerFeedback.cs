@@ -99,7 +99,7 @@ namespace ToyDash
                 contactFlash.texture = hitRays;
                 damageLabel.text = "-" + damage;
                 damageLabel.fontSize = damage > 1 ? 54 : 42;
-                FlyGiftSheep(view.WorldToScreenPoint(HitCenter), black: true,
+                FlyGiftSheep(view.WorldToScreenPoint(HitCenter), loss: true,
                     count: damage, trainHit: trainHit);
             }
             else
@@ -402,7 +402,7 @@ namespace ToyDash
             return t;
         }
 
-        internal void FlyGiftSheep(Vector3 screen, bool black, int count = 1, Vector3? amountOrigin = null,
+        internal void FlyGiftSheep(Vector3 screen, bool loss, int count = 1, Vector3? amountOrigin = null,
             bool trainHit = false)
         {
             if (count <= 0) return;
@@ -415,7 +415,7 @@ namespace ToyDash
                 if (i == 0 && amountOrigin.HasValue)
                 {
                     pop.Head = amountOrigin.Value;
-                    AttachCatchAmount(canvas, pop, black ? -count : count);
+                    AttachCatchAmount(canvas, pop, loss ? -count : count);
                 }
                 if (count > 6 || trainHit)
                 {
@@ -431,19 +431,20 @@ namespace ToyDash
                     float radius = 62 + count * 7 + (i % 2) * 48;
                     pop.BurstOffset = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle) * .8f) * radius;
                 }
-                AttachSheepIcon(canvas, pop, screen, black, count);
+                AttachSheepIcon(canvas, pop, screen, loss, count);
             }
         }
 
-        private void AttachSheepIcon(GameObject canvas, CatchPop pop, Vector3 screen, bool black, int count = 1)
+        private void AttachSheepIcon(GameObject canvas, CatchPop pop, Vector3 screen, bool loss, int count = 1)
         {
             GameObject sheepIcon = null;
             while (spareSheepIcons.Count > 0 && !sheepIcon)
                 sheepIcon = spareSheepIcons.Pop();
+            string iconName = loss ? "Lose white sheep" : "Catch white sheep";
             if (!sheepIcon)
-                sheepIcon = new GameObject(black ? "Lose black sheep" : "Catch white sheep", typeof(RectTransform), typeof(RawImage));
+                sheepIcon = new GameObject(iconName, typeof(RectTransform), typeof(RawImage));
             else
-                sheepIcon.name = black ? "Lose black sheep" : "Catch white sheep";
+                sheepIcon.name = iconName;
             if (usingClaw && !clawIconLayer)
             {
                 var layer = new GameObject("Claw sheep icons", typeof(RectTransform), typeof(Canvas));
@@ -464,7 +465,7 @@ namespace ToyDash
             var image = sheepIcon.GetComponent<RawImage>();
             if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
             image.texture = catchPortraits;
-            image.uvRect = new Rect(black ? .5f : 0, 0, .5f, 1); // White sheep on the left.
+            image.uvRect = new Rect(0, 0, .5f, 1); // Gains and losses both depict the white sheep in the flock.
             image.raycastTarget = false;
 
             if (!pop.Concert) pop.SheepIconFrom = screen.z > 0

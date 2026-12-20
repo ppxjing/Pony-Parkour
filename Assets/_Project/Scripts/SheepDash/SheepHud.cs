@@ -53,7 +53,6 @@ namespace ToyDash
             FitGameplayViewport();
 
             BuildRoleHud();
-            BuildSwitchHud();
             BuildSkyGift();
             BuildEndConfirmation();
         }
@@ -242,7 +241,6 @@ namespace ToyDash
             StopGiftVideo();
             ReleaseEndingFrame();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
-            if (ringSprite) Destroy(ringSprite);
             if (progressSprite) Destroy(progressSprite);
             DestroyCabinet();
             DestroyDiceRenderer();
@@ -333,8 +331,6 @@ namespace ToyDash
             SheepRound round = arena.Round;
             // All Start methods (including the arena and camera) have run by the first Update.
             if (round.Status == RoundStatus.Setup) { BeginRound(0); return; }
-            if (round.IsComplete)
-                foreach (var button in pushButtons) button.Reset();
             if (currentVideo != null)
             {
                 UpdateGiftVideo(round);
@@ -410,7 +406,6 @@ namespace ToyDash
             }
             DrawFootStorm();
             DrawMeter(round);
-            DrawSwitchHud(round);
             if (skyLayer && skyLayer.gameObject.activeSelf)
                 DrawSkyGift(complete ? 2f : skyAge + (paused ? 0 : Time.deltaTime));
         }

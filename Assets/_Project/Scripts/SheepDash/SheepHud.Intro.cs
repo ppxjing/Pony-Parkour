@@ -197,7 +197,6 @@ namespace ToyDash
             pkIndex=pkBar.GetSiblingIndex();
             goalDock=PracticeDock(countPlate);
             meterDock=PracticeDock(pkBar);
-            switchRoot.gameObject.SetActive(false);
 
             BuildPracticePrompts();
             stationArrow=Badge(introRoot,"Arrow",0,0,36,54).rectTransform;
@@ -239,7 +238,6 @@ namespace ToyDash
             pkBar.SetSiblingIndex(pkIndex);
             countPlate.gameObject.SetActive(true);
             pkBar.gameObject.SetActive(true);
-            switchRoot.gameObject.SetActive(false);
             shownCount=null;
             introRoot.gameObject.SetActive(false);
             Destroy(introRoot.gameObject);
@@ -337,8 +335,7 @@ namespace ToyDash
                 float travel=Mathf.SmoothStep(0,1,(cueAge-WaveAt-.32f)/.42f);
                 DrawPkBar(demo,travel);
             }
-            else if(switchVisible) { DrawPkBar(demo); DrawSwitchHud(demo); }
-            else if(weaponMeter) DrawPkBar(demo);
+            else if(switchVisible || weaponMeter) DrawPkBar(demo);
             bool cannonPractice=t>=41.8f && t<51;
             countPlate.gameObject.SetActive(t>=17 && t<23.5f || t>=27.5f && t<36 || cannonPractice);
             if(ShowingGoal) FocusPracticeHud(goalDock,countPlate,false);

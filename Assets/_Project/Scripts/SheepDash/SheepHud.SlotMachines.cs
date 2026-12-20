@@ -870,7 +870,6 @@ namespace ToyDash
                     int side = machine.Points > 0 ? 1 : 0;
                     var flight = flights[side, SlotFlightStart + i];
                     flight.PopupOrigin = flight.Label.transform.parent.InverseTransformPoint(plate.rectTransform.position);
-                    pushButtons[side].Press();
                     StartFlight(flight, machine.Points, machine.Name, machine.Avatar, false);
                     flight.Label.gameObject.SetActive(true);
                     DrawFlight(flight, side);

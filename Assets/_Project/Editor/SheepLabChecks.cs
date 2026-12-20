@@ -215,12 +215,15 @@ internal static class SheepLabChecks
         r.Tick(3);
         Check(r.Side==Polarity.Chase && r.PhaseRemaining==300 && !r.Enraged && !r.King,"黑夜无狂暴和羊王");
         Check(r.TryTakeHit() && r.TryTakeHit() && r.SheepCount==8 && r.SettlementRemaining==0,"独立攻击各扣一分");
-        Check(r.TryTakeHit() && !r.TryTakeHit() && r.SheepCount==7,"同帧围攻最多三次");
-        r.Tick(.75f);
+        for (int i=2;i<8;i++) Check(r.TryTakeHit(),"同波各狼独立攻击");
+        Check(!r.TryTakeHit() && r.SheepCount==2,"同波围攻最多八次");
+        r.Tick(1.25f);
         Check(!r.TryTakeHit(),"跨帧围攻限流");
         r.Tick(.25f);
-        Check(r.TryTakeHit() && r.SheepCount==6,"满一秒恢复攻击");
-        r.Tick(59);
+        Check(r.TryTakeHit() && r.SheepCount==1,"下一波恢复攻击");
+        r.Tick(.5f);
+        Check(!r.TryTakeHit(),"上一波未满也有间隔");
+        r.Tick(58);
         r.ReversePhase();
         r.Tick(2.99f);
         Check(!r.TryTakeHit() && r.SwitchRemaining>0,"反转缓冲暂停攻击");
@@ -228,7 +231,7 @@ internal static class SheepLabChecks
         Check(r.Side==Polarity.Chase && r.PhaseRemaining==240 && r.SwitchFeedback>0,"反转取消还原剩余时间");
         r.ReversePhase();
         r.Tick(3);
-        Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==6,"变身保留羊数");
+        Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==1,"变身保留羊数");
         r.Tick(600);
         Check(r.Side==Polarity.Catch && r.PhaseRemaining==300,"完整昼夜周期");
         r.LabSetSheep(SheepRound.MaxSheep-1);

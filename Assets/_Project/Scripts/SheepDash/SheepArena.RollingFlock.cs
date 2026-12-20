@@ -70,7 +70,6 @@ namespace ToyDash
             foreach(var b in airborne) if (b.Part) b.Part.gameObject.SetActive(false);
             for (int i=0;i<burst.Length;i++)
             {
-                burst[i].Night=false;
                 if (burst[i].Part) burst[i].Part.gameObject.SetActive(false);
             }
             if (ball) ball.gameObject.SetActive(false);
@@ -402,11 +401,9 @@ namespace ToyDash
             float dt = Time.deltaTime;
             trainBallAge += dt;
             float oldRadius = radius;
-            int lostToNight = Round.TakeNightDrops();
-            if (lostToNight > 0) SpawnNightDrops(lostToNight,feet);
-            int otherLoss = lastCount - count - lostToNight;
-            if (!vacuumRoot && !suppressWolfBurst && !trainLoss && otherLoss > 0)
-                SpawnFlockDrops(Mathf.Min(12, otherLoss));
+            int loss = lastCount - count;
+            if (!vacuumRoot && !suppressWolfBurst && !trainLoss && loss > 0)
+                SpawnFlockDrops(Mathf.Min(12, loss));
             trainLoss = false;
             suppressWolfBurst = false;
             if (count <= 0) baseRadius = 0;
@@ -653,10 +650,8 @@ namespace ToyDash
             internal Transform Part;
             internal Vector3 Origin, Travel;
             internal float Age, Flight, Lift;
-            internal LineRenderer Trail, Core;
-            internal bool Night;
         }
-        readonly LooseWool[] burst = new LooseWool[SheepRound.SkySheepLimit + 40];
+        readonly LooseWool[] burst = new LooseWool[140];
         int nextPart;
         bool suppressWolfBurst;
 #if UNITY_EDITOR
@@ -695,37 +690,6 @@ namespace ToyDash
             }
         }
 
-        void SpawnNightDrops(int amount, Vector3 feet)
-        {
-            var center = lastCount > 0 ? ball.position : feet + Vector3.up*.55f;
-            var right = view ? view.transform.right : Vector3.right;
-            var away = view ? Vector3.ProjectOnPlane(view.transform.forward,Vector3.up).normalized : Vector3.forward;
-            woolVelocity = 6f;
-            for (int i=0;i<Mathf.Min(amount,burst.Length);i++)
-            {
-                ref var bit = ref burst[nextPart++ % burst.Length];
-                if (!bit.Part) bit.Part=ShellPart(transform);
-                bit.Part.gameObject.SetActive(true);
-                bit.Night=true;
-                if (!bit.Trail)
-                {
-                    bit.Trail=SkyRibbon(bit.Part,.18f,new Color(.52f,.17f,1,.92f));
-                    bit.Core=SkyRibbon(bit.Part,.056f,new Color(.79f,.91f,1,1));
-                    bit.Core.sortingOrder=1;
-                }
-                bit.Trail.enabled=bit.Core.enabled=true;
-                float side=i%2==0 ? 1 : -1;
-                float lane=Mathf.Repeat(i*.381966f,1f);
-                bit.Origin=center+right*(side*radius*.45f)+Vector3.up*radius*.4f;
-                bit.Age=-Mathf.Min(.065f,1.65f/amount)*i;
-                bit.Flight=.66f+.22f*lane;
-                bit.Lift=.65f+1.75f*lane;
-                bit.Travel=right*(side*(radius+3.9f-1.7f*lane))+away*(.45f+2.6f*Mathf.Repeat(i*.23f,1f));
-                bit.Part.localScale=Vector3.zero;
-                bit.Part.gameObject.SetActive(false);
-            }
-        }
-
         void SpawnFlockDrops(int amount, Vector3 impulse = default)
         {
             if (lastCount<=0 && Round.FlockCount<=0) return;
@@ -734,8 +698,6 @@ namespace ToyDash
                 ref var bit = ref burst[nextPart++ % burst.Length];
                 if (!bit.Part) bit.Part=ShellPart(transform);
                 bit.Part.gameObject.SetActive(true);
-                bit.Night=false;
-                if (bit.Trail) bit.Trail.enabled=bit.Core.enabled=false;
                 bit.Age=bit.Flight=0;
                 bit.Part.rotation=Quaternion.identity;
                 var dir=Quaternion.Euler(0,137.5f*nextPart,0)*Vector3.forward;
@@ -758,29 +720,10 @@ namespace ToyDash
             for (int i=0;i<burst.Length;i++)
             {
                 ref var bit=ref burst[i];
-                if (!bit.Part) continue;
-                if (!bit.Night && !bit.Part.gameObject.activeSelf) continue;
+                if (!bit.Part || !bit.Part.gameObject.activeSelf) continue;
                 bit.Age+=dt;
-                if (bit.Age < 0) continue;
-                if (!bit.Part.gameObject.activeSelf) bit.Part.gameObject.SetActive(true);
                 float t=Mathf.Clamp01(bit.Age/(bit.Flight > 0 ? bit.Flight : .36f));
-                if (t>=1) { bit.Night=false; bit.Part.gameObject.SetActive(false); continue; }
-                if (bit.Night)
-                {
-                    Vector3 end=bit.Origin+bit.Travel, lift=Vector3.up*bit.Lift;
-                    bit.Part.position=JumpPosition(bit.Origin,end,t,lift);
-                    bit.Part.rotation=Quaternion.LookRotation(bit.Travel)*Quaternion.Euler(390*t-25,0,25*t);
-                    float size=Mathf.SmoothStep(0,1,t/.1f)*(1-Mathf.SmoothStep(0,1,(t-.74f)/.26f));
-                    bit.Part.localScale=Vector3.one*(unitSize*size);
-                    for (int j=0;j<bit.Trail.positionCount;j++)
-                    {
-                        float u=Mathf.Lerp(Mathf.Max(0,t-.38f*size),t,j/(bit.Trail.positionCount-1f));
-                        Vector3 point=JumpPosition(bit.Origin,end,u,lift);
-                        bit.Trail.SetPosition(j,point);
-                        bit.Core.SetPosition(j,point);
-                    }
-                    continue;
-                }
+                if (t>=1) { bit.Part.gameObject.SetActive(false); continue; }
                 if (bit.Flight > 0)
                 {
                     bit.Part.position = bit.Origin + bit.Travel * t + Vector3.up * (4f*t*(1f-t)*bit.Lift);

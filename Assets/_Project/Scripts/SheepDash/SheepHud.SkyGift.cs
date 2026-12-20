@@ -23,7 +23,7 @@ namespace ToyDash
         Coroutine skyDownload;
         string skyViewer, skyUrl;
         bool skyDay, skyBlock;
-        Image skyRipple;
+        RawImage skyRipple;
         int skyCombo;
         float skyAge, skyPulse, skySoundAt;
         const float SkyDuration = 1.45f;
@@ -121,8 +121,8 @@ namespace ToyDash
             skyCount=BoardLabel(skyCard,"",177,0,62,40,23);
             for (int i=0;i<skyBits.Length;i++) skyBits[i]=Art(skyLayer,skyStar,0,0,24,24,Color.white);
             skyCard.SetAsLastSibling();
-            skyRipple=Group(skyLayer,"Clock pulse",0,0,136,136).gameObject.AddComponent<Image>();
-            skyRipple.sprite=ringSprite;
+            skyRipple=Group(skyLayer,"Clock pulse",0,0,0,0).gameObject.AddComponent<RawImage>();
+            skyRipple.texture=PkArt("Ring");
             skyRipple.raycastTarget=false;
             skyFlight=Art(skyLayer,sunArt,0,0,68,68,Color.white);
             for (int i=0;i<skyPieces.Length;i++)
@@ -196,7 +196,7 @@ namespace ToyDash
             if (age>=SkyDuration)
             {
                 skyLayer.gameObject.SetActive(false);
-                if (dial) dial.localScale=Vector3.one;
+                if (dial) dial.localScale=dialScale;
                 return;
             }
             Color tint=skyBorder.color;
@@ -209,7 +209,7 @@ namespace ToyDash
             float y=phaseReminder ? skyLayer.InverseTransformPoint(phaseReminder.transform.parent.position).y-91 : 110;
             skyCard.anchoredPosition=new Vector2(0,y-14*(1-enter)-8*exit);
             float crash=Mathf.Clamp01(age/.24f);
-            // Break apart the losing emblem at the old countdown position.
+            // Break apart the losing emblem at the gift card.
             float burst=Mathf.Clamp01(age/.63f);
             for (int i=0;i<skyPieces.Length;i++)
             {
@@ -218,7 +218,7 @@ namespace ToyDash
                 if (!piece.enabled) continue;
                 float angle=i*2.4f;
                 var dir=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
-                piece.rectTransform.anchoredPosition=switchRoot.anchoredPosition+dir*(18+burst*(72+i*6))-Vector2.up*burst*burst*85;
+                piece.rectTransform.anchoredPosition=skyCard.anchoredPosition+dir*(18+burst*(72+i*6))-Vector2.up*burst*burst*85;
                 piece.rectTransform.localScale=Vector3.one*(1-burst);
                 piece.rectTransform.localRotation=Quaternion.Euler(0,0,angle*60+burst*280);
             }
@@ -230,6 +230,7 @@ namespace ToyDash
             Vector2 start=new(-173,y);
             Vector2 end=dial ? (Vector2)skyLayer.InverseTransformPoint(dial.position) : start;
             float ripple=Mathf.Repeat(age,.72f)/.72f;
+            if (dial) skyRipple.rectTransform.sizeDelta=Vector2.Scale(dial.rect.size,dialScale);
             skyRipple.rectTransform.anchoredPosition=end;
             skyRipple.rectTransform.localScale=Vector3.one*(1+ .83f*ripple);
             skyRipple.color=new Color(tint.r,tint.g,tint.b,.95f*(1-ripple));
@@ -239,7 +240,7 @@ namespace ToyDash
             skyFlight.rectTransform.anchoredPosition=Arc(flight);
             skyFlight.rectTransform.localScale=Vector3.one*(1-.52f*flight);
             float impact=Mathf.InverseLerp(.87f,1.22f,age);
-            if (dial) dial.localScale=Vector3.one*(1+.15f*Mathf.Sin(impact*Mathf.PI)+.12f*pop);
+            if (dial) dial.localScale=dialScale*(1+.15f*Mathf.Sin(impact*Mathf.PI)+.12f*pop);
             for (int i=0;i<skyBits.Length;i++)
             {
                 var bit=skyBits[i];

@@ -19,6 +19,9 @@ namespace ToyDash
         private float lastDividerX;
         private float flowUntil, flowSign;
 
+        private static Rect SwitchCell(float x, float y, float w, float h) =>
+            new Rect(x / 1254f, 1f - (y+h) / 1254f, w / 1254f, h / 1254f);
+
         private static Texture2D PkArt(string name) => Resources.Load<Texture2D>("HunterHUD/PK/" + name);
 
         private static RawImage Badge(Transform root, string name, float x, float y, float w, float h)

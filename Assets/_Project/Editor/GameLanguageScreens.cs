@@ -90,6 +90,8 @@ public static class GameLanguageScreens
             foreach(var card in view.receipts) card.root.gameObject.SetActive(false);
             foreach(var face in view.faces) if(face && !face.texture) face.enabled=false;
             Call("ApplyRoot",board,"ToyDash_Playtest");
+            Capture(board,code+"-forest-hud");
+            view.gameObject.SetActive(false);
             string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Owner's Foot to remove sheep and prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
             for(int i=0;i<keys.Length;i++)

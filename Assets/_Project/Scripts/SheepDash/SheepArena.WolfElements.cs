@@ -137,11 +137,17 @@ namespace ToyDash
             return true;
         }
 
+        private void EnsureBoltMaterial()
+        {
+            if (wolfBoltInk) return;
+            wolfBoltInk = new Material(Resources.Load<Shader>("ToyDash/WolfElement")) { name = "Storm ribbon" };
+            wolfBoltInk.SetFloat("_Arc",1);
+        }
+
         private void SummonStorm(Sheep wolf)
         {
             if (wolf.Fire) Destroy(wolf.Fire.gameObject);
-            if (!wolfBoltInk) wolfBoltInk = new Material(Resources.Load<Shader>("ToyDash/WolfElement")) { name = "Storm ribbon" };
-            wolfBoltInk.SetFloat("_Arc",1);
+            EnsureBoltMaterial();
             wolf.Echoes = new MeshRenderer[2];
             for (int i=0;i<2;i++)
             {

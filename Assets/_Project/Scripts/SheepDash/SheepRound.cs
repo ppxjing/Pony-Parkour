@@ -16,7 +16,7 @@ namespace ToyDash
         public int FlockCount => Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
-        public const int WildSheepCount = SheepArena.FieldSheepCount > 0 ? SheepArena.FieldSheepCount : 1;
+        public const int WildSheepCount = 300;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
         internal void AddCommentWolf() => ChaseCapacity++;
@@ -38,14 +38,18 @@ namespace ToyDash
 
         // Weapon kills open temporary gaps. Gift reservations last for the whole chase.
         private readonly System.Collections.Generic.Queue<(double time,int count)> respawns = new();
-        public const int MaxWolfHitsPerSecond = 3;
-        // Sliding window on gameplay time, including hits from different frames.
-        private readonly System.Collections.Generic.Queue<double> wolfHits = new(MaxWolfHitsPerSecond);
+        public const int WolvesPerWave = 8;
+        public const float WolfWaveInterval = 1.5f;
+        private const float BiteWindow = .5f;
+        private int waveHits;
+        private double firstBite;
+        internal bool WolfBitesOpen => waveHits == 0 || chaseTime - firstBite >= WolfWaveInterval ||
+            (waveHits < WolvesPerWave && chaseTime - firstBite < BiteWindow);
         private double chaseTime;
         private void ResetChasePopulation()
         {
             chaseTime=0;
-            wolfHits.Clear();
+            waveHits = 0;
             respawns.Clear();
             ChaseCapacity=ChaseSheepCount;
         }
@@ -116,13 +120,6 @@ namespace ToyDash
         }
         internal bool TryCollectSunSheep() => ChangeSheep(1);
         public const int SkySheepLimit = 100;
-        private int nightDrops;
-        internal int TakeNightDrops()
-        {
-            int count = nightDrops;
-            nightDrops = 0;
-            return count;
-        }
         public float FlockGiftAge { get; private set; } = float.PositiveInfinity;
         internal int FlockGiftSequence { get; private set; }
 
@@ -132,16 +129,10 @@ namespace ToyDash
             if (target == Side) ResetPhaseClock();
             else if (SwitchRemaining <= 0) ReversePhase();
 
-            // Each receipt moves sheep independently of the phase clock.
+            // Only daytime launches sheep. Nightfall never subtracts from the flock.
             FlockGiftAge = 0;
             FlockGiftSequence++;
             if (target == Polarity.Catch) sunGifts++;
-            else
-            {
-                int before = FlockCount;
-                ChangeSheep(-SkySheepLimit);
-                nightDrops += before - FlockCount;
-            }
             // The sweep belongs to the gift even while gameplay is still on the old side.
             if (RenewalSide != target || RenewalAge >= RenewalDuration) RenewalAge = 0;
             RenewalSide = target;
@@ -229,7 +220,6 @@ namespace ToyDash
             Score = StartingSheep;
             sunGifts = 0;
             FlockGiftAge = float.PositiveInfinity;
-            nightDrops = 0;
 
             SettlementRemaining = 0;
             ResetChasePopulation();
@@ -377,11 +367,14 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || SwitchRemaining > 0)
                 return false;
 
-            while (wolfHits.Count > 0 && chaseTime-wolfHits.Peek() >= 1.0)
-                wolfHits.Dequeue();
-            if (wolfHits.Count >= MaxWolfHitsPerSecond || damage <= 0 || !ChangeSheep(-(long)damage))
-                return false;
-            wolfHits.Enqueue(chaseTime);
+            if (!WolfBitesOpen || damage <= 0 || !ChangeSheep(-(long)damage)) return false;
+            // Start a wave on actual contact. A missed chase never consumes a window.
+            if (waveHits == 0 || chaseTime - firstBite >= WolfWaveInterval)
+            {
+                firstBite = chaseTime;
+                waveHits = 0;
+            }
+            waveHits++;
             ImmunityRemaining = ImmunitySeconds;
             Combo++;
             ComboRemaining = ComboWindowSeconds;

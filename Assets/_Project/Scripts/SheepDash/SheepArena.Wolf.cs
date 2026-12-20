@@ -8,6 +8,7 @@ namespace ToyDash
         private sealed partial class Sheep
         {
             public MeshRenderer Wolf;
+            public Transform StolenSheep;
             public Vector3 WolfPosition;
             public float WolfTime, WolfImpact, WolfIdleTime, WolfRunWeight;
         }
@@ -98,6 +99,39 @@ namespace ToyDash
             return new Vector4(frame, frame, 1f, bite);
         }
 
+        bool IsCarrying(Sheep s) => s.RecoverUntil - actionTime > WolfReturnSeconds - CarrySeconds;
+
+        void RetreatWithSheep(Sheep s, Vector3 feet)
+        {
+            var agent=s.Agent;
+            if (!agent.isOnNavMesh || agent.isOnOffMeshLink) return;
+            var from=agent.transform.position;
+            var away=Vector3.ProjectOnPlane(from-feet,Vector3.up).normalized;
+            if (away.sqrMagnitude<.01f) away=Quaternion.Euler(0,360*s.PathPhase,0)*Vector3.forward;
+            var filter=new UnityEngine.AI.NavMeshQueryFilter { agentTypeID=agent.agentTypeID, areaMask=agent.areaMask };
+            // Choose a clear outward lane, sliding along the bank if the island edge is near.
+            float best=0;
+            var goal=from;
+            for (int i=0; i<7; i++)
+            {
+                int step=(i+1)/2*(i%2==0 ? 1 : -1);
+                var dir=Quaternion.Euler(0,step*41,0)*away;
+                float length=10f;
+                if (UnityEngine.AI.NavMesh.Raycast(from,from+dir*length,out var hit,filter))
+                    length=hit.distance-.3f;
+                if (length<=best) continue;
+                best=length;
+                goal=from+dir*length;
+                if (best>7) break;
+            }
+            s.Roaming=false;
+            agent.speed=player.SprintSpeed*player.ArenaTravelMultiplier;
+            agent.autoBraking=true;
+            agent.stoppingDistance=.15f;
+            if (best>.2f) agent.SetDestination(goal);
+            else agent.ResetPath();
+        }
+
         void SyncWolves()
         {
             bool night = IntroRound != null ? angry : Round.Side == Polarity.Chase;
@@ -124,6 +158,18 @@ namespace ToyDash
                 s.Model.forceRenderingOff = showWolf;
                 if (s.Horns) s.Horns.forceRenderingOff = night;
                 s.Wolf.enabled = showWolf && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
+                bool carry = s.Wolf.enabled && IsCarrying(s) && shellMesh && !creatorActive;
+                if (carry && !s.StolenSheep)
+                {
+                    // Reuse the baked wool mesh. No second agent, physics or score event.
+                    var lamb=s.StolenSheep=ShellPart(s.Wolf.transform);
+                    lamb.name="Carried sheep";
+                    lamb.localPosition=new Vector3(0,.16f,.34f);
+                    lamb.localRotation=Quaternion.Euler(0,90,0);
+                    lamb.localScale=Vector3.one*(.18f / Mathf.Max(.001f,shellMesh.bounds.size.z));
+                }
+                if (s.StolenSheep && s.StolenSheep.gameObject.activeSelf!=carry)
+                    s.StolenSheep.gameObject.SetActive(carry);
                 if (!night) { s.WolfRunWeight = s.WolfImpact = 0; s.WolfPosition = s.Visual.position; continue; }
                 if (!s.Wolf.enabled || Round.Status == RoundStatus.Paused || Time.deltaTime <= 0) continue;
                 var pos = s.Visual.position;

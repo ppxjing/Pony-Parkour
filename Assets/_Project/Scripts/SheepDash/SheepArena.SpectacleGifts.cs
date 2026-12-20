@@ -723,7 +723,8 @@ namespace ToyDash
 
         private void BuildBombRain(GiftEffect gift)
         {
-            gift.SheepBudget = BombRainBudget(RollSheepBudget(ToyGiftQueue.RainPrice));
+            int roll = RollSheepBudget(ToyGiftQueue.RainPrice);
+            gift.SheepBudget = ForestActive ? BombRainBudget(roll) : roll;
             gift.Bombs = new RainBomb[BombsPerWave];
             for (int i = 0; i < gift.Bombs.Length; i++)
             {

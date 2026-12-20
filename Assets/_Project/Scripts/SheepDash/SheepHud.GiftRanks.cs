@@ -120,7 +120,6 @@ namespace ToyDash
                 row.medalRotation=row.Medal.localRotation;
                 row.coinScale=row.Coins.rectTransform.localScale;
                 row.nameFont=row.Name.font;
-                LayoutRankName(row,i<3);
                 row.Coins.text="";
                 row.CoinIcon=AddRankCoin(row.Coins.rectTransform);
                 // Exit copies only play for occupied rows, so keep their coin visible.
@@ -137,38 +136,6 @@ namespace ToyDash
                     Initial=Match(row.Initial),Coins=Match(row.Coins),Fallback=Match(row.Fallback),
                     Opacity=Match(row.Opacity) };
             }
-        }
-
-        // Extend the card toward the play area, keeping the outside edge and score column clear.
-        // Configure before cloning so departing viewers retain the same layout.
-        private static void LayoutRankName(RankRow row,bool left)
-        {
-            const float extra=156f;
-            var viewport=row.Content.GetComponentInParent<RectMask2D>(true);
-            if(viewport) viewport.padding=left ? new Vector4(0,0,-extra,0) : new Vector4(-extra,0,0,0);
-            var background=(RectTransform)row.Content.GetChild(0);
-            var name=row.Name.rectTransform;
-            var coins=row.Coins.rectTransform;
-            float shift=left ? 0 : -extra;
-            foreach(RectTransform child in row.Content)
-            {
-                if(child==background)
-                {
-                    child.sizeDelta+=Vector2.right*extra;
-                    child.anchoredPosition+=Vector2.right*(shift+extra/2);
-                }
-                else if(child==coins) child.anchoredPosition+=Vector2.right*(shift+extra-32);
-                else child.anchoredPosition+=Vector2.right*shift;
-            }
-            float start=name.anchoredPosition.x-name.rect.width*name.localScale.x/2;
-            float end=coins.anchoredPosition.x-coins.rect.width*coins.localScale.x/2-8;
-            name.anchoredPosition=new Vector2((start+end)/2,1);
-            name.sizeDelta=new Vector2((end-start)/name.localScale.x,80);
-            row.Name.supportRichText=false;
-            row.Name.horizontalOverflow=HorizontalWrapMode.Wrap;
-            row.Name.verticalOverflow=VerticalWrapMode.Truncate;
-            row.Name.resizeTextForBestFit=true;
-            row.Name.resizeTextMinSize=1;
         }
 
         private static string WrapRankName(Text label,string name)
