@@ -718,9 +718,12 @@ namespace ToyDash
             public Vector3 Target;
         }
 
+        // Halve the full roll before splitting it across waves. Price and train damage stay unchanged.
+        private static int BombRainBudget(int roll) => (roll + 1) / 2;
+
         private void BuildBombRain(GiftEffect gift)
         {
-            gift.SheepBudget = RollSheepBudget(ToyGiftQueue.RainPrice);
+            gift.SheepBudget = BombRainBudget(RollSheepBudget(ToyGiftQueue.RainPrice));
             gift.Bombs = new RainBomb[BombsPerWave];
             for (int i = 0; i < gift.Bombs.Length; i++)
             {

@@ -16,7 +16,7 @@ namespace ToyDash
         public int FlockCount => Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
-        public const int WildSheepCount = 300;
+        public const int WildSheepCount = SheepArena.FieldSheepCount > 0 ? SheepArena.FieldSheepCount : 1;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
         internal void AddCommentWolf() => ChaseCapacity++;

@@ -373,7 +373,7 @@ namespace ToyDash
         void PrepareRain()
         {
             rainNight=Round.Side==Polarity.Chase;
-            int cap=rainNight ? SheepRound.ChaseSheepCount : SheepRound.WildSheepCount;
+            int cap=rainNight ? SheepRound.ChaseSheepCount : DayPopulation;
             rainGoal=Mathf.Max(0,2*cap-FloorCount()-rainStart);
             rainSites.Clear();
             if (rainNight && !wolfMesh) LoadWolf();

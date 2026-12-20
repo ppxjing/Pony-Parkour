@@ -151,6 +151,13 @@ namespace ToyDash
 
         public void LabCheckGiftBudgets()
         {
+            for (int roll=ToyGiftQueue.RainPrice-ToyGiftQueue.SkillSpread; roll<=ToyGiftQueue.RainPrice+ToyGiftQueue.SkillSpread; roll++)
+            {
+                int damage=0;
+                for (int i=0;i<RainWaves;i++)
+                    damage+=ToyGiftQueue.Share(BombRainBudget(roll),i,RainWaves);
+                if (damage!=System.Math.Ceiling(roll*.5)) throw new InvalidOperationException("Bomb rain damage mismatch");
+            }
             foreach (var (price,steps) in new[]{(299,10),(500,10),(20,6),(3000,20),(3000,60)})
             {
                 int spread = steps==10 ? 50 : 0;

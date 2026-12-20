@@ -20,7 +20,6 @@ namespace ToyDash
         internal Bounds PastureBounds => roomBounds;
         [SerializeField] private Transform islandShore;
         [SerializeField, Range(14f, 34f)] private float grazingRadius = 20f;
-        [SerializeField, Range(40, 180)] private int nearbySheep = 105;
         internal Transform IslandShore => islandShore;
         [SerializeField] private float fleeNoticeDistance = 6f;
         [SerializeField] private float contactPadding = 0.20f;
@@ -499,8 +498,16 @@ namespace ToyDash
             int visitors = CountRainVisitors();
             if (hunting && flock.Count > Round.ChaseCapacity + visitors)
                 TrimChaseFlock(Round.ChaseCapacity + visitors);
+            // Only trim on a population change. Extra sheep from comments can stay.
+            if (hunting) previousDayPopulation = 0;
+            else if (previousDayPopulation != DayPopulation)
+            {
+                if (WildCount > DayPopulation + visitors)
+                    TrimFlock(DayPopulation + visitors, followersOnly: false, wildOnly: true);
+                if (WildCount <= DayPopulation + visitors) previousDayPopulation = DayPopulation;
+            }
             if (islandShore) UpdateGrazing(player.FootPosition, LocalGrazing);
-            int needed = hunting ? Round.ChaseCapacity + visitors - flock.Count : SheepRound.WildSheepCount + visitors - WildCount;
+            int needed = hunting ? Round.ChaseCapacity + visitors - flock.Count : DayPopulation + visitors - WildCount;
             for (int i = 0; i < Mathf.Min(needed, 8); i++)
                 SpawnSheep();
 
@@ -917,12 +924,13 @@ namespace ToyDash
 
         private void TrimChaseFlock(int limit) => TrimFlock(limit, followersOnly: false);
 
-        private void TrimFlock(int limit, bool followersOnly)
+        private void TrimFlock(int limit, bool followersOnly, bool wildOnly = false)
         {
             // Retain nearby sheep and active gifts. Retry protected sheep after the effect ends.
             var feet = player.FootPosition;
             foreach (var sheep in flock)
             {
+                if (wildOnly && !CanGraze(sheep)) continue;
                 if (sheep.Boosted || (!followersOnly && sheep.FromCreator) || (followersOnly && !sheep.Follows))
                     continue;
                 if (sheep == king || sheep.Trap != null || sheep.HammerReserved ||
@@ -944,7 +952,7 @@ namespace ToyDash
             });
             foreach (var entry in surplus)
             {
-                if ((followersOnly ? followers : flock.Count) <= limit) break;
+                if ((followersOnly ? followers : wildOnly ? WildCount : flock.Count) <= limit) break;
                 RemoveGiftSheep(entry.animal);
             }
             surplus.Clear();
@@ -1099,11 +1107,12 @@ namespace ToyDash
         private bool openingGrazing;
         private int grazingCount;
         private float nextGrazingCheck;
-        private bool FillNearby => grazingCount < nearbySheep;
+        private int previousDayPopulation;
+        private bool FillNearby => grazingCount < NearbyTarget;
         private void UpdateGrazing(Vector3 feet, bool local)
         {
             grazingCount = 0;
-            if (!local || WildCount >= SheepRound.WildSheepCount) openingGrazing = false;
+            if (!local || WildCount >= DayPopulation) openingGrazing = false;
             bool refill = local && actionTime >= nextGrazingCheck;
             if (refill) nextGrazingCheck = actionTime + .14f;
             float r2 = grazingRadius * grazingRadius;
@@ -1136,10 +1145,10 @@ namespace ToyDash
                 }
                 if (d <= r2 && !s.Follows && !s.FromCreator) grazingCount++;
             }
-            if (!refill || WildCount < SheepRound.WildSheepCount) return;
+            if (!refill || WildCount < DayPopulation) return;
             // A gift can gather the full island population at the pond. Gradually
             // return the off-camera surplus to the wider island after the show.
-            if (grazingCount > nearbySheep + 12)
+            if (grazingCount > NearbyTarget + 12)
             {
                 foreach (var s in flock)
                 {
