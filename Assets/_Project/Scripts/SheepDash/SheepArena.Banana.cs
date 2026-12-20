@@ -82,7 +82,7 @@ namespace ToyDash
         {
             internal readonly List<Transform> Targets = new(PeelsPerGift);
             internal Texture2D Portrait;
-            internal bool IsBanana;
+            internal bool IsBanana, Charged;
         }
 
         private readonly List<GiftPortrait> giftPortraits = new();
@@ -329,6 +329,13 @@ namespace ToyDash
             StartCoroutine(AnimateBananaReaction(bananaReaction));
         }
 
+        private bool TouchesPeel(Vector3 feet, Vector3 ground, float peelRadius)
+        {
+            Vector3 offset = feet - ground;
+            return (Mathf.Abs(offset.y) < .3f && offset.x * offset.x + offset.z * offset.z < peelRadius * peelRadius)
+                || TouchesBall(ground, collect: true, targetRadius: peelRadius);
+        }
+
         private IEnumerator TrackBanana(GiftPortrait gift, Transform root, Transform model, Vector3 ground, float width)
         {
             float start = Time.time;
@@ -385,14 +392,18 @@ namespace ToyDash
                 var stretch = new Vector3(1 + .18f * squash, 1 - .42f * squash, 1 + .18f * squash);
                 model.localScale = Vector3.Scale(scale, stretch);
                 model.localPosition = Vector3.Scale(pivot, stretch);
-                Vector3 offset = player.FootPosition - ground;
                 if (landed && !HoldFieldStarts && !PremiumActive && player.enabled && !player.Swimming && !player.BananaAirborne &&
-                    Mathf.Abs(offset.y) < .3f && offset.x * offset.x + offset.z * offset.z < width * width * .25f)
+                    TouchesPeel(player.FootPosition, ground, width * .5f))
                     break;
                 yield return null;
             }
             if (!root) yield break;
             odor.gameObject.SetActive(false);
+            if (!gift.Charged)
+            {
+                gift.Charged = true;
+                Round.PenalizeGiftHit(1);
+            }
             TriggerBananaSlip();
             float hit = Time.time;
             while (root)

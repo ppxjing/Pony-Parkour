@@ -276,6 +276,26 @@ public static class GameGiftScreens
         Set("score",view.count);
         Set("countFont",font);
         Set("gameplay",game);
+        if (w == 1920)
+        {
+            // The exported test player has no EditorOnly scene placeholder.
+            Set("giftPanel", null);
+            Invoke("BuildGiftPanel");
+            var lab = Field<GameObject>("giftPanel");
+            lab.SetActive(true);
+            Invoke("RefreshGiftLabels");
+            Check(lab, "gift-lab", true);
+            foreach (int slot in new[]{7,8})
+            {
+                var tile = lab.GetComponentsInChildren<Button>().Single(b=>b.name==ToyGiftQueue.Effects[slot]);
+                tile.onClick.Invoke();
+                if (!tile.interactable || Field<Text>("giftTotal").text!="10" ||
+                    !Field<Text>("giftSummary").text.Contains((string)Lang.GetMethod("T",Static).Invoke(null,new object[]{ToyGiftQueue.Effects[slot]})))
+                    throw new Exception("Gift panel selection failed for "+ToyGiftQueue.Commands[slot]);
+                Check(lab,"selected-"+ToyGiftQueue.Commands[slot],code=="zh-CN");
+            }
+            Object.DestroyImmediate(lab);
+        }
         Invoke("BuildLikeBox");
         var reward=(Text)typeof(SheepHud).GetField("likeBoxLabel",Private).GetValue(model);
         reward.gameObject.SetActive(true);
@@ -296,6 +316,42 @@ public static class GameGiftScreens
         Set("pkBar",view.bar);
         Invoke("BuildSwitchHud");
         Invoke("BuildSkyGift");
+        if(code=="zh-CN" && (w==1920 || w==1080))
+        {
+            if(Array.IndexOf(Font.GetOSInstalledFontNames(),"Comic Sans MS")>=0)
+                view.count.font=Font.CreateDynamicFontFromOSFont("Comic Sans MS",44);
+            Set("goalFace",view.plate);
+            Set("scoreBase",Activator.CreateInstance(typeof(SheepHud).GetNestedType("HudPose",BindingFlags.NonPublic),new object[]{view.count}));
+            var round=new SheepRound();
+            round.TryStart(0);
+            Invoke("DrawPhaseClock",round);
+            var apply=typeof(SheepRound).GetMethod("ApplyGiftSheep",Private);
+            if(round.FlockCount!=10 || round.Score!=10) throw new Exception("Opening flock");
+            apply.Invoke(round,new object[]{-100});
+            if(round.FlockCount!=0) throw new Exception("Excess loss must empty the ball");
+            Invoke("DrawFlockCount",round);
+            foreach(int expected in new[]{5,10,15})
+            {
+                apply.Invoke(round,new object[]{5});
+                if(round.FlockCount!=expected) throw new Exception("Lost gifted sheep at "+expected);
+                Invoke("DrawFlockCount",round);
+                Set("countJumpStart",Time.time-.15f);
+                Invoke("DrawFlockCount",round);
+                if(view.count.text!=expected.ToString() || view.count.color.g<=view.count.color.r)
+                    throw new Exception("Missing flock gain feedback at "+expected);
+                Check(view.count.gameObject,"gain-"+expected,true);
+                var center=camera.WorldToScreenPoint(view.count.transform.position);
+                if(!frame.GetPixels((int)center.x-30,(int)center.y-16,60,32).Any(p=>p.g>p.r+.25f && p.g>p.b+.2f))
+                    Warn("gain-"+expected,"No green digits at "+center);
+                Set("countJumpStart",Time.time-1f);
+                Invoke("DrawFlockCount",round);
+                if(view.count.color==Color.red) throw new Exception("Wrong resting flock color");
+            }
+            apply.Invoke(round,new object[]{-15});
+            if(round.FlockCount!=0 || round.SheepCount!=0) throw new Exception("Flock loss mismatch");
+            Set("shownCount",null);
+            Invoke("DrawFlockCount",new SheepRound());
+        }
         var phase=new SheepRound();
         phase.TryStart(0);
         foreach(var side in new[]{Polarity.Catch,Polarity.Chase})
@@ -336,6 +392,9 @@ public static class GameGiftScreens
             var arena=host.AddComponent<SheepArena>();
             Set("arena",arena);
             arena.Round.TryStart(0);
+            foreach (var title in view.GetComponentsInChildren<Text>(true))
+                if (title.text is "Sheep Added" or "Sheep Removed")
+                    Language("ApplyRoot",title.gameObject,"ToyDash_Playtest");
             Invoke("BindRanks",view);
             model.ReceiveLiveGift("CalmCell10",1,"Mia",null,"a",paid:true);
             model.ReceiveLiveGift("ToyTrain",2,"Mia",null,"a",paid:true);
@@ -349,12 +408,35 @@ public static class GameGiftScreens
             model.ReceiveLiveGift("GiantStomp",1,"Mia",null,"a",paid:true);
             model.ReceiveLiveGift("ClawMachine",1,"Mia",null,"a",paid:true);
             Invoke("RefreshGiftRanks",true);
-            const int expectedSpend = 10 + 3*1000 + 3*1 + 2*20 + 2*20 + 199 + 2*3000 + 500;
-            if(view.rows[0].Amount!=3229 || view.rows[3].Amount!=3219 ||
+            const int expectedSpend = 10 + 3*500 + 3*1 + 2*20 + 2*10 + 199 + 2*3000 + 500;
+            if(view.rows[0].Amount!=3553 || view.rows[3].Amount!=4510 ||
                 arena.Gifts.TotalCoins!=expectedSpend || arena.Gifts.OverallTopThree().Single().Contribution!=expectedSpend)
                 throw new Exception($"Mixed gift ranks failed: {view.rows[0].Amount}, {view.rows[3].Amount}, {arena.Gifts.TotalCoins}");
+            model.ReceiveLiveGift("NameaSheep",3,"Leo",null,"b",paid:true);
+            model.ReceiveLiveGift("RobotVacuum",2,"Leo",null,"b",paid:true);
+            model.ReceiveLiveGift("StarBoost",598,"Ada",null,"c",paid:true);
+            model.ReceiveLiveGift("BananaPeel",61,"Ada",null,"c",paid:true);
+            model.ReceiveLiveGift("StarBoost",1,"Kai",null,"d",paid:true);
+            model.ReceiveLiveGift("GiantStomp",2,"Host",null,"host");
+            Invoke("RefreshGiftRanks",true);
+            if (!view.rows.Select(r=>r.Id).SequenceEqual(new[]{"a","b","c","a","c","b"}) ||
+                !view.rows.Select(r=>r.Amount).SequenceEqual(new long[]{3553,598,598,4510,61,60}))
+                throw new Exception("Sheep gift categories, tie order or paid filter failed");
             Check(board,"gift-ranks",true);
+            if(view.rows.Any(r=>!r.CoinIcon.isActiveAndEnabled || !r.CoinIcon.texture))
+                throw new Exception("Missing rank coin");
+            model.ReceiveLiveGift("StarBoost",600,"Kai",null,"d",paid:true);
+            Invoke("RefreshGiftRanks",true);
+            if(view.rows[1].Id!="d" || view.rows[2].Id!="b" || view.rows[4].Id!="c")
+                throw new Exception("Independent sheep rank replacement failed");
+            model.ReceiveLiveGift("ClawMachine",24691,"LongViewerName_1234567890",null,"d",paid:true);
+            Invoke("RefreshGiftRanks",false);
+            Invoke("AnimateRanks");
+            Invoke("RefreshGiftRanks",true);
+            Check(board,"gift-rank-coins",true);
             arena.Gifts.Reset();
+            Invoke("RefreshGiftRanks",true);
+            if(view.rows.Any(r=>r.CoinIcon.enabled)) throw new Exception("Coin on empty rank");
             var clock = game.transform.Find("Day cycle").gameObject;
             clock.SetActive(true);
             if(w==1920 && Environment.GetEnvironmentVariable("RECORD_SKY_GIFTS")=="1")
@@ -370,7 +452,12 @@ public static class GameGiftScreens
                 var expected = command == "EnterDay" ? Polarity.Catch : Polarity.Chase;
                 var before = arena.Round.Side;
                 arena.Round.Tick(before == expected ? SheepRound.PhaseSeconds - 2 : 10);
+                int priorCount=arena.Round.FlockCount;
                 SendPhase(command);
+                int loss = expected == Polarity.Chase ? SheepRound.SkySheepLimit : 0;
+                int expectedCount = Math.Max(0, priorCount - loss);
+                if (arena.Round.FlockGiftAge != 0 || arena.Round.FlockCount != expectedCount)
+                    throw new Exception("Missing immediate flock reaction " + command);
                 if (arena.Round.RenewalAge!=0 || arena.Round.RenewalSide!=expected || !Field<Image>("skyRipple").isActiveAndEnabled)
                     throw new Exception("Missing or wrong sky gift effect " + command);
                 if (before != expected)
@@ -382,6 +469,9 @@ public static class GameGiftScreens
                     if(!Mathf.Approximately(arena.Round.NightProgress, expectedNight))
                         throw new Exception("Wrong sky transition " + command);
                     SendPhase(command);
+                    expectedCount = Math.Max(0, expectedCount - loss);
+                    if (arena.Round.FlockGiftAge != 0 || arena.Round.FlockCount != expectedCount)
+                        throw new Exception("Missing repeated flock reaction " + command);
                     if (arena.Round.RenewalAge!=1 || arena.Round.RenewalSide!=expected)
                         throw new Exception("Repeated gift restarted the sweep " + command);
                     if (arena.Round.Side != before || arena.Round.SwitchRemaining != SheepRound.WarningSeconds - 1)
@@ -395,6 +485,10 @@ public static class GameGiftScreens
                     reminder.SetActive(false);
                     arena.Round.Tick(SheepRound.WarningSeconds - 1);
                 }
+                if (before != expected && arena.Round.FlockGiftAge != SheepRound.WarningSeconds - 1)
+                    throw new Exception("Mode switch replayed flock reaction " + command);
+                if (arena.Round.FlockCount!=expectedCount)
+                    throw new Exception("Wrong night gift deduction " + command);
                 if (arena.Round.Side != expected || arena.Round.PhaseRemaining != SheepRound.PhaseSeconds || arena.Round.SwitchRemaining != 0)
                     throw new Exception("Phase gift failed " + command);
                 Invoke("DrawPhaseClock", arena.Round);
@@ -462,6 +556,21 @@ public static class GameGiftScreens
                 Check(number.gameObject,state+side,save && side==1);
                 if(number.cachedTextGenerator.fontSizeUsedForBestFit*number.rectTransform.localScale.x*
                     board.GetComponent<Canvas>().scaleFactor<32) Warn(state,"small "+number.text);
+            }
+            for (int side=0;side<2;side++)
+            {
+                var flight=flights[side];
+                var type=flight.GetType();
+                var labelDice=numbers[side];
+                labelDice.fontSize=30;
+                labelDice.fontStyle=FontStyle.BoldAndItalic;
+                labelDice.resizeTextForBestFit=false;
+                labelDice.rectTransform.sizeDelta=new Vector2(134,48);
+                labelDice.text=string.Format((string)Lang.GetMethod("T",Static).Invoke(null,new object[]{"×{0}  {1}"}),2,side==0?"+26":"-26");
+                type.GetField("PopupOrigin").SetValue(flight,new Vector2(side==0?-190:190,105));
+                type.GetField("Age").SetValue(flight,.13f);
+                Invoke("DrawFlight",flight,side);
+                Check(labelDice.gameObject,"triple-"+side,save);
             }
             foreach(var button in Field<Array>("pushButtons")) button.GetType().GetMethod("Reset").Invoke(button,null);
             foreach(var number in numbers) number.gameObject.SetActive(false);
@@ -602,7 +711,7 @@ public static class GameGiftScreens
                 Check(claw.root.gameObject,"claw"+i,true);
             }
             PutArena("summary",1.4f);
-            PutArena("clawTotal",375);
+            PutArena("clawTotal",550);
             PutArena("clawBest",125);
             typeof(SheepArena).GetMethod("PresentClaw",Private).Invoke(arena,null);
             if((bool)Invoke("PlaceClawGoal",RoundStatus.Playing) || view.count.gameObject.activeInHierarchy)
@@ -716,6 +825,7 @@ public static class GameGiftScreens
             if(slot is not (2 or 5 or 6 or 11 or 12 or 20 or 27 or 28 or 29)) Invoke("AdvanceReceipt",slot,1);
             Invoke("RefreshReceipts",slot==13?9f:0f);
             if (slot == 2) Check(board,"named-wolf",save);
+            if (slot is 7 or 8) Check(board,ToyGiftQueue.Commands[slot],save);
             if(slot is 14 or 21 or 23 or 24 or 25) continue; // Checked with active models above.
             if(cards.Append(Field<SheepHud.Receipt>("rocketReceipt")).Count(c=>c.root.gameObject.activeSelf && c.gift.text.Contains("×1/3"))!=1)
                 throw new Exception("Missing or duplicate playback for "+ToyGiftQueue.Effects[slot]);
@@ -743,15 +853,16 @@ public static class GameGiftScreens
         Send(5,1,"Eva");
         Send(6,1,"Test viewer");
         Send(2,1,"Ann");
-        Send(2,5,"Lee");
-        Send(2,10,"Leo");
+        Send(2,10,"Lee");
+        Send(2,20,"Leo");
         Send(3,1,viewer);
         Invoke("RefreshReceipts",0f);
         Expect("Eva",10);
         Expect("Test viewer",10);
-        Expect("Ann",5);
-        Expect("Lee",10);
-        Expect("Leo",30);
+        Expect("Ann",10);
+        Expect("Lee",20);
+        if (cards.Single(c=>c.root.gameObject.activeSelf && c.sender.text=="Leo").nextEffect.gameObject.activeSelf)
+            throw new Exception("Thunder wolf is the final tier");
         Expect(viewer,10);
         Check(board,"next-effect",save);
         Send(11,1,"Max");
@@ -794,36 +905,19 @@ public static class GameGiftScreens
 
     static void CheckDiceScores()
     {
-        var combo = typeof(SheepHud).GetMethod("DiceCombo", Static);
-        var award = typeof(SheepHud).GetMethod("DieAward", Static);
-        var type = combo.GetParameters()[0].ParameterType;
-        var hand = Activator.CreateInstance(type);
-        var dice = ((int, string, string, int)[])type.GetField("rolls").GetValue(hand);
-        var count = type.GetField("count");
-        var multiplier = type.GetField("tenths");
-        count.SetValue(hand, 1);
-        for (int face=0; face<6; face++)
+        var award=typeof(SheepHud).GetMethod("DiceAward",Static);
+        int triples=0;
+        for(int a=1;a<=6;a++)
+        for(int b=1;b<=6;b++)
+        for(int c=1;c<=6;c++)
         {
-            dice[0]=(7,null,null,face);
-            if ((int)award.Invoke(null, new object[]{hand,0}) != 10+face*4)
-                throw new Exception("Wrong single die award");
+            bool triple=a==b && b==c;
+            if(triple) triples++;
+            int expected=(int)Math.Round(7+(a+b+c-3)*.4)*(triple?2:1);
+            int actual=(int)award.Invoke(null,new object[]{a,b,c});
+            if(actual!=expected) throw new Exception($"Dice {a}/{b}/{c}: {actual} vs {expected}");
         }
-        count.SetValue(hand, 5);
-        int min=int.MaxValue, max=0, total=0;
-        for (int n=0; n<7776; n++)
-        {
-            int k=n, points=0;
-            for (int j=0; j<5; j++, k/=6) dice[j]=(7,null,null,k%6);
-            var result = ((string,int,int,int))combo.Invoke(null, new[]{hand});
-            multiplier.SetValue(hand, result.Item2);
-            for (int j=0; j<5; j++) points+=(int)award.Invoke(null,new object[]{hand,j});
-            min=Math.Min(min,points);
-            max=Math.Max(max,points);
-            total+=points;
-        }
-        if (min!=89 || max!=750 || total!=1137000)
-            throw new Exception($"Five dice range {min}-{max}, total {total}");
-        log.WriteLine($"All 7776 hands passed, range {min}-{max}, sum {total}");
+        log.WriteLine($"216 dice outcomes passed, {triples} triples");
     }
 
     static void CheckSlotScores()
@@ -833,12 +927,12 @@ public static class GameGiftScreens
         void Require(bool ok,string label) { if (!ok) throw new Exception(label); }
         var round = new SheepRound();
         round.TryStart(0);
-        Require(round.SheepCount==0 && round.PhaseRemaining==300 && round.Side==Polarity.Catch,"Initial day");
+        Require(round.SheepCount==10 && round.PhaseRemaining==300 && round.Side==Polarity.Catch,"Initial day");
         round.Tick(297);
         Require(round.SwitchRemaining==3 && !round.TryCatch(),"Natural warning");
         round.Tick(3);
         Require(round.PhaseRemaining==300 && round.Side==Polarity.Chase,"Natural night");
-        Require(round.TryTakeHit() && round.TryTakeHit() && round.SheepCount==-2,"Independent attacks");
+        Require(round.TryTakeHit() && round.TryTakeHit() && round.SheepCount==8,"Independent attacks");
         round.Tick(300);
         Require(round.Side==Polarity.Catch && round.Status==RoundStatus.Playing,"No defeat");
         foreach (var side in new[]{Polarity.Catch,Polarity.Chase})
@@ -869,7 +963,7 @@ public static class GameGiftScreens
         round.ReversePhase();
         round.Tick(10);
         Require(round.Status==RoundStatus.Cleared,"Victory");
-        log.WriteLine("Day/night, slot reversal, negative flock, overflow and victory passed");
+        log.WriteLine("Day/night, slot reversal, starting flock, overflow and victory passed");
     }
 
     public static void RunCreator()
@@ -914,19 +1008,23 @@ public static class GameGiftScreens
         finally { Object.DestroyImmediate(probe); }
         log.WriteLine("Flock intros passed: single interaction only, both sides, no carryover, original counts");
         CheckDiceScores();
+        var peelProbe = new GameObject("Peel checks");
+        peelProbe.SetActive(false);
+        try { peelProbe.AddComponent<SheepArena>().LabCheckPeelContact(); }
+        finally { Object.DestroyImmediate(peelProbe); }
+        log.WriteLine("Peel contact passed: flock edge, miss, airborne, empty flock and feet");
         var clawProbe = new GameObject("Claw limits");
         clawProbe.SetActive(false);
         var clawArena = clawProbe.AddComponent<SheepArena>();
+        clawArena.LabCheckGiftBudgets();
+        log.WriteLine("Gift splits and vacuum rewards passed");
         clawArena.LabCheckNaming();
-        log.WriteLine("Named wolf: empty flock, dodge, recoil and six bites across both phases passed. Legacy naming: 1/5/10/30 tiers, batch parity, separate expiry, 50 slots, oldest replacement and renewal");
+        log.WriteLine("Named wolf: empty flock, dodge, recoil and three bites across both phases passed. Legacy naming: 1/5/10/30 tiers, batch parity, separate expiry, 50 slots, oldest replacement and renewal");
         var clawTarget = typeof(SheepArena).GetMethod("ClawTarget",Private);
         int Grab(int total,int locked,bool gold,int room=4000) =>
             (int)clawTarget.Invoke(clawArena,new object[]{total,locked,gold,room});
-        foreach(int low in new[]{295,305})
-        foreach(int high in new[]{365,375})
         {
-            typeof(SheepArena).GetField("clawMinimum",Private).SetValue(clawArena,low);
-            typeof(SheepArena).GetField("clawMaximum",Private).SetValue(clawArena,high);
+            const int low=450, high=550;
             for (int total=0; total<=250; total++)
             for (int locked=0; locked<=160; locked++)
             {
@@ -934,12 +1032,12 @@ public static class GameGiftScreens
                 if (result<low || result>high || Grab(total,locked,false)!=Math.Min(locked,250-total))
                     throw new Exception($"Invalid claw range {total}, {locked}");
             }
-            if (Grab(0,0,true)!=low || Grab(250,25,true)!=100 || Grab(250,50,true)!=high-250 ||
+            if (Grab(0,0,true)!=low || Grab(250,25,true)!=275 || Grab(250,50,true)!=high-250 ||
                 Grab(0,0,true,7)!=7 || Grab(0,12,false,3)!=3)
                 throw new Exception("Claw bounds or remaining capacity");
         }
         Object.DestroyImmediate(clawProbe);
-        log.WriteLine("Claw target passed: normal cap 250, low 295-305, high 365-375, remaining capacity");
+        log.WriteLine("Claw target passed: normal cap 250, gold total 450-550, remaining capacity");
         CheckSlotScores();
         var due = typeof(SheepArena).GetMethod("ClonesDue", Static);
         foreach (float age in new[] { 0f, .999f, 1f, 2.4f, 8.999f, 9f, 10f, 19f })
@@ -968,7 +1066,7 @@ public static class GameGiftScreens
         var parcelType = typeof(SheepArena).GetNestedType("Parcel", BindingFlags.NonPublic);
         var scoreParcel = typeof(SheepArena).GetMethod("ScoreParcel", Static);
         foreach (int start in new[]{0,-1})
-        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,175),(175,8,175)})
+        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,500),(175,8,500)})
         {
             var test = new SheepRound();
             test.TryStart(start);

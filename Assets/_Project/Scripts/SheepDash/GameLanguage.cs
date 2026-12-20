@@ -17,7 +17,7 @@ namespace ToyDash
         static readonly List<(Text label, Action update)> refresh = new();
         static Sprite rounded;
 
-        static Sprite ButtonShape()
+        internal static Sprite ButtonShape()
         {
             if(rounded) return rounded;
             const int size=40;

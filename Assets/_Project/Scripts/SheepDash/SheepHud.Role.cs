@@ -80,12 +80,13 @@ namespace ToyDash
                     countIncreased = round.SheepCount > shownCount.Value;
                     countJumpStart = Time.time;
                 }
+                else countJumpStart = float.NegativeInfinity;
                 shownCount = round.SheepCount;
                 score.text = round.SheepCount.ToString();
             }
             float t = Mathf.Clamp01((Time.time - countJumpStart) / .3f);
             float jump = t < 1f ? Mathf.Sin(Mathf.PI * t) : 0f;
-            score.color = round.SheepCount < 0 ? Color.red : Color.Lerp(scoreBase.color, countIncreased ? new Color(0,.65f,.23f) : Color.red, jump);
+            score.color = Color.Lerp(scoreBase.color, countIncreased ? new Color(0,.65f,.23f) : Color.red, jump);
             score.rectTransform.anchoredPosition = scoreBase.position + Vector2.up * (10f * jump);
             score.rectTransform.localScale = scoreBase.scale * (1f + .12f * jump);
             goalFace.color = round.SheepCount >= .9f * SheepRound.MaxSheep ?

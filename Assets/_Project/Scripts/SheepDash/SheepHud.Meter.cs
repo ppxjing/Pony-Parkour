@@ -44,7 +44,7 @@ namespace ToyDash
             }
             if (slot == 7 || slot == 8)
             {
-                pendingDice.Enqueue((slot, name, avatar));
+                ThrowTriple(slot,name,avatar);
                 return;
             }
             int lane = System.Array.IndexOf(pushSlots, slot);
@@ -114,8 +114,8 @@ namespace ToyDash
 
         private readonly PushIndicator[] pushButtons = new PushIndicator[2];
         private const int ButtonFlights = 8, RainFlights = 20;
-        // The last five slots per side belong to the dice, independent of button bursts.
-        private const int SlotFlightStart = ButtonFlights + 5 + RainFlights, SlotFlights = 3;
+        // Reserve one flight per concurrent triple, independent of button bursts.
+        private const int SlotFlightStart = ButtonFlights + DicePerSide + RainFlights, SlotFlights = 3;
         private readonly PushFlight[,] flights = new PushFlight[2, SlotFlightStart + SlotFlights];
 
         private void BuildPushButtons(RectTransform board,HunterHudView v)
@@ -131,7 +131,7 @@ namespace ToyDash
                     outline.effectColor = PkColor(1-side);
                     outline.effectDistance = new Vector2(4,-4);
                     label.gameObject.SetActive(false);
-                    flights[side,j < ButtonFlights ? j : j+5] = new PushFlight { Label = label };
+                    flights[side,j < ButtonFlights ? j : j+DicePerSide] = new PushFlight { Label = label };
                 }
             }
         }
@@ -159,7 +159,7 @@ namespace ToyDash
 
         internal void ShowWeaponPressure(Vector3 screen,decimal points)
         {
-            var template=flights[0,ButtonFlights+5];
+            var template=flights[0,ButtonFlights+DicePerSide];
             if (template==null) return;
             if (!introRoot) { FlySheepPoints(screen,-points,null,null,true); return; }
             // The gameplay board is hidden during the call.
@@ -187,8 +187,8 @@ namespace ToyDash
         {
             int side = delta > 0 ? 1 : 0;
             // Dedicated pool so ordinary pushes and dice cannot steal a sheep's origin.
-            var flight = flights[side,ButtonFlights+5];
-            for (int i=ButtonFlights+5;i<SlotFlightStart;i++)
+            var flight = flights[side,ButtonFlights+DicePerSide];
+            for (int i=ButtonFlights+DicePerSide;i<SlotFlightStart;i++)
             {
                 var candidate = flights[side,i];
                 if (candidate.Delta==0) { flight=candidate; break; }
@@ -291,6 +291,9 @@ namespace ToyDash
                     var f = flights[side,j];
                     if (f.Delta == 0 || f.LaunchFrame == Time.frameCount) continue;
                     f.Age += Time.deltaTime;
+                    if (j>=ButtonFlights && j<ButtonFlights+DicePerSide && arena &&
+                        arena.DiceRunBusy(side,j-ButtonFlights))
+                        f.Age = Mathf.Min(f.Age,PopTime);
                     if (!f.SheepOrigin.HasValue && !f.PopupOrigin.HasValue && f.Age < PressLead) continue;
                     if (f.Age < FlightTime)
                     {
@@ -339,7 +342,7 @@ namespace ToyDash
             pushButtons[1].Update();
             round.ApplyAudienceFrame(frameRun, frameCatch, chatRun, chatCatch);
             CreditKing(wasKing, round, frameName, frameAvatar);
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
             if (giftPanel.activeSelf) RefreshGiftLabels();
 #endif
         }

@@ -181,6 +181,7 @@ namespace ToyDash
                     if(shot!=null) System.IO.File.WriteAllBytes(folder+shot+".png",png);
                     if(saveFrame) System.IO.File.WriteAllBytes(folder+"Courier/"+tick.ToString("D3")+".png",png);
                 }
+                CheckDiceRuns(folder,frame,rt);
             }
             finally
             {

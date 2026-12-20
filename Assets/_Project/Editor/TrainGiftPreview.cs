@@ -10,7 +10,7 @@ internal static class TrainGiftPreview
     const string Pending = "ToyDash.TrainPreview";
     static float start = -1;
     static int shot;
-    static readonly float[] Times = { .24f, 1.14f, 2.32f, 3.44f, 9.65f, 10.45f, 11.25f, 14f };
+    static readonly float[] Times = { .24f, 1.14f, 2.32f, 3.44f, 9.65f, 10.45f, 11.25f, 14f, 15.9f, 16.4f, 19f };
     static TrainGiftPreview() { EditorApplication.update += Tick; }
     [MenuItem("Tools/Toy Dash/Preview Train Crossing")]
     public static void Run()
@@ -28,6 +28,7 @@ internal static class TrainGiftPreview
     static int passes, hits, startingSheep;
     static float deadline;
     static float firstHitAt;
+    static float trainStartedAt;
     static int flightSample;
     static readonly float[] FlightTimes = { .22f, .45f, .56f, .74f };
     static void CheckChase(SheepHud hud, SheepArena arena)
@@ -39,17 +40,20 @@ internal static class TrainGiftPreview
             if (dodging) hud.LabRestart();
             else hud.StartRound();
             arena.Round.Force(Polarity.Chase);
+            arena.Round.LabSetSheep(1000);
             hud.ReceiveLiveGift("toy_train", 1, "Preview", null);
             start = Time.time;
             deadline = Time.realtimeSinceStartup + 180;
             passes = hits = 0;
             sheepAirborne = false;
             firstHitAt = -1;
+            trainStartedAt = -1;
             flightSample = 0;
         }
         if (Time.realtimeSinceStartup > deadline) { EditorApplication.Exit(2); return; }
         if (arena.LabTrainCount > 0)
         {
+            if (trainStartedAt < 0) trainStartedAt = Time.time;
             if (!sheepAirborne && arena.LabTrainSheepAirborne)
             {
                 sheepAirborne = true;
@@ -82,8 +86,10 @@ internal static class TrainGiftPreview
         }
         if (passes == 0) return;
         arena.LabDodgeTrain(false);
-        Debug.Log($"TRAIN END response={response} passes={passes} hits={hits} loss={startingSheep-arena.Round.SheepCount}");
-        failed |= !sheepAirborne || passes != 10 || hits != 10 || startingSheep - arena.Round.SheepCount != 175
+        float activeSeconds = Time.time - trainStartedAt;
+        Debug.Log($"TRAIN END response={response} passes={passes} hits={hits} loss={startingSheep-arena.Round.SheepCount} activeSeconds={activeSeconds:F2}");
+        failed |= activeSeconds < 16.9f || activeSeconds > 18.9f;
+        failed |= !sheepAirborne || passes != 10 || hits != 10 || (startingSheep - arena.Round.SheepCount) is < 450 or > 550
             || (!dodging && flightSample != FlightTimes.Length);
         if (response == Response.Delayed) { SessionState.SetBool(Pending, false); EditorApplication.Exit(failed ? 3 : 0); return; }
         response++;
@@ -108,14 +114,26 @@ internal static class TrainGiftPreview
         if (start < 0)
         {
             shot = 0;
-            Directory.CreateDirectory("outputs/train");
-            File.WriteAllText("outputs/train/capture.txt", "");
+            trainStartedAt = -1;
+            hits = 0;
+            Directory.CreateDirectory("outputs/train/timing");
+            File.WriteAllText("outputs/train/timing/capture.txt", "");
             hud.StartRound();
             hud.ReceiveLiveGift("toy_train", 1, "Preview", null);
             start = Time.time;
         }
-        if (Time.time - start < Times[shot]) return;
         var arena = Object.FindFirstObjectByType<SheepArena>();
+        if (arena.LabTrainCount > 0)
+        {
+            if (trainStartedAt < 0) trainStartedAt = Time.time;
+            hits = arena.LabTrainHits;
+        }
+        else if (trainStartedAt >= 0)
+        {
+            File.AppendAllText("outputs/train/timing/capture.txt", $"END hits={hits} activeSeconds={Time.time-trainStartedAt:F2}\n");
+            trainStartedAt = -1;
+        }
+        if (Time.time - start < Times[shot]) return;
         int cars = 0, lanes = 0, wagons = 0, barriers = 0;
         foreach (var item in arena.GetComponentsInChildren<Transform>())
         {
@@ -124,10 +142,10 @@ internal static class TrainGiftPreview
             if (item.name == "Express wagon") wagons++;
             if (item.name == "Train body" && item.GetComponent<BoxCollider>().enabled) barriers++;
         }
-        File.AppendAllText("outputs/train/capture.txt", $"{Time.time - start:F2}s cars={cars} lanes={lanes} wagons={wagons} barriers={barriers} gifts={hud.LabDone(17)} score={arena.Round.Score}\n");
+        File.AppendAllText("outputs/train/timing/capture.txt", $"{Time.time - start:F2}s cars={cars} lanes={lanes} wagons={wagons} barriers={barriers} gifts={hud.LabDone(17)} hits={arena.LabTrainHits} score={arena.Round.Score}\n");
         string label = "train-" + shot;
         ToyDashSmoke.Capture(label);
-        File.Copy("Logs/ToyDash-Chase/" + label + ".png", "outputs/train/" + label + ".png", true);
+        File.Copy("Logs/ToyDash-Chase/" + label + ".png", "outputs/train/timing/" + label + ".png", true);
         if (++shot < Times.Length) return;
         SessionState.SetBool(Pending, false);
         start = -1;

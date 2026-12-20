@@ -105,6 +105,13 @@ public static class DayCycleSmoke
             if(frame==58 && Time.time-impactTime<.48f) return;
             if(frame==59 && Time.time-impactTime<1.15f) return;
             int f=++frame;
+            if(f==9)
+            {
+                var openingBall=GameObject.Find("Rolling flock");
+                if(a.Round.Score!=SheepRound.StartingSheep || !openingBall ||
+                   openingBall.GetComponentsInChildren<MeshRenderer>().Length==0) { Finish(23); return; }
+                Capture("OpeningFlock");
+            }
             if(f==10) a.LabTouchFlock(1);
             if(f==11 && (GameObject.Find("Rolling flock").transform.localScale!=Vector3.one || GameObject.Find("Sheep contact"))) { Finish(17); return; }
             if(f==11) catchTime=Time.time;
@@ -117,7 +124,7 @@ public static class DayCycleSmoke
             }
             if(f==15)
             {
-                if(a.Round.SheepCount<=0) { Finish(5); return; }
+                if(a.Round.SheepCount<=SheepRound.StartingSheep) { Finish(5); return; }
                 a.Round.LabSetSheep(1900);
             }
             if(f==34)
@@ -130,7 +137,8 @@ public static class DayCycleSmoke
             {
                 var wolf=GameObject.Find("Night Wolf");
                 Debug.Log("Night population "+a.WildCount);
-                if(a.WildCount!=100 || !wolf || wolf.transform.localScale.x!=2) { Finish(12); return; }
+                if(a.WildCount!=100 || !wolf || wolf.transform.localScale != Vector3.one * 3.2f ||
+                    !Mathf.Approximately(wolf.transform.localPosition.y, -.0544f)) { Finish(12); return; }
                 var shell=GameObject.Find("Rolling flock").transform;
                 beforeImpact=shell.GetChild(0).localPosition.magnitude;
                 Capture("BeforeWolfHit");
@@ -170,7 +178,7 @@ public static class DayCycleSmoke
                 }
                 if(f==90)
                 {
-                    if(ball) { Finish(3); return; }
+                    if(ball || a.Round.Score!=0) { Finish(3); return; }
                     a.Round.LabSetSheep(2400);
                     Time.timeScale=3;
                 }

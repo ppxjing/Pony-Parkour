@@ -23,7 +23,7 @@ namespace ToyDash
             PalmsBusy || OwnerBusy || trainGifts.Count > 0 || spectacle.Count > 0 || parcels.Count > 0 ||
             shieldSeconds > 0 || previewPillows || Array.Exists(pillowStarted, t => t > 0) ||
             tornadoes.Count > 0 || fallingGifts.Count > 0 || player.BananaAirborne || player.IsSlipping ||
-            couriers.Count > 0 || LikeChestPlaying || equippedPrizes[0] || equippedPrizes[1];
+            diceRuns.Count > 0 || couriers.Count > 0 || LikeChestPlaying || equippedPrizes[0] || equippedPrizes[1];
 
         internal bool TrainsBusy => trainGifts.Count > 0 || spectacle.Exists(g => g.Slot == 17);
 
@@ -132,7 +132,7 @@ namespace ToyDash
             return round.SettlementRemaining > 0
                 ? CounterShow(round.SheepCount >= SheepRound.MaxSheep, CounterWaiting) : -1;
         }
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
         private bool panelFootPending;
 #endif
 
@@ -142,7 +142,7 @@ namespace ToyDash
         {
             foreach (var lane in activePushes) if (lane.Count > 0) return true;
             foreach (var machine in machines) if (machine != null) return true;
-            foreach (var hand in diceHands) if (hand.Count > 0 && hand.Peek().shown > 0) return true;
+            if (diceCount > 0) return true;
             foreach (var flight in flights)
                 if (flight != null && (giftsOnly ? flight.GiftDelta : flight.Delta) != 0) return true;
             return false;
@@ -160,7 +160,7 @@ namespace ToyDash
             // The foot and the last disco landing still have to reach the meter.
             if (leavingExclusive && Premium(lastExclusive) && HudEffectsBusy()) return;
             leavingExclusive = false;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
             // Prioritize an explicit preview while keeping field and HUD locks.
             if (panelFootPending && presentedSlot < 0 && reservedExclusive < 0 &&
                 cinematicGifts.WaitingAtPrice(19) > 0 && cinematicGifts.Group(19).First.Value.slot == 19)
@@ -247,7 +247,7 @@ namespace ToyDash
                 (slot != counterShow || Staged(slot)))
                 return "Waiting for playback";
             if (slot == 14 && waitingMachines.Count >= 16) return "Waiting for the music box";
-            if (slot is 7 or 8 && diceHands[slot - 7].Count >= 8) return "Waiting for dice";
+            if (slot is 7 or 8 && FreeDiceRow(slot - 7) < 0) return "Waiting for dice";
             return arena.GiftBlock(slot);
         }
 
@@ -291,7 +291,7 @@ namespace ToyDash
             giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch,
                 bananaBudget: 1, canDispatch: CanDispatchGift,
                 priorityShow: counterShow >= 0 && !Staged(counterShow) ? counterShow : -1);
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
             if (panelFootPending) ReserveExclusive();
 #endif
         }

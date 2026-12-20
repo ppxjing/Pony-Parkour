@@ -16,7 +16,7 @@ namespace Adventure.Player
         [SerializeField] private float pitch = 14f;
         [SerializeField] private float minPitch = -25f;
         [SerializeField] private float maxPitch = 70f;
-        [SerializeField, Min(0)] private float mouseSensitivity = 0.09f;
+        [SerializeField, Min(0)] private float mouseSensitivity = 0.06f;
         [SerializeField, Range(0f, 1f)] private float verticalLookScale = .75f;
         private const float ImpactScale = .35f;
         [SerializeField, Min(0.1f)] private float followSharpness = 16f;
@@ -79,6 +79,7 @@ namespace Adventure.Player
         internal bool RocketClickAllowed { get; private set; }
         internal float VacuumFocus { get; set; }
         internal Vector3 FlockFocus { get; set; }
+        internal float FlockLift { get; set; }
         public float DistanceOverride { get; set; }
         internal float SpringFocus { get; set; }
         internal float MagnetFocus { get; set; }
@@ -230,7 +231,7 @@ namespace Adventure.Player
         {
             if (WatchingCreator || target == null || input == null || StageBlend == 1) return;
             if (GamePauseMenu.IsAnyPaused || ToyDash.SheepHud.CinematicPlaying) return;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
             if (ToyDash.SheepHud.GiftPanelOpen) return;
 #endif
             bool countingDown = startCountdown != null && startCountdown.IsCountingDown;
@@ -282,7 +283,11 @@ namespace Adventure.Player
             // Track strafing directly. Keep a little vertical damping over uneven ground.
             var steady = new Vector3(focus.x, Mathf.Lerp(pivot.y,focus.y,1f-Mathf.Exp(-28f*Time.deltaTime)), focus.z);
             pivot = Vector3.Lerp(follow,steady,ShoulderBlend);
-            float framingPitch = Mathf.Lerp(pitch, Mathf.Max(pitch, 60f), PillowFocus);
+            // Keep automatic lift out of the player's stored mouse pitch.
+            float framingPitch = OrdinaryFollow
+                ? pitch + 23f * FlockLift * Mathf.InverseLerp(maxPitch, 30f, pitch)
+                : pitch;
+            framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 60f), PillowFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 59f), TrainFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
             framingPitch = Mathf.Lerp(framingPitch, 54f, FootWide);

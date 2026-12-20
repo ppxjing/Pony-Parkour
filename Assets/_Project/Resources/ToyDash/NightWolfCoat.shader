@@ -9,6 +9,7 @@ Shader "ToyDash/NightWolfCoat"
         UNITY_INSTANCING_BUFFER_START(Pose)
             UNITY_DEFINE_INSTANCED_PROP(float4, _WolfPose)
             UNITY_DEFINE_INSTANCED_PROP(float, _SponsorGlow)
+            UNITY_DEFINE_INSTANCED_PROP(float, _WolfElement)
         UNITY_INSTANCING_BUFFER_END(Pose)
         sampler2D _Frames;
         float4 _Frames_TexelSize;
@@ -54,9 +55,9 @@ Shader "ToyDash/NightWolfCoat"
             #pragma fragment frag
             #pragma multi_compile_instancing
             sampler2D _MainTex;
-            float _RushGlow;
+            float _RushGlow, _SkyEyeFlash;
             float4 _StormTarget;
-            struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; half sponsor : TEXCOORD3; };
+            struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; half sponsor : TEXCOORD3; half element : TEXCOORD4; };
             Output vert(Input v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
@@ -67,6 +68,7 @@ Shader "ToyDash/NightWolfCoat"
                 o.normal = mul((float3x3)UNITY_MATRIX_V, UnityObjectToWorldNormal(normal));
                 o.fur = v.fur;
                 o.sponsor = UNITY_ACCESS_INSTANCED_PROP(Pose, _SponsorGlow);
+                o.element = UNITY_ACCESS_INSTANCED_PROP(Pose, _WolfElement);
                 o.ray = mul(unity_ObjectToWorld,v.pos).xyz - _WorldSpaceCameraPos;
                 return o;
             }
@@ -100,6 +102,28 @@ Shader "ToyDash/NightWolfCoat"
                 float2 q = iris/float2(5.8,4.1);
                 half glow = 1-smoothstep(.35,2.1,dot(q,q));
                 c += glow * half3(1,.19,.025) * (.76 + _RushGlow*.85);
+                if (i.element > .5)
+                {
+                    float v = dot(c,half3(.28,.57,.15));
+                    float pulse = .5+.5*sin(_Time.y*13 + i.fur.y*32);
+                    if (i.element < 1.5)
+                    {
+                        c = lerp(half3(.23,.008,.002),half3(1,.31,.012),saturate(v*1.8));
+                        c += half3(1,.65,.06)*(rim*(1+pulse)+glow);
+                    }
+                    else
+                    {
+                        half3 edge = i.element > 3.5 ? half3(.74,.22,1) : half3(.02,.85,1);
+                        c = lerp(half3(.035,.014,.22),half3(.5,.15,1),saturate(v*1.7));
+                        c += edge*(rim*1.5+glow*2+.09*pulse);
+                        if (i.element>2.5)
+                        {
+                            c = edge*(.35+v) + half3(.52,.78,1)*(rim+glow);
+                        }
+                    }
+                }
+                half red = (1-smoothstep(.8,4.5,dot(q,q))) * _SkyEyeFlash;
+                c = lerp(c, half3(1.6,.005,.015),red);
                 return half4(c,1);
             }
             ENDCG

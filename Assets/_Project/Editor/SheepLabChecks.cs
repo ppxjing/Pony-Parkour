@@ -203,7 +203,7 @@ internal static class SheepLabChecks
             log((ok?"通过  ":"失败  ")+name);
         }
         var r=new SheepRound();
-        Check(r.TryStart(0) && r.Side==Polarity.Catch && r.SheepCount==0,"白天零羊开局");
+        Check(r.TryStart(0) && r.Side==Polarity.Catch && r.SheepCount==10 && r.FlockCount==10,"白天十羊开局");
         r.Push(100000,40);
         Check(r.RunGiftScore==100000 && r.CatchGiftScore==40 && r.SwitchRemaining==0,"贡献保留，普通推力不改变昼夜");
         r.Tick(297);
@@ -214,12 +214,12 @@ internal static class SheepLabChecks
         r.SetPaused(false);
         r.Tick(3);
         Check(r.Side==Polarity.Chase && r.PhaseRemaining==300 && !r.Enraged && !r.King,"黑夜无狂暴和羊王");
-        Check(r.TryTakeHit() && r.TryTakeHit() && r.SheepCount==-2 && r.SettlementRemaining==0,"独立攻击可扣到负数");
-        Check(r.TryTakeHit() && !r.TryTakeHit() && r.SheepCount==-3,"同帧围攻最多三次");
+        Check(r.TryTakeHit() && r.TryTakeHit() && r.SheepCount==8 && r.SettlementRemaining==0,"独立攻击各扣一分");
+        Check(r.TryTakeHit() && !r.TryTakeHit() && r.SheepCount==7,"同帧围攻最多三次");
         r.Tick(.75f);
         Check(!r.TryTakeHit(),"跨帧围攻限流");
         r.Tick(.25f);
-        Check(r.TryTakeHit() && r.SheepCount==-4,"满一秒恢复攻击");
+        Check(r.TryTakeHit() && r.SheepCount==6,"满一秒恢复攻击");
         r.Tick(59);
         r.ReversePhase();
         r.Tick(2.99f);
@@ -228,7 +228,7 @@ internal static class SheepLabChecks
         Check(r.Side==Polarity.Chase && r.PhaseRemaining==240 && r.SwitchFeedback>0,"反转取消还原剩余时间");
         r.ReversePhase();
         r.Tick(3);
-        Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==-4,"变身保留羊数");
+        Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==6,"变身保留羊数");
         r.Tick(600);
         Check(r.Side==Polarity.Catch && r.PhaseRemaining==300,"完整昼夜周期");
         r.LabSetSheep(SheepRound.MaxSheep-1);
@@ -244,7 +244,7 @@ internal static class SheepLabChecks
         Check(r.Side==Polarity.Chase && r.SettlementRemaining==7,"胜利期间昼夜正常切换");
         r.Tick(7);
         Check(r.Status==RoundStatus.Cleared && r.Wins==1 && !r.TryTakeHit(),"胜利只结算一次");
-        Check(r.TryStart(0) && r.SheepCount==0 && r.PhaseRemaining==300 && r.Side==Polarity.Catch,"重开清空所有倒计时");
+        Check(r.TryStart(0) && r.SheepCount==10 && r.FlockCount==10 && r.PhaseRemaining==300 && r.Side==Polarity.Catch,"重开清空所有倒计时");
         foreach (var (slot, command, legacy) in new[] {
             (2, "NameaSheep", "NamedSheep"), (7, "LightDice", "HunterDice"),
             (8, "DarkDice", "PreyDice"), (19, "GiantStomp", "OwnerFoot"),
@@ -293,7 +293,12 @@ internal static class SheepLabChecks
         q.Enqueue("OwnerFoot", 1, "F");
         order.Clear();
         q.DispatchNamed(128, (_, sender, avatar) => order.Add(sender));
-        Check(string.Concat(order) == "WFCT", "高价插入剩余连送之前，同价按到达顺序");
+        Check(string.Concat(order) == "WFTC", "高价插入剩余连送之前，同价按到达顺序");
+        q.Enqueue("ClawMachine", 1, "C");
+        q.Enqueue("ToyTrain", 1, "T");
+        order.Clear();
+        q.DispatchNamed(128, (_, sender, avatar) => order.Add(sender));
+        Check(string.Concat(order) == "CT", "同价娃娃机先到时先播放");
         q.Enqueue("PillowCover", 6, "Alex", null, "a");
         q.Enqueue("Gift05", 4, "Alex", null, "a");
         q.Enqueue("Gift05", 1, "Alex", null, "b");
@@ -308,11 +313,14 @@ internal static class SheepLabChecks
         q.Enqueue("OwnerFoot", 1);
         q.Enqueue("ClawMachine", 1);
         q.Enqueue("ToyTrain", 3);
-        Check(q.LabDispatchAvailable(128, slot => slot == 17) == 3 && q.Counts[17] == 3 &&
-              q.LabWaiting == 2 && q.LabDispatchAvailable(128, slot => false) == 0,
-            "高价档暂不可用时火车照常分发，全阻塞时及时返回");
-        Check(q.Dispatch(2,null) == 2 && q.Counts[19] == 1 && q.Counts[24] == 1 && q.LabWaiting == 0,
-            "高价档恢复后各分发一次");
+        Check(q.LabDispatchAvailable(128, slot => slot == 17) == 0 && q.LabWaiting == 5,
+            "同价队首娃娃机阻塞时火车不插队");
+        Check(q.LabDispatchAvailable(128, slot => slot == 24 || slot == 17) == 4 &&
+              q.Counts[24] == 1 && q.Counts[17] == 3 && q.LabWaiting == 1 &&
+              q.LabDispatchAvailable(128, slot => false) == 0,
+            "高价档阻塞时同价娃娃机和火车依序分发");
+        Check(q.Dispatch(2,null) == 1 && q.Counts[19] == 1 && q.LabWaiting == 0,
+            "高价档恢复后只分发一次");
         q.LabClear();
         q.Enqueue("WakeOwner", 2, "A", null, "a");
         q.DispatchNamed(1, (_, sender, avatar) => order.Add(sender));
@@ -320,6 +328,10 @@ internal static class SheepLabChecks
         q.DispatchNamed(128, (_, sender, avatar) => order.Add(sender));
         Check(string.Concat(order) == "AAB" && q.Counts[25] == 3 && q.LabWaiting == 0,
             "唤醒主人连送和追加送礼逐份保留发送者");
+        Check(SheepHud.LabGiftPrice(7)==10 && SheepHud.LabGiftPrice(8)==10, "Dice panel prices");
+        Check(SheepHud.GiftHidden(4) && SheepHud.GiftHidden(14) && SheepHud.GiftHidden(23) &&
+              SheepHud.LabGiftPrice(17) == 500 && SheepHud.LabGiftPrice(24) == 500,
+            "礼物测试面板隐藏旧礼物并同步火车与娃娃机价格");
         Check(SheepHud.LabGiftPrice(2) == 20 && SheepHud.LabGiftPrice(3) == 20 &&
               SheepHud.LabGiftPrice(9) == 30 && SheepHud.LabGiftPrice(13) == 299,
             "冠名大狼、送羊泡泡、影分身、火箭炮支援按飞书计价");
@@ -420,11 +432,14 @@ internal static class SheepLabChecks
     internal static IEnumerator<string> DiceModels(SheepArena arena, SheepHud hud)
     {
         hud.LabRestart();
-        string[] senders = { "Luna", "Mia", "StarryNight_2026", "Kai", "Ivy", "Noah", "Echo", "Sora", "Olivia", "Leo" };
+        arena.Round.LabSetSheep(100);
+        foreach(int face in new[]{5,5,5,1,2,3,3,4,6,4,4,4}) hud.LabDiceFaces.Enqueue(face);
+        string[] senders = { "Luna", "Mia", "Noah", "Echo" };
         for (int i = 0; i < senders.Length; i++)
-            if (!hud.ReceiveLiveGift(i < 5 ? "hunter_dice" : "prey_dice", 1, senders[i], null))
+            if (!hud.ReceiveLiveGift(i < 2 ? "hunter_dice" : "prey_dice", 1, senders[i], null))
                 throw new InvalidOperationException("Dice sender queue failed");
-        while (hud.LabDone(7) < 5 || hud.LabDone(8) < 5) yield return "Dice senders";
+        while (hud.LabDone(7) < 2 || hud.LabDone(8) < 2) yield return "Dice senders";
+        if(hud.LabDiceCount!=12 || !hud.LabDiceLanded()) throw new InvalidOperationException("Missing simultaneous dice");
         yield return "Dice sender render";
         foreach (string sender in senders)
             if (!UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)
@@ -432,6 +447,7 @@ internal static class SheepLabChecks
                 throw new InvalidOperationException("Missing die sender " + sender);
         ToyDashSmoke.Capture("dice-senders");
         hud.LabRestart();
+        arena.Round.LabSetSheep(500);
         if (!hud.ReceiveLiveGift("hunter_dice", 1, "Hunter Tester", null) ||
             !hud.ReceiveLiveGift("prey_dice", 10, "Prey Tester", null))
             throw new InvalidOperationException("骰子入队失败");
@@ -445,28 +461,41 @@ internal static class SheepLabChecks
             throw new InvalidOperationException("骰子单送和十连验证失败");
         hud.LabRestart();
         var round = arena.Round;
-        round.LabSetDarkness(2020);
-        round.LabSetDarkness(2000);
-        if (!hud.ReceiveLiveGift("named_sheep", 27, "Viewer", null, "viewer") ||
-            !hud.ReceiveLiveGift("hunter_dice", 1, "Viewer", null))
-            throw new InvalidOperationException("冠名和净化骰子入队失败");
-        while (hud.LabDone(7) == 0) yield return "等待冠名期间净化骰子结算";
-        float flightDeadline = Time.time + 1.5f;
-        while (round.Darkness > 1990 && Time.time < flightDeadline) yield return "Dice score flight";
-        if (hud.LabDone(2) != 27 || round.Darkness > 1990 || round.Side != Polarity.Chase ||
-            round.SwitchRemaining < SheepRound.WarningSeconds - 1f)
-            throw new InvalidOperationException("冠名期间骰子越线未立即预警");
-        var sky = Camera.main.GetComponent<Skybox>();
-        if (!sky || sky.material.GetFloat("_Night") < .99f)
-            throw new InvalidOperationException("预警期间应保持夜景");
-        while (round.SwitchRemaining > 0) yield return "等待净化预警结束";
-        if (round.Side != Polarity.Catch || round.Purifications != 1)
-            throw new InvalidOperationException("冠名期间未切换抓羊");
-        float until = Time.time + .8f;
-        while (Time.time < until) yield return "等待天空渐变";
-        if (sky.material.GetFloat("_Night") > .01f)
-            throw new InvalidOperationException("抓羊后未恢复白天");
-        Debug.Log("DICE SWITCH PASS");
+        round.LabSetSheep(100);
+        foreach(int face in new[]{6,6,6,1,2,3}) hud.LabDiceFaces.Enqueue(face);
+        int beforeDice = round.SheepCount;
+        if (!hud.ReceiveLiveGift("hunter_dice", 1, "Viewer", null))
+            throw new InvalidOperationException("Light die rejected");
+        while (hud.LabDone(7) == 0) yield return "Waiting for the light die";
+        yield return "First incoming sheep";
+        float sample = Time.time + .43f;
+        while (Time.time < sample) yield return "Light die run";
+        ToyDashSmoke.Capture("dice-enter");
+        float until = Time.time + 4.1f;
+        while (Time.time < until)
+        {
+            if(arena.LabDiceRunning(0,0) && hud.LabDiceCount!=3) throw new InvalidOperationException("Early incoming dice exit");
+            yield return "Incoming sheep";
+        }
+        int gain = round.SheepCount - beforeDice;
+        if (gain != 26) throw new InvalidOperationException("Light die sheep count "+gain);
+        int beforeExit = round.SheepCount;
+        if (!hud.ReceiveLiveGift("prey_dice",1,"Viewer",null))
+            throw new InvalidOperationException("Dark die rejected");
+        while (hud.LabDone(8)==0) yield return "Waiting for the dark die";
+        sample=Time.time+.45f;
+        while (Time.time<sample) yield return "Dark die run";
+        ToyDashSmoke.Capture("dice-exit");
+        until=Time.time+3f;
+        while (Time.time<until)
+        {
+            if(arena.LabDiceRunning(1,0) && hud.LabDiceCount<3) throw new InvalidOperationException("Early outgoing dice exit");
+            yield return "Outgoing sheep";
+        }
+        if(hud.LabDiceCount!=0) throw new InvalidOperationException("Dice did not clear");
+        int loss=beforeExit-round.SheepCount;
+        if(loss!=8) throw new InvalidOperationException("Dark die sheep count "+loss);
+        Debug.Log($"DICE RUN PASS +{gain} / -{loss}");
         Debug.Log("DICE MODEL PASS: twelve faces detected, matching top faces, and 11 results");
     }
 
@@ -533,14 +562,14 @@ internal static class SheepLabChecks
         Require(a.BubbleCombo == 1 && a.BubbleFlightSeconds == 0 && a.ProtectionSeconds == 0 && !a.LabOceanActive, "单送仅泡泡羊");
         Require(h.ReceiveLiveGift("弹飞泡泡", 10, "Flight Tester", null), "十连接收");
         while (a.ActiveBubbleSender != "Flight Tester") yield return "等待十连合并生效";
-        Require(a.BubbleFlightSeconds == 0 && a.ProtectionSeconds == 0 && !a.LabOceanActive &&
-            a.BubbleCombo == 10, "十连泡泡羊不影响牧羊女");
+        Require(a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds && a.LabOceanActive &&
+            a.BubbleCombo == 10, "十连开启海洋世界和牧羊女飞行保护");
         Require(h.ReceiveLiveGift("bounce_bubble", 50, "Flock Tester", null), "五十连接收");
         while (a.ActiveBubbleSender != "Flock Tester") yield return "等待大额泡泡首批生效";
-        Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds == 0 && a.ProtectionSeconds == 0 && !a.LabOceanActive, "大额泡泡首批按十连生效");
+        Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds && a.LabOceanActive, "大额泡泡首批按十连生效");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重新生成回归测试羊群";
-        while(r.Score==0)
+        while(r.Score==SheepRound.StartingSheep)
         {
             a.LabApproach(false);
             yield return "实际接触野羊";
@@ -586,7 +615,7 @@ internal static class SheepLabChecks
             "星星连送带入新局并直接上榜");
         h.ReceiveLiveGift("HunterDice",1,"A",null,"a",paid:true);
         var leaders = a.Gifts.OverallTopThree();
-        Require(leaders.Length == 1 && leaders[0].Contribution == 23,
+        Require(leaders.Length == 1 && leaders[0].Contribution == 13,
             "净化骰子和星星连送合并计入个人总额");
         h.LabRestart();
         while (a.WildCount < 10) yield return "等待礼物目标生成";

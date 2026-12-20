@@ -30,8 +30,8 @@ namespace ToyDash
         readonly List<Sheep> clawLocks = new();
         readonly Dictionary<NavMeshAgent,float> clawAcceleration = new();
         const int NormalClawCap = 250;
-        int clawMinimum=300, clawMaximum=370;
-        static int GiftLimitOffset() => Random.Range(1,6)*(Random.value<.5f ? -1 : 1);
+        const int ClawMinimum = ToyGiftQueue.ClawPrice - ToyGiftQueue.SkillSpread;
+        const int ClawMaximum = ToyGiftQueue.ClawPrice + ToyGiftQueue.SkillSpread;
         int pendingClawSheep;
         int credits, clawTotal, clawCombo, clawGain;
         bool usingClaw, closed, oldProjection;
@@ -113,9 +113,6 @@ namespace ToyDash
                 clawSeconds=PlaySeconds;
                 clawGain=clawTotal=clawBest=clawStreak=0;
                 goldenSpent=false;
-                // Resume keeps the same limits. Only a new gift rolls again.
-                clawMinimum=300+GiftLimitOffset();
-                clawMaximum=370+GiftLimitOffset();
             }
             GiftCue(ToyGiftQueue.ClawSlot);
         }
@@ -313,9 +310,9 @@ namespace ToyDash
         int ClawTarget(int total,int locked,bool gold,int room)
         {
             int target=gold
-                ? Mathf.Max(clawMinimum-total,Mathf.Min(50+2*locked,150))
+                ? ClawMinimum + total/5 + locked - total
                 : Mathf.Min(locked,NormalClawCap-total);
-            return Mathf.Clamp(target,0,Mathf.Min(room,clawMaximum-total));
+            return Mathf.Clamp(target,0,Mathf.Min(room,ClawMaximum-total));
         }
 
         // Commit the selection on click. Only the detached visuals travel through the vortex.
@@ -583,7 +580,7 @@ namespace ToyDash
             if(usingClaw)
             {
                 bool visible=Round.Status==RoundStatus.Playing;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
                 visible &= !SheepHud.GiftPanelOpen;
 #endif
                 if(clawShow && clawShow.enabled!=visible) clawShow.enabled=visible;

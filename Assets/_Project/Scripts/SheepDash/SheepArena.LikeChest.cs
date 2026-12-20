@@ -400,7 +400,7 @@ namespace ToyDash
             var pair = equippedPrizes[1];
             if (orbit)
             {
-                float focus = pair ? (player.SpringJumpActive ? .64f : .85f) : likeChest && chestPrize == 1 ? .95f : 0f;
+                float focus = pair ? (player.SpringJumpActive ? .64f : .85f) : 0f;
                 orbit.SpringFocus = Mathf.MoveTowards(orbit.SpringFocus, focus, Time.deltaTime * 2.6f);
             }
             if (!pair && !springInFlight && springLift == 0f && (!springWave || !springWave.gameObject.activeSelf)) return;

@@ -263,9 +263,38 @@ namespace ToyDash
         bool hasVisitors;
         int rainLanded;
         int liveCursor;
+        readonly Queue<Sheep> rainReserve = new();
+        int rainPrepared;
+
+        void PrepareRainAgents()
+        {
+            // Build the rigs while the camera is looking up. Inactive agents neither
+            // participate in avoidance nor count towards the live flock until impact.
+            int due = Mathf.CeilToInt(rainGoal * Mathf.Clamp01((creatorTime - .5f) / 6.8f));
+            for (int budget = 5; budget > 0 && rainPrepared < due; budget--)
+            {
+                var animal = CreateSheep(rainSites[rainPrepared % rainSites.Count], false);
+                animal.Agent.gameObject.SetActive(false);
+                rainReserve.Enqueue(animal);
+                rainPrepared++;
+            }
+        }
+
         void LandCreatorAnimal(int i,Transform body,Vector3 ground)
         {
-            var animal=CreateSheep(ground,false);
+            Sheep animal;
+            if (rainReserve.Count > 0)
+            {
+                animal = rainReserve.Dequeue();
+                animal.Agent.transform.position = ground;
+                animal.PreviousPosition = ground;
+                animal.Agent.gameObject.SetActive(true);
+            }
+            else
+            {
+                animal = CreateSheep(ground,false);
+                rainPrepared++;
+            }
             if (!animal.Agent.isOnNavMesh)
             {
                 Destroy(animal.Agent.gameObject);
@@ -273,7 +302,7 @@ namespace ToyDash
             }
             animal.Agent.transform.rotation=body.rotation;
             animal.FromCreator=true;
-            animal.NextPathUpdate=0;
+            animal.NextPathUpdate=Time.time + .18f * animal.PathPhase;
             flock.Add(animal);
             hasVisitors=true;
             rainLanded++;
@@ -327,6 +356,7 @@ namespace ToyDash
                 if (index++%3==1) creatorLift.Add(animal);
             }
             rainLanded=0;
+            rainPrepared=0;
             rainStart=creatorRain.Count;
             rainGoal=-1;
             retireCredit=0;
@@ -410,8 +440,10 @@ namespace ToyDash
 
         void RainCreatorFlock()
         {
-            if (creatorTime<4.6f) return;
+            if (creatorTime < (Application.isPlaying ? .5f : 4.6f)) return;
             if (rainGoal<0) PrepareRain();
+            if (Application.isPlaying && rainSites.Count > 0) PrepareRainAgents();
+            if (creatorTime<4.6f) return;
             int desired=Mathf.CeilToInt(rainGoal*Mathf.Clamp01((creatorTime-4.6f)/2.35f));
             while (creatorRain.Count-rainStart<desired)
             {
@@ -482,6 +514,11 @@ namespace ToyDash
 
         void ClearCreatorRain()
         {
+            while (rainReserve.Count > 0)
+            {
+                var agent = rainReserve.Dequeue().Agent;
+                if (agent) DisposeCourierObject(agent.gameObject);
+            }
             foreach (var drop in creatorRain)
                 if (drop.body) DisposeCourierObject(drop.body.gameObject);
             creatorRain.Clear();
@@ -521,7 +558,12 @@ namespace ToyDash
                 EndCreator(creatorTime >= 9.2f);
                 return;
             }
-            if (creatorTime>7.9f) creatorLift.Clear();
+            if (creatorTime>7.9f && creatorLift.Count>0)
+            {
+                foreach (var animal in creatorLift)
+                    animal.NextPathUpdate = Time.time + .2f * animal.PathPhase;
+                creatorLift.Clear();
+            }
             if (creatorStaged)
             {
                 FrameCreator();
@@ -683,7 +725,7 @@ namespace ToyDash
         public void LabQueueCreatorWolf() => QueueNamedSheep("creator-check", "WolfCheck");
         public bool LabCreatorPursuit => flock.Exists(s => s.Pursuing || s.CloseAttacker);
         public bool LabCreatorWolfIdle => namedSheep.Count == 1 && namedSheep[0].Strike == 0 &&
-            namedSheep[0].PursuitTime == 0 && namedSheep[0].BitesLeft == BitesPerWolf;
+            namedSheep[0].PursuitTime == 0 && namedSheep[0].DamageLeft == ToyGiftQueue.WolfPrice;
         public int MovingVisitors()
         {
             int n=0;

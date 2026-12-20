@@ -144,32 +144,92 @@ namespace ToyDash
 
     public sealed partial class SheepArena
     {
+        public bool LabWolfRecovering => namedSheep.Count > 0 && namedSheep[0].Recoil > 0;
+        public Vector3 LabWolfTarget => ball && ball.gameObject.activeInHierarchy ? ball.position : player.FootPosition;
         public bool LabHasNaming(string nickname, int count) =>
             namedSheep.Exists(s => s.NameTag && s.Nickname == nickname && s.NamedCount == count);
+
+        public void LabCheckGiftBudgets()
+        {
+            foreach (var (price,steps) in new[]{(299,10),(500,10),(20,6),(3000,20),(3000,60)})
+            {
+                int spread = steps==10 ? 50 : 0;
+                for (int total=price-spread; total<=price+spread; total++)
+                {
+                    int sum=0;
+                    for (int i=0;i<steps;i++) sum+=ToyGiftQueue.Share(total,i,steps);
+                    if(sum!=total) throw new InvalidOperationException("Gift split mismatch");
+                }
+            }
+            if(VacuumReward(0)!=0 || VacuumReward(1)!=249 || VacuumReward(51)!=299 || VacuumReward(150)!=349)
+                throw new InvalidOperationException("Vacuum reward mismatch");
+        }
+
+        public void LabCheckPeelContact()
+        {
+            Round.TryStart(0);
+            Round.LabSetSheep(10);
+            ball = new GameObject("Peel contact probe").transform;
+            ball.SetParent(transform);
+            radius = 1f;
+            ball.position = flockCenter = Vector3.up;
+            var feet = Vector3.back * 1.4f;
+            var edge = Vector3.forward * 1.45f;
+            if (!TouchesPeel(feet, edge, .5f) || TouchesPeel(feet, Vector3.forward * 1.6f, .5f))
+                throw new InvalidOperationException("Peel contact at flock edge");
+            flockCenter += Vector3.up;
+            if (TouchesPeel(feet, edge, .5f))
+                throw new InvalidOperationException("Airborne flock hit peel");
+            flockCenter = Vector3.up;
+            Round.LabSetSheep(0);
+            if (TouchesPeel(feet, edge, .5f) || !TouchesPeel(feet, feet, .5f))
+                throw new InvalidOperationException("Peel contact without flock");
+        }
 
         public void LabCheckNaming()
         {
             var test = new SheepRound();
             test.TryStart(0);
-            var wolf = new Sheep { BitesLeft = 2 * BitesPerWolf };
-            var empty = new Sheep { BitesLeft = BitesPerWolf };
+            var wolf = new Sheep { NamedCount = 2, DamageLeft = 2 * ToyGiftQueue.WolfPrice };
+            test.LabSetSheep(0);
+            var empty = new Sheep { DamageLeft = ToyGiftQueue.WolfPrice };
             for (int i = 1; i <= BitesPerWolf; i++)
             {
-                if (!TryWolfBite(empty, test, 0) || test.SheepCount != -i)
+                if (!TryWolfBite(empty, test, 0) || test.SheepCount != 0 || empty.DamageLeft != 20-(i*20+2)/3)
                     throw new InvalidOperationException("Empty flock bite");
                 empty.Recoil = 0;
             }
-            test.LabSetSheep(10);
-            for (int i = 0; i < 6; i++)
+            test.LabSetSheep(50);
+            for (int i = 0; i < 3; i++)
             {
-                test.LabSetDarkness(i < 3 ? 0 : SheepRound.MeterMax);
+                test.LabSetDarkness(i < 1 ? 0 : SheepRound.MeterMax);
                 if (TryWolfBite(wolf, test, 4) || !TryWolfBite(wolf, test, 0) ||
-                    TryWolfBite(wolf, test, 0) || test.SheepCount != 9 - i)
+                    TryWolfBite(wolf, test, 0) || test.SheepCount != 50 - ((i+1)*40+2)/3)
                     throw new InvalidOperationException("Named wolf contact or recovery");
                 wolf.Recoil = 0;
             }
-            if (TryWolfBite(wolf, test, 0) || wolf.BitesLeft != 0)
+            if (TryWolfBite(wolf, test, 0) || wolf.DamageLeft != 0)
                 throw new InvalidOperationException("Named wolf combo budget");
+
+            test.LabSetSheep(500);
+            var upgraded = new Sheep { NamedCount = 1, DamageLeft = ToyGiftQueue.WolfPrice };
+            void VerifyBite(int expected)
+            {
+                upgraded.Recoil = 0;
+                if (!TryWolfBite(upgraded,test,0) || upgraded.LastBite != expected)
+                    throw new InvalidOperationException("Wolf upgrade damage");
+            }
+            VerifyBite(7);
+            upgraded.NamedCount += 9;
+            upgraded.DamageLeft += 9*ToyGiftQueue.WolfPrice;
+            VerifyBite(49);
+            upgraded.NamedCount += 10;
+            upgraded.DamageLeft += 10*ToyGiftQueue.WolfPrice;
+            foreach(int expected in new[]{86,86,86,86}) VerifyBite(expected);
+            if (upgraded.DamageLeft != 0 || test.SheepCount != 100)
+                throw new InvalidOperationException("Wolf upgrade double charge");
+            upgraded.NamedCount = 50;
+            if (upgraded.WolfTier != 2) throw new InvalidOperationException("Unexpected fourth tier");
 
             foreach (var (count, boost, name) in new[] {
                 (1,15f,60f), (4,30f,105f), (5,40f,150f), (9,60f,210f),

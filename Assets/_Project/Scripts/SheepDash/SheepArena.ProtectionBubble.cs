@@ -52,11 +52,90 @@ namespace ToyDash
         private ParticleSystem pearls;
         private Material pearlMaterial;
         private float lambElapsed;
-        internal float DeepSeaBlend => 0f;
+        private Transform protectionShell;
+        private Renderer shellRenderer;
+        private MaterialPropertyBlock shellProperties;
+        private Material waterMaterial;
+        private GameObject waterLight;
+        private Vector3 dentDirection;
+        private float dentTime, bubbleBirth, nextPearl;
+        private float oceanDuration;
+        internal float DeepSeaBlend => Mathf.SmoothStep(0, 1,
+            Mathf.Min((oceanDuration - flockFlight) / .65f, flockFlight / .9f));
+
+        private Material reefMaterial;
+        private readonly Transform[] reefFish = new Transform[24];
+        private GameObject reefSchool;
+        private Vector3 reefOrigin;
+
+        private void DrawReefFish()
+        {
+            if (!view || DeepSeaBlend <= 0)
+            {
+                if (reefSchool) reefSchool.SetActive(false);
+                return;
+            }
+            if (!reefMaterial)
+            {
+                reefMaterial = new Material(Resources.Load<Shader>("ToyDash/ReefFish"));
+                reefSchool = new GameObject("Reef fish");
+                reefSchool.transform.SetParent(transform, false);
+                var quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                for (int i = 0; i < reefFish.Length; i++)
+                {
+                    var fish = new GameObject("Reef fish", typeof(MeshFilter), typeof(MeshRenderer));
+                    reefFish[i] = fish.transform;
+                    reefFish[i].SetParent(reefSchool.transform, false);
+                    fish.GetComponent<MeshFilter>().sharedMesh = quad;
+                    var renderer = fish.GetComponent<MeshRenderer>();
+                    renderer.sharedMaterial = reefMaterial;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+            }
+            reefSchool.SetActive(true);
+            reefMaterial.SetFloat("_Fade", DeepSeaBlend);
+            float elapsed = oceanDuration - flockFlight;
+            var cameraTransform = view.transform;
+            for (int school = 0; school < 3; school++)
+            {
+                float heading = school == 1 ? -1 : 1;
+                Vector3 travel = Quaternion.Euler(0, school * 54f, 0) * Vector3.right * heading;
+                Vector3 center = reefOrigin + travel * (elapsed * 2.1f - 7f - school * 1.8f)
+                    + Vector3.up * (1.4f + school * 1.55f);
+                float flip = Vector3.Dot(cameraTransform.right, travel) < 0 ? -1 : 1;
+                for (int i = 0; i < 8; i++)
+                {
+                    float phase = i * 2.4f + school;
+                    Vector3 position = center - travel * (i * .57f)
+                        + Vector3.up * (.55f * Mathf.Cos(phase) + .24f * Mathf.Sin(elapsed * 2 + phase))
+                        + Vector3.Cross(travel, Vector3.up) * Mathf.Sin(phase);
+                    var fish = reefFish[school * 8 + i];
+                    float distance = Vector3.Dot(position - cameraTransform.position, cameraTransform.forward);
+                    bool visible = distance > 2 && roomBounds.Contains(new Vector3(position.x, roomBounds.center.y, position.z));
+                    fish.gameObject.SetActive(visible);
+                    if (!visible) continue;
+                    float size = (.67f + .12f * Mathf.Cos(phase)) * Mathf.SmoothStep(0,1,(distance-2)/2);
+                    fish.SetPositionAndRotation(position, cameraTransform.rotation);
+                    fish.localScale = new Vector3(flip * size, size * .56f, 1);
+                }
+            }
+        }
 
         private void CreateBubbleEffects()
         {
             var shader = Resources.Load<Shader>("ToyDash/BubbleLight");
+            var ribbon = Resources.Load<Shader>("ToyDash/BubbleRibbon");
+            bubbleRibbon = new Material(ribbon);
+            bubbleBadge = new Material(ribbon);
+            bubbleBadge.SetFloat("_Badge", 1);
+            if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
+            medallion = GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
+            medallion.name = "Bubble sponsor";
+            medallion.SetParent(transform, false);
+            medallion.GetComponent<Collider>().enabled = false;
+            medallion.GetComponent<MeshRenderer>().sharedMaterial = bubbleBadge;
+            medallion.gameObject.SetActive(false);
             pearlMaterial = new Material(shader);
             var source = new GameObject("Floating soap pearls");
             source.transform.SetParent(transform, false);
@@ -76,17 +155,51 @@ namespace ToyDash
             source.GetComponent<ParticleSystemRenderer>().sharedMaterial = pearlMaterial;
         }
 
-        private void EmitPearl(Vector3 origin, Vector3 velocity, float size, float life)
+        private void EmitPearl(Vector3 origin, Vector3 velocity, float size, float life, float hue = -1)
         {
             var particle = new ParticleSystem.EmitParams
             {
                 position = origin, velocity = velocity, startSize = size, startLifetime = life,
-                startColor = Color.white
+                startColor = hue < 0 ? Color.white : Color.HSVToRGB(hue, .65f, .84f)
             };
             pearls.Emit(particle, 1);
         }
 
-        private float flockFlight;
+
+        private void BurstFilm(Vector3 origin, Vector3 normal)
+        {
+            dentDirection = normal;
+            dentTime = Time.time;
+            var basis = Quaternion.FromToRotation(Vector3.forward, normal);
+            for (int i = 0; i < 36; i++)
+            {
+                float angle = i * 2.39996f;
+                var radial = basis * new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0);
+                EmitPearl(origin, radial * (2f + i % 5) + normal * (i % 4), .08f + i % 6 * .045f, .32f + i % 5 * .06f);
+            }
+        }
+
+        private void TickWaterLight()
+        {
+            if (!waterLight) return;
+            waterLight.SetActive(flockFlight > 0);
+            if (flockFlight <= 0) return;
+            waterMaterial.SetFloat("_Ocean", Mathf.Clamp01(Mathf.Min(oceanDuration - flockFlight, flockFlight) * 2));
+            if (Time.time < nextPearl) return;
+            nextPearl = Time.time + .08f;
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = Time.time * 11 + i * 1.57f;
+                var offset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (3 + i * 2);
+                EmitPearl(player.FootPosition + offset - Vector3.up, Vector3.up * (1.2f + i * .4f), .24f + .14f * i, 3.6f);
+            }
+        }
+        private float bubbleMaxDiameter, flockFlight;
+        private const float WaveRadius = 10f, WaveDuration = .55f;
+        private MeshRenderer bubbleWave;
+        private MaterialPropertyBlock waveProperties;
+        private float waveStart, waveRadius, waveInner;
+        private readonly System.Collections.Generic.HashSet<Sheep> bubbleContacts = new();
         public float ProtectionSeconds { get; private set; }
         public float BubbleFlightSeconds { get; private set; }
         internal bool ManualBubbleFlight => player && player.ManualBubbleFlight;
@@ -106,13 +219,49 @@ namespace ToyDash
         float lambImpact = float.NegativeInfinity, lambStrength;
         int lambBatch;
 
+        readonly TrailRenderer[] lambTrails = new TrailRenderer[6];
+        Material bubbleRibbon, bubbleBadge;
+        Transform medallion;
+        GiftPortrait bubblePortrait;
+        int rainIndex;
+
+        void HideBubbleSponsor()
+        {
+            if (medallion) medallion.gameObject.SetActive(false);
+            if (bubblePortrait == null) return;
+            giftPortraits.Remove(bubblePortrait);
+            if (bubblePortrait.Portrait) Destroy(bubblePortrait.Portrait);
+            bubblePortrait = null;
+        }
+
+        void BubbleRain(float age, Vector3 target, float size)
+        {
+            if (!view || lambBatch < MaxBubbleCombo) return;
+            var cam = view.transform;
+            float depth = Mathf.Max(view.nearClipPlane * 3, Vector3.Dot(target - cam.position, cam.forward) * .72f);
+            // Camera-space drops use a fixed sequence independent of gameplay randomness.
+            while (rainIndex < 96 && age >= .28f + rainIndex * .033f)
+            {
+                int k = rainIndex++;
+                float x = Mathf.Repeat(k * .618034f, 1);
+                var top = view.ViewportToWorldPoint(new Vector3(x, 1.04f, depth));
+                var bottom = view.ViewportToWorldPoint(new Vector3(x, -.05f, depth));
+                float life = 1.05f + .11f * (k % 5);
+                EmitPearl(top, (bottom - top) / life + cam.right * (Mathf.Sin(k) * size),
+                    size * (.18f + .065f * (k % 4)), life, Mathf.Repeat(k * .37f, 1));
+            }
+        }
+
         void ClearLambFilms()
         {
+            HideBubbleSponsor();
+            rainIndex = 0;
             lambBatch = 0;
             lambImpact = float.NegativeInfinity;
             for (int i = 0; i < lambFilms.Length; i++)
             {
                 lambStages[i] = 0;
+                if (lambTrails[i]) lambTrails[i].Clear();
                 if (lambFilms[i]) lambFilms[i].gameObject.SetActive(false);
             }
         }
@@ -172,6 +321,7 @@ namespace ToyDash
             var right = Vector3.Cross(Vector3.up, forward);
             var target = radius > 0 ? ball.position : player.FootPosition + forward * unitSize + Vector3.up * unitSize * .5f;
             float size = Mathf.Max(unitSize * 1.45f, playerCapsule.bounds.size.y * .39f, radius * .38f);
+            BubbleRain(age, target, size);
             for (int i = 0; i < lambFilms.Length; i++)
             {
                 bool last = i == lambFilms.Length - 1;
@@ -180,16 +330,33 @@ namespace ToyDash
                 if (!lambFilms[i])
                 {
                     lambFilms[i] = Instantiate(lambFilmPrefab, transform);
+                    lambFilms[i].gameObject.SetActive(false);
+                    var wake = lambTrails[i] = lambFilms[i].gameObject.AddComponent<TrailRenderer>();
+                    wake.sharedMaterial = bubbleRibbon;
+                    wake.emitting = false;
+                    wake.time = .32f;
+                    wake.numCornerVertices = 4;
+                    wake.minVertexDistance = .025f;
+                    wake.startColor = new Color(1,1,1,.9f);
+                    wake.endColor = Color.clear;
+                    wake.endWidth = 0;
+                    wake.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     bubbleLambs[i] = ShellPart(lambFilms[i]);
                     bubbleLambs[i].localScale = Vector3.one * .76f;
                 }
                 var film = lambFilms[i];
-                float d = size * (last ? 1.36f : .92f + .065f * (i % 3));
+                if (!film.gameObject.activeSelf)
+                {
+                    var properties = new MaterialPropertyBlock();
+                    properties.SetFloat("_Prism", lambBatch >= 5 ? 1 : 0);
+                    film.GetComponent<MeshRenderer>().SetPropertyBlock(properties);
+                }
+                float d = size * (last ? 1.65f : i == 0 ? 1.45f : .92f + .065f * (i % 3));
                 float side = i % 2 == 0 ? -1 : 1;
                 float hop = Mathf.Clamp01((t - .84f) / .58f);
                 float arc = Mathf.Clamp01((t - 1.68f) / (last ? 1.02f : .74f));
                 float yScale = 1 - .38f * Mathf.Clamp01(1 - Mathf.Abs(t - .78f) / .09f)
-                    - .54f * Mathf.Clamp01(1 - Mathf.Abs(t - 1.55f) / .14f)
+                    - .63f * Mathf.Clamp01(1 - Mathf.Abs(t - 1.55f) / .14f)
                     + .22f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(arc * 4));
                 float width = d / Mathf.Sqrt(yScale);
                 film.localScale = new Vector3(width, d * yScale, width);
@@ -204,9 +371,36 @@ namespace ToyDash
                     Vector3.up * (4 * arc * (1 - arc) * (size * (last ? 3.2f : 1.8f) + radius * .48f));
                 PlaceLambFilm(film, position, d, arc);
                 bubbleLambs[i].rotation = Quaternion.LookRotation(-forward) *
-                    Quaternion.Euler(0, side * 24, side * (35 * Mathf.Sin(5 * t) + 360 * arc));
+                    Quaternion.Euler(0, side * 24, side * (35 * Mathf.Sin(5 * t) + 720 * arc));
                 int stage = arc >= 1 ? 4 : t >= 1.68f ? 3 : t >= 1.42f ? 2 : t >= .72f ? 1 : 0;
                 film.gameObject.SetActive(stage < 4);
+                var trail = lambTrails[i];
+                trail.startWidth = film.localScale.x * (lambBatch >= 5 ? .62f : .4f);
+                trail.emitting = stage == 3;
+                if (i == 0 && view && bubblePortrait != null)
+                {
+                    if (stage == 4) HideBubbleSponsor();
+                    else
+                    {
+                        bubbleBadge.mainTexture = bubblePortrait.Portrait ? bubblePortrait.Portrait : defaultViewerPortrait;
+                        var cam = view.transform;
+                        // Keep the badge on the inner edge, below the timer and clear of the left ranks.
+                        var point = view.WorldToViewportPoint(film.position);
+                        float span = view.orthographic ? 2 * view.orthographicSize :
+                            2 * point.z / view.projectionMatrix.m11;
+                        float diameter = film.localScale.x / Mathf.Max(.001f, span);
+                        float badge = Mathf.Clamp(diameter * .38f, .064f, .115f);
+                        float margin = .015f + badge * .5f / view.aspect;
+                        point.x = Mathf.Clamp(point.x + diameter * .33f / view.aspect,
+                            Mathf.Max(margin, .32f), 1 - margin);
+                        point.y = Mathf.Clamp(point.y - film.localScale.y * .29f / span, .1f, .71f);
+                        float depth = point.z;
+                        point.z = Mathf.Max(view.nearClipPlane * 1.1f, depth - film.localScale.x * .55f);
+                        medallion.SetPositionAndRotation(view.ViewportToWorldPoint(point), cam.rotation);
+                        medallion.localScale = Vector3.one * (badge * span * (view.orthographic ? 1 : point.z / depth));
+                        medallion.gameObject.SetActive(true);
+                    }
+                }
                 if (stage == lambStages[i]) continue;
                 lambStages[i] = stage;
                 if (stage < 4)
@@ -220,9 +414,17 @@ namespace ToyDash
                     var ray = Quaternion.AngleAxis(j * 137.5f, Vector3.up) * Vector3.forward;
                     EmitPearl(film.position, (ray + Vector3.up * (.3f + j % 4 * .25f)) * d * 3, d * .17f, .48f);
                 }
+                int ring = last ? 22 : 14;
+                for (int j = 0; j < ring; j++)
+                {
+                    float hue = (float)j / ring;
+                    var ray = Quaternion.AngleAxis(360 * hue, Vector3.up) * Vector3.forward;
+                    EmitPearl(film.position + ray * (d * .34f), (ray + Vector3.up * .18f) * d * 3.6f,
+                        d * .23f, .62f, hue);
+                }
                 lambImpact = actionTime;
                 lambStrength = last ? .29f : .105f;
-                Round.ApplyGiftSheep(lambBatch);
+                Round.ApplyGiftSheep(lambBatch * ToyGiftQueue.Share(ToyGiftQueue.BubblePrice, i, lambFilms.Length));
                 if (last) lambBatch = 0;
             }
         }
@@ -251,12 +453,20 @@ namespace ToyDash
             if (!keepWaiting) bubbleQueue.Clear();
             if (pearls) pearls.Clear();
             lambElapsed = 0;
+            EndOcean();
+            BubbleCombo = 0;
+        }
 
+        private void EndOcean()
+        {
+            if (waterLight) waterLight.SetActive(false);
+            if (bubbleWave) bubbleWave.enabled = false;
+            if (reefSchool) reefSchool.SetActive(false);
+            bubbleContacts.Clear();
+            if (protectionShell) protectionShell.gameObject.SetActive(false);
             LandBubbleFlock();
             ProtectionSeconds = BubbleFlightSeconds = flockFlight = 0;
-            BubbleCombo = 0;
             if (player) player.SetBubbleFlight(false);
-
         }
 
         private void TickProtectionBubble()
@@ -265,7 +475,17 @@ namespace ToyDash
             {
                 lambElapsed += Time.deltaTime;
                 TickLambFilms(lambElapsed);
-                if (lambElapsed < 4f) return;
+                if (flockFlight > 0)
+                {
+                    ProtectionSeconds = BubbleFlightSeconds = flockFlight = Mathf.Max(0, oceanDuration - lambElapsed);
+                    if (flockFlight > 0)
+                    {
+                        TickOcean(Time.deltaTime);
+                        return;
+                    }
+                    EndOcean();
+                }
+                else if (lambElapsed < 4f) return;
                 LiveMetrics.Current?.Done(ToyGiftQueue.BubbleSlot, BubbleCombo);
                 BubbleCombo = 0;
                 BubbleSender = BubbleAvatar = null;
@@ -286,14 +506,162 @@ namespace ToyDash
                 lambElapsed = 0;
                 if (!lambFilmPrefab)
                 {
-                    // Only lambs instantiate the film. Never attach a shell to the player.
                     var prefab = Resources.Load<GameObject>("ToyDash/ProtectionBubble");
                     lambFilmPrefab = prefab.transform;
                     CreateBubbleEffects();
                 }
+                bubblePortrait = CreateGiftPortrait(gift.Avatar);
                 TickLambFilms(0);
+                if (gift.Count >= SheepProtectionBubble.OceanThreshold)
+                {
+                    oceanDuration = flockFlight = ProtectionSeconds = BubbleFlightSeconds =
+                        SheepProtectionBubble.FlightDuration(gift.Count);
+                    reefOrigin = player.FootPosition;
+                    bubbleBirth = Time.time;
+                    dentTime = float.NegativeInfinity;
+                    player.SetBubbleFlight(true, manual: false, startingBubble: true);
+                    TickOcean(0);
+                }
             }
         }
+
+        private void TickOcean(float dt)
+        {
+            if (!protectionShell)
+            {
+                protectionShell = Instantiate(lambFilmPrefab, transform);
+                shellProperties = new MaterialPropertyBlock();
+                shellRenderer = protectionShell.GetComponent<Renderer>();
+                waterMaterial = new Material(Resources.Load<Shader>("ToyDash/BubbleLight"));
+                waterLight = new GameObject("Moving water light", typeof(MeshFilter), typeof(MeshRenderer));
+                waterLight.transform.SetParent(transform, false);
+                waterLight.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                var surface = waterLight.GetComponent<MeshRenderer>();
+                surface.sharedMaterial = waterMaterial;
+                surface.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                waterLight.transform.SetPositionAndRotation(new Vector3(roomBounds.center.x, (roomFloorY ?? roomBounds.max.y) + .018f,
+                    roomBounds.center.z), Quaternion.Euler(90,0,0));
+                waterLight.transform.localScale = new Vector3(roomBounds.size.x, roomBounds.size.z, 1);
+                waterLight.SetActive(false);
+                var floor = arenaFloor ? arenaFloor.GetComponentsInChildren<Collider>() : System.Array.Empty<Collider>();
+                if (floor.Length > 0)
+                {
+                    Bounds room = floor[0].bounds;
+                    for (int i = 1; i < floor.Length; i++) room.Encapsulate(floor[i].bounds);
+                    bubbleMaxDiameter = Mathf.Min(room.size.x, room.size.z) * .8f;
+                }
+            }
+
+            TickWaterLight();
+            DrawReefFish();
+            foreach (var sheep in flock) DriftSheep(sheep, dt);
+            if (bubbleWave && bubbleWave.enabled) AdvanceBubbleWave();
+            var capsule = playerCapsule.bounds;
+            float baseDiameter = Mathf.Max(capsule.size.y, capsule.size.x, capsule.size.z) * 1.25f;
+            float maxDiameter = bubbleMaxDiameter > 0f ? Mathf.Min(bubbleMaxDiameter, baseDiameter * 4f) : baseDiameter * 3f;
+            float Diameter(int layers)
+            {
+                float growth = 1f - 1f / (1f + .06f * Mathf.Max(0, layers - 1));
+                float original = Mathf.Lerp(Mathf.Min(baseDiameter, maxDiameter), maxDiameter, growth);
+                float scaled = Mathf.Max(original * .5f, capsule.size.y * (1.05f + growth * .35f));
+                return Mathf.Max(Mathf.Min(capsule.size.y, maxDiameter), scaled);
+            }
+            float diameter = Diameter(BubbleCombo);
+            bool protectedByStation = OnStationTop(player.FootPosition);
+            foreach (var sheep in flock)
+            {
+                if (protectedByStation || !CanBubbleHit(sheep))
+                {
+                    bubbleContacts.Remove(sheep);
+                    continue;
+                }
+                Vector3 start = sheep.Agent.transform.position;
+                Vector3 center = start + Vector3.up * .45f;
+                if (Vector3.Distance(capsule.center, center) > diameter * .5f + .3f * sheep.Size)
+                {
+                    bubbleContacts.Remove(sheep);
+                    continue;
+                }
+                if (bubbleContacts.Contains(sheep) || sheep.BubbleBouncing || (bubbleWave && bubbleWave.enabled)) continue;
+                Vector3 direction = BubbleOutward(start, capsule.center);
+                if (!player.TryReceiveSheepImpact(-direction * 7f + Vector3.up * 5f, .2f, .12f, .45f)) continue;
+                bubbleContacts.Add(sheep);
+                BounceSheep(sheep, start, direction);
+                StartBubbleWave(capsule.center, diameter * .5f);
+                Vector3 contact = (center - capsule.center).normalized;
+                BurstFilm(center, contact);
+                break;
+            }
+            protectionShell.position = capsule.center;
+            float age = Time.time - bubbleBirth;
+            float impact = Mathf.Clamp01(1 - (Time.time - dentTime) / .32f);
+            float pulse = 1 - .22f * Mathf.Exp(-age * 9) * Mathf.Cos(age * 22);
+            protectionShell.localScale = Vector3.one * (diameter * pulse);
+            shellProperties.SetVector("_Dent", new Vector4(dentDirection.x, dentDirection.y, dentDirection.z, impact * .13f));
+            shellRenderer.SetPropertyBlock(shellProperties);
+            protectionShell.gameObject.SetActive(true);
+        }
+
+        private Vector3 BubbleOutward(Vector3 position, Vector3 origin)
+        {
+            var radial = Vector3.ProjectOnPlane(position - origin, Vector3.up).normalized;
+            return radial == Vector3.zero ? player.transform.forward : radial;
+        }
+
+        private void StartBubbleWave(Vector3 origin, float radius)
+        {
+            if (!bubbleWave)
+            {
+                var ring = new GameObject("Bubble surge", typeof(MeshFilter), typeof(MeshRenderer));
+                ring.transform.SetParent(transform, false);
+                ring.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                bubbleWave = ring.GetComponent<MeshRenderer>();
+                bubbleWave.sharedMaterial = waterMaterial;
+                bubbleWave.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                waveProperties = new MaterialPropertyBlock();
+            }
+            waveStart = Time.time;
+            waveInner = radius;
+            waveRadius = 0;
+            bubbleWave.transform.SetPositionAndRotation(origin, Quaternion.Euler(90, 0, 0));
+            bubbleWave.enabled = true;
+            for (int i = 0; i < 48; i++)
+            {
+                var radial = Quaternion.Euler(0, i * 7.5f, 0) * Vector3.forward;
+                EmitPearl(origin + radial * radius, radial * ((WaveRadius - radius) / WaveDuration)
+                    + Vector3.up * (i % 5 * .65f), .12f + .055f * (i % 4), WaveDuration);
+            }
+            AdvanceBubbleWave();
+        }
+
+        private void AdvanceBubbleWave()
+        {
+            float progress = Mathf.Clamp01((Time.time - waveStart) / WaveDuration);
+            // Allow for inward drift between frames without missing a crossing.
+            float previous = Mathf.Max(0, waveRadius - 2.1f * Time.deltaTime);
+            waveRadius = Mathf.Lerp(waveInner, WaveRadius, progress);
+            var origin = bubbleWave.transform.position;
+            // Sweep the distance travelled this frame, including the last frame at 10 m.
+            foreach (var sheep in flock)
+            {
+                if (sheep.BubbleBouncing || !CanBubbleHit(sheep)) continue;
+                var pos = sheep.Agent.transform.position;
+                float distance = (pos + Vector3.up * .45f - origin).sqrMagnitude;
+                if (distance < previous * previous || distance > waveRadius * waveRadius) continue;
+                var outward = BubbleOutward(pos, origin);
+                BounceSheep(sheep, pos, outward);
+                EmitPearl(pos + Vector3.up * .45f, outward * 3f + Vector3.up * 5f, .27f, .38f);
+            }
+            bubbleWave.transform.localScale = Vector3.one * (2f * (waveRadius + .5f));
+            waveProperties.SetVector("_Surge", new Vector4(waveRadius, progress, 0, 0));
+            bubbleWave.SetPropertyBlock(waveProperties);
+            bubbleWave.enabled = progress < 1;
+        }
+
+        // Hostile sheep retain Follows until purification.
+        private bool CanBubbleHit(Sheep sheep) =>
+            !(sheep.Follows && Round.Side == Polarity.Catch) && sheep.Agent && sheep.Agent.isOnNavMesh
+            && !sheep.MagnetPull && sheep.Trap == null;
 
         private void BounceSheep(Sheep sheep, Vector3 start, Vector3 direction, float height = 2.5f)
         {

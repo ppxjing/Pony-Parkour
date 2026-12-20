@@ -22,6 +22,7 @@ Shader "ToyDash/Protection Bubble"
             #include "UnityCG.cginc"
 
             sampler2D _ToyDashBubbleBackground;
+            float _Prism;
             fixed4 _Tint, _Rim;
             float _Refraction;
             float4 _Dent; // world-space contact normal and amplitude
@@ -60,6 +61,8 @@ Shader "ToyDash/Protection Bubble"
                 float phase = 26 * facing + flow * 2.8 + n.y * 7;
                 float3 film = .64 + .36 * cos(phase + float3(0, 2.094, 4.189));
                 float3 color = lerp(_Tint.rgb, film, .94) + rim * .34;
+                float3 bands = .56 + .44 * cos(n.y * 10 + _Time.y * 4 + float3(0,2.094,4.189));
+                color = lerp(color, bands + .19 * rim, _Prism);
                 float2 spot = n.xy - float2(-.48,.64);
                 float2 streak = float2(dot(spot,float2(.8,.6)),dot(spot,float2(-.6,.8)));
                 float glint = exp(-dot(streak * float2(4,19), streak * float2(4,19)));
@@ -76,7 +79,7 @@ Shader "ToyDash/Protection Bubble"
                 refracted.r = tex2D(_ToyDashBubbleBackground, uv + offset * 1.23).r;
                 refracted.g = tex2D(_ToyDashBubbleBackground, uv + offset).g;
                 refracted.b = tex2D(_ToyDashBubbleBackground, uv + offset * 0.77).b;
-                float tint = saturate(.015 + rim * 1.12 + glint + flash);
+                float tint = saturate(.015 + rim * (1.12 + .85 * _Prism) + glint + flash);
                 return fixed4(lerp(refracted, color, tint), saturate(.12 + 1.8 * tint));
             }
             ENDCG

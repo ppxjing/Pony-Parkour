@@ -60,7 +60,7 @@ public static class ToyDashSmoke
             UnityEngine.Object.FindFirstObjectByType<SheepHud>().StartRound();
             Require(arena.Round.Status == RoundStatus.Playing, "Scene failed to start through HUD");
             var round = arena.Round;
-            Require(round.Score == 0 && round.GiftBalance == 0 && round.Meter == .5f && round.Side == Polarity.Catch, "Catch opening");
+            Require(round.Score == SheepRound.StartingSheep && round.GiftBalance == 0 && round.Meter == .5f && round.Side == Polarity.Catch, "Catch opening");
             Require(arena.Gifts.Apply(round, "a", "viewer", "Milo", Polarity.Chase, 100), "Chase gift");
             round.Tick(SheepRound.WarningSeconds);
             Require(round.Side == Polarity.Chase, "Countdown flip");
@@ -72,15 +72,15 @@ public static class ToyDashSmoke
                 arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 100, "Independent rankings");
             var rules = new SheepRound();
             Require(rules.TryStart(-10), "Chase start");
-            Require(rules.TryTakeHit() && !rules.TryTakeHit() && rules.Score == -1, "Immunity");
+            Require(rules.TryTakeHit() && !rules.TryTakeHit() && rules.Score == SheepRound.StartingSheep - 1, "Immunity");
             rules.Tick(1.19f);
             Require(!rules.TryTakeHit(), "Still immune at 1.19 seconds");
             rules.Tick(.02f);
             Require(rules.TryTakeHit() && rules.Combo == 2, "Combo");
             rules.SetPaused(true);
             Require(rules.TryEnd() && rules.FinishedRounds == 1 && rules.Wins == 0, "Ended result");
-            Require(rules.TryStart(10) && rules.Score == 0 && rules.GiftBalance == 10, "Catch start");
-            for (int i = 1; i < SheepRound.TargetScore; i++)
+            Require(rules.TryStart(10) && rules.Score == SheepRound.StartingSheep && rules.GiftBalance == 10, "Catch start");
+            for (int i = SheepRound.StartingSheep + 1; i < SheepRound.TargetScore; i++)
                 Require(rules.TryCatch() && rules.Status == RoundStatus.Playing, "Early win");
             Require(rules.TryCatch() && rules.SettlementRemaining == 10 && rules.Wins == 0, "Pending win");
             rules.Tick(10);

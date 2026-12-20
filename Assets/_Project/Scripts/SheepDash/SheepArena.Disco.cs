@@ -8,6 +8,8 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         private DiscoStage disco;
+        internal Vector3 ConcertFeet => player.FootPosition;
+        internal float ConcertRadius => Mathf.Clamp(Vector3.Distance(ConcertFeet, DiscoTarget) * 1.55f, 1.25f, 2.5f);
         private ShepherdAnimator dancer;
         internal bool DiscoPlaying => disco;
         private bool DiscoEncore => disco && disco.Encore;

@@ -305,3 +305,10 @@ Unity 6000.3.23f1 隔离工程渲染 ClawCabinet，普通橙黄深紫、黄金�
 透视按牧羊女和羊球分别检测，无遮挡的平地和斜坡保持原材质。球壳只在贴近镜头时淡出。隔离工程 SlopeCheck 用胶囊、球体和斜板验证并核对截图，未测实际房间和真机。见 Logs/OrbitPhysics/slope-manifest.json。
 普通房间镜头取消碰撞缩距，按地板和空气墙范围调整俯角，极端顶角空间不足时限制机位。Unity 隔离测试覆盖临时碰撞体、241 个边缘位置及 360 个墙角朝向，未复现完整录像场景或验证连续转动手感。见 Logs/OrbitPhysics/edge-manifest.json。
 普通跟随取消房间侧墙抬升，允许机位越过侧墙，保持地面和天花板限制。场景透视按模型独立渐变，0.12 秒打开、短暂失去遮挡保持 0.075 秒、0.22 秒关闭。Unity 隔离工程模拟 30、60、120 FPS，241 个贴墙位置和 360 个墙角朝向通过，已核对渐变截图。未复测实际房间。见 Logs/OrbitPhysics/wallfade-manifest.json。
+
+## 2026-12-20 二楼平台导航
+
+ToyDash_Playtest 清理模型后按场景现有 Surface 重烘羊群导航。沿用 CartonCheck 的 47 个纸箱临时禁行区，普通 Bake 会漏掉这些区域。Unity 6000.3.23f1 隔离场景测试中，Z < -10、Y > 5 的可达采样点从 1837 增至 1880（间距 0.2 米），纸箱地面重叠为零，绕行路径完整。见 Logs/IslandNav/results.txt、Logs/IslandNav4.log 与 Logs/IslandNav/manifest.json。未实际试玩。
+
+## 2026-12-20 炸弹雨落点
+在已有未提交改动上修复礼物 13。等牧羊女接地再以脚下为中心预警，预警期间离地则重新等落地，保留波次并重新给足 0.74 秒。Unity 6000.3.23f1 隔离工程 CharacterController 十波移动回归通过，GameGiftScreens 7319 项零显示警告，已查看中文横屏提示。证据见 Logs/BombRainLanding1220/manifest.json。尚待原场景实测连续击飞与跨平台跳跃，未测真机、直播或导出包。

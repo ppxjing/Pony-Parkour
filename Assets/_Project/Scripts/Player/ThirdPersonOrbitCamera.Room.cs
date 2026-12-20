@@ -6,7 +6,7 @@ namespace Adventure.Player
     public sealed partial class ThirdPersonOrbitCamera
     {
         float roomFloor, roomCeiling;
-        float groundLift;
+        float groundLift, supportHeight;
         sealed class RoomMesh
         {
             public MeshRenderer mesh;
@@ -56,6 +56,7 @@ namespace Adventure.Player
             var tiles = floor.GetComponentsInChildren<Collider>();
             if (tiles.Length == 0) { roomShader = null; return; }
             roomFloor = tiles[0].bounds.max.y;
+            supportHeight = roomFloor;
             roomCeiling = roomFloor + 24f;
             foreach (var root in floor.gameObject.scene.GetRootGameObjects())
             {
@@ -81,8 +82,13 @@ namespace Adventure.Player
         {
             float length = Mathf.Max(.001f, currentDistance);
             float margin = probeRadius + collisionPadding;
-            float bottom = roomFloor + margin;
             float top = roomCeiling - margin;
+            // Keep the lens above the tabletop so the cutaway doesn't erase the
+            // surface underfoot. Hold the takeoff plane while rising over it.
+            float feet = giftSubject.bounds.min.y + giftSubject.skinWidth;
+            if (snap) supportHeight = roomFloor;
+            supportHeight = giftSubject.isGrounded ? feet : Mathf.Min(supportHeight, feet);
+            float bottom = Mathf.Min(top, Mathf.Max(roomFloor, supportHeight) + margin);
             pivot.y = Mathf.Clamp(pivot.y, bottom, top);
             float pitchNow = Mathf.DeltaAngle(0f, pose.eulerAngles.x);
             float floorPitch = Mathf.Asin(Mathf.Clamp((bottom - pivot.y) / length, -1f, 0f)) * Mathf.Rad2Deg;

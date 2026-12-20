@@ -36,6 +36,7 @@ namespace Adventure.Player
         private int current = -1;
         private Transform hips, head, leftArm, rightArm, leftLeg, rightLeg;
         private Transform leftShin, rightShin, spine;
+        private PushArm leftPush, rightPush;
         private float swimBlend, stroke;
 
         private void Awake()
@@ -65,6 +66,8 @@ namespace Adventure.Player
                         case "mixamorig_Spine": spine = bone; break;
                     }
                 }
+                if (leftArm && leftElbow) leftPush = new PushArm(leftArm, leftElbow, yawSource, -1);
+                if (rightArm && rightElbow) rightPush = new PushArm(rightArm, rightElbow, yawSource, 1);
                 animator.applyRootMotion = false;
                 animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             }
@@ -183,6 +186,40 @@ namespace Adventure.Player
 
         internal bool PushingFlock { get; set; }
 
+        // Build the pose before locomotion clips can introduce arm swing or wrist twist.
+        private sealed class PushArm
+        {
+            private readonly Transform arm, elbow;
+            private readonly Quaternion upper, lower;
+            private readonly Transform[] handBones;
+            private readonly Quaternion[] rest;
+
+            public PushArm(Transform arm, Transform elbow, Transform facing, float side)
+            {
+                this.arm = arm;
+                this.elbow = elbow;
+                Quaternion inverse = Quaternion.Inverse(facing.rotation);
+                Quaternion Align(Transform bone, Transform tip, Vector3 direction) =>
+                    Quaternion.FromToRotation(inverse * (tip.position - bone.position), direction)
+                    * inverse * bone.rotation;
+                upper = Align(arm, elbow, new Vector3(side * .1f, -.15f, .15f));
+                if (elbow.childCount == 0) return;
+                Transform hand = elbow.GetChild(0);
+                lower = Align(elbow, hand, new Vector3(-side * .07f, .08f, .21f));
+                handBones = hand.GetComponentsInChildren<Transform>(true);
+                rest = new Quaternion[handBones.Length];
+                for (int i = 0; i < handBones.Length; i++) rest[i] = handBones[i].localRotation;
+            }
+
+            public void Hold(Quaternion facing)
+            {
+                arm.rotation = facing * upper;
+                if (handBones == null) return;
+                elbow.rotation = facing * lower;
+                for (int i = 0; i < handBones.Length; i++) handBones[i].localRotation = rest[i];
+            }
+        }
+
         private void LateUpdate()
         {
             if (motor && motor.WatchingCreator)
@@ -221,17 +258,9 @@ namespace Adventure.Player
             {
                 if (PushingFlock && !motor.RocketEquipped)
                 {
-                    float height=body.bounds.size.y;
-                    Vector3 at=motor.FootPosition;
-                    if (spine) spine.Rotate(yawSource.right,9f,Space.World);
-                    void Push(Transform arm,Transform elbow,float side)
-                    {
-                        Vector3 Target(float x,float y,float z) =>
-                            at + yawSource.rotation * new Vector3(side*x,y,z)*height;
-                        AimArm(arm,elbow,Target(.21f,.54f,.15f),Target(.14f,.62f,.36f));
-                    }
-                    Push(leftArm,leftElbow,-1);
-                    Push(rightArm,rightElbow,1);
+                    if (spine) spine.Rotate(yawSource.right, 9f, Space.World);
+                    leftPush?.Hold(yawSource.rotation);
+                    rightPush?.Hold(yawSource.rotation);
                 }
                 if (motor.RocketEquipped)
                 {

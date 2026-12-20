@@ -118,6 +118,7 @@ namespace ToyDash
             arena = owner;
             concert = Resources.Load<Shader>("ToyDash/Concert");
             BuildLights();
+            BuildFollowSpot();
             BuildShow(hud);
             song = gameObject.AddComponent<AudioSource>();
             song.clip = Resources.Load<AudioClip>("ToyDash/SixSevenChorus") ?? Resources.Load<AudioClip>("ToyDash/WakeOwner");
@@ -186,6 +187,45 @@ namespace ToyDash
             for (int row=0;row<8;row++)
                 for (int col=-2;col<=2;col++)
                     Part(platform,PrimitiveType.Cube,tiles[(row+col+2)%4],new(col*.86f,.015f,-3.5f-row*.86f),new(.8f,.035f,.8f));
+        }
+
+        private Transform followSpot;
+        private Light keyLight;
+        private Material shaft, pool;
+
+        private void BuildFollowSpot()
+        {
+            followSpot = Pivot(transform, "Shepherdess spotlight", Vector3.zero);
+            // The stage scales to fit the room. Keep the light in player units.
+            keyLight = Pivot(followSpot, "Warm key", Vector3.up * 7).gameObject.AddComponent<Light>();
+            keyLight.type = LightType.Spot;
+            keyLight.renderMode = LightRenderMode.ForcePixel;
+            keyLight.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            keyLight.color = new Color(1, .89f, .65f);
+            keyLight.range = 14;
+            var shader = Resources.Load<Shader>("ToyDash/DiscoBeam");
+            shaft = Paint(Color.white, 0, shader);
+            pool = Paint(Color.white, 0, shader);
+            shaft.SetFloat("_Focus", 1);
+            pool.SetFloat("_Focus", 2);
+            // Extend above the concert frame so the light enters from overhead.
+            Part(followSpot, PrimitiveType.Quad, shaft, new(0, 12, 0), new(2, 24, 1));
+            Part(followSpot, PrimitiveType.Quad, pool, new(0, .045f, 0), new(2, 2, 1))
+                .localRotation = Quaternion.Euler(90, 0, 0);
+        }
+
+        private void LateUpdate()
+        {
+            if (!followSpot || !arena || paused) return;
+            if (Encore) { if (followSpot.gameObject.activeSelf) followSpot.gameObject.SetActive(false); return; }
+            followSpot.position = arena.ConcertFeet;
+            float radius = arena.ConcertRadius;
+            followSpot.localScale = new Vector3(radius, 1, radius) / transform.localScale.x;
+            keyLight.spotAngle = 2 * Mathf.Atan(radius / 7) * Mathf.Rad2Deg;
+            float fade = Mathf.Clamp01((ShowSeconds - age) * 3);
+            keyLight.intensity = 6 * fade;
+            shaft.color = new Color(1, .78f, .35f) * fade;
+            pool.color = new Color(1, .68f, .19f) * fade;
         }
 
         private void BuildLights()
@@ -324,7 +364,8 @@ namespace ToyDash
         }
 
         private static float Impact(int index) => 1.65f + index*.15f;
-        private static int SheepThrough(int batch) => batch * ToyGiftQueue.OwnerSheep / Count;
+        // Keep the original rain density independent of the sheep credited per beat.
+        private static int IconsThrough(int batch) => batch * 1000 / Count;
 
         private void AnimateShow()
         {
@@ -375,13 +416,13 @@ namespace ToyDash
             {
                 float arrival = Impact(launched);
                 if (arrival > age)
-                    arena.LaunchDiscoSheep(SheepThrough(launched), SheepThrough(launched+1), arrival);
+                    arena.LaunchDiscoSheep(IconsThrough(launched), IconsThrough(launched+1), arrival);
                 launched++;
             }
             while (landed < Count && age >= Impact(landed))
             {
                 int points = (landed+1)*ToyGiftQueue.OwnerPrice/Count - landed*ToyGiftQueue.OwnerPrice/Count;
-                if (meter) meter.LandDiscoSheep(arena.DiscoBallScreen(), points, SheepThrough(landed+1)-SheepThrough(landed));
+                if (meter) meter.LandDiscoSheep(arena.DiscoBallScreen(), points, ToyGiftQueue.Share(ToyGiftQueue.OwnerSheep, landed, Count));
                 landed++;
             }
         }

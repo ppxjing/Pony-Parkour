@@ -105,7 +105,7 @@ internal static class VacuumPreviewCapture
         var motor = Object.FindFirstObjectByType<Adventure.Player.ThirdPersonMotor>();
         float offset = Vector3.Distance(motor.transform.position,origin);
         File.AppendAllText(Folder+"check.txt",$"{side} {before} -> {arena.Round.SheepCount} +{gain}, collected={collected}, elapsed={elapsed:F2}, travel={travelled:F2}, offset={offset:F3}, enabled={motor.enabled}, emitted={arena.PreviewLaunched}, landed={arena.PreviewLanded}, bounce={peak:F3}\n");
-        if (gain!=collected || travelled < 1 || !motor.enabled || arena.VacuumPoints != arena.VacuumCollected || elapsed < 9.8f)
+        if (gain!=(collected==0 ? 0 : System.Math.Min(349,248+collected)) || travelled < 1 || !motor.enabled || arena.VacuumPoints != gain || elapsed < 9.8f)
         { Debug.LogError("Vacuum drive, payout or return failed"); EditorApplication.Exit(2); return; }
         if (!captured || collected <= 0 || collected!=arena.PreviewLaunched || collected!=arena.PreviewLanded || peak<.01f || !arena.PreviewBallVisible) { EditorApplication.Exit(2); return; }
         arena.PreviewDrive = null;

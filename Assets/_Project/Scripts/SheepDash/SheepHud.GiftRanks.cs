@@ -12,14 +12,14 @@ namespace ToyDash
     {
         private readonly HashSet<int> missingPrices = new();
         // The old round's leaderboard is frozen while its results are visible.
-        private readonly Queue<(string Id, string Name, string Avatar, GiftCategory Category, bool Push, long Coins)> nextRoundCredits = new();
+        private readonly Queue<(string Id, string Name, string Avatar, GiftCategory Category, long Coins)> nextRoundCredits = new();
 
         private void ApplyNextRoundCredits()
         {
             while (nextRoundCredits.Count > 0)
             {
                 var gift = nextRoundCredits.Dequeue();
-                arena.Gifts.Credit(gift.Id, gift.Name, gift.Avatar, gift.Category, gift.Push, gift.Coins);
+                arena.Gifts.Credit(gift.Id, gift.Name, gift.Avatar, gift.Category, gift.Coins);
             }
         }
 
@@ -35,20 +35,18 @@ namespace ToyDash
                 if (missingPrices.Add(slot)) Debug.LogWarning($"No confirmed coin price for gift slot {slot}");
                 return;
             }
-            // pushSlots covers timed flocks only. Dice, spin, foot and wake push separately.
-            bool push = Array.IndexOf(pushSlots, slot) >= 0 ||
-                slot is 7 or 8 or 14 or 19 or ToyGiftQueue.WakeSlot;
             long coins = checked((long)price * count);
             if (arena.Round.Status is RoundStatus.Playing or RoundStatus.Paused)
-                arena.Gifts.Credit(id, name, avatar, category, push, coins);
+                arena.Gifts.Credit(id, name, avatar, category, coins);
             else
-                nextRoundCredits.Enqueue((id, name, avatar, category, push, coins));
+                nextRoundCredits.Enqueue((id, name, avatar, category, coins));
         }
 
         [Serializable]
         public sealed class RankRow
         {
             public Text Name, Coins, Initial;
+            [NonSerialized] public RawImage CoinIcon;
             [NonSerialized] public Vector3 baseScale, medalScale, coinScale;
             [NonSerialized] public Quaternion medalRotation;
             [NonSerialized] public Font nameFont;
@@ -75,6 +73,41 @@ namespace ToyDash
         private readonly List<string> evict = new();
 
         private readonly Vector2[] rowHomes=new Vector2[6];
+        private static Texture2D rankCoin;
+
+        private static RawImage AddRankCoin(RectTransform amount)
+        {
+            if (!rankCoin)
+            {
+                // A dark rim keeps the gold visible against both card colours.
+                rankCoin=new Texture2D(64,64,TextureFormat.RGBA32,true)
+                    { name="Rank coin", wrapMode=TextureWrapMode.Clamp };
+                for (int y=0;y<64;y++)
+                for (int x=0;x<64;x++)
+                {
+                    float u=x-31.5f, v=y-31.5f;
+                    float radius=Mathf.Sqrt(u*u+v*v);
+                    Color32 pixel=radius>31 ? new Color32(0,0,0,0) :
+                        radius>26 ? new Color32(77,37,9,255) :
+                        radius>21 ? (v>u ? new Color32(255,249,156,255) : new Color32(255,179,24,255)) :
+                        radius>17 ? new Color32(209,107,4,255) :
+                        Mathf.Abs(u)<5 && Mathf.Abs(v)<13 ? new Color32(255,251,174,255) :
+                        new Color32(255,188,12,255);
+                    rankCoin.SetPixel(x,y,pixel);
+                }
+                rankCoin.Apply(true,true);
+            }
+            var icon=new GameObject("Rank coin",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+            icon.texture=rankCoin;
+            icon.raycastTarget=false;
+            var rect=icon.rectTransform;
+            rect.SetParent(amount,false);
+            rect.anchorMin=rect.anchorMax=new Vector2(1,.5f);
+            rect.sizeDelta=Vector2.one*52;
+            rect.anchoredPosition=new Vector2(34,0);
+            return icon;
+        }
+
         private void BindRanks(HunterHudView v)
         {
             rankRows=v.rows;
@@ -89,7 +122,10 @@ namespace ToyDash
                 row.nameFont=row.Name.font;
                 LayoutRankName(row,i<3);
                 row.Coins.text="";
+                row.CoinIcon=AddRankCoin(row.Coins.rectTransform);
+                // Exit copies only play for occupied rows, so keep their coin visible.
                 var copy=Instantiate(row.Content,row.Content.parent,false);
+                row.CoinIcon.enabled=false;
                 copy.name="Departing viewer";
                 copy.gameObject.SetActive(false);
                 T Match<T>(T source) where T:Component
@@ -121,7 +157,7 @@ namespace ToyDash
                     child.sizeDelta+=Vector2.right*extra;
                     child.anchoredPosition+=Vector2.right*(shift+extra/2);
                 }
-                else if(child==coins) child.anchoredPosition+=Vector2.right*(shift+extra);
+                else if(child==coins) child.anchoredPosition+=Vector2.right*(shift+extra-32);
                 else child.anchoredPosition+=Vector2.right*shift;
             }
             float start=name.anchoredPosition.x-name.rect.width*name.localScale.x/2;
@@ -197,6 +233,7 @@ namespace ToyDash
                 row.Initial.font=row.Name.font;
                 row.Initial.text=v==null ? "" : StringInfo.GetNextTextElement(name).ToUpperInvariant();
                 row.Coins.text=v==null ? "" : RankAmount(row.Coins,v.Score(i/3));
+                row.CoinIcon.enabled=v!=null;
                 row.Photo.enabled=false;
                 row.Photo.texture=null;
                 row.Fallback.enabled=v!=null;

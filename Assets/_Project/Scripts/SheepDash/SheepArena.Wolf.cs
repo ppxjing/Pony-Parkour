@@ -18,6 +18,8 @@ namespace ToyDash
         MaterialPropertyBlock wolfPose;
         static readonly int WolfPoseId = Shader.PropertyToID("_WolfPose");
         const int WolfIdle = 0, Running = 3; // Baked frame table indices
+        const float NightWolfScale = 3.2f;
+        const float IdlePawHeight = .017f; // In baked mesh space.
         [SerializeField, Range(.39f, 1f)] float wolfAvoidanceRadius = .68f;
         readonly (int first, int count, float duration)[] wolfClips = new (int, int, float)[5];
 
@@ -109,9 +111,8 @@ namespace ToyDash
                     if (!wolfMesh) LoadWolf();
                     var go = new GameObject("Night Wolf", typeof(MeshFilter), typeof(MeshRenderer));
                     go.transform.SetParent(s.Visual, false);
-                    go.transform.localScale = Vector3.one * 2f;
-                    // Idle paws sit 0.017 units above the baked origin, before the 2x visual scale.
-                    go.transform.localPosition = Vector3.down * .034f;
+                    go.transform.localScale = Vector3.one * NightWolfScale;
+                    go.transform.localPosition = Vector3.down * (IdlePawHeight * NightWolfScale);
                     go.GetComponent<MeshFilter>().sharedMesh = wolfMesh;
                     s.Wolf = go.GetComponent<MeshRenderer>();
                     s.Wolf.sharedMaterial = wolfMaterial;
@@ -120,9 +121,10 @@ namespace ToyDash
                     s.WolfPosition = s.Visual.position;
                 }
                 // Keep the original skinned bounds available to targeting, names and gift effects.
-                s.Model.forceRenderingOff = night;
+                bool showWolf = night && !s.SunTrail;
+                s.Model.forceRenderingOff = showWolf;
                 if (s.Horns) s.Horns.forceRenderingOff = night;
-                s.Wolf.enabled = night && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
+                s.Wolf.enabled = showWolf && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
                 if (!night) { s.WolfRunWeight = s.WolfImpact = 0; s.WolfPosition = s.Visual.position; continue; }
                 if (!s.Wolf.enabled || Round.Status == RoundStatus.Paused || Time.deltaTime <= 0) continue;
                 var pos = s.Visual.position;
@@ -130,6 +132,12 @@ namespace ToyDash
                 s.WolfPosition = pos;
                 wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, Time.deltaTime));
                 s.Wolf.SetPropertyBlock(wolfPose);
+            }
+            if (wolfMaterial)
+            {
+                float flash = night && IntroRound == null && Round.RenewalSide == Polarity.Chase
+                    ? 1f - Mathf.SmoothStep(0f,1f,Round.FlockGiftAge / SkyChargeSeconds) : 0f;
+                wolfMaterial.SetFloat("_SkyEyeFlash", flash);
             }
         }
     }

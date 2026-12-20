@@ -18,6 +18,7 @@ Shader "ToyDash/Candy Star"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "UnityCG.cginc"
+            #include "StarGradient.cginc"
 
             float4 _ModelMin, _ModelSize;
             float _Phase, _Costume;
@@ -49,13 +50,8 @@ Shader "ToyDash/Candy Star"
                 float wave = frac(dot(input.colorPosition, float3(.61, .32, .18)) + _Time.y * .65 + _Phase);
                 float height = (input.worldPosition.y - _Body.x) * _Body.y;
                 if (_Costume > 0)
-                    wave = frac(height * 1.12 + _Time.y * .78 + .15 * sin(input.uv.x * 6.28));
-                float3 peach = float3(1, .37, .50);
-                float3 lemon = float3(1, .88, .25);
-                float3 mint = float3(.23, 1, .85);
-                float3 color = wave < .3333 ? lerp(peach, lemon, smoothstep(0, .3333, wave)) :
-                    wave < .6667 ? lerp(lemon, mint, smoothstep(.3333, .6667, wave)) :
-                    lerp(mint, peach, smoothstep(.6667, 1, wave));
+                    wave = StarWave(height, input.uv.x);
+                float3 color = StarGradient(wave);
 
                 float3 n = normalize(input.worldNormal);
                 float3 eye = normalize(_WorldSpaceCameraPos - input.worldPosition);

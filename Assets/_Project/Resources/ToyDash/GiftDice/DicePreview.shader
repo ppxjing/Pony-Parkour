@@ -93,20 +93,17 @@ Shader "ToyDash/Dice Preview"
                 float3 ceramic = float3(1,.96,.91) * (.63 + diffuse * .37);
                 float3 obsidian = float3(.055,.035,.085) + diffuse * .055;
                 float3 body = lerp(ceramic,obsidian,_Dark) + tint * rim * .66 + flare * .32;
-                if (_ComboOutline.a > 0) body = Inlay(body, p);
+                if (_ComboOutline.a > 0)
+                {
+                    float band = dot(p,float3(.85,.38,.65)) - .84*sin(_Time.y*4);
+                    float shine = exp2(-92*band*band);
+                    float3 gold = lerp(float3(.92,.32,.012),float3(1,.84,.28),saturate(diffuse+rim));
+                    body = Inlay(gold+shine*float3(.55,.63,.48),p);
+                }
                 float3 pip = lerp(float3(.025,.018,.03),float3(1,.98,1),_Dark);
                 if (_ComboOutline.a > 0 && ink > 0)
                 {
-                    // The pip atlas uses a 63px grid on 256px tiles.
-                    float radius = index == 0 ? 36 : index == 1 ? 27 : index < 4 ? 25 : index == 4 ? 23 : 22;
-                    float2 px = offset * 256;
-                    float2 center = index == 0 ? float2(0,0) : round(px / 63) * 63;
-                    float2 v = (px - center) / radius;
-                    float lens = saturate(1 - dot(v,v));
-                    float2 light = v - float2(-.3,.36);
-                    float shine = exp2(-10 * dot(light,light));
-                    float3 gem = _ComboOutline.rgb * (.38 + .68 * lens - .18 * v.y);
-                    pip = gem * lerp(.56,1,_Dark) + shine * .86 + .11 * lens;
+                    pip = lerp(float3(.15,.03,.006),float3(.09,.012,.18),_Dark);
                 }
                 float3 color = lerp(body,pip,ink);
                 return fixed4(saturate(color), 1);

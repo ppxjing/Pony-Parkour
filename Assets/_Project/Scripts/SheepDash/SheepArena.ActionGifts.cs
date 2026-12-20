@@ -73,6 +73,7 @@ namespace ToyDash
             foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);
             bananaRoots.Clear();
             ClearBananaPortraits();
+            ClearDiceRuns();
             bananaLandingUntil = 0;
             if (bananaReaction) Destroy(bananaReaction.gameObject);
             if (resetCounts)
@@ -246,7 +247,7 @@ namespace ToyDash
             strike.Hit = true;
             lastPalmHit = actionTime;
             // Both hands in a paired strike share one impact.
-            if (Round.SheepCount > 0) Round.PenalizeGiftHit();
+            if (Round.SheepCount > 0) Round.PenalizeGiftHit(strike.Count);
         }
 
         private void TickPalms(float dt)
@@ -292,6 +293,7 @@ namespace ToyDash
         private void TickActionGifts(Vector3 feet)
         {
             actionTime += Time.deltaTime;
+            TickDiceRuns();
             if (PalmsBusy) TickPalms(Time.deltaTime);
 
             for (int i = fallingGifts.Count - 1; i >= 0; i--)
@@ -507,6 +509,7 @@ namespace ToyDash
         private void ClearPlayerStar(bool clear)
         {
             starVfx?.Stop(clear);
+            if (shellMaterial) shellMaterial.SetVector("_StarBody", Vector4.zero);
             if (!player) return;
             if (player.StarBoostActive)
             {
@@ -1066,6 +1069,7 @@ namespace ToyDash
                 var batch = pendingPillowCombos.Dequeue();
                 PreviewPillow(batch >= 50);
                 trackedPillows = batch;
+                Round.PenalizeGiftHit((int)System.Math.Min(int.MaxValue,(long)ToyGiftQueue.PillowPrice*batch));
                 actionDone[PillowSlot] += batch;
                 GiftStarted?.Invoke(PillowSlot, batch);
             }
@@ -1300,6 +1304,7 @@ namespace ToyDash
                 if (!pillowHit[i] && elapsed >= .32f)
                 {
                     pillowHit[i] = true;
+                    Round.PenalizeGiftHit(ToyGiftQueue.PillowPrice);
                     ScatterDown(center - camera.forward * .12f, 7, true);
                 }
                 float impact = Mathf.Max(0f, elapsed - .32f);

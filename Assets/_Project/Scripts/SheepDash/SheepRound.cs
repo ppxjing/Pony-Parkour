@@ -7,11 +7,13 @@ namespace ToyDash
 
     public sealed partial class SheepRound
     {
-        public const int StartingSheep = 0;
+        public const int StartingSheep = 10;
         public const int MaxSheep = 5000;
-        public const int TargetScore = MaxSheep - StartingSheep;
+        public const int TargetScore = MaxSheep;
         internal event System.Action<SheepRound> SheepCountChanged;
-        public int SheepCount => StartingSheep + Score;
+        public int SheepCount => Score;
+        // The ball always reflects the current score.
+        public int FlockCount => Score;
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
         public const int WildSheepCount = 300;
@@ -73,7 +75,7 @@ namespace ToyDash
 
         public RoundStatus Status { get; private set; }
         public Polarity Side { get; private set; }
-        public int Score { get; private set; }
+        public int Score { get; private set; } = StartingSheep;
         public decimal GiftBalance => CatchTotal - RunTotal;
         public float ImmunityRemaining { get; private set; }
         public float ComboRemaining { get; private set; }
@@ -105,6 +107,24 @@ namespace ToyDash
         public const float RenewalDuration = 1.6f;
         public float RenewalAge { get; private set; } = RenewalDuration;
         public Polarity RenewalSide { get; private set; }
+        private int sunGifts;
+        internal int TakeSunGifts()
+        {
+            int count = sunGifts;
+            sunGifts = 0;
+            return count;
+        }
+        internal bool TryCollectSunSheep() => ChangeSheep(1);
+        public const int SkySheepLimit = 100;
+        private int nightDrops;
+        internal int TakeNightDrops()
+        {
+            int count = nightDrops;
+            nightDrops = 0;
+            return count;
+        }
+        public float FlockGiftAge { get; private set; } = float.PositiveInfinity;
+        internal int FlockGiftSequence { get; private set; }
 
         internal void ApplySkyGift(Polarity target)
         {
@@ -112,6 +132,16 @@ namespace ToyDash
             if (target == Side) ResetPhaseClock();
             else if (SwitchRemaining <= 0) ReversePhase();
 
+            // Each receipt moves sheep independently of the phase clock.
+            FlockGiftAge = 0;
+            FlockGiftSequence++;
+            if (target == Polarity.Catch) sunGifts++;
+            else
+            {
+                int before = FlockCount;
+                ChangeSheep(-SkySheepLimit);
+                nightDrops += before - FlockCount;
+            }
             // The sweep belongs to the gift even while gameplay is still on the old side.
             if (RenewalSide != target || RenewalAge >= RenewalDuration) RenewalAge = 0;
             RenewalSide = target;
@@ -196,7 +226,11 @@ namespace ToyDash
                 startingBalance < -StartingBalanceLimit || startingBalance > StartingBalanceLimit)
                 return false;
 
-            Score = 0;
+            Score = StartingSheep;
+            sunGifts = 0;
+            FlockGiftAge = float.PositiveInfinity;
+            nightDrops = 0;
+
             SettlementRemaining = 0;
             ResetChasePopulation();
             ToyAmmo = CannonCapacity;
@@ -286,6 +320,7 @@ namespace ToyDash
             }
             SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
             RenewalAge = Math.Min(RenewalDuration, RenewalAge + elapsed);
+            FlockGiftAge += elapsed;
             AdvancePhase(elapsed);
             ImmunityRemaining = Math.Max(0, ImmunityRemaining - elapsed);
             ComboRemaining = Math.Max(0, ComboRemaining - elapsed);
@@ -315,7 +350,7 @@ namespace ToyDash
         internal bool TryScoreGiftDefeat(int amount) => ChangeSheep(amount);
 
         internal int PreviewSheepDelta(long delta) =>
-            (int)Math.Clamp(Math.Clamp(delta, int.MinValue, int.MaxValue), (long)int.MinValue - SheepCount, (long)int.MaxValue - SheepCount);
+            (int)Math.Clamp(delta, -(long)SheepCount, (long)int.MaxValue - SheepCount);
 
 #if UNITY_EDITOR
         internal void PreviewEnding(bool win) => ChangeSheep((win ? MaxSheep : 0) - SheepCount);
@@ -325,11 +360,12 @@ namespace ToyDash
         {
             if (Status != RoundStatus.Playing) return false;
 
-            // Only the storage type limits the flock. The target controls victory, not capacity.
+            // Surplus sheep still protect the countdown. The target controls victory, not capacity.
             int change = PreviewSheepDelta(delta);
             // Repeated hits at the same cap must never extend the countdown.
             if (change == 0) return false;
             Score += change;
+
             if (SheepCount < MaxSheep) SettlementRemaining = 0;
             else if (SettlementRemaining <= 0) SettlementRemaining = SettlementSeconds;
             SheepCountChanged?.Invoke(this);

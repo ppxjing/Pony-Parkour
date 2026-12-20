@@ -8,7 +8,21 @@ namespace ToyDash
     {
         private sealed partial class Sheep
         {
-            internal long BitesLeft;
+            // Keep damage in sheep units so upgrading mid-attack never restores spent damage.
+            internal long DamageLeft;
+            internal int BitesDone;
+            internal float HuntAge;
+            internal int BiteLimit => WolfTier == 2 ? 6 : WolfTier == 1 ? 5 : BitesPerWolf;
+            internal int BitesRemaining => Mathf.Max(1,BiteLimit-BitesDone);
+            internal int WolfTier => NamedCount >= ThunderCount ? 2 : NamedCount >= FireCount ? 1 : 0;
+            internal float WolfSize => 1 + .5f * WolfTier;
+            internal int LastBite, VisualTier, StormAttacker;
+            internal ParticleSystem Fire;
+            internal MeshRenderer[] Echoes;
+            internal Vector3[] StormPositions;
+            internal LineRenderer[] Arcs;
+            internal float StormAge, FireAngle;
+            internal Renderer Dusk;
             internal float Recoil, PursuitTime, Strike, Flank;
             internal Vector3 Launch, ExitDirection, Aim;
             internal RectTransform Plate;
@@ -130,6 +144,7 @@ namespace ToyDash
 
         private static float NamedSheepScale(Sheep sheep) => sheep.Boosted ? NamedScale : 1f;
 
+        internal const int FireCount = 10, ThunderCount = 20;
         internal const int BellCount = 5, CrownCount = 10, StarCount = 30;
         private static int ComboTier(int count) => count >= StarCount ? 3 : count >= CrownCount ? 2 : count >= BellCount ? 1 : 0;
 
@@ -244,7 +259,7 @@ namespace ToyDash
                 }
                 wolf.NamedCount += request.Count;
                 wolf.Badge = "×" + wolf.NamedCount;
-                wolf.BitesLeft += (long)BitesPerWolf * request.Count;
+                wolf.DamageLeft += (long)ToyGiftQueue.WolfPrice * request.Count;
                 LiveMetrics.Current?.Instant(2, request.Count);
                 NamedSheepApplied += request.Count;
             }
@@ -282,7 +297,11 @@ namespace ToyDash
         private void ChaseBall(Sheep wolf, float dt)
         {
             var tr = wolf.Visual;
-            bool hasBall = Round.SheepCount > 0 && ball && ball.gameObject.activeInHierarchy;
+            float size = wolf.WolfSize;
+            wolf.HuntAge += dt;
+            float tempo = wolf.WolfTier == 1 ? 2.72f : wolf.WolfTier == 2 ? 2.32f : 1.43f;
+            dt *= tempo;
+            bool hasBall = Round.FlockCount > 0 && ball && ball.gameObject.activeInHierarchy;
             var feet = player.FootPosition;
             var target = hasBall ? ball.position : feet;
             target.y = feet.y;
@@ -290,11 +309,33 @@ namespace ToyDash
             var side = Vector3.Cross(Vector3.up, forward).normalized * wolf.Flank;
             var offset = Vector3.ProjectOnPlane(tr.position - target, Vector3.up);
             var outward = offset.sqrMagnitude > .001f ? offset.normalized : side;
-            float reach = (hasBall ? 1.32f + Mathf.Sqrt(Mathf.Max(0, radius*radius -
-                Mathf.Pow(ball.position.y - feet.y - .5f, 2))) : 1.04f + playerCapsule.bounds.extents.x);
+            float reach = (hasBall ? 1.32f * size + Mathf.Sqrt(Mathf.Max(0, radius*radius -
+                Mathf.Pow(ball.position.y - feet.y - .5f, 2))) : 1.04f * size + playerCapsule.bounds.extents.x);
+            bool fire = wolf.WolfTier == 1;
             var previous = tr.position;
             float speed = 0, pitch = 0, squash = 0;
-            if (wolf.Recoil > 0)
+            // Bound prolonged evasions and late top-ups to the same five-second appearance.
+            if (wolf.HuntAge >= 4.9f)
+            {
+                if (wolf.DamageLeft > 0)
+                {
+                    wolf.Recoil = 0;
+                    wolf.BitesDone = wolf.BiteLimit-1;
+                    tr.position = target + outward*reach;
+                    ResolveWolfContact(wolf,tr.position,target,outward,reach,size,hasBall);
+                }
+                RemoveGiftWolf(wolf);
+                return;
+            }
+            if (wolf.WolfTier == 2)
+            {
+                if (!StormHunt(wolf, target, forward, reach, hasBall, dt, out speed, out pitch)) return;
+            }
+            else if (fire)
+            {
+                if (!CircleFlock(wolf,target,reach,hasBall,dt,out speed,out pitch)) return;
+            }
+            else if (wolf.Recoil > 0)
             {
                 wolf.Recoil = Mathf.Max(0, wolf.Recoil - dt);
                 float t = 1 - wolf.Recoil / WolfRetreat;
@@ -304,9 +345,9 @@ namespace ToyDash
                 tr.position = wolf.Launch + away * (2.18f * u * (2-u))
                     + Vector3.up * (.46f * 4*u*(1-u)) + forward * (.65f * Mathf.Sin(u*Mathf.PI));
                 pitch = 19 * (1 - Mathf.SmoothStep(0,1,u*3)) - 14 * Mathf.Sin(2 * Mathf.PI * u);
-                if (wolf.BitesLeft == 0)
+                if (wolf.DamageLeft == 0)
                 {
-                    tr.localScale = Vector3.one * (3.22f * (1 - Mathf.SmoothStep(0,1,Mathf.InverseLerp(.6f,1,t))));
+                    tr.localScale = Vector3.one * (3.22f * size * (1 - Mathf.SmoothStep(0,1,Mathf.InverseLerp(.6f,1,t))));
                     if (wolf.Recoil <= 0) { RemoveGiftWolf(wolf); return; }
                 }
             }
@@ -347,35 +388,23 @@ namespace ToyDash
                         speed = 7;
                         if (wolf.Strike == 0)
                         {
-                            var gap = tr.position - target;
-                            float miss = Mathf.Max(0, gap.magnitude - reach - .32f);
-                            if (TryWolfBite(wolf, Round, miss*miss))
-                            {
-                                wolf.Launch = tr.position;
-                                wolf.ExitDirection = gap.sqrMagnitude > .01f ? gap.normalized : outward;
-                                player.PushFromWolf(-wolf.ExitDirection);
-                                wolf.Flank *= -1;
-                                LastDamage = 1;
-                                if (hasBall) SpawnFlockDrops(1);
-                                var hit = tr.position - wolf.ExitDirection * 1.39f + Vector3.up * .34f;
-                                ShowWolfBite(hit, sponsored: true);
-                                EmitActionBurst(hit, new Color(1,.66f,.16f), 10, Vector3.up, .13f, .29f);
-                            }
+                            ResolveWolfContact(wolf,tr.position,target,outward,reach,size,hasBall);
                         }
                     }
                 }
             }
             var face = Vector3.ProjectOnPlane(target - tr.position, Vector3.up);
-            if (speed > 0 && wolf.Strike == 0 && wolf.Recoil <= 0)
+            if (fire ? speed > 0 : wolf.WolfTier == 0 && speed > 0 && wolf.Strike == 0 && wolf.Recoil <= 0)
                 face = Vector3.ProjectOnPlane(tr.position-previous, Vector3.up);
             if (face.sqrMagnitude > .001f)
                 tr.rotation = Quaternion.RotateTowards(tr.rotation, Quaternion.LookRotation(face) * Quaternion.Euler(pitch,0,0), 830f*dt);
-            if (wolf.BitesLeft > 0) tr.localScale = new Vector3(1,1-.18f*squash,1+.06f*squash)*3.22f;
+            if (wolf.DamageLeft > 0) tr.localScale = new Vector3(1,1-.18f*squash,1+.06f*squash)*3.22f*size;
             wolfHighlight ??= new MaterialPropertyBlock();
             // The running loop starts suspended. Settle on a planted stride before springing.
             Vector4 pose = AnimateGiftWolf(wolf, speed, dt);
-            if (wolf.Strike > WolfLeap || wolf.Recoil > 0)
+            if (fire ? speed == 0 : wolf.Strike > WolfLeap || wolf.Recoil > 0)
                 pose.x = pose.y = WolfFrame(Running, wolfClips[Running].duration*.31f);
+            if (wolf.WolfTier == 2 && wolf.StormAttacker != 2) pose.w = 0;
             wolfHighlight.SetVector(WolfPoseId, pose);
             float cycle = (pose.x-wolfClips[Running].first)/wolfClips[Running].count;
             float snapTime = 1 - pose.w;
@@ -386,18 +415,44 @@ namespace ToyDash
             wolf.Trail.emitting = speed > 0 || wolf.Recoil > .25f;
             wolf.Trail.widthMultiplier = wolf.Strike > 0 ? .46f : .22f;
             wolfHighlight.SetFloat(SponsorGlow, .54f + squash * .4f + wolf.WolfImpact);
+            UpdateWolfElements(wolf, target, pose, dt/tempo);
             wolf.Wolf.SetPropertyBlock(wolfHighlight);
             UpdateWolfPlate(wolf);
         }
 
+        private void ResolveWolfContact(Sheep wolf, Vector3 origin, Vector3 target, Vector3 outward,
+            float reach, float size, bool hasBall)
+        {
+            var gap = origin - target;
+            float miss = Mathf.Max(0, gap.magnitude - reach - .32f);
+            int visibleBefore = Round.FlockCount;
+            if (!TryWolfBite(wolf, Round, miss*miss)) return;
+            wolf.Launch = origin;
+            wolf.ExitDirection = gap.sqrMagnitude > .01f ? gap.normalized : outward;
+            player.PushFromWolf(-wolf.ExitDirection);
+            wolf.Flank *= -1;
+            LastDamage = wolf.LastBite;
+            if (hasBall && LastDamage > 0) SpawnFlockDrops(Mathf.Min(burst.Length,Mathf.Min(LastDamage, visibleBefore)));
+            var hit = origin - wolf.ExitDirection * (1.39f * size) + Vector3.up * .34f;
+            ShowWolfBite(hit, sponsored: true);
+            EmitActionBurst(hit, wolf.WolfTier == 2 ? new Color(.32f,.8f,1) : new Color(1,.66f,.16f),
+                10 + 8*wolf.WolfTier, Vector3.up, .13f, .29f);
+        }
+
         private static bool TryWolfBite(Sheep wolf, SheepRound round, float distanceSquared)
         {
-            if (distanceSquared > .04f || wolf.Recoil > 0 || wolf.BitesLeft <= 0)
+            if (distanceSquared > .04f || wolf.Recoil > 0 || wolf.DamageLeft <= 0)
                 return false;
             int before = round.SheepCount;
-            round.PenalizeGiftHit();
-            if (round.SheepCount == before) return false;
-            wolf.BitesLeft--;
+            if (round.Status != RoundStatus.Playing) return false;
+            int remaining = wolf.BitesRemaining;
+            long spent = (wolf.DamageLeft+remaining-1)/remaining;
+            int loss = (int)System.Math.Min(int.MaxValue,spent);
+            wolf.BitesDone++;
+            round.PenalizeGiftHit(loss);
+            wolf.LastBite = before - round.SheepCount;
+            // A bite still lands at the score floor. Never carry unused damage into another pass.
+            wolf.DamageLeft -= spent;
             wolf.Recoil = WolfRetreat;
             wolf.PursuitTime = 0;
             wolf.WolfImpact = .36f;
@@ -472,8 +527,8 @@ namespace ToyDash
                 wolf.Caption = Part("Sponsor",wolf.Plate,166,44,22).gameObject.AddComponent<Text>();
                 wolf.Caption.font = GameLanguage.Font;
                 wolf.Caption.fontStyle = FontStyle.Bold;
-                wolf.Gems = new Image[BitesPerWolf];
-                for (int i=0;i<BitesPerWolf;i++)
+                wolf.Gems = new Image[6];
+                for (int i=0;i<wolf.Gems.Length;i++)
                 {
                     var socket = Part("Bite",wolf.Plate,17,17,(i-1)*25);
                     socket.anchoredPosition += Vector2.down*27;
@@ -487,10 +542,10 @@ namespace ToyDash
                     wolf.Gems[i] = Part("Jewel",socket,9,9,0).gameObject.AddComponent<Image>();
                     wolf.Gems[i].raycastTarget = false;
                 }
+                wolf.Caption.horizontalOverflow = HorizontalWrapMode.Overflow;
+                wolf.Caption.verticalOverflow = VerticalWrapMode.Truncate;
                 wolf.Caption.fontSize = 26;
-                wolf.Caption.resizeTextForBestFit = true;
-                wolf.Caption.resizeTextMinSize = 13;
-                wolf.Caption.resizeTextMaxSize = 26;
+                wolf.Caption.resizeTextForBestFit = false;
                 wolf.Caption.supportRichText = false;
                 wolf.Caption.alignment = TextAnchor.MiddleCenter;
                 wolf.Caption.raycastTarget = false;
@@ -500,18 +555,29 @@ namespace ToyDash
             {
                 wolf.DisplayedCount = wolf.NamedCount;
                 wolf.Caption.text = string.IsNullOrEmpty(wolf.Nickname) ? wolf.Badge : wolf.Nickname + "  " + wolf.Badge;
+                wolf.Caption.fontSize = 26;
+                float width = wolf.Caption.preferredWidth;
+                float fit = Mathf.Min(1,164/Mathf.Max(1,width));
+                wolf.Caption.rectTransform.sizeDelta = new Vector2(166/fit,44/fit);
+                wolf.Caption.rectTransform.localScale = Vector3.one*fit;
             }
-            long lit = wolf.BitesLeft == 0 ? 0 : (wolf.BitesLeft-1)%BitesPerWolf+1;
+            int tier = wolf.WolfTier;
+            Color rim = tier == 2 ? new Color32(97,215,255,255) : tier == 1 ? new Color32(255,102,22,255) : new Color32(255,199,75,255);
+            int remaining = wolf.DamageLeft > 0 ? wolf.BitesRemaining : 0;
+            int sockets = wolf.BiteLimit;
             for (int i=0;i<wolf.Gems.Length;i++)
-                wolf.Gems[i].color = i<lit ? new Color32(255,51,75,255) : new Color32(49,26,66,255);
+            {
+                var socket = (RectTransform)wolf.Gems[i].transform.parent;
+                socket.gameObject.SetActive(i<sockets);
+                socket.anchoredPosition = new Vector2((i-(sockets-1)*.5f)*25,-29);
+                wolf.Gems[i].color = i>=remaining ? new Color32(49,26,66,255) : tier==0 ? new Color32(255,51,75,255) : rim;
+            }
             float pulse = Mathf.Clamp01(wolf.WolfImpact/.36f);
-            var tier = ComboTier(wolf.NamedCount);
-            Color rim = tier == 0 ? new Color32(255,199,75,255) : ComboColors[tier];
             wolf.Rim.color = Color.Lerp(rim,Color.white,pulse);
             var canvas = (RectTransform)namedBubbleCanvas.transform;
-            var pos = view.WorldToViewportPoint(wolf.Visual.position + Vector3.up * 1.42f);
+            var pos = view.WorldToViewportPoint(wolf.Visual.position + Vector3.up * (1.42f * wolf.WolfSize));
             if (pos.z < 0) { pos.x = 1-pos.x; pos.y = 0; }
-            float fade = wolf.BitesLeft == 0 ? Mathf.SmoothStep(0,1,wolf.Recoil/.24f) : 1;
+            float fade = wolf.DamageLeft == 0 ? Mathf.SmoothStep(0,1,wolf.Recoil/.24f) : 1;
             float scale = Mathf.Clamp(canvas.rect.height/1240f,.64f,.91f)*(1+.10f*pulse)*fade;
             wolf.Plate.localScale = Vector3.one*scale;
             float inset = Mathf.Min(.45f, 120f * scale / Mathf.Max(1,canvas.rect.width));

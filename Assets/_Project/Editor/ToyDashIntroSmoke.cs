@@ -116,7 +116,7 @@ public static class ToyDashIntroSmoke
             {
                 float expected=Lines[stage-2];
                 float now=(float)typeof(SheepHud).GetField("callTime",Flags).GetValue(hud);
-                if(arena.Round.Status==RoundStatus.Playing || arena.Round.Score!=0) throw new System.Exception("Early start");
+                if(arena.Round.Status==RoundStatus.Playing || arena.Round.Score!=SheepRound.StartingSheep) throw new System.Exception("Early start");
                 if(now==11 || now==17)
                 {
                     var labels=Panel("hintBar").GetComponentsInChildren<UnityEngine.UI.Text>();

@@ -622,13 +622,14 @@ namespace ToyDash
                     foot.stamp.position=point+Vector3.up*.055f;
                     foot.shoe.rotation=stormFacing*Quaternion.Euler(0,delta.x>0 ? -106 : 106,0);
                 }
+                float size=i<7 ? 1.08f : i<23 ? 1.26f : 1.44f;
                 if (t >= 0 && i >= stormLanded)
                 {
+                    StompBurst(foot.stamp.position, 3.6f * size);
                     Vector3 screen = view ? view.WorldToScreenPoint(foot.stamp.position + Vector3.up * .8f) : Vector3.zero;
                     OuterFootImpact?.Invoke(screen, StormPoints, gift.Name, gift.Avatar);
                 }
                 float retract=Ramp(i<23 ? .24f : end-.32f,end,t);
-                float size=i<7 ? 1.08f : i<23 ? 1.26f : 1.44f;
                 float squash=.16f*(1-Ramp(0,.16f,t))*Ramp(-.06f,0,t);
                 foot.shoe.gameObject.SetActive(t>=-.5f);
                 float fall=Mathf.Clamp01(1+t/.32f);
@@ -888,13 +889,22 @@ namespace ToyDash
             }
         }
 
-        private void StompBurst(Vector3 origin, float radius)
+        private void StompBurst(Vector3 origin, float radius, Vector3 kickDirection = default)
         {
             foreach (var sheep in flock)
             {
-                Vector3 delta = sheep.Agent.transform.position - origin;
-                if (Mathf.Abs(delta.y) > 1.2f || delta.sqrMagnitude > radius * radius) continue;
-                LaunchTrainSheep(sheep, Vector3.ProjectOnPlane(delta, Vector3.up).normalized);
+                var agent = sheep.Agent;
+                if (!agent || sheep == king || sheep.Boosted || sheep.Trap != null || sheep.MagnetPull ||
+                    sheep.BubbleBouncing || sheep.JumpDuration > 0) continue;
+                Vector3 start = agent.transform.position;
+                Vector3 delta = start - origin;
+                if (Mathf.Abs(delta.y) > 1.2f) continue;
+                delta.y = 0;
+                if (delta.sqrMagnitude > radius * radius || !agent.isOnNavMesh || agent.isOnOffMeshLink) continue;
+
+                // Side kicks carry the flock along with the player. Stomps spread it radially.
+                Vector3 direction = delta.normalized + kickDirection * 1.35f;
+                BounceSheep(sheep, start, direction.sqrMagnitude > .001f ? direction.normalized : ViewForward(), 3.8f);
             }
         }
     }

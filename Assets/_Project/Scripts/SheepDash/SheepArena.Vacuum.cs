@@ -198,7 +198,7 @@ namespace ToyDash
 
         bool TryVacuum(Sheep sheep,Vector3 pos)
         {
-            if (!vacuumRoot || vacuumSeconds <= 0 || sheep.Follows || sheep.HammerReserved || sheep.StarReserved ||
+            if (!vacuumRoot || vacuumSeconds <= 0 || vacuumCount >= ToyGiftQueue.VacuumPrice + ToyGiftQueue.SkillSpread || sheep.Follows || sheep.HammerReserved || sheep.StarReserved ||
                 sheep.Boosted || driftingFlock.ContainsKey(sheep)) return false;
             Vector3 delta = pos-player.FootPosition;
             if (Mathf.Abs(delta.y) > discSize*.38f || delta.sqrMagnitude > discSize*discSize*1.85f ||
@@ -663,8 +663,15 @@ namespace ToyDash
         public bool PreviewBallVisible => ball && ball.gameObject.activeSelf;
         public float PreviewBounce => woolBounce;
 #endif
+        private static int VacuumReward(int caught) => caught == 0 ? 0 :
+            ToyGiftQueue.VacuumPrice + Mathf.Min(ToyGiftQueue.SkillSpread, caught - 1 - ToyGiftQueue.SkillSpread);
+
         private void FinishVacuum()
         {
+            // Captures already scored one each. Settle only the remaining successful-run bonus.
+            int beforeBonus = Round.SheepCount;
+            Round.ApplyVacuumScore(VacuumReward(vacuumCount) - vacuumCount);
+            duelPayout += Round.SheepCount - beforeBonus;
             ReleaseVacuum();
             // Give control back before nearby wolves can bite on the release frame.
             shockwaveGrace = Mathf.Max(shockwaveGrace,.65f);

@@ -30,6 +30,7 @@ namespace ToyDash
             public double Arrived;
             public string Name, Avatar, ViewerId;
         }
+        internal const int DicePrice = 10;
         internal const int FlockS = 1, FlockM = 10, FlockIntermediate = 50, FlockL = 100, FlockUnitPrice = 10;
         internal int LastBatchSize { get; private set; }
         private const double StreakSeconds = 2;
@@ -76,7 +77,12 @@ namespace ToyDash
             _ => null
         };
 
-        internal const int TrainPrice = 500, ClawPrice = 1000, OwnerPrice = 3000, OwnerSheep = 1000;
+        internal const int TrainPrice = 500, ClawPrice = 500, OwnerPrice = 3000, OwnerSheep = OwnerPrice;
+        internal const int PillowPrice = 10, BubblePrice = 20, WolfPrice = 20, ParcelPrice = 500;
+        internal const int RainPrice = 299, VacuumPrice = 299, SkillSpread = 50;
+
+        internal static int Share(int total, int index, int steps) =>
+            total * (index + 1) / steps - total * index / steps;
         internal const int MaxBubbleCombo = SheepProtectionBubble.OceanThreshold;
 
         // One FIFO per price, shared by the intake and the playback backlog.
@@ -179,6 +185,8 @@ namespace ToyDash
             map["StarBoost"] = StarSlot;
             map["NamedWolf"] = 2;
             map["NamedSheep"] = 2;
+            map["FreshGrass"] = 7;
+            map["SheepClippers"] = 8;
             map["RedLightning"] = PalmSlot;
             map["巨掌拍飞"] = PalmSlot;
             map["HunterDice"] = 7;

@@ -8,7 +8,7 @@ namespace ToyDash
     {
         [SerializeField] private SheepArena arena;
         [SerializeField] private GameObject gameplay, pause, endConfirmation, results;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
         [SerializeField] private GameObject giftPanel;
 #endif
         [SerializeField] private Text score, sideLabel, warning, catchRanks, chaseRanks, result;
@@ -28,7 +28,7 @@ namespace ToyDash
 
         private void Awake()
         {
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
             BuildGiftPanel();
 #endif
             arena.GiftStarted += TrackEffect;
@@ -346,7 +346,7 @@ namespace ToyDash
             {
                 if (keyboard.escapeKey.wasPressedThisFrame)
                 {
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
                     // Leave gift preview without also opening the game's pause menu.
                     if (GiftPanelOpen) ShowGiftPanel(false);
                     else
@@ -366,10 +366,12 @@ namespace ToyDash
                     (keyboard.f2Key.wasPressedThisFrame || keyboard.f3Key.wasPressedThisFrame))
                     arena.PreviewEnding(keyboard.f2Key.wasPressedThisFrame);
                 else
+#endif
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
                     UpdateGiftInput(keyboard, round.Status);
 #endif
             }
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
             // Keep accepting UI input, but defer queued gifts until preview is closed.
             if (!GiftPanelOpen)
 #endif
@@ -390,7 +392,7 @@ namespace ToyDash
             UpdatePausePanel(paused && !ending, round);
             endConfirmation.SetActive(paused && ending);
             UpdateResults(complete, round);
-#if UNITY_EDITOR
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
             if (round.Status != RoundStatus.Playing && giftPanel.activeSelf)
                 ShowGiftPanel(false);
 #endif

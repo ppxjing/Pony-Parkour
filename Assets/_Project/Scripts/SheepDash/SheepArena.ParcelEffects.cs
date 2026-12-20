@@ -64,7 +64,7 @@ namespace ToyDash
             if (box.Open || box.Packed != ParcelCapacity) return;
             box.Open = true;
             int before = round.SheepCount;
-            round.ApplyGiftSheep(box.Packed);
+            round.ApplyGiftSheep(ToyGiftQueue.ParcelPrice);
             box.Points = round.SheepCount - before;
             box.ScoreTime = box.Age;
         }

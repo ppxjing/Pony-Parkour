@@ -471,9 +471,9 @@ namespace ToyDash
                         if (pending.id == notice.id && (!string.IsNullOrEmpty(notice.id) || pending.viewer == notice.viewer))
                             total += pending.count - pending.started;
                 }
-                if (total >= SheepArena.StarCount) return;
-                target = total < SheepArena.BellCount ? SheepArena.BellCount :
-                    total < SheepArena.CrownCount ? SheepArena.CrownCount : SheepArena.StarCount;
+                if (total >= SheepArena.ThunderCount) return;
+                target = total < SheepArena.FireCount ? SheepArena.FireCount :
+                    SheepArena.ThunderCount;
             }
             else if (slot == ToyGiftQueue.BubbleSlot && notice.batchSize < ToyGiftQueue.MaxBubbleCombo)
             {
