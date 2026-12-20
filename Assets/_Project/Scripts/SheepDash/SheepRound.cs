@@ -356,7 +356,9 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || SwitchRemaining > 0)
                 return false;
 
-            if (!WolfBitesOpen || damage <= 0 || !ChangeSheep(-(long)damage)) return false;
+            if (!WolfBitesOpen || damage <= 0) return false;
+            // An empty-handed hit still consumes a bite in this wave.
+            if (SheepCount > 0) ChangeSheep(-(long)damage);
             // Start a wave on actual contact. A missed chase never consumes a window.
             if (waveHits == 0 || chaseTime - firstBite >= WolfWaveInterval)
             {

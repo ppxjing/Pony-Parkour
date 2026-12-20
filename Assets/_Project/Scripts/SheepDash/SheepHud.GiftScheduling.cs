@@ -33,7 +33,7 @@ namespace ToyDash
             return slot switch
             {
                 ClawSlot or WakeSlot or 19 => FieldBusy,
-                VacuumSlot => Drying || BubbleBatchBusy || PalmsBusy || DiscoPlaying ||
+                VacuumSlot => trailRoot || Drying || BubbleBatchBusy || PalmsBusy || DiscoPlaying ||
                     OwnerBusy || TrainsBusy,
                 HairDryerSlot => Drying,
                 BubbleSlot => BubbleBatchBusy || DiscoPlaying,
@@ -202,7 +202,7 @@ namespace ToyDash
             warmup[slot] = slot switch
             {
                 BananaSlot => Resources.LoadAsync<GameObject>("ToyDash/BananaPeel"),
-                HairDryerSlot => Resources.LoadAsync<GameObject>("ToyDash/SalonDryer"),
+                HairDryerSlot => Resources.LoadAsync<TextAsset>(SahurArt.Folder+"Sahur.mesh"),
                 17 => Resources.LoadAsync<GameObject>("ToyDash/Steam/Locomotive"),
                 19 => Resources.LoadAsync<Shader>("ToyDash/FootStorm"),
                 _ => null

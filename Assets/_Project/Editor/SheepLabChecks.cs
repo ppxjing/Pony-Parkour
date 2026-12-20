@@ -331,12 +331,12 @@ internal static class SheepLabChecks
         q.DispatchNamed(128, (_, sender, avatar) => order.Add(sender));
         Check(string.Concat(order) == "AAB" && q.Counts[25] == 3 && q.LabWaiting == 0,
             "唤醒主人连送和追加送礼逐份保留发送者");
-        Check(SheepHud.LabGiftPrice(7)==10 && SheepHud.LabGiftPrice(8)==10, "Dice panel prices");
+        Check(SheepHud.LabGiftPrice(7)==30 && SheepHud.LabGiftPrice(8)==30, "Dice panel prices");
         Check(SheepHud.GiftHidden(4) && SheepHud.GiftHidden(14) && SheepHud.GiftHidden(23) &&
               SheepHud.LabGiftPrice(17) == 500 && SheepHud.LabGiftPrice(24) == 500,
             "礼物测试面板隐藏旧礼物并同步火车与娃娃机价格");
-        Check(SheepHud.LabGiftPrice(2) == 20 && SheepHud.LabGiftPrice(3) == 20 &&
-              SheepHud.LabGiftPrice(9) == 30 && SheepHud.LabGiftPrice(13) == 299,
+        Check(SheepHud.LabGiftPrice(2) == 10 && SheepHud.LabGiftPrice(3) == 10 &&
+              SheepHud.LabGiftPrice(9) == 20 && SheepHud.LabGiftPrice(21) == 20 && SheepHud.LabGiftPrice(13) == 299,
             "冠名大狼、送羊泡泡、影分身、火箭炮支援按飞书计价");
         log($"规则检查共 {total} 项，失败 {failed} 项");
         return failed;
@@ -436,7 +436,7 @@ internal static class SheepLabChecks
     {
         hud.LabRestart();
         arena.Round.LabSetSheep(100);
-        foreach(int face in new[]{5,5,5,5,5, 1,2,3,4,5, 3,4,6,3,4, 4,4,4,1,1}) hud.LabDiceFaces.Enqueue(face);
+        foreach(int face in new[]{5,5,5,5,5, 1,2,3,4,5, 1,2,3,4,6, 4,4,4,1,1}) hud.LabDiceFaces.Enqueue(face);
         string[] senders = { "Luna", "Mia", "Noah", "Echo" };
         for (int i = 0; i < senders.Length; i++)
             if (!hud.ReceiveLiveGift(i < 2 ? "hunter_dice" : "prey_dice", 1, senders[i], null))
@@ -479,20 +479,41 @@ internal static class SheepLabChecks
         if(!UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Graphic>(FindObjectsSortMode.None)
             .Any(g=>g.name=="Dice cup" && g.isActiveAndEnabled))
             throw new InvalidOperationException("Missing cup before release");
+        if(!hud.LabCupVisible)
+            throw new InvalidOperationException("Missing 3D cup or enamel shader");
         ToyDashSmoke.Capture("dice-light-cup");
+        if(hud.LabReleasedDice!=0) throw new InvalidOperationException("Dice visible during shake");
+        for(int n=1;n<=5;n++)
+        {
+            while(hud.LabReleasedDice<n) yield return "Release die "+n;
+            if(hud.LabReleasedDice!=n || !hud.LabCupVisible || hud.LabDone(7)!=0)
+                throw new InvalidOperationException("Expected individual release "+n);
+            if(n>1 && (!hud.LabDieClear(n-2) || hud.LabDieAge(n-2)>=.56f))
+                throw new InvalidOperationException("Expected previous die clear but still bouncing at release "+n);
+            while(hud.LabDieAge(n-1)<.14f) yield return "Drop "+n;
+            if(hud.LabReleasedDice!=n) throw new InvalidOperationException("Skipped die "+n);
+            ToyDashSmoke.Capture("dice-drop-"+n);
+        }
         while (hud.LabDone(7) == 0) yield return "Waiting for the light die";
         yield return "First incoming sheep";
         float sample = Time.time + .43f;
         while (Time.time < sample) yield return "Light die run";
         ToyDashSmoke.Capture("dice-enter");
-        float until = Time.time + 4.1f;
-        while (Time.time < until)
+        while(arena.LabDiceRunning(0,0))
         {
-            if(arena.LabDiceRunning(0,0) && hud.LabDiceCount!=5) throw new InvalidOperationException("Early incoming dice exit");
+            if(hud.LabDiceCount!=5) throw new InvalidOperationException("Early incoming dice exit");
             yield return "Incoming sheep";
         }
+        float until = Time.time + 1f;
+        while(Time.time<until)
+        {
+            if(hud.LabDiceCount!=5) throw new InvalidOperationException("Missing gain hold");
+            yield return "Hold gain";
+        }
+        ToyDashSmoke.Capture("dice-gain-hold");
+        while(hud.LabDiceCount>0) yield return "Gain fade";
         int gain = round.SheepCount - beforeDice;
-        if (gain != 750) throw new InvalidOperationException("Light die sheep count "+gain);
+        if (gain != 45) throw new InvalidOperationException("Light die sheep count "+gain);
         int beforeExit = round.SheepCount;
         if (!hud.ReceiveLiveGift("prey_dice",1,"Viewer",null))
             throw new InvalidOperationException("Dark die rejected");
@@ -500,15 +521,21 @@ internal static class SheepLabChecks
         sample=Time.time+.45f;
         while (Time.time<sample) yield return "Dark die run";
         ToyDashSmoke.Capture("dice-exit");
-        until=Time.time+3f;
-        while (Time.time<until)
+        while(arena.LabDiceRunning(1,0))
         {
-            if(arena.LabDiceRunning(1,0) && hud.LabDiceCount<5) throw new InvalidOperationException("Early outgoing dice exit");
+            if(hud.LabDiceCount!=5) throw new InvalidOperationException("Early outgoing dice exit");
             yield return "Outgoing sheep";
         }
-        if(hud.LabDiceCount!=0) throw new InvalidOperationException("Dice did not clear");
+        until=Time.time+1f;
+        while(Time.time<until)
+        {
+            if(hud.LabDiceCount!=5) throw new InvalidOperationException("Missing loss hold");
+            yield return "Hold loss";
+        }
+        ToyDashSmoke.Capture("dice-loss-hold");
+        while(hud.LabDiceCount>0) yield return "Loss fade";
         int loss=beforeExit-round.SheepCount;
-        if(loss!=180) throw new InvalidOperationException("Dark die sheep count "+loss);
+        if(loss!=40) throw new InvalidOperationException("Dark die sheep count "+loss);
         Debug.Log($"DICE RUN PASS +{gain} / -{loss}");
         Debug.Log("DICE MODEL PASS: twelve faces detected, matching top faces, and 11 results");
     }
@@ -562,11 +589,13 @@ internal static class SheepLabChecks
         Require(h.ReceiveLiveComment("CATCH"), "评论净化接收");
         yield return "评论净化";
         Require(r.Darkness == initialDarkness, "评论净化恰好一点");
+        r.LabSetSheep(1000);
         Require(h.ReceiveLiveGift("hunter_dice", 1, "Hunter Tester", null) &&
             h.ReceiveLiveGift("prey_dice", 10, "Prey Tester", null), "骰子单送和十连入队");
         while (h.LabDone(7) < 1 || h.LabDone(8) < 10) yield return "等待两批骰子逐份生效";
         Require(h.LabDone(7) == 1 && h.LabDone(8) == 10, "骰子实际结算一份与十份");
-        Require(r.Darkness - initialDarkness >= 300 && r.Darkness - initialDarkness <= 2940,
+        while (a.LabDiceRunning(0,0) || a.LabDiceRunning(0,1) || a.LabDiceRunning(1,0) || a.LabDiceRunning(1,1)) yield return "Dice settlement";
+        Require(1000 - r.SheepCount >= 155 && 1000 - r.SheepCount <= 430,
             "骰子点数在区间且使用固定方向");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重开泡泡回归";
@@ -629,7 +658,7 @@ internal static class SheepLabChecks
             "星星连送带入新局并直接上榜");
         h.ReceiveLiveGift("HunterDice",1,"A",null,"a",paid:true);
         var leaders = a.Gifts.OverallTopThree();
-        Require(leaders.Length == 1 && leaders[0].Contribution == 13,
+        Require(leaders.Length == 1 && leaders[0].Contribution == 33,
             "净化骰子和星星连送合并计入个人总额");
         h.LabRestart();
         while (a.WildCount < 10) yield return "等待礼物目标生成";

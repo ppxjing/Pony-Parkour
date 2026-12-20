@@ -15,18 +15,26 @@ namespace ToyDash
         RamMonument monument;
         RankRow patron;
         GameObject plaque;
+        Canvas plaqueCanvas;
+        readonly Vector3[] plaqueCorners=new Vector3[4];
+        Text giftInvitation;
+        Font invitationLocaleFont;
+        RawImage invitationCrown;
+        Image portraitRim;
 
         void BuildMonument()
         {
             monument=new GameObject("Fountain guardian").AddComponent<RamMonument>();
             monument.transform.SetParent(arena.Fountain,false);
             monument.Build();
+            arena.RegisterMonument(monument.gameObject);
             plaque=new GameObject("Gift leader",typeof(RectTransform),typeof(Canvas));
-            var canvas=plaque.GetComponent<Canvas>();
-            canvas.renderMode=RenderMode.WorldSpace;
+            plaqueCanvas=plaque.GetComponent<Canvas>();
+            plaqueCanvas.renderMode=RenderMode.WorldSpace;
             var root=(RectTransform)plaque.transform;
             root.SetParent(monument.transform,false);
-            root.localPosition=new Vector3(0,4.06f,-2.28f);
+            // The engraved field is 2.17 m forward of the plinth origin.
+            root.localPosition=new Vector3(0,RamMonument.PlaqueHeight,-2.20f);
             root.sizeDelta=new Vector2(800,240);
             root.localScale=Vector3.one*.0075f;
 
@@ -52,9 +60,12 @@ namespace ToyDash
                 return t;
             }
             Color gold=new Color32(255,219,113,255);
-            Element<Image>("Gilt",0,0,800,240,gold);
-            Element<Image>("Enamel",0,0,786,226,new Color32(7,35,51,255));
-            Element<Image>("Portrait rim",-274,0,198,198,gold);
+            invitationCrown=Element<RawImage>("Crown",-308,0,128,108,Color.white);
+            invitationCrown.texture=Resources.Load<Texture2D>("HunterHUD/RankCrown");
+            giftInvitation=Label("Invitation",69,0,590,100,gold);
+            giftInvitation.rectTransform.sizeDelta=new Vector2(590,190);
+            giftInvitation.horizontalOverflow=HorizontalWrapMode.Wrap;
+            portraitRim=Element<Image>("Portrait rim",-274,0,198,198,gold);
             patron=new RankRow {
                 Initial=Label("Monogram",-274,0,176,86,new Color32(12,53,70,255)),
                 Photo=Element<RawImage>("Portrait",-274,0,183,183,Color.white),
@@ -66,13 +77,59 @@ namespace ToyDash
             plaque.SetActive(false);
         }
 
+        bool PlaqueUnderCountdown(Camera cam)
+        {
+            if(!switchBanner || !switchBanner.gameObject.activeInHierarchy) return false;
+            var canvas=switchDigit.canvas;
+            if(!canvas) return false;
+            var root=canvas.rootCanvas;
+            Camera ui=root.renderMode==RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
+            ((RectTransform)plaque.transform).GetWorldCorners(plaqueCorners);
+            Vector2 min=Vector2.positiveInfinity, max=Vector2.negativeInfinity;
+            foreach(var corner in plaqueCorners)
+            {
+                var point=cam.WorldToScreenPoint(corner);
+                if(point.z<=0 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    switchBanner,point,ui,out var local)) return false;
+                min=Vector2.Min(min,local);
+                max=Vector2.Max(max,local);
+            }
+            return switchBanner.rect.Overlaps(Rect.MinMaxRect(min.x,min.y,max.x,max.y));
+        }
+
         void UpdateMonument(Camera cam)
         {
             if(!arena.ForestActive || !cam || !GameLanguage.Font) return;
             if(!monument) BuildMonument();
             monument.Orient(cam);
+            // Only suppress the world-space lettering while it overlaps the translucent HUD.
+            plaqueCanvas.enabled=!PlaqueUnderCountdown(cam);
             var viewer=arena.Gifts.Leader(2,0,out string id);
-            if(patron.Id==id && patron.Amount==(viewer?.Total??0)) return;
+            if(plaque.activeSelf && patron.Id==id && patron.Amount==(viewer?.Total??0)
+                && invitationLocaleFont==GameLanguage.Font) return;
+            // SwitchLanguage replaces Text.font before LateUpdate, so track our last translation separately.
+            if(invitationLocaleFont!=GameLanguage.Font)
+            {
+                invitationLocaleFont=GameLanguage.Font;
+                string invitation=GameLanguage.T("Send gifts to take the lead");
+                // The table has already reordered RTL glyphs. Keep the call to action on the first line.
+                if(GameLanguage.RightToLeft)
+                {
+                    int last=invitation.LastIndexOf(' ');
+                    int split=last>0 ? invitation.LastIndexOf(' ',last-1) : -1;
+                    if(split>0) invitation=invitation.Substring(split+1)+"\n"+invitation.Substring(0,split);
+                }
+                if(GameLanguage.Burmese)
+                {
+                    int split=invitation.IndexOf(' ');
+                    if(split>0) invitation=invitation.Remove(split,1).Insert(split,"\n");
+                }
+                giftInvitation.rectTransform.sizeDelta=new Vector2(590,
+                    GameLanguage.RightToLeft ? 158 : GameLanguage.Burmese ? 146 : 190);
+                giftInvitation.text=invitation;
+                GameLanguage.Fit(giftInvitation);
+                patron.Coins.font=GameLanguage.Font;
+            }
             if(viewer!=null && patron.Id!=id) monument.Celebrate();
             patron.Id=id;
             patron.Url=viewer?.Avatar;
@@ -80,7 +137,12 @@ namespace ToyDash
             patron.Photo.texture=null;
             patron.Photo.enabled=false;
             patron.Initial.enabled=true;
-            plaque.SetActive(viewer!=null);
+            plaque.SetActive(true);
+            invitationCrown.enabled=giftInvitation.enabled=viewer==null;
+            portraitRim.enabled=viewer!=null;
+            patron.Initial.gameObject.SetActive(viewer!=null);
+            patron.Name.gameObject.SetActive(viewer!=null);
+            patron.Coins.gameObject.SetActive(viewer!=null);
             if(viewer!=null)
             {
                 string display=viewer.Name.Replace('\n',' ').Replace('\r',' ');

@@ -24,7 +24,6 @@ namespace ToyDash
             }
         }
         private int previousLikes = -1;
-        private readonly RawImage[] commentStars = new RawImage[SheepArena.MaxCommentStreak];
         private readonly Texture2D[] stickers = new Texture2D[47];
 
         [System.Serializable]
@@ -239,7 +238,7 @@ namespace ToyDash
         {
             if (dryerReceipt == null) return;
             var root = dryerReceipt.root;
-            if (dryerNotice == null || !arena || !arena.TryGetDryerHud(out var center, out bool vertical, out float remaining))
+            if (dryerNotice == null || !arena || !arena.TryGetDryerHud(out float remaining))
             {
                 root.gameObject.SetActive(false);
                 return;
@@ -256,22 +255,8 @@ namespace ToyDash
                 dryerReceipt.seconds.text = seconds + "s";
             }
             var size = ((RectTransform)root.parent).rect.size;
-            float unit = Mathf.Min(size.y, size.x * .684f);
-            Vector2 pos = Vector2.Scale(center, size);
-            // Stay on the inside of the grip, clear of both ranking columns.
-            if (vertical)
-            {
-                pos.x -= unit * .12f + 146;
-                pos.y += unit * (center.y <= .5f ? .065f : size.y > size.x ? -.155f : -.065f);
-            }
-            else
-            {
-                pos.x += center.x < .5f ? 158 : -128;
-                pos.y -= unit * .16f;
-            }
-            if (size.x > size.y) pos = new Vector2(size.x*.5f, size.y*.25f);
-            root.anchoredPosition = new Vector2(Mathf.Clamp(pos.x, 176, size.x - 146),
-                Mathf.Clamp(pos.y, 34, size.y - 34));
+            // Keep the center clear for the flattened flock and the finishing strike.
+            root.anchoredPosition = new Vector2(size.x*.5f, Mathf.Max(42f,size.y*.09f));
             root.gameObject.SetActive(true);
         }
 
@@ -394,7 +379,9 @@ namespace ToyDash
             if (card.nextEffect) card.nextEffect.gameObject.SetActive(false);
             card.nextTarget = 0;
             var icon = slot switch {3=>16,4=>20,_=>26};
-            card.icon.texture = Resources.Load<Texture2D>("HunterHUD/g"+slot) ?? StickerTexture(icon);
+            card.icon.texture = slot == ToyGiftQueue.VacuumSlot
+                ? Resources.Load<Texture2D>("RoundResults/Happy_sheep")
+                : Resources.Load<Texture2D>("HunterHUD/g"+slot) ?? StickerTexture(icon);
             var sender = card.sender;
             sender.text = FullAudienceName(viewer);
             SetViewerFont(sender, sender.text, card.senderFont);
@@ -498,24 +485,8 @@ namespace ToyDash
             rect.anchoredPosition = new Vector2(left + rect.rect.width * scale * .5f, y);
         }
 
-        private void RefreshCommentStars(int streak, float pulse)
-        {
-            if (streak == 0 && !commentStars[0].enabled) return;
-            float pop = .4f * Mathf.Sin(pulse * Mathf.PI);
-            for (int i = 0; i < commentStars.Length; i++)
-            {
-                var star = commentStars[i];
-                star.enabled = streak > 0;
-                if (!star.enabled) continue;
-                bool lit = i < streak;
-                star.color = lit ? new Color32(255, 222, 73, 255) : new Color32(87, 109, 112, 255);
-                star.rectTransform.localScale = Vector3.one * (lit ? 1 + pop : .8f);
-            }
-        }
-
         private void RefreshHunterBoard(SheepRound round)
         {
-            RefreshCommentStars(arena ? arena.CommentStreak : 0, arena ? arena.CommentPulse : 0f);
             if(previousLikes!=likeRemainder)
             {
                 previousLikes = likeRemainder;
@@ -550,14 +521,27 @@ namespace ToyDash
             var root = discoReceipt.root;
             bool visible = head.z > 0 && head.x >= 0 && head.x <= 1 && head.y >= 0 && head.y < 1;
             root.gameObject.SetActive(visible);
-            if (!visible) return;
             var size = ((RectTransform)root.parent).rect.size;
+            bool wide = size.x >= 1.5f * size.y;
+            // The countdown is centered in its own dock. Flank the ball during the show.
+            if (phaseReminder)
+            {
+                var timer = phaseReminder.rectTransform;
+                var position = timer.anchoredPosition;
+                position.x = visible && wide ? -.36f * size.y : 0;
+                timer.anchoredPosition = position;
+            }
+            if (!visible) return;
             float scale = Mathf.Min(.85f, size.x / 440f);
             root.localScale = Vector3.one * scale;
             float x = Mathf.Clamp(head.x * size.x, 215 * scale, size.x - 180 * scale);
             float y = Mathf.Min(head.y * size.y + 5, size.y - 70 * scale);
-            // Leave room under the scoreboard at the top of a jump.
-            if (size.x >= size.y) y = Mathf.Min(y, size.y * .71f);
+            if (wide)
+            {
+                x = size.x * .5f + size.y * .15f + 215 * scale;
+                y = size.y * .82f;
+            }
+            else if (size.x >= size.y) y = Mathf.Min(y, size.y * .71f);
             // In portrait the score and the race bar sit below the top of the viewport.
             if (size.y > size.x && score)
             {
@@ -703,14 +687,6 @@ namespace ToyDash
 
         private RectTransform BuildReceiptDocks(HunterHudView v)
         {
-            var glint = Resources.Load<Texture2D>("HunterHUD/StarMask");
-            for (int i = 0; i < commentStars.Length; i++)
-            {
-                var star = commentStars[i] = Artwork(v.commentCommand.transform.parent, glint, "Comment streak");
-                Place(star.rectTransform, (i - 2) * 36, 51, 28, 28);
-                star.gameObject.AddComponent<Outline>().effectColor = BoardInk;
-                star.enabled = false;
-            }
             likes=v.likes;
             likePanel=v.likePanel;
             likeFill=v.likeFill;

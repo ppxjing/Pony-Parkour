@@ -34,6 +34,9 @@ namespace ToyDash
         bool zoomed;
         bool addedDepth;
         private float flipAge = 2f;
+        private bool skyActive;
+        private float skyKick;
+        private int waveSequence = -1;
 
         private void OnPreCull()
         {
@@ -42,7 +45,10 @@ namespace ToyDash
             if (material)
             {
                 material.SetFloat("_DeepSea", sea);
-                if (sea > 0 || flipAge < 1.55f)
+                float forestNight = arena && arena.ForestActive && !arena.DiscoPlaying
+                    ? Mathf.SmoothStep(0, 1, blend) * (1 - sea) : 0f;
+                material.SetFloat("_ForestNight", forestNight);
+                if (sea > 0 || flipAge < 1.55f || forestNight > 0 || skyActive)
                 {
                     addedDepth = (lens.depthTextureMode & DepthTextureMode.Depth) == 0;
                     lens.depthTextureMode |= DepthTextureMode.Depth;
@@ -53,8 +59,8 @@ namespace ToyDash
             }
             float pulse = MirrorPulse();
             if (material) material.SetFloat("_Mirror", pulse * .52f);
-            float kick = .075f * Mathf.SmoothStep(1,0,flipAge/.34f);
-            if (kick <= 0 || zoomed) return;
+            float kick = skyKick + .075f * Mathf.SmoothStep(1,0,flipAge/.34f);
+            if (Mathf.Abs(kick) < .0001f || zoomed) return;
             originalFov = lens.fieldOfView;
             lens.fieldOfView = originalFov * (1f - kick);
             zoomed = true;
@@ -123,32 +129,27 @@ namespace ToyDash
             var properties = new MaterialPropertyBlock();
             if (arena.ForestActive)
             {
-                // Reuse the glowing eyes in the tree line, outside the playable fence.
-                var bounds = arena.PastureBounds;
-                var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-                if (!cube) return;
-                properties.SetVector("_Center", cube.bounds.center);
-                properties.SetVector("_Size", cube.bounds.size);
-                for (int i = 0; i < 8; i++)
+                var quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                if (!quad) return;
+                // One anchor per spruce, independent of the currently visible LOD.
+                foreach (var group in FindObjectsByType<LODGroup>(FindObjectsSortMode.None))
                 {
-                    var turn = Quaternion.Euler(0, 90 * (i / 2), 0);
-                    var face = new GameObject("Forest eyes");
-                    face.transform.SetParent(arena.transform, false);
-                    face.transform.SetPositionAndRotation(bounds.center + turn * new Vector3(
-                        (i % 2 == 0 ? -.48f : .32f) * bounds.extents.x,
-                        1.8f + (i % 3) * .25f, bounds.extents.z + .65f), turn);
-                    var shore = arena.IslandShore;
-                    if (shore && shore.childCount > 0)
-                    {
-                        var bank = shore.GetChild(i * shore.childCount / 8);
-                        face.transform.SetPositionAndRotation(bank.position + Vector3.down * 17.3f,
-                            Quaternion.LookRotation(Vector3.Cross(bank.forward, Vector3.up)));
-                    }
-                    face.transform.localScale = new Vector3(2.1f, 2f, .1f);
-                    face.AddComponent<MeshFilter>().sharedMesh = cube;
+                    if (group.gameObject.scene != arena.gameObject.scene ||
+                        !group.name.StartsWith("P_tdFF_spruce_", System.StringComparison.OrdinalIgnoreCase)) continue;
+                    var tree = group.transform;
+                    var pos = tree.position;
+                    float seed = Mathf.Repeat(pos.x * .371f + pos.z * .713f, 1f);
+                    if (seed > .38f) continue;
+                    var face = new GameObject("Forest eyes") { layer = tree.gameObject.layer };
+                    face.transform.SetParent(tree, false);
+                    face.transform.localPosition = Vector3.up * (group.size * (.31f + seed * .38f));
+                    face.transform.localScale = Vector3.one * (group.size * .46f);
+                    face.AddComponent<MeshFilter>().sharedMesh = quad;
                     var glow = face.AddComponent<MeshRenderer>();
                     glow.sharedMaterial = faceMaterial;
                     glow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    glow.receiveShadows = false;
+                    properties.SetFloat("_Tree", 1f + seed);
                     glow.SetPropertyBlock(properties);
                     face.SetActive(false);
                     faces.Add(face);
@@ -196,18 +197,33 @@ namespace ToyDash
             if (!arena) return;
             if (material) material.SetFloat("_Vacuum",0);
             if (material) material.SetVector("_Storm",arena.StormLight);
-            if (sky) sky.SetVector("_Storm",arena.StormLight);
+            if (sky)
+            {
+                sky.SetVector("_Storm",arena.StormLight);
+                sky.SetFloat("_Forest", arena.ForestActive && !arena.DiscoPlaying ? 1f : 0f);
+            }
             var round = arena.IntroRound ?? arena.Round;
             bool playing = round.Status != RoundStatus.Setup;
             float side = round.Side == Polarity.Chase ? 1 : 0;
-            float target = !playing ? 0 : arena.DiscoPlaying ? 1 : round.NightProgress;
+            float target = playing ? round.NightProgress : 0;
             flipAge = playing && arena.isActiveAndEnabled && !arena.DiscoPlaying
                 && !arena.RocketViewActive ? arena.WorldFlipAge : 2f;
             if (material)
             {
                 material.SetVector("_WorldFlip", new Vector4(flipAge, side, 0, 0));
-                material.SetVector("_Renewal", new Vector4(round.RenewalAge / SheepRound.RenewalDuration,
-                    round.RenewalSide == Polarity.Chase ? 1 : 0, 0, 0));
+                skyActive = (round.RenewalAge < SheepRound.RenewalDuration || round.FlockGiftAge < 1.22f) &&
+                    (round.Status == RoundStatus.Playing || round.Status == RoundStatus.Paused);
+                float hit = skyActive ? Mathf.Clamp01(round.RenewalAge / .46f) : 0;
+                skyKick = arena.RocketViewActive || arena.DiscoPlaying ? 0 :
+                    Mathf.Sin(hit * Mathf.PI) * (round.RenewalSide == Polarity.Chase ? .032f : -.038f);
+                if (skyActive && waveSequence != round.FlockGiftSequence)
+                {
+                    waveSequence = round.FlockGiftSequence;
+                    var waveOrigin = arena.PlayerMotor ? arena.PlayerMotor.FootPosition : arena.transform.position;
+                    material.SetVector("_WaveOrigin", new Vector4(waveOrigin.x, waveOrigin.y, waveOrigin.z, 1));
+                }
+                material.SetVector("_Renewal", new Vector4(skyActive ? round.RenewalAge / SheepRound.RenewalDuration : 1,
+                    round.RenewalSide == Polarity.Chase ? 1 : 0, skyActive ? round.FlockGiftAge : 2, skyActive ? 1 : 0));
             }
             float next = started && (flipAge >= 1.55f || round.SwitchRemaining > 0)
                 ? Mathf.MoveTowards(blend, target, Time.deltaTime / .65f) : target;
@@ -215,23 +231,20 @@ namespace ToyDash
             float night = Mathf.SmoothStep(0, 1, next);
             // Restore the camera sky even if the role hasn't changed since a material reset.
             if (sky && background && background.material != sky) background.material = sky;
-            if (next == blend && (!sky || Mathf.Approximately(sky.GetFloat("_Night"), SkyBlend(night)))) return;
+            if (next == blend && (!sky || Mathf.Approximately(sky.GetFloat("_Night"), night))) return;
             blend = next;
             Apply(night);
         }
 
-        // Twilight affects lighting only. Leave the eyes and gameplay at full strength.
-        private float SkyBlend(float night) => arena && arena.ForestActive ? night * .54f : night;
-
         private void Apply(float night)
         {
-            float light = SkyBlend(night);
-            if (sky) sky.SetFloat("_Night", light);
+            if (sky) sky.SetFloat("_Night", night);
             if (faceMaterial) faceMaterial.SetFloat("_Night", night);
             foreach (var face in faces)
                 if (face && face.activeSelf != (night > 0)) face.SetActive(night > 0);
-            if (material) material.SetFloat("_Night", light);
-            if (sun) sun.color = Color.Lerp(originalSun, new Color(.69f,.43f,1f), light);
+            if (material) material.SetFloat("_Night", night);
+            if (sun) sun.color = Color.Lerp(originalSun, arena.ForestActive
+                ? new Color(.45f,.57f,.76f) : new Color(.69f,.43f,1f), night);
         }
 
         internal void SetDelivery(float amount)

@@ -32,8 +32,8 @@ namespace ToyDash
         readonly List<Sheep> clawLocks = new();
         readonly Dictionary<NavMeshAgent,float> clawAcceleration = new();
         const int NormalClawCap = 250;
-        const int ClawMinimum = ToyGiftQueue.ClawPrice - ToyGiftQueue.SkillSpread;
-        const int ClawMaximum = ToyGiftQueue.ClawPrice + ToyGiftQueue.SkillSpread;
+        const int ClawMinimum = 400, ClawMaximum = 600;
+        int clawRoundTarget;
         int pendingClawSheep;
         int credits, clawTotal, clawCombo, clawGain;
         bool usingClaw, closed, oldProjection;
@@ -115,6 +115,7 @@ namespace ToyDash
             {
                 LiveMetrics.Current?.Started(ToyGiftQueue.ClawSlot);
                 clawSeconds=PlaySeconds;
+                RollClawTarget();
                 clawGain=clawTotal=clawBest=clawStreak=0;
                 goldenSpent=false;
             }
@@ -310,11 +311,19 @@ namespace ToyDash
             foreach(var sheep in clawLocks) cabinet.Highlight(sheep.Model,view.transform.rotation);
         }
 
-        // Aim sets the size of the golden grab. Each captured animal still awards exactly one.
+        void RollClawTarget()
+        {
+            // Draw once per play, skipping the previous total without rerolling.
+            int previous=clawRoundTarget;
+            int roll=Random.Range(ClawMinimum,previous==0 ? ClawMaximum+1 : ClawMaximum);
+            clawRoundTarget=previous!=0 && roll>=previous ? roll+1 : roll;
+        }
+
+        // The golden grab completes the round after all normal catches.
         int ClawTarget(int total,int locked,bool gold,int room)
         {
             int target=gold
-                ? ClawMinimum + total/5 + locked - total
+                ? clawRoundTarget - total
                 : Mathf.Min(locked,NormalClawCap-total);
             return Mathf.Clamp(target,0,Mathf.Min(room,ClawMaximum-total));
         }
@@ -350,6 +359,10 @@ namespace ToyDash
             clawPrizes.Add(prize);
             clawAcceleration.Remove(sheep.Agent);
             RemoveGiftSheep(sheep);
+            // The detached prize no longer carries a viewer skin or a Prey role.
+            ApplySheepAppearance(sheep, friendly: false, dark: false);
+            if (sheep.Model) sheep.Model.SetPropertyBlock(null);
+            if (sheep.Horns) sheep.Horns.enabled = false;
             Round.ApplyGiftSheep(1);
             clawTotal++;
             clawGain++;

@@ -18,7 +18,6 @@ namespace ToyDash
         readonly float[] gaps = new float[8];
         AudioSource rain, pack, drums, beat, howl, thunder;
         AudioSource[] stormSources;
-        const float HowlInterval = 8f;
         float howlWait;
         bool nightHowling, howlPaused;
 
@@ -42,8 +41,8 @@ namespace ToyDash
             howl.volume = HunterSettings.Effects * .47f;
             howlWait = nightHowling ? howlWait - Time.deltaTime : 0;
             nightHowling = true;
-            if (howlWait > .0001f) return;
-            howlWait += HowlInterval;
+            if (howlWait > 0f) return;
+            howlWait = RangeSeconds(18f, 30f);
             if (howl.clip) howl.Play();
         }
 

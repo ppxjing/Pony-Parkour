@@ -174,7 +174,11 @@ namespace ToyDash
         [SerializeField, Range(30f,110f)] private float baseFov = 70f;
         private float BaseFov => baseFov;
         private GiftAudioMix feedbackAudio;
-        internal void ApplyAudioSettings() => feedbackAudio?.ApplySettings();
+        internal void ApplyAudioSettings()
+        {
+            feedbackAudio?.ApplySettings();
+            if (dryerSound) dryerSound.volume = HunterOrPrey.HunterSettings.Effects;
+        }
         internal event System.Action<int, int> GiftStarted;
         internal void GiftCue(int slot) => feedbackAudio.Cue(slot, DiscoPlaying);
         private AudioClip catchSound, hitSound, biteSound;
@@ -237,7 +241,6 @@ namespace ToyDash
             SealFloorGaps();
             if (orbit && arenaFloor) orbit.ConfigureRoomSightline(arenaFloor, forestGrove);
 
-            PreloadVacuumAssets();
             // Sprint trail: colourful glow from the feet instead of behind the waist.
             player.SprintEffectOffset = new Vector3(0f, .06f, -.15f);
 
@@ -411,6 +414,7 @@ namespace ToyDash
 
         private void LateUpdate()
         {
+            if (Round.Status != RoundStatus.Paused && Time.deltaTime > 0) RestoreBallBonk();
             RestoreCreator();
             TickArena();
             TickNightHowl();
@@ -420,8 +424,12 @@ namespace ToyDash
                 EndStorm();
             UpdateRollingFlock();
             TickCreator();
+            // Creator can reposition both the camera and the flock this frame.
+            FrameDryer();
             SyncWolves();
+            DrawBonkOutline();
             PositionLikeChest();
+            ShowBallBonk();
         }
 
         private void TickArena()
@@ -431,7 +439,8 @@ namespace ToyDash
             // Zero delta time alone would still allow spawning, contacts and gift emissions.
             if (SheepHud.GiftPanelOpen) { feedbackAudio.Tick(true,false,0); PauseVacuumAudio(true); PauseDisco(true); return; }
 #endif
-            feedbackAudio.Tick(Round.Status == RoundStatus.Paused, DiscoPlaying, Time.unscaledDeltaTime);
+            feedbackAudio.Tick(Round.Status == RoundStatus.Paused, DiscoPlaying, Time.unscaledDeltaTime,
+                dryerSound && dryerSound.isPlaying && dryerSound.volume > 0);
             if (roomMusic)
             {
                 if (Round.Status == RoundStatus.Playing)
@@ -456,6 +465,8 @@ namespace ToyDash
             if (toySeated && (autoEnterClaw || disco || dryerModel || TryGetBlasterState(out _, out _)))
                 LeaveToyStation();
             TickSpringShoes();
+            TickTrail(Time.deltaTime);
+            TickGain(Time.deltaTime);
             if (!dryerModel && !usingClaw) TickVacuum();
             TickParcels();
             if (!dryerModel) TickClaw();
@@ -521,6 +532,7 @@ namespace ToyDash
                     TrySpawnSheep(player.FootPosition, ViewForward(), (spawnSector++ % 4) * 90f, true);
 
             TickCommentDrops();
+            FocusComment(commentDrops.Exists(d => d.Bonk) && CanBonk);
             TickHairDryer(Time.deltaTime);
 
             bool trainRunning = spectacle.Exists(g => g.Slot == 17);
@@ -580,13 +592,17 @@ namespace ToyDash
                 Sheep sheep = flock[i];
                 bool wolf = chasing && !sheep.NightWhite;
                 bool canCatch = catchPhase || (sheep.NightWhite && !disco);
-                if (sheep.RestingOutside && !sheep.ParcelFrozen) continue;
+                if (sheep.RestingOutside && !sheep.ParcelFrozen)
+                {
+                    if (TryVacuum(sheep,sheep.Agent.transform.position)) i--;
+                    continue;
+                }
                 if (sheep.SkyHop)
                 {
                     sheep.Visual.localPosition = Vector3.zero;
                     sheep.SkyHop = false;
                 }
-                bool held = frozen || (creatorActive && creatorLift.Contains(sheep));
+                bool held = frozen || (creatorActive && creatorGroup.Contains(sheep));
                 SetParcelFrozen(sheep, held);
                 if (held)
                 {
@@ -661,13 +677,18 @@ namespace ToyDash
                         sheep.WolfImpact = .36f;
                         Vector3 toward = Vector3.ProjectOnPlane(feet - sheepPosition, Vector3.up);
                         if (toward.sqrMagnitude > .001f) sheep.Visual.forward = toward.normalized;
-                        // Forest wolves never interrupt steering or lock out the rest of their wave.
-                        if (!ForestActive && !player.Swimming && TryFlockEscape(feet, capsuleHeight, capsuleRadius,
+                        if (beforeHit == 0)
+                        {
+                            var away = toward.sqrMagnitude > .001f ? toward.normalized : -player.transform.forward;
+                            player.TryReceiveSheepImpact(away * 8f + Vector3.up * 8f, .3f, .8f);
+                        }
+                        else if (!ForestActive && !player.Swimming && TryFlockEscape(feet, capsuleHeight, capsuleRadius,
                             toward.sqrMagnitude > .001f ? toward.normalized : Vector3.forward, out var escape))
                             player.TryReceiveSheepImpact(escape, .25f, .8f);
                         LastDamage = beforeHit - Round.SheepCount;
                         recentHits = Mathf.Min(4, recentHits + 1.35f);
                         ShowWolfBite(sheepPosition);
+                        sheep.StoleSheep = LastDamage > 0;
                         sheep.RecoverUntil = actionTime + WolfReturnSeconds;
                         sheep.CloseAttacker = sheep.Pursuing = sheep.SkyMoving = sheep.SkyCharger = false;
                         nextAttackSelection = 0;
@@ -695,6 +716,17 @@ namespace ToyDash
                 }
                 if (flockFlight > 0 && driftingFlock.ContainsKey(sheep))
                 {
+                    sheep.PreviousPosition = sheepPosition;
+                    continue;
+                }
+                // Drive the burst directly on the NavMesh, avoiding hundreds of simultaneous path requests.
+                if (!creatorActive && actionTime < sheep.CreatorRunUntil && !follows && !fleeTrain &&
+                    !vacuumRoot && !toySeated && sheep.Agent.isOnNavMesh && !sheep.Agent.isOnOffMeshLink &&
+                    sheep.JumpDuration <= 0 && !sheep.Agent.isStopped)
+                {
+                    sheep.Agent.velocity = sheep.CreatorRun * SheepRunSpeed;
+                    sheep.NextPathUpdate = Time.time;
+                    AnimateSheep(sheep, wolf, feet);
                     sheep.PreviousPosition = sheepPosition;
                     continue;
                 }
@@ -850,7 +882,7 @@ namespace ToyDash
             for (int i = 0; i < count; i++)
             {
                 Sheep sheep = flock[i];
-                spacingActive[i] = !sheep.RestingOutside && sheep.Trap == null && sheep.JumpDuration <= 0f && sheep.Agent.isOnNavMesh && !sheep.Agent.isOnOffMeshLink;
+                spacingActive[i] = !sheep.ParcelFrozen && !sheep.RestingOutside && sheep.Trap == null && sheep.JumpDuration <= 0f && sheep.Agent.isOnNavMesh && !sheep.Agent.isOnOffMeshLink;
                 spacingPositions[i] = sheep.Agent.transform.position;
                 spacingOffsets[i] = Vector3.zero;
             }
@@ -966,7 +998,8 @@ namespace ToyDash
             public Vector3 Ground;
             public float Age;
             public Collider[] Colliders;
-            public int Bonk, Side;
+            public bool Bonk, KeepWolf;
+            public int Side;
             public Vector3 Launch;
         }
         private readonly List<CommentDrop> commentDrops = new();
@@ -975,7 +1008,7 @@ namespace ToyDash
         {
             if (Round.Status != RoundStatus.Playing || count < 1) return false;
             queuedAnimals += count;
-            CountCommentBonk(count);
+            pendingBonk = true;
             return true;
         }
 
@@ -1037,10 +1070,18 @@ namespace ToyDash
                 var animal = drop.Animal;
                 var agent = animal.Agent;
                 drop.Age += Time.deltaTime;
-                float t = Mathf.Clamp01((drop.Age - (drop.Bonk > 0 ? BonkRelease : 0f)) / .56f);
+                float t = Mathf.Clamp01((drop.Age - (drop.Bonk ? BonkRelease : 0f)) / .56f);
                 float y = drop.Height * (1f - t*t);
-                // Finish the gag even if the camera turns. Only retry the landing, never the hit.
-                if ((drop.Bonk == 0 || t >= 1f) && !SafeDrop(drop.Ground, y))
+                // A wolf already in flight keeps its identity even if the camera turns.
+                if (drop.KeepWolf && t >= 1f)
+                {
+                    var route = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+                    if (!NavMesh.SamplePosition(drop.Ground, out var landing, 1.5f, route) &&
+                        !NavMesh.SamplePosition(player.FootPosition, out landing, 3f, route))
+                        continue;
+                    drop.Ground = landing.position;
+                }
+                if (!drop.KeepWolf && (!drop.Bonk || t >= 1f) && !SafeDrop(drop.Ground, y))
                 {
                     Destroy(agent.gameObject);
                     commentDrops.RemoveAt(i);
@@ -1049,14 +1090,19 @@ namespace ToyDash
                 }
                 animal.ApplyRoleScale(preyScaleWeight, 0f);
                 UpdatePreyHorns(animal);
-                if (drop.Bonk > 0) PoseCommentDrop(drop, t);
+                if (drop.Bonk) PoseCommentDrop(drop, t);
                 else agent.transform.position = drop.Ground + Vector3.up * y;
-                if (t < 1f && (drop.Bonk == 0 || t > 0 || drop.Age < BonkHit) &&
+                if (t < 1f && (!drop.Bonk || t > 0 || drop.Age < BonkHit) &&
                     Mathf.FloorToInt(drop.Age * 20f) != Mathf.FloorToInt((drop.Age - Time.deltaTime) * 20f))
                     CommentSparkles(agent.transform.position, false);
                 if (t < 1f) continue;
-                commentDrops.RemoveAt(i);
                 agent.enabled = true;
+                if (!agent.isOnNavMesh && drop.KeepWolf)
+                {
+                    agent.enabled = false;
+                    continue;
+                }
+                commentDrops.RemoveAt(i);
                 if (!agent.isOnNavMesh)
                 {
                     Destroy(agent.gameObject);
@@ -1064,13 +1110,18 @@ namespace ToyDash
                     continue;
                 }
                 foreach (var c in drop.Colliders) if (c) c.enabled = true;
+                if (drop.Bonk && animal.Model) animal.Model.SetPropertyBlock(null);
                 if (Round.Side == Polarity.Chase) Round.AddCommentWolf();
                 flock.Add(animal);
                 CommentSparkles(drop.Ground, true);
             }
             if (queuedAnimals == 0 || commentDrops.Count >= 8) return;
-            bool bonk = pendingBonk && actionTime >= nextBonk && CanBonk;
-            if (pendingBonk && !bonk && queuedAnimals == 1 && CanBonk) return;
+            bool bonk = pendingBonk && CanBonk;
+            if (bonk && actionTime < nextBonk)
+            {
+                if (queuedAnimals == 1) return;
+                bonk = false;
+            }
             var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
             for (int attempt = 0; attempt < 24; attempt++)
             {
@@ -1094,6 +1145,7 @@ namespace ToyDash
                 foreach (var c in colliders) c.enabled = false;
                 agent.transform.position = ground + Vector3.up * height;
                 var drop = new CommentDrop { Animal = animal, Ground = ground, Height = height, Colliders = colliders };
+                drop.KeepWolf = Round.Side == Polarity.Chase;
                 if (bonk) BeginCommentBonk(drop);
                 commentDrops.Add(drop);
                 queuedAnimals--;
@@ -1740,7 +1792,7 @@ namespace ToyDash
 
             if (chasing && actionTime < sheep.RecoverUntil && !creatorActive)
             {
-                if (IsCarrying(sheep))
+                if (IsRetreating(sheep))
                 {
                     if (!agent.hasPath && !agent.pathPending && (position-feet).sqrMagnitude < 16)
                         RetreatWithSheep(sheep,feet);
@@ -1758,7 +1810,7 @@ namespace ToyDash
                     sheep.Roaming = sheep.WasFleeing = sheep.Teasing = false;
                     agent.autoBraking = true;
                     agent.stoppingDistance = .05f;
-                    agent.speed = player.SprintSpeed * 1.65f * ActionGiftSpeed(sheep);
+                    agent.speed = Mathf.Min(player.ArenaRunSpeed, player.SprintSpeed * 1.65f * ActionGiftSpeed(sheep));
                     if ((!agent.hasPath && !agent.pathPending) || (agent.destination-landing.position).sqrMagnitude > .04f)
                     {
                         // The short charge must not sit behind the whole flock's queued routes.
@@ -1803,20 +1855,21 @@ namespace ToyDash
             if (chasing)
             {
                 baseSpeed = SheepSpeed;
-                // Close the gap on long runs, then ease off within dodging distance.
+                // Ease off within dodging distance.
                 if (sheep != king && preyClonePositions.Count == 0)
                 {
                     float gap = Vector3.ProjectOnPlane(position - feet, Vector3.up).magnitude;
                     float catchUp = Mathf.InverseLerp(3f, 9f, gap);
                     // Match actual island movement, including the travel multiplier, even from a standstill.
-                    baseSpeed = player.SprintSpeed * player.ArenaTravelMultiplier * Mathf.Lerp(.98f, 1.12f, catchUp);
+                    baseSpeed = player.ArenaRunSpeed * Mathf.Lerp(.98f, 1f, catchUp);
                 }
                 if (Round.Enraged) baseSpeed *= 1.1f;
             }
             var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
             if (chasing && sheep != king && sheep.CloseAttacker && preyClonePositions.Count == 0)
                 DirectFront(sheep, position, feet, filter, ref baseSpeed, ref target);
-            agent.speed = baseSpeed * ActionGiftSpeed(sheep) * (sheep.Boosted && !following ? .65f : 1f);
+            float speed = baseSpeed * ActionGiftSpeed(sheep) * (sheep.Boosted && !following ? .65f : 1f);
+            agent.speed = chasing ? Mathf.Min(speed, player.ArenaRunSpeed) : speed;
             agent.autoBraking = !chasing;
             agent.stoppingDistance = following ? .78f + leaderPadding + FollowerPadding(sheep) : .05f;
 
@@ -2489,7 +2542,7 @@ namespace ToyDash
         {
             feedbackAudio = new GiftAudioMix(gameObject);
             catchSound = MakeContactSound("Sheep caught", 520f, 900f, .14f);
-            biteSound = MakeBiteSound();
+            biteSound = Resources.Load<AudioClip>("ToyDash/WolfBite");
             hitSound = MakeContactSound("Player hit", 760f, 210f, .32f);
             var effects = new GameObject("Contact burst");
             effects.transform.SetParent(transform, false);
@@ -2513,27 +2566,6 @@ namespace ToyDash
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
                 new Keyframe(0, .35f), new Keyframe(.16f, 1), new Keyframe(.52f, .83f), new Keyframe(1, 0)));
-        }
-
-        private static AudioClip MakeBiteSound()
-        {
-            const int rate = 22050;
-            var samples = new float[rate / 4];
-            var random = new System.Random(73);
-            float low = 0f;
-            for (int i = 0; i < samples.Length; i++)
-            {
-                float t = i / (float)rate;
-                float noise = (float)random.NextDouble() * 2f - 1f;
-                low += .32f * (noise - low);
-                float thud = Mathf.Sin(2f * Mathf.PI * (86f * t + 1.65f * (1f - Mathf.Exp(-75f * t))));
-                float impact = .68f * thud * Mathf.Exp(-24f * t) + .65f * low * Mathf.Exp(-32f * t)
-                    + .35f * noise * Mathf.Exp(-105f * t);
-                samples[i] = Mathf.Clamp(impact, -.98f, .98f) * Mathf.Min(1f, t * 1500f);
-            }
-            var clip = AudioClip.Create("Wolf bite impact", samples.Length, 1, rate, false);
-            clip.SetData(samples, 0);
-            return clip;
         }
 
         private static AudioClip MakeContactSound(string clipName, float startHz, float endHz, float seconds)
@@ -2687,6 +2719,9 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            DisposeSahur();
+            ReleaseBonkOutline();
+            if (bonkInk) Destroy(bonkInk);
             if (diceCoat) DisposeCourierObject(diceCoat);
             ClearBananaPortraits();
             if (shellMesh) Destroy(shellMesh);
@@ -2718,7 +2753,7 @@ namespace ToyDash
             if (orbit) orbit.MagnetFocus = 0f;
             Destroy(rainbowBands);
             StopDisco();
-            if (vacuumRoot && player) ResetVacuum();
+            if (vacuumRoot || trailRoot || gainBadge) ResetVacuum();
             foreach (var sheep in namedSheep)
                 if (sheep.Portrait) Destroy(sheep.Portrait);
             if (bubbleRibbon) Destroy(bubbleRibbon);
@@ -2776,7 +2811,6 @@ namespace ToyDash
             Destroy(chaseModelMaterial);
             Destroy(catchSound);
             Destroy(hitSound);
-            Destroy(biteSound);
             Destroy(commentBoing);
             if (contactFlash) Destroy(contactFlash.gameObject);
             if (catchRing) Destroy(catchRing);

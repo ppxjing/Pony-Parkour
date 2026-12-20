@@ -9,6 +9,7 @@ namespace ToyDash
         {
             public MeshRenderer Wolf;
             public Transform StolenSheep;
+            public bool StoleSheep;
             public Vector3 WolfPosition;
             public float WolfTime, WolfImpact, WolfIdleTime, WolfRunWeight;
         }
@@ -99,7 +100,7 @@ namespace ToyDash
             return new Vector4(frame, frame, 1f, bite);
         }
 
-        bool IsCarrying(Sheep s) => s.RecoverUntil - actionTime > WolfReturnSeconds - CarrySeconds;
+        bool IsRetreating(Sheep s) => s.RecoverUntil - actionTime > WolfReturnSeconds - CarrySeconds;
 
         void RetreatWithSheep(Sheep s, Vector3 feet)
         {
@@ -125,7 +126,7 @@ namespace ToyDash
                 if (best>7) break;
             }
             s.Roaming=false;
-            agent.speed=player.SprintSpeed*player.ArenaTravelMultiplier;
+            agent.speed=player.ArenaRunSpeed;
             agent.autoBraking=true;
             agent.stoppingDistance=.15f;
             if (best>.2f) agent.SetDestination(goal);
@@ -137,7 +138,7 @@ namespace ToyDash
             bool wolfPhase = IntroRound != null ? angry : Round.Side == Polarity.Chase;
             foreach (var s in flock) SyncWolf(s);
             // Airborne comment animals are still outside the playable flock.
-            foreach (var drop in commentDrops) SyncWolf(drop.Animal, drop.Bonk > 0);
+            foreach (var drop in commentDrops) SyncWolf(drop.Animal, drop.Bonk);
 
             void SyncWolf(Sheep s, bool onHat = false)
             {
@@ -162,7 +163,7 @@ namespace ToyDash
                 s.Model.forceRenderingOff = night;
                 if (s.Horns) s.Horns.forceRenderingOff = night;
                 s.Wolf.enabled = night && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
-                bool carry = s.Wolf.enabled && IsCarrying(s) && shellMesh && !creatorActive;
+                bool carry = s.Wolf.enabled && s.StoleSheep && IsRetreating(s) && shellMesh && !creatorActive;
                 if (carry && !s.StolenSheep)
                 {
                     // Reuse the baked wool mesh. No second agent, physics or score event.
@@ -181,7 +182,11 @@ namespace ToyDash
                 s.WolfPosition = pos;
                 wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, Time.deltaTime));
                 // The passenger is intentionally in the shepherdess's sightline.
-                if (onHat) wolfPose.SetVector("_StormTarget", Vector4.zero);
+                if (onHat)
+                {
+                    wolfPose.SetVector("_StormTarget", Vector4.zero);
+                    wolfPose.SetFloat(BonkRider, 1);
+                }
                 s.Wolf.SetPropertyBlock(wolfPose);
                 if (onHat) wolfPose.Clear();
             }

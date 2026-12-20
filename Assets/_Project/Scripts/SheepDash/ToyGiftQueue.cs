@@ -8,7 +8,7 @@ namespace ToyDash
         // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
             "Hammer", "Sheep Courier", "Name a Big Wolf", "Bounce Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Giant's Foot", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Giant", "Palm", "Enter Day", "Enter Night", "Creator Descends", "Random Sheep Gain", "Random Sheep Loss"
+            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Giant's Foot", "Banana Peel", "Hair Dryer", "Sheep Charge", "Parcel Trap", "Claw Machine", "Wake the Giant", "Palm", "Enter Day", "Enter Night", "Creator Descends", "Random Sheep Gain", "Random Sheep Loss"
         };
         public static readonly string[] Commands = {
             "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",
@@ -32,7 +32,7 @@ namespace ToyDash
             public double Arrived;
             public string Name, Avatar, ViewerId;
         }
-        internal const int DicePrice = 10;
+        internal const int DicePrice = 30, ClonePrice = 20, DryerPrice = 20;
         internal const int FlockS = 1, FlockM = 10, FlockIntermediate = 50, FlockL = 100, FlockUnitPrice = 10;
         internal int LastBatchSize { get; private set; }
         private const double StreakSeconds = 2;
@@ -80,7 +80,7 @@ namespace ToyDash
         };
 
         internal const int TrainPrice = 500, ClawPrice = 500, OwnerPrice = 3000, OwnerSheep = OwnerPrice;
-        internal const int PillowPrice = 10, BubblePrice = 20, WolfPrice = 20, ParcelPrice = 500;
+        internal const int PillowPrice = 10, BubblePrice = 10, WolfPrice = 10, ParcelPrice = 500;
         internal const int RainPrice = 299, VacuumPrice = 299, SkillSpread = 50;
 
         internal static int Share(int total, int index, int steps) =>

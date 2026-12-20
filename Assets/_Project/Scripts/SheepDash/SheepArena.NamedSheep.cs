@@ -265,6 +265,7 @@ namespace ToyDash
             }
             for (int i = namedSheep.Count - 1; i >= 0; i--)
                 ChaseBall(namedSheep[i], Time.deltaTime);
+            LayoutWolfPlates();
         }
 
         private void DressGiftWolf(Sheep wolf)
@@ -417,7 +418,6 @@ namespace ToyDash
             wolfHighlight.SetFloat(SponsorGlow, .54f + squash * .4f + wolf.WolfImpact);
             UpdateWolfElements(wolf, target, pose, dt/tempo);
             wolf.Wolf.SetPropertyBlock(wolfHighlight);
-            UpdateWolfPlate(wolf);
         }
 
         private void ResolveWolfContact(Sheep wolf, Vector3 origin, Vector3 target, Vector3 outward,
@@ -485,8 +485,6 @@ namespace ToyDash
 
         private void UpdateWolfPlate(Sheep wolf)
         {
-            if (!namedBubbleCanvas) namedBubbleCanvas = GameObject.Find("Toy Dash Canvas")?.GetComponent<Canvas>();
-            if (!namedBubbleCanvas) return;
             if (!wolf.Plate)
             {
                 if (!wolfPill)
@@ -574,25 +572,42 @@ namespace ToyDash
             }
             float pulse = Mathf.Clamp01(wolf.WolfImpact/.36f);
             wolf.Rim.color = Color.Lerp(rim,Color.white,pulse);
-            var canvas = (RectTransform)namedBubbleCanvas.transform;
-            var pos = view.WorldToViewportPoint(wolf.Visual.position + Vector3.up * (1.42f * wolf.WolfSize * WolfModelScale));
-            if (pos.z < 0) { pos.x = 1-pos.x; pos.y = 0; }
-            float fade = wolf.DamageLeft == 0 ? Mathf.SmoothStep(0,1,wolf.Recoil/.24f) : 1;
-            float scale = Mathf.Clamp(canvas.rect.height/1240f,.64f,.91f)*(1+.10f*pulse)*fade;
-            wolf.Plate.localScale = Vector3.one*scale;
-            float inset = Mathf.Min(.45f, 120f * scale / Mathf.Max(1,canvas.rect.width));
-            float edge = Mathf.Max(.36f, inset);
-            var anchor = new Vector2(Mathf.Clamp(pos.x,edge,1-edge), Mathf.Clamp(pos.y+.064f,.18f,.72f));
-            foreach (var other in namedSheep)
+        }
+
+        // Layout after removals so all sponsors use the same grid for this frame.
+        private void LayoutWolfPlates()
+        {
+            int count = namedSheep.Count;
+            if (count == 0) return;
+            if (!namedBubbleCanvas) namedBubbleCanvas = GameObject.Find("Toy Dash Canvas")?.GetComponent<Canvas>();
+            if (!namedBubbleCanvas) return;
+            var rect = ((RectTransform)namedBubbleCanvas.transform).rect;
+            float width = rect.width * (rect.width > rect.height ? .43f : .92f);
+            float height = rect.height * .22f;
+            float scale = 0;
+            int columns = 1;
+            // Include the bite jewels below the pill in the row spacing.
+            for (int n = 1; n <= count; n++)
             {
-                if (other == wolf) break;
-                if (!other.Plate) continue;
-                var diff = (other.Plate.anchorMin - anchor) * canvas.rect.size;
-                if (Mathf.Abs(diff.x) < 236*scale && Mathf.Abs(diff.y) < 73*scale)
-                    anchor.y = Mathf.Max(.1f, other.Plate.anchorMin.y - 75*scale/Mathf.Max(1,canvas.rect.height));
+                int rows = (count + n - 1) / n;
+                float fit = Mathf.Min(width / (244 * n), height / (78 * rows));
+                if (fit <= scale) continue;
+                scale = fit;
+                columns = n;
             }
-            wolf.Plate.anchorMin = wolf.Plate.anchorMax = anchor;
-            wolf.Plate.anchoredPosition = Vector2.zero;
+            scale = Mathf.Min(scale, 2 * Mathf.Clamp(rect.height / 1240f, .64f, .91f));
+            for (int i = 0; i < count; i++)
+            {
+                var wolf = namedSheep[i];
+                UpdateWolfPlate(wolf);
+                var plate = wolf.Plate;
+                plate.anchorMin = plate.anchorMax = new Vector2(.5f, .76f);
+                plate.localScale = Vector3.one * scale;
+                int row = i / columns;
+                int inRow = Mathf.Min(columns, count - row * columns);
+                float x = (i % columns - (inRow - 1) * .5f) * 244;
+                plate.anchoredPosition = new Vector2(x, -31 - row * 78) * scale;
+            }
         }
 
         private void OnGUI()

@@ -2,3 +2,7 @@
 Source: https://www.scottbuckley.com.au/library/simulacra/
 License: https://creativecommons.org/licenses/by/4.0/
 In prey mode the music loops and playback speed and pitch vary during gameplay.
+
+Wolf bite sound effect
+"Monster Bite" by LucasDuff (CC0)
+https://freesound.org/people/LucasDuff/sounds/467701/

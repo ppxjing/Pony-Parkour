@@ -17,17 +17,6 @@ namespace ToyDash
         private string vacuumName, vacuumResult;
         private Texture2D vacuumPortrait;
         private Material vacuumLineMaterial;
-        // Start disk reads before the first gift, including the HUD shown a second into the entrance.
-        void PreloadVacuumAssets()
-        {
-            foreach (var name in new[] { "Ring", "FinalBlast", "Inferno", "Sparks", "Armor" })
-                Resources.LoadAsync<Shader>("ToyDash/Vacuum"+name);
-            foreach (var name in new[] { "Boom", "Cheer", "Crash", "Rally" })
-                Resources.LoadAsync<AudioClip>("ToyDash/Vacuum"+name);
-            foreach (var path in new[] { "RoundResults/Trophy", "HunterHUD/PK/Mood0", "HunterHUD/PK/Mood4",
-                "HunterHUD/PK/ModeSheep", "ToyDash/ViewerAvatar" })
-                Resources.LoadAsync<Texture2D>(path);
-        }
         internal bool VacuumActive => vacuumRoot;
         internal void QueueVacuum(string sender, string avatar) => vacuumQueue.Enqueue((sender, avatar));
 
@@ -45,18 +34,6 @@ namespace ToyDash
             return part.transform;
         }
 
-        private Transform MakeVacuum(string label, Color color, float side)
-        {
-            var body = new GameObject(label).transform;
-            body.SetParent(vacuumRoot, false);
-            body.localPosition = Vector3.right * (side * arenaRadius * .48f);
-            VacuumPart(body, PrimitiveType.Cylinder, new Vector3(1,.09f,1)*discSize, Vector3.up*.1f*discSize, Color.black);
-            VacuumPart(body, PrimitiveType.Cylinder, new Vector3(.98f,.07f,.98f)*discSize, Vector3.up*.21f*discSize, color);
-            VacuumPart(body, PrimitiveType.Cylinder, new Vector3(.24f,.04f,.24f)*discSize, new Vector3(0,.3f,-.26f)*discSize, color);
-            VacuumPart(body, PrimitiveType.Cube, new Vector3(.25f,.035f,.06f)*discSize, new Vector3(0,.23f,.47f)*discSize, Color.white);
-            return body;
-        }
-
         private void HideForVacuum(Transform item)
         {
             foreach (var part in item.GetComponentsInChildren<Renderer>())
@@ -67,167 +44,289 @@ namespace ToyDash
             }
         }
 
-        readonly List<(Transform target, Vector3 start, Vector3 scale, float time)> suction = new();
-        Mesh intakeMesh;
-        Material intakePaint, wakePaint;
-        Texture2D wakeMask;
-        Transform intake;
-        float intakePulse;
+        const int ChargeSize = 19;
+        float chargeDuration, chargeEnd;
+        float ChargeStart => -2*chargeSpacing;
+        float ChargeProgress(float z) => Mathf.InverseLerp(ChargeStart,chargeEnd,z);
+        readonly float[] laneStart = new float[MudColumns+1], laneEnd = new float[MudColumns+1];
+        int ChargeColumn(float x) => Mathf.Clamp(Mathf.RoundToInt(x*2/chargeSpacing)+MudColumns/2,0,MudColumns);
 
-        // One draw for the pressure skirt, raised wind ribbons and streaks of debris.
-        void BuildIntake()
+        // Project the shoreline segments onto the sweep. Each lane leaves the island at its own distance.
+        void MeasureCharge()
         {
-            intake = new GameObject("Cyclone",typeof(MeshFilter),typeof(MeshRenderer)).transform;
-            intake.SetParent(vacuumRoot,false);
-            intake.localScale = Vector3.one*discSize;
-            var positions = new List<Vector3>();
-            var triangles = new List<int>();
-            void Strip(int id,int segments)
+            System.Array.Fill(laneStart,float.PositiveInfinity);
+            System.Array.Fill(laneEnd,float.NegativeInfinity);
+            void Edge(Vector3 a,Vector3 b)
             {
-                int first = positions.Count;
-                for (int i=0;i<=segments;i++)
+                a = vacuumRoot.InverseTransformPoint(a);
+                b = vacuumRoot.InverseTransformPoint(b);
+                if (a.x>b.x) (a,b)=(b,a);
+                if (b.x < -ChargeWidth || a.x > ChargeWidth) return;
+                int last = ChargeColumn(b.x);
+                for (int x=ChargeColumn(a.x);x<=last;x++)
                 {
-                    float t = (float)i/segments;
-                    positions.Add(new Vector3(t,-1,id));
-                    positions.Add(new Vector3(t,1,id));
-                    if (i==0) continue;
-                    int a = first+2*i;
-                    triangles.Add(a-2); triangles.Add(a-1); triangles.Add(a);
-                    triangles.Add(a); triangles.Add(a-1); triangles.Add(a+1);
+                    float t = Mathf.InverseLerp(a.x,b.x,(x-MudColumns/2)*chargeSpacing*.5f);
+                    float z = Mathf.Lerp(a.z,b.z,t);
+                    laneStart[x] = Mathf.Min(laneStart[x],z);
+                    laneEnd[x] = Mathf.Max(laneEnd[x],z);
                 }
             }
-            Strip(0,128);
-            for (int i=1;i<=16;i++) Strip(i,56);
-            for (int i=17;i<=156;i++) Strip(i,5);
-            intakeMesh = new Mesh { name="Cyclone strips" };
-            intakeMesh.SetVertices(positions);
-            intakeMesh.SetTriangles(triangles,0);
-            intakeMesh.bounds = new Bounds(Vector3.up*.25f,new Vector3(3.4f,1.5f,3.4f));
-            intake.GetComponent<MeshFilter>().sharedMesh = intakeMesh;
-            intakePaint = new Material(Resources.Load<Shader>("ToyDash/VacuumCyclone"));
-            var draw = intake.GetComponent<MeshRenderer>();
-            draw.sharedMaterial = intakePaint;
-            draw.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            draw.receiveShadows = false;
-            // Feather the wake across its width as well as along the movement path.
-            wakeMask = new Texture2D(1,64,TextureFormat.RGBA32,false) { wrapMode=TextureWrapMode.Clamp };
-            for (int row=0;row<64;row++)
+            if (islandShore)
+                foreach (var wall in islandShore.GetComponentsInChildren<BoxCollider>())
+                {
+                    var half = wall.size.x>wall.size.z ? Vector3.right*wall.size.x*.5f : Vector3.forward*wall.size.z*.5f;
+                    Edge(wall.transform.TransformPoint(wall.center-half),wall.transform.TransformPoint(wall.center+half));
+                }
+            if (laneEnd[MudColumns/2] < 0)
             {
-                float x = row/31.5f-1;
-                wakeMask.SetPixel(0,row,new Color(1,1,1,Mathf.Exp(-7*x*x)));
+                var lo = roomBounds.min;
+                var hi = roomBounds.max;
+                var left = new Vector3(lo.x,lo.y,hi.z);
+                var right = new Vector3(hi.x,lo.y,lo.z);
+                Edge(lo,left); Edge(left,hi); Edge(hi,right); Edge(right,lo);
             }
-            wakeMask.Apply(false,true);
-            wakePaint = new Material(vacuumLineMaterial) { mainTexture=wakeMask };
-            intakePulse = 0;
+            chargeEnd = 0;
+            for (int i=0;i<=MudColumns;i++) chargeEnd = Mathf.Max(chargeEnd,laneEnd[i]);
+            chargeDuration = Mathf.Clamp((chargeEnd-ChargeStart)/(16*chargeSpacing),1.8f,5.5f);
+            mudRows = Mathf.Clamp(Mathf.CeilToInt((chargeEnd-ChargeStart)*2/chargeSpacing),1,320);
         }
 
-        void TickIntake(float dt,float strength)
+        bool OnChargeGround(int column,float z) => z>=laneStart[column] && z<=laneEnd[column];
+
+        // Pay once, independent of how many agents the charge happens to cross.
+        static int AwardCharge(SheepRound round)
         {
-            intake.rotation = Quaternion.identity;
-            intakePulse = Mathf.MoveTowards(intakePulse,0,dt*3.5f);
-            intakePaint.SetVector("_Flow",new Vector4(duelAge,strength,intakePulse,0));
+            int before = round.SheepCount;
+            round.ApplyVacuumScore(ToyGiftQueue.VacuumPrice);
+            return round.SheepCount-before;
         }
 
-        Vector3 riderHome;
-        float previousZoom;
+
+        readonly Transform[] chargers = new Transform[ChargeSize];
+        float chargeFrom, chargeTo, chargeSpacing;
+        readonly List<(Transform target, Vector3 start, Vector3 scale, float time)> chargeFlights = new();
         int vacuumCount;
+        float ChargeWidth => ChargeSize * LaneSpacing * .5f;
 
         void BeginVacuum()
         {
             LeaveToyStation();
             vacuumName = vacuumQueue.Dequeue().name;
             GiftStarted?.Invoke(ToyGiftQueue.VacuumSlot,1);
-            discSize = Mathf.Clamp(playerCapsule.bounds.size.y*4f / IslandScale,2.9f,5f) * GiftModelScale;
-            vacuumRoot = new GameObject("Robot Vacuum").transform;
+            vacuumRoot = new GameObject("Sheep Charge").transform;
             vacuumRoot.SetParent(transform,true);
-            vacuumRoot.SetPositionAndRotation(player.FootPosition,player.transform.rotation);
-            vacuumReturn = player.transform.position;
-            hostDisc = MakeVacuum("Shepherd Vacuum",new Color(.04f,.52f,1),0);
-            hostDisc.localScale = new Vector3(1,.52f,1);
-            vacuumLineMaterial = new Material(Shader.Find("Sprites/Default"));
-            DetailDisc(hostDisc,new Color(.03f,.4f,1),0);
-            BuildIntake();
-            for (int i=0;i<2;i++)
-            {
-                var rim = new GameObject("Turbo rim").AddComponent<LineRenderer>();
-                rim.transform.SetParent(hostDisc,false);
-                rim.useWorldSpace = false;
-                rim.sharedMaterial = vacuumLineMaterial;
-                rim.loop = true;
-                rim.positionCount = 96;
-                rim.widthMultiplier = discSize*(i==0?.016f:.01f);
-                rim.startColor = rim.endColor = i==0 ? Color.cyan : Color.white;
-                float radius = i==0 ? .493f : .416f;
-                for (int j=0;j<96;j++)
-                {
-                    float angle = j*Mathf.PI/48;
-                    rim.SetPosition(j,new Vector3(Mathf.Cos(angle)*radius,i==0?.24f:.304f,Mathf.Sin(angle)*radius)*discSize);
-                }
-            }
-            rider = player.GetComponentInChildren<Adventure.Player.ShepherdAnimator>();
-            if (rider)
-            {
-                rider.RidingVacuum = true;
-                riderHome = rider.transform.localPosition;
-                rider.transform.position += Vector3.up*(.155f*discSize);
-            }
-            if (orbit) previousZoom = orbit.DistanceOverride;
+            var forward = Vector3.ProjectOnPlane(player.GiftFacing*Vector3.forward,Vector3.up).normalized;
+            vacuumRoot.SetPositionAndRotation(player.FootPosition,Quaternion.LookRotation(forward));
+            chargeSpacing = Mathf.Max(.55f, NormalSheepDepth * ForestScale * 1.55f);
+            MeasureCharge();
+            chargeFrom = chargeTo = ChargeStart;
+            discSize = ChargeWidth;
+            ClearGain();
             duelAge = 0;
-            vacuumSeconds = DuelDuration;
-            duelPayout = vacuumCount = woolLanded = woolLaunched = 0;
-#if UNITY_EDITOR
-            PreviewStartingScore = Round.SheepCount;
-#endif
+            vacuumSeconds = chargeDuration;
+            vacuumCount = woolLanded = woolLaunched = 0;
+            duelPayout = AwardCharge(Round);
+            ShowChargeGain(duelPayout,false);
+            if (!ball) BuildShell();
+            for (int i=0;i<ChargeSize;i++)
+                chargers[i] = ShellPart(vacuumRoot);
+            PrepareTrail();
             GiftCue(ToyGiftQueue.VacuumSlot);
         }
 
-        readonly RaycastHit[] vacuumHits = new RaycastHit[16];
-        bool VacuumBlocked(Sheep sheep,Vector3 delta)
+        bool InCharge(Vector3 position)
         {
-            int hits = Physics.RaycastNonAlloc(player.FootPosition+Vector3.up*.32f,delta.normalized,
-                vacuumHits,delta.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for (int i=0;i<hits;i++)
-            {
-                var obstacle = vacuumHits[i].transform;
-                if (obstacle.IsChildOf(player.transform) || obstacle.IsChildOf(sheep.Agent.transform) ||
-                    obstacle.GetComponentInParent<UnityEngine.AI.NavMeshAgent>()) continue;
-                return true;
-            }
-            return false;
+            Vector3 local = vacuumRoot.InverseTransformPoint(position);
+            return Mathf.Abs(local.x) <= ChargeWidth && local.z >= chargeFrom && local.z <= chargeTo &&
+                OnChargeGround(ChargeColumn(local.x),local.z);
         }
 
-        bool TryVacuum(Sheep sheep,Vector3 pos)
+        bool TryVacuum(Sheep sheep, Vector3 pos)
         {
-            if (!vacuumRoot || vacuumSeconds <= 0 || vacuumCount >= ToyGiftQueue.VacuumPrice + ToyGiftQueue.SkillSpread || sheep.Follows || sheep.HammerReserved || sheep.StarReserved ||
-                sheep.Boosted || driftingFlock.ContainsKey(sheep)) return false;
-            Vector3 delta = pos-player.FootPosition;
-            if (Mathf.Abs(delta.y) > discSize*.38f || delta.sqrMagnitude > discSize*discSize*1.85f ||
-                VacuumBlocked(sheep,delta)) return false;
+            if (!vacuumRoot || duelAge-Time.deltaTime >= chargeDuration || !InCharge(pos) ||
+                sheep.Follows || sheep.Trap != null || sheep.HammerReserved || sheep.StarReserved ||
+                sheep.Boosted || driftingFlock.ContainsKey(sheep) || sheep.MagnetPull || sheep.BubbleBouncing ||
+                Mathf.Abs(pos.y-ChargeFloor(pos)) > chargeSpacing*2) return false;
             var visual = sheep.Visual;
+            if (Round.Side == Polarity.Chase && !sheep.NightWhite)
+            {
+                // The same agent represents a wolf at night. Return white wool to the ball.
+                visual = ShellPart(vacuumRoot);
+                visual.position = pos+Vector3.up*unitSize;
+            }
             visual.SetParent(vacuumRoot,true);
-            intakePulse = Mathf.Min(1,intakePulse+.65f);
-            var wake = new GameObject("Suction wake").AddComponent<TrailRenderer>();
-            wake.transform.SetParent(visual,false);
-            wake.transform.position = visual.position+Vector3.up*.16f;
-            wake.sharedMaterial = wakePaint;
-            wake.numCapVertices = 4;
-            wake.numCornerVertices = 3;
-            wake.time = .16f;
-            wake.minVertexDistance = .045f;
-            wake.startWidth = .12f*discSize;
-            wake.endWidth = 0;
-            wake.startColor = new Color(.96f,1,1,.85f);
-            wake.endColor = new Color(.08f,.76f,1,0);
-            wake.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            suction.Add((visual,visual.position,visual.localScale,duelAge));
-            SpawnCatchPop(sheep,amountOnly:true);
+            chargeFlights.Add((visual,visual.position,visual.localScale,duelAge));
             RemoveGiftSheep(sheep);
-            int before = Round.SheepCount;
-            Round.ApplyVacuumScore(1);
-            duelPayout += Round.SheepCount-before;
             vacuumCount++;
-            PlayCatchSound();
+            woolLaunched++;
             return true;
+        }
+
+        Terrain meadow;
+        TerrainData originalMeadow, chargeMeadow;
+        readonly List<(GameObject item,float z,Vector3 scale)> trailProps = new();
+        readonly List<(int index,float z)> trailTrees = new();
+        Mesh mud;
+        Texture2D mudTexture;
+        const int MudColumns = ChargeSize*ChargeScale*2;
+        int mudRows;
+        int mudRowsShown;
+        Transform trailRoot;
+        float restoreAfter;
+
+        float ChargeFloor(Vector3 point) => meadow
+            ? meadow.SampleHeight(point) + meadow.transform.position.y : vacuumRoot.position.y;
+
+        static bool IsForestSpruce(string label) =>
+            label.StartsWith("P_tdFF_spruce_",System.StringComparison.OrdinalIgnoreCase);
+
+        void PrepareTrail()
+        {
+            if (!ForestActive) return;
+            meadow = Terrain.activeTerrain;
+            chargeTo = chargeEnd;
+            trailRoot = new GameObject("Hoofprints").transform;
+            trailRoot.SetPositionAndRotation(vacuumRoot.position,vacuumRoot.rotation);
+            foreach (var item in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                if (!InCharge(item.position)) continue;
+                string label = item.name;
+                if (label != "Tree trunk" && !IsForestSpruce(label) && !label.StartsWith("P_rock_") &&
+                    !label.StartsWith("P_Pebble_group_") && !label.StartsWith("P_Grass_Tall_") &&
+                    !label.StartsWith("P_crystal_node_") && !label.StartsWith("P_Reeds_") &&
+                    !label.StartsWith("P_mushroom_",System.StringComparison.OrdinalIgnoreCase) &&
+                    !label.StartsWith("P_Bush_") && !label.StartsWith("P_clover_") &&
+                    !label.StartsWith("P_plants_",System.StringComparison.OrdinalIgnoreCase)) continue;
+                if (item.parent && item.parent.name.StartsWith("P_rock_")) continue;
+                trailProps.Add((item.gameObject,trailRoot.InverseTransformPoint(item.position).z,item.localScale));
+            }
+            if (meadow)
+            {
+                originalMeadow = meadow.terrainData;
+                for (int i=0;i<originalMeadow.treeInstanceCount;i++)
+                {
+                    var tree = originalMeadow.GetTreeInstance(i);
+                    var pos = meadow.transform.position + Vector3.Scale(tree.position,originalMeadow.size);
+                    if (InCharge(pos)) trailTrees.Add((i,trailRoot.InverseTransformPoint(pos).z));
+                }
+                if (trailTrees.Count>0)
+                {
+                    chargeMeadow = Instantiate(originalMeadow);
+                    meadow.terrainData = chargeMeadow;
+                }
+            }
+            BuildMud();
+            BeginSpray();
+            chargeTo = chargeFrom;
+        }
+
+        void Trample()
+        {
+            if (!trailRoot) return;
+            foreach (var (item,z,scale) in trailProps)
+            {
+                if (!item || z<chargeFrom || z>chargeTo || (z==chargeFrom && chargeFrom > -2*chargeSpacing)) continue;
+                if (IsForestSpruce(item.name))
+                {
+                    var tree = item.transform;
+                    flyingSpruces.Add((tree,tree.position,tree.rotation,scale,0));
+                }
+                else item.SetActive(false);
+            }
+            foreach (var (index,z) in trailTrees)
+            {
+                if (z<chargeFrom || z>chargeTo) continue;
+                var tree = chargeMeadow.GetTreeInstance(index);
+                tree.widthScale = tree.heightScale = .001f;
+                chargeMeadow.SetTreeInstance(index,tree);
+            }
+            int rows = Mathf.Clamp(Mathf.FloorToInt(ChargeProgress(chargeTo)*mudRows),0,mudRows);
+            if (rows <= mudRowsShown) return;
+            mudRowsShown = rows;
+            var section = mud.GetSubMesh(0);
+            section.indexCount = rows*MudColumns*6;
+            mud.SetSubMesh(0,section);
+        }
+
+        // Build a single strip and reveal it behind the running sheep.
+        void BuildMud()
+        {
+            var surface = VacuumPart(trailRoot,PrimitiveType.Quad,Vector3.one,Vector3.zero,
+                new Color(.39f,.21f,.095f));
+            surface.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            int stride = MudColumns+1;
+            var points = new Vector3[stride*(mudRows+1)];
+            var uv = new Vector2[points.Length];
+            var triangles = new int[mudRows*MudColumns*6];
+            int n = 0;
+            for (int row=0;row<=mudRows;row++)
+            for (int x=0;x<=MudColumns;x++)
+            {
+                int a = row*stride+x;
+                float edge = x==0 || x==MudColumns ? .38f*Mathf.Sin(row*2.2f+x) : 0;
+                var p = new Vector3((x*.5f-MudColumns*.25f+edge)*chargeSpacing,0,Mathf.Lerp(ChargeStart,chargeEnd,(float)row/mudRows));
+                p.y = ChargeFloor(trailRoot.TransformPoint(p))-trailRoot.position.y+.032f+.012f*Mathf.Sin(a*17);
+                if (row==0 || row==mudRows) p.z += .46f*chargeSpacing*Mathf.Sin(x*3.7f);
+                points[a] = p;
+                uv[a] = new Vector2(x/8f,row/8f);
+                if (row==mudRows || x==MudColumns) continue;
+                if (!OnChargeGround(x,p.z)) { n+=6; continue; }
+                triangles[n++]=a; triangles[n++]=a+stride; triangles[n++]=a+1;
+                triangles[n++]=a+1; triangles[n++]=a+stride; triangles[n++]=a+stride+1;
+            }
+            mud = new Mesh {name="Trampled meadow",vertices=points,uv=uv,triangles=triangles};
+            mud.RecalculateNormals();
+            surface.GetComponent<MeshFilter>().sharedMesh = mud;
+            // One repeating tile spans four lanes. Each hoof leaves two shallow impressions.
+            const int size = 128;
+            mudTexture = new Texture2D(size,size,TextureFormat.RGBA32,true);
+            var pixels = new Color32[size*size];
+            for (int y=0;y<size;y++)
+            for (int x=0;x<size;x++)
+            {
+                int lane = x/32;
+                float dx = Mathf.Abs(x%32-16+2*Mathf.Sin(y*.09f+lane)) - 2.6f;
+                float dy = (y+lane*7+(x%32<16 ? 1 : 0))%32-16;
+                float print = dx*dx*.3f+dy*dy*.05f;
+                float shade = .47f+.42f*Mathf.PerlinNoise(x*.06f,y*.06f)+.2f*Mathf.PerlinNoise(x*.53f,y*.53f);
+                if (print<1.6f) shade *= print<1 ? .42f : 1.25f;
+                pixels[y*size+x] = new Color(shade,shade,shade);
+            }
+            mudTexture.SetPixels32(pixels);
+            mudTexture.Apply(true,true);
+            var renderer = surface.GetComponent<Renderer>();
+            renderer.SetPropertyBlock(null);
+            mudPaint = new Material(Shader.Find("Sprites/Default")) { mainTexture=mudTexture };
+            renderer.sharedMaterial = mudPaint;
+            mudColors = new Color32[points.Length];
+            System.Array.Fill(mudColors,new Color32(136,79,42,255));
+            mud.colors32 = mudColors;
+            mudRowsShown = -1;
+        }
+
+        void RestoreTrail()
+        {
+            foreach (var flight in flyingSpruces)
+                if (flight.tree) flight.tree.SetPositionAndRotation(flight.start,flight.rotation);
+            flyingSpruces.Clear();
+            foreach (var (item,_,scale) in trailProps)
+                if (item) { item.transform.localScale = scale; item.SetActive(true); }
+            if (mudPaint) Destroy(mudPaint);
+            mudColors = null;
+            trailProps.Clear();
+            trailTrees.Clear();
+            if (mud) Destroy(mud);
+            mud = null;
+            if (mudTexture) Destroy(mudTexture);
+            mudTexture = null;
+            if (chargeMeadow)
+            {
+                if (meadow && meadow.terrainData == chargeMeadow) meadow.terrainData = originalMeadow;
+                Destroy(chargeMeadow);
+            }
+            if (trailRoot) Destroy(trailRoot.gameObject);
+            trailRoot = null;
+            chargeMeadow = null;
         }
 
         const float VacuumEntry = 1f, CountdownDuration = 3f;
@@ -304,61 +403,81 @@ namespace ToyDash
             if (!vacuumRoot)
             {
                 if (vacuumQueue.Count==0 || !view) return;
+                if (trailRoot) return;
                 BeginVacuum();
             }
             float dt = Time.deltaTime;
             duelAge += dt;
-            vacuumSeconds = Mathf.Max(0,DuelDuration-duelAge);
-            if (vacuumSeconds<=0)
+            vacuumSeconds = Mathf.Max(0,chargeDuration-duelAge);
+
+            if (duelAge-dt < chargeDuration)
             {
-                TickWoolReturn(dt);
-                return;
+                float t = Mathf.Min(1,duelAge/chargeDuration);
+                chargeFrom = chargeTo;
+                chargeTo = Mathf.Lerp(ChargeStart,chargeEnd,t);
+                for (int i=0;i<ChargeSize;i++)
+                {
+                    var runner = chargers[i];
+                    int column = (2*i+1)*ChargeScale;
+                    bool onLand = OnChargeGround(column,chargeTo);
+                    if (runner.gameObject.activeSelf!=onLand) runner.gameObject.SetActive(onLand);
+                    if (!onLand) continue;
+                    float phase = duelAge*10+i*.72f;
+                    Vector3 p = vacuumRoot.TransformPoint(new Vector3((i-ChargeSize/2)*LaneSpacing,0,chargeTo));
+                    p.y = ChargeFloor(p)+LaneSpacing*(.51f+.13f*Mathf.Abs(Mathf.Sin(phase)));
+                    runner.position = p;
+                    runner.localRotation = Quaternion.Euler(12*Mathf.Cos(phase),0,4*Mathf.Sin(phase));
+                    runner.localScale = Vector3.one*LaneSpacing*1.38f*Mathf.SmoothStep(0,1,(laneEnd[column]-chargeTo)/LaneSpacing)*Mathf.SmoothStep(0,1,duelAge/.22f);
+                }
+                Trample();
+                SprayHooves(dt);
             }
-            vacuumRoot.SetPositionAndRotation(player.FootPosition,player.transform.rotation);
-            if (orbit) orbit.VacuumFocus = Mathf.Clamp01(duelAge*2.5f);
-            if (orbit) orbit.DistanceOverride = Mathf.Lerp(orbit.DistanceOverride,
-                Mathf.Max(previousZoom,discSize*1.85f),1-Mathf.Exp(-dt*7));
-            for (int j=0;j<2;j++) sweepers[j].Rotate(0,880*dt,0);
-            TickIntake(dt,Mathf.SmoothStep(0,1,duelAge/.32f));
-            for (int i=suction.Count-1;i>=0;i--)
+            int landed = woolLanded;
+            for (int i=chargeFlights.Count-1;i>=0;i--)
             {
-                var (target,start,size,time) = suction[i];
-                float t = Mathf.Clamp01((duelAge-time)/.36f);
+                var (target,start,size,time) = chargeFlights[i];
+                float t = Mathf.Clamp01((duelAge-time)/WoolFlight);
                 if (!target || t>=1)
                 {
                     if (target) Destroy(target.gameObject);
-                    suction.RemoveAt(i);
+                    chargeFlights.RemoveAt(i);
+                    woolLanded++;
                     continue;
                 }
-                Vector3 end = player.FootPosition;
-                Vector3 sweep = Quaternion.AngleAxis(82*t*t,Vector3.up)*(start-end);
-                target.position = end+sweep*(1-t)+Vector3.up*(discSize*.23f*Mathf.Sin(t*Mathf.PI));
-                target.localScale = size*(1-t*t);
+                // Ease into the visible foreground, then land on the near side of the moving flock.
+                Vector3 center = ball.gameObject.activeSelf ? ball.position : player.FootPosition+Vector3.up*unitSize;
+                Vector3 right = view.transform.right;
+                float side = Vector3.Dot(start-center,right) >= 0 ? 1 : -1;
+                Vector3 near = (view.transform.position-center).normalized;
+                var rim = (near*.65f + right*(side*.58f) + Vector3.up*.52f).normalized;
+                Vector3 end = center+rim*radius;
+                float distance = Vector3.Distance(start,end);
+                float lift = Mathf.Min(6f,chargeSpacing*1.8f+distance*.12f);
+                var approach = end+right*(side*chargeSpacing*1.45f)+Vector3.up*chargeSpacing;
+                float u = 1-t;
+                target.position = start*(u*u*u)+approach*(3*u*t)+end*(t*t*t)
+                    +Vector3.up*(lift*4*t*u*u);
+                // Keep the captured sheep's normal world size. Perspective supplies the growth.
+                target.localScale = size;
             }
-#if UNITY_EDITOR
-            if (PreviewDrive.HasValue) player.TutorialMove = new Vector2(PreviewDrive.Value.x,PreviewDrive.Value.z);
-#endif
+            if (landed!=woolLanded)
+            {
+                woolVelocity = 4;
+                PlayCatchSound();
+            }
+            if (duelAge>=chargeDuration+WoolFlight+.1f)
+            {
+                restoreAfter = RecoveryDuration;
+                FinishVacuum();
+            }
         }
 
 #if UNITY_EDITOR
-        public Vector3 PreviewSteer()
-        {
-            Vector3 aim = Vector3.zero;
-            float nearest = float.PositiveInfinity;
-            foreach (var sheep in flock)
-            {
-                if (!sheep.Agent || sheep.Follows || sheep.Trap != null) continue;
-                Vector3 delta = sheep.Agent.transform.position-player.FootPosition;
-                if (Mathf.Abs(delta.y)>1 || delta.sqrMagnitude>=nearest || VacuumBlocked(sheep,delta)) continue;
-                nearest = delta.sqrMagnitude;
-                aim = Vector3.ProjectOnPlane(delta,Vector3.up).normalized;
-            }
-            var forward = ViewForward();
-            return aim == Vector3.zero ? Vector3.right : new Vector3(Vector3.Dot(aim,Vector3.Cross(Vector3.up,forward)),0,Vector3.Dot(aim,forward));
-        }
         public int VacuumCollected => vacuumCount;
         public int VacuumPoints => duelPayout;
-        public Vector3? PreviewDrive;
+        public float PreviewChargeEnd => chargeEnd;
+        public float PreviewFront => chargeTo;
+        public float PreviewChargeDuration => chargeDuration;
         public bool PreviewDash;
         public float DuelCooldown => dashCooldown;
         public float DuelDifficulty => rivalDifficulty;
@@ -583,104 +702,44 @@ namespace ToyDash
             hitStop = Mathf.InverseLerp(.65f,1f,strength)*(2f/90);
         }
         // Score is already credited. Only the visible flock waits for each landing.
-        const float WoolFlight = .76f;
+        const float WoolFlight = 1.18f;
         int woolLaunched, woolLanded;
         float woolBounce, woolVelocity;
-        readonly List<Transform> returningWool = new();
-        float WoolInterval => Mathf.Min(.095f,2.2f/Mathf.Max(1,vacuumCount-1));
-
-        void TickWoolReturn(float dt)
-        {
-            float age = duelAge-DuelDuration;
-            vacuumRoot.SetPositionAndRotation(player.FootPosition,player.transform.rotation);
-            float shrink = 1-Mathf.SmoothStep(0,1,age/.44f);
-            hostDisc.localScale = new Vector3(1,.52f,1)*shrink;
-            if (rider)
-            {
-                rider.transform.localPosition = riderHome;
-                rider.transform.position += Vector3.up*(.155f*discSize*shrink);
-            }
-            if (intake.gameObject.activeSelf)
-            {
-                TickIntake(dt,shrink);
-                if (shrink<=0) intake.gameObject.SetActive(false);
-            }
-            foreach (var bit in suction) if (bit.target) Destroy(bit.target.gameObject);
-            suction.Clear();
 #if UNITY_EDITOR
-            if (PreviewDrive.HasValue) player.TutorialMove = Vector2.zero;
-#endif
-            float interval = WoolInterval;
-            float end = vacuumCount==0 ? .45f : (vacuumCount-1)*interval+WoolFlight+.45f;
-            if (orbit)
-            {
-                float blend = Mathf.SmoothStep(0,1,(end-age)/.45f);
-                orbit.VacuumFocus = blend*.62f;
-                orbit.DistanceOverride = Mathf.Lerp(previousZoom,Mathf.Max(previousZoom,discSize*1.85f),blend);
-            }
-            while (woolLaunched<vacuumCount && woolLaunched*interval<=age) woolLaunched++;
-            int previous = woolLanded;
-            while (woolLanded<woolLaunched && woolLanded*interval+WoolFlight<=age) woolLanded++;
-            if (woolLanded>previous)
-            {
-                bool accent = previous==0 || woolLanded==vacuumCount || (int)(age*5)!=(int)((age-dt)*5);
-                woolVelocity = Mathf.Min(5,woolVelocity+(accent ? 4.2f : .28f));
-                if (previous==0 || woolLanded==vacuumCount || (int)(age*8)!=(int)((age-dt)*8))
-                    PlayCatchSound();
-            }
-            if (age>=end) FinishVacuum();
-        }
-
-        void DrawReturningWool()
+        public void PreviewFaceTree()
         {
-            float age = duelAge-DuelDuration;
-            Vector3 center = ball.gameObject.activeSelf ? ball.position :
-                player.FootPosition + player.transform.forward*.45f + Vector3.up*unitSize*.5f;
-            int active = woolLaunched-woolLanded;
-            while (returningWool.Count<active) returningWool.Add(ShellPart(vacuumRoot));
-            for (int i=0;i<returningWool.Count;i++)
+            float nearest = float.PositiveInfinity;
+            foreach (var item in FindObjectsByType<Transform>(FindObjectsSortMode.None))
             {
-                var part = returningWool[i];
-                part.gameObject.SetActive(i<active);
-                if (i>=active) continue;
-                int index = woolLanded+i;
-                float t = Mathf.Clamp01((age-index*WoolInterval)/WoolFlight);
-                float angle = index*2.39996f;
-                Vector3 radial = new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle));
-                Vector3 start = player.FootPosition + (radial*.4f+Vector3.up*.12f)*discSize;
-                Vector3 target = center + Vector3.up*radius*.78f;
-                float arc = 4*t*(1-t);
-                part.position = Vector3.Lerp(start,target,t)+arc*(Vector3.up*discSize*(.72f+.12f*Mathf.Sin(index))+radial*discSize*.32f);
-                part.rotation = Quaternion.Euler(360*t,angle*Mathf.Rad2Deg,12*Mathf.Sin(t*6));
-                part.localScale = Vector3.one*unitSize*1.2f*Mathf.SmoothStep(0,1,t*6)*Mathf.SmoothStep(0,1,(1-t)*6);
+                if (!IsForestSpruce(item.name)) continue;
+                var delta = Vector3.ProjectOnPlane(item.position-player.FootPosition,Vector3.up);
+                if (delta.sqrMagnitude<1 || delta.sqrMagnitude>=nearest) continue;
+                nearest = delta.sqrMagnitude;
+                player.RocketVisuals.forward = delta.normalized;
             }
         }
-
-#if UNITY_EDITOR
-        public int PreviewStartingScore { get; private set; }
+        public int PreviewTrailProps => trailProps.Count;
+        public int PreviewTrailTrees => trailProps.FindAll(entry => IsForestSpruce(entry.item.name)).Count;
+        public int PreviewAirborne => flyingSpruces.Count;
+        public int PreviewDust => chargeDust ? chargeDust.particleCount+chargeDirt.particleCount : 0;
+        public int PreviewGain => displayedGain;
         public int PreviewLanded => woolLanded;
         public int PreviewLaunched => woolLaunched;
         public bool PreviewBallVisible => ball && ball.gameObject.activeSelf;
         public float PreviewBounce => woolBounce;
 #endif
-        private static int VacuumReward(int caught) => caught == 0 ? 0 :
-            ToyGiftQueue.VacuumPrice + Mathf.Min(ToyGiftQueue.SkillSpread, caught - 1 - ToyGiftQueue.SkillSpread);
-
         private void FinishVacuum()
         {
-            // Captures already scored one each. Settle only the remaining successful-run bonus.
-            int beforeBonus = Round.SheepCount;
-            Round.ApplyVacuumScore(VacuumReward(vacuumCount) - vacuumCount);
-            duelPayout += Round.SheepCount - beforeBonus;
             ReleaseVacuum();
             // Give control back before nearby wolves can bite on the release frame.
             shockwaveGrace = Mathf.Max(shockwaveGrace,.65f);
             int change = duelPayout;
+            ShowChargeGain(change,true);
             LiveMetrics.Current?.Done(ToyGiftQueue.VacuumSlot, points: change);
             if (change != 0 && view)
             {
                 Vector3 origin = HitCenter;
-                FlyGiftSheep(view.WorldToScreenPoint(origin), change < 0, Mathf.Abs(change), origin);
+                FlyGiftSheep(view.WorldToScreenPoint(origin), change < 0, Mathf.Min(18,Mathf.Abs(change)));
             }
 #if UNITY_EDITOR
             LabApplied[ToyGiftQueue.VacuumSlot] += 1;
@@ -691,21 +750,8 @@ namespace ToyDash
         private void ReleaseVacuum()
         {
             if (!vacuumRoot) return;
-            if (rider)
-            {
-                rider.RidingVacuum = rider.VacuumWin = false;
-                rider.transform.localPosition = riderHome;
-            }
-            if (orbit) { orbit.DistanceOverride = previousZoom; orbit.VacuumFocus = 0; }
-#if UNITY_EDITOR
-            if (PreviewDrive.HasValue) player.TutorialMove = null;
-#endif
-            suction.Clear();
-            returningWool.Clear();
-            Destroy(intakeMesh);
-            Destroy(intakePaint);
-            Destroy(wakePaint);
-            Destroy(wakeMask);
+
+            chargeFlights.Clear();
             Destroy(vacuumRoot.gameObject);
             vacuumRoot = null;
             Destroy(vacuumLineMaterial);
@@ -714,6 +760,8 @@ namespace ToyDash
         private void ResetVacuum(bool keepWaiting = false)
         {
             if (vacuumRoot) LiveMetrics.Current?.Done(ToyGiftQueue.VacuumSlot, interrupted: true);
+            ClearGain();
+            RestoreTrail();
             if (!keepWaiting) vacuumQueue.Clear();
             ReleaseVacuum();
         }
@@ -887,10 +935,10 @@ namespace ToyDash
                 clipping=TextClipping.Clip };
             duelText.font = GameLanguage.Font;
             float top = Screen.height/hudUnit-110;
-            DuelPanel(DuelBox(-180,top,360,70),new Color(.03f,.08f,.16f,.9f));
-            DuelLabel(DuelBox(-170,top+4,100,60),Mathf.CeilToInt(vacuumSeconds).ToString(),36,vacuumSeconds<=3?Color.red:Color.white);
-            DuelLabel(DuelBox(-65,top+4,115,60),"+"+duelPayout,38,Color.green);
-            DuelLabel(DuelBox(55,top+4,115,60),"WASD",28,Color.white);
+            DuelPanel(DuelBox(-50,top,100,70),new Color(.03f,.08f,.16f,.9f));
+            DuelLabel(DuelBox(-50,top+4,100,60),Mathf.CeilToInt(vacuumSeconds).ToString(),36,vacuumSeconds<=3?Color.red:Color.white);
+
+
         }
 
         void DrawDuelDrivers()

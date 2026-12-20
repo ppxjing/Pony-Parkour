@@ -9,7 +9,7 @@ internal static class CreatorPlayCheck
 {
     const string Key="Creator.Check";
     const string Dir="Logs/CreatorLive/";
-    static int phase,frame,peak,wait,protectedCount,resumeFrames;
+    static int after,phase,frame,peak,wait,protectedCount,resumeFrames;
     static bool started,requested,seen;
     static double start;
     static int lastFrame=-1;
@@ -82,7 +82,9 @@ internal static class CreatorPlayCheck
                         throw new System.Exception($"Wolf ceasefire failed at {t}, pursuit={arena.LabCreatorPursuit}, idle={arena.LabCreatorWolfIdle}, sheep={arena.Round.SheepCount}/{protectedCount}");
                 }
                 seen=true;
-                peak=Mathf.Max(peak,arena.MovingVisitors());
+                if (t>=6f) arena.CheckCreatorCluster();
+
+                if (t<0) peak=Mathf.Max(peak,arena.MovingVisitors());
                 var cam=Camera.main;
                 var old=cam.targetTexture;
                 var active=RenderTexture.active;
@@ -98,7 +100,8 @@ internal static class CreatorPlayCheck
                 }
                 finally { cam.targetTexture=old; RenderTexture.active=active; RenderTexture.ReleaseTemporary(rt); }
                 frame++;
-                if (t>=0) return;
+                if (t>=0 || ++after < 18) return;
+                after=0;
                 File.AppendAllText(Dir+"checks.txt",$"{side} frames={frame} landed={arena.CreatorLanded} moving={peak}\n");
                 if (peak==0 || arena.CreatorLanded==0) { Finish(3); return; }
                 if (++phase==2) { resumeFrames=1; return; }

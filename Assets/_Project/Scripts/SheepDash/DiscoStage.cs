@@ -7,7 +7,6 @@ namespace ToyDash
     internal sealed class DiscoStage : MonoBehaviour
     {
         private readonly List<Material> materials = new();
-        private readonly List<(Light lamp, Color color)> daylight = new();
         private readonly Transform[] arms = new Transform[2], shoes = new Transform[2], beams = new Transform[2];
         private readonly Material[] tiles = new Material[4];
         private SheepArena arena;
@@ -101,9 +100,6 @@ namespace ToyDash
         internal void Begin(SheepArena owner, GameObject model, Material constellation, SheepHud hud)
         {
             ambient = RenderSettings.ambientLight;
-            foreach (var lamp in FindObjectsByType<Light>(FindObjectsSortMode.None))
-                if (lamp.type == LightType.Directional) daylight.Add((lamp, lamp.color));
-
             blue = Paint(new Color(.035f,.31f,1), .62f);
             pink = Paint(new Color(1,.035f,.43f), 1.4f);
             ice = Paint(new Color(.03f,.83f,1), 1.4f);
@@ -135,7 +131,7 @@ namespace ToyDash
         private void BuildLeader()
         {
             var leader = Pivot(platform, "Leader", new(0,-.96f * LeaderBoost,0));
-            leader.localScale = Vector3.one * (OriginalScale * LeaderBoost);
+            leader.localScale = Vector3.one * LeaderScale;
             body = Pivot(leader, "Six Seven", new(0,2.8f,0));
             var loop = new Vector3[17];
             for (int i = 0; i < loop.Length; i++)
@@ -172,21 +168,32 @@ namespace ToyDash
             }
         }
 
+        // The sole is .475 leader units above its pivot before the leader offset.
+        private const float LeaderScale = OriginalScale * LeaderBoost;
+        private const float DeckTop = .475f * LeaderScale - .96f * LeaderBoost;
+        private const float DeckRadius = 2.05f * LeaderScale;
+        internal const float DanceMark = DeckRadius + 1.5f;
+
         private void BuildFloor()
         {
             Material[] palette = { pink, gold, blue, ice };
-            Part(platform,PrimitiveType.Cylinder,dark,new(0,.2f,0),new(5.9f,.2f,5.9f));
-            for (int i=0;i<24;i++)
+            Part(platform,PrimitiveType.Cylinder,dark,new(0,DeckTop/2,0),new(DeckRadius*2,DeckTop/2,DeckRadius*2));
+            const int segments = 32;
+            float width = 2 * DeckRadius * Mathf.Tan(Mathf.PI / segments);
+            for (int i=0;i<segments;i++)
             {
                 var brick = Pivot(platform,"Brick",Vector3.zero);
-                brick.localRotation = Quaternion.Euler(0,i*15,0);
-                Part(brick,PrimitiveType.Cube,palette[i%4],new(0,.22f,2.85f),new(.74f,.44f,.57f));
-                Part(brick,PrimitiveType.Cylinder,palette[i%4],new(0,.47f,2.85f),new(.34f,.05f,.34f));
+                brick.localRotation = Quaternion.Euler(0,i*360f/segments,0);
+                Part(brick,PrimitiveType.Cube,palette[i%4],new(0,DeckTop/2,DeckRadius),new(width,DeckTop,.9f));
+                Part(brick,PrimitiveType.Cylinder,palette[i%4],new(0,DeckTop+.08f,DeckRadius),new(.72f,.08f,.72f));
             }
+            // Tuck the inner rows under the curved rim. Keep the walkable tiles at ground level.
             for (int i=0;i<4;i++) tiles[i] = Paint(palette[i].color);
-            for (int row=0;row<8;row++)
-                for (int col=-2;col<=2;col++)
-                    Part(platform,PrimitiveType.Cube,tiles[(row+col+2)%4],new(col*.86f,.015f,-3.5f-row*.86f),new(.8f,.035f,.8f));
+            const float pitch = 1.65f;
+            for (int row=0;row<5;row++)
+                for (int col=-4;col<=4;col++)
+                    Part(platform,PrimitiveType.Cube,tiles[(row+col+4)%4],
+                        new(col*pitch,.015f,-DanceMark-(row-2)*pitch),new(pitch-.06f,.035f,pitch-.06f));
         }
 
         private Transform followSpot;
@@ -262,7 +269,7 @@ namespace ToyDash
                 lamp.range = 4;
                 lamp.intensity = 1.25f;
             }
-            ball = Oval(platform,white,new(-18,26,4),Vector3.one*6.5f);
+            ball = Oval(platform,white,new(0,37,9),Vector3.one*15f);
             for (int j=0;j<7;j++)
                 for (int k=0;k<16;k++)
                 {
@@ -294,7 +301,9 @@ namespace ToyDash
             .12f,.52f,1.22f,1.73f,2.24f,2.74f,3.22f,3.46f,3.85f,4.21f,
             5.05f,5.85f,6.2f,6.5f,7.48f,7.84f,8.35f,8.66f,9.15f,9.39f,
             9.7f,10.2f,10.4f,10.67f,11.16f,11.39f,11.7f };
-        private readonly Transform[] speakers = new Transform[2], rays = new Transform[18];
+        private readonly Transform[] speakers = new Transform[2];
+        private const int FloorBeams = 16;
+        private readonly (Transform shaft, Transform spot, Vector3 offset, float width)[] rays = new (Transform, Transform, Vector3, float)[36];
         private int launched;
         private readonly Transform[] notes = new Transform[24];
         private readonly float[] born = new float[24];
@@ -342,14 +351,38 @@ namespace ToyDash
             var shader = Resources.Load<Shader>("ToyDash/DiscoBeam");
             if (shader)
             {
-                Material[] colors = { Paint(ice.color*2.5f,0,shader), Paint(pink.color*2.5f,0,shader),
-                    Paint(new Color(1.35f,.65f,3),0,shader) };
-                for (int i=0;i<rays.Length;i++)
+                Color[] spectrum = {
+                    new(1,.04f,.27f), new(.04f,.85f,1), new(1,.55f,.035f), new(.42f,.12f,1),
+                    new(.05f,1,.45f), new(1,.04f,.85f), new(.1f,.32f,1), new(.86f,1,.09f)
+                };
+                for (int c=0;c<spectrum.Length;c++)
                 {
-                    rays[i] = Pivot(platform,"Prism",ball.localPosition);
-                    float length = i%3==0 ? 38 : 30;
-                    Part(rays[i],PrimitiveType.Quad,colors[i%3],new(0,length/2,0),
-                        new(i%2==0 ? 9 : 2.2f,length,1));
+                    var light = Paint(spectrum[c],0,shader);
+                    var sky = Paint(spectrum[c]*1.25f,0,shader);
+                    var spot = Paint(spectrum[c],0,shader);
+                    light.SetFloat("_Focus",3);
+                    spot.SetFloat("_Focus",4);
+                    sky.SetFloat("_Focus",5);
+                    for (int i=c;i<rays.Length;i+=spectrum.Length)
+                    {
+                        bool ground = i < FloorBeams;
+                        // Stagger the upper latitudes so the beams fan out between the floor sweeps.
+                        int j = i-FloorBeams;
+                        float azimuth = ground ? i*360f/FloorBeams : j*137.508f;
+                        float elevation = ground ? 0 : Mathf.Lerp(-24,72,j/(float)(rays.Length-FloorBeams-1));
+                        Vector3 offset = Quaternion.Euler(-elevation,azimuth,0)*Vector3.forward;
+                        Transform pool = null;
+                        if (ground)
+                        {
+                            offset *= 18+9*(i%3);
+                            offset.y = .08f-ball.localPosition.y;
+                            pool = Part(platform,PrimitiveType.Quad,spot,Vector3.zero,Vector3.one);
+                            pool.localRotation = Quaternion.Euler(90,0,0);
+                        }
+                        else offset *= 58;
+                        var shaft = Part(platform,PrimitiveType.Quad,ground ? light : sky,Vector3.zero,Vector3.one);
+                        rays[i] = (shaft,pool,offset,offset.magnitude*(.24f+.045f*(i%3)));
+                    }
                 }
             }
             Material[] inks = { Neon(ice.color,1), Neon(pink.color,1), Neon(new Color(1,.68f,.12f),1) };
@@ -385,13 +418,6 @@ namespace ToyDash
             }
             float elapsed = nextCue==0 ? 1 : age-offset-cues[nextCue-1];
             hit = Mathf.Exp(-elapsed*12);
-            for (int i=0;i<rays.Length;i++)
-            {
-                if (!rays[i]) continue;
-                float angle = i*20 + (i%2==0 ? 1 : -1)*age*34;
-                rays[i].localRotation = Quaternion.Euler(0,0,angle)*Quaternion.Euler(-16+14*Mathf.Sin(age*3+i),0,0);
-                rays[i].localScale = new(1+hit*.85f,1,1);
-            }
             for (int k=0;k<notes.Length;k++)
             {
                 var note = notes[k];
@@ -451,10 +477,8 @@ namespace ToyDash
 
         private void AnimateStage()
         {
-            float night = Mathf.Clamp01((Duration-age)*2.5f);
-            RenderSettings.ambientLight = Color.Lerp(ambient,new Color(.045f,.02f,.16f) + flashTint * (hit*.32f),night);
-            foreach (var (lamp,color) in daylight)
-                if (lamp) lamp.color = Color.Lerp(color,new Color(.13f,.06f,.36f) + flashTint * (hit*.58f),night);
+            float showWeight = Mathf.Clamp01((Duration-age)*2.5f);
+            RenderSettings.ambientLight = ambient + flashTint * (hit * .32f * showWeight);
             float exit = Mathf.SmoothStep(0,1,(age-Duration+.4f)/.4f);
             float blast = Mathf.Clamp01((age-Duration+.42f)/.42f);
             platform.localScale = Vector3.one*(1-exit);
@@ -479,7 +503,7 @@ namespace ToyDash
                 main.startSize = new ParticleSystem.MinMaxCurve(.14f,.36f);
                 confetti.Emit(340);
             }
-            Lift = Mathf.SmoothStep(0,1,(age-1.5f)*2) * night;
+            Lift = Mathf.SmoothStep(0,1,(age-1.5f)*2) * showWeight;
             float phase = age*Mathf.PI*2;
             float pulse = Mathf.Abs(Mathf.Sin(phase));
             Sway = Mathf.Sin(phase) * Lift;
@@ -500,7 +524,24 @@ namespace ToyDash
             }
             foreach (var (hoof, rest, sign) in hooves)
                 hoof.localRotation = Quaternion.Euler(0, 0, sign * 48 * Sway) * rest;
-            ball.localRotation = Quaternion.Euler(0,age*105,0);
+            ball.localRotation = Quaternion.Euler(0,age*78,0);
+            // Rotate the floor pattern with the mirrors. Keep each ribbon facing the concert camera.
+            Vector3 origin = ball.localPosition;
+            Vector3 eye = new(0,17,-40);
+            foreach (var ray in rays)
+            {
+                if (!ray.shaft) continue;
+                Vector3 end = origin + ball.localRotation*ray.offset;
+
+                Vector3 axis = end-origin;
+                float width = ray.width*(1+.12f*hit);
+                ray.shaft.localPosition = (origin+end)*.5f;
+                ray.shaft.localRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(eye-origin,axis),axis);
+                ray.shaft.localScale = new(width,axis.magnitude,1);
+                if (!ray.spot) continue;
+                ray.spot.localPosition = end;
+                ray.spot.localScale = new(width,width,1);
+            }
 
             for (int i=0;i<tiles.Length;i++)
                 tiles[i].SetColor("_EmissionColor",tiles[i].color*(.6f+.56f*Mathf.Cos(phase*2+i*1.57f)));
@@ -512,7 +553,6 @@ namespace ToyDash
             if (restored) return;
             restored = true;
             RenderSettings.ambientLight = ambient;
-            foreach (var (lamp,color) in daylight) if (lamp) lamp.color = color;
             gameObject.SetActive(false);
         }
 

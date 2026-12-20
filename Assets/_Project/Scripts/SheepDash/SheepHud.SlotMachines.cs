@@ -32,12 +32,18 @@ namespace ToyDash
             {
                 // Cabinet points use the opposite sign to the sheep counter.
                 int sign = machine.Slot == ToyGiftQueue.GainSpin ? -1 : 1;
-                int Face() => sign * (Random.Range(0, 3) switch { 0 => 200, 1 => 300, _ => 600 });
-                machine.A = Face();
-                if (Random.Range(0, 3) == 0) machine.B = machine.C = machine.A;
+                // Keep the one-in-three double. Generate valid faces before revealing them.
+                if (Random.Range(0, 3) == 0)
+                {
+                    machine.A = machine.B = machine.C = sign * Random.Range(50, 84);
+                }
                 else
                 {
-                    do { machine.B = Face(); machine.C = Face(); } while (machine.Triple);
+                    int total = Random.Range(300, 501);
+                    int spread = Random.Range(1, 31);
+                    machine.A = sign * (total / 3 - spread);
+                    machine.B = sign * (total / 3 + spread);
+                    machine.C = sign * (total - 2 * (total / 3));
                 }
                 machine.Points = (machine.A + machine.B + machine.C) * (machine.Triple ? 2 : 1);
                 return;
@@ -882,8 +888,9 @@ namespace ToyDash
                 // Keep each cabinet's score separate until it reaches the bar.
                 if (machine.Slot is ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin)
                 {
+                    int before = round.SheepCount;
                     round.ApplyGiftSheep((int)-machine.Points);
-                    arena.SignalFlockGift(machine.Points > 0);
+                    arena.FlySlotSheep(round.SheepCount - before, i);
                 }
                 else if (machine.Points != 0)
                 {

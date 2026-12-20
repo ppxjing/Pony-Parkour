@@ -71,6 +71,39 @@ static class CommentDropCheck
     static bool Batch(int count) => (bool)typeof(SheepHud).GetMethod("ReceiveLiveComment", Private)
         .Invoke(hud, new object[] { "web_comment", " add ", count });
 
+    // Put a stationary foreground row between the lens and the hat, without extra agents.
+    static GameObject Foreground(out Mesh mesh)
+    {
+        var first = Field<IList>("flock")[0];
+        var model = (SkinnedMeshRenderer)first.GetType().GetField("Model").GetValue(first);
+        mesh = new Mesh();
+        model.BakeMesh(mesh, true);
+        var vertices = mesh.vertices;
+        for (int i = 0; i < vertices.Length; i++) vertices[i] = model.transform.rotation * vertices[i];
+        mesh.vertices = vertices;
+        mesh.RecalculateBounds();
+        mesh.RecalculateNormals();
+        var camera = Field<Camera>("view").transform;
+        var player = Field<Adventure.Player.ThirdPersonMotor>("player");
+        var feet = player.FootPosition;
+        float height = player.GetComponent<CharacterController>().bounds.size.y;
+        var forward = Vector3.ProjectOnPlane(camera.forward, Vector3.up).normalized;
+        var row = new GameObject("Occlusion check");
+        for (int i = -3; i <= 3; i++)
+        {
+            var part = new GameObject("Foreground",typeof(MeshFilter),typeof(MeshRenderer));
+            part.transform.SetParent(row.transform);
+            part.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = part.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = Field<Material>("wildModelMaterial");
+            part.transform.localScale = Vector3.one * (height * 1.22f / mesh.bounds.size.y);
+            var b = renderer.bounds;
+            part.transform.position = feet - forward * height * (1.05f + .12f * (i%2)) +
+                camera.right * (i * b.size.x * .95f) - b.center + Vector3.up * b.extents.y;
+        }
+        return row;
+    }
+
     static IEnumerator Check()
     {
         Time.captureFramerate = 30;
@@ -79,26 +112,74 @@ static class CommentDropCheck
         hud.StartRound();
         var round = arena.Round;
         while (round.Status != RoundStatus.Playing || arena.WildCount < arena.DayPopulation) yield return null;
+        var wool = Field<Material>("wildModelMaterial");
+        var initialShader = wool.shader;
+        var foreground = Foreground(out var mesh);
         recording = true;
         for (int f = 0; f < 24; f++) yield return null;
+        ToyDashSmoke.Capture("comment-obstructed");
         Require(!hud.ReceiveLiveComment("address") && !Batch(0), "reject");
         decimal before = round.Darkness;
         int day = arena.WildCount;
-        for (int tier = 1; tier <= 3; tier++)
+        var rig = Field<Adventure.Player.ShepherdAnimator>("shepherdPose").transform;
+        var body = Field<Adventure.Player.ThirdPersonMotor>("player").GetComponent<CharacterController>();
+        var rest = rig.localScale;
+        var restPos = rig.localPosition;
+        float bodyHeight = body.bounds.size.y;
+        var pivot = Field<Transform>("palmSquash");
+        float originalRadius = Field<float>("radius");
+        int originalCount = round.FlockCount;
+        void CheckBall(bool stretch)
         {
-            Require(tier == 1 ? hud.ReceiveLiveComment(" aDd ") : Batch(2), "receive");
+            Vector3 size = pivot.localScale;
+            Debug.Log($"BONK ball w={size.x:F2} h={size.y:F2} radius={Field<float>("radius"):F3} count={round.FlockCount}");
+            Require(Field<bool>("ballBonked") && (stretch ? size.y > 1.3f && size.x < .9f :
+                size.y < .23f && size.x > 1.5f), "ball squash and spring");
+        }
+        // Check the same squash on the first hit and after repeated or batched ADDs.
+        float firstSquash = 0;
+        for (int hit = 1; hit <= 3; hit++)
+        {
+            float previous = Field<float>("starsStarted");
+            Require(hit == 1 ? hud.ReceiveLiveComment(" aDd ") : Batch(2), "receive");
             float start = Time.time;
-            while (Field<int>("starTier") != tier || !GameObject.Find("Comment stars"))
+            while (Field<float>("starsStarted") == previous || !GameObject.Find("Comment stars"))
             {
-                Require(Time.time - start < 1.3f, $"day tier {tier}");
+                Require(Time.time - start < 1.3f, $"day hit {hit}");
                 yield return null;
             }
-            Debug.Log($"COMMENT day tier={tier} delay={Time.time-start:F2} pending={Pending}");
+            Debug.Log($"COMMENT day hit={hit} delay={Time.time-start:F2} pending={Pending}");
             for (int f = 0; f < 24; f++)
             {
-                if (f == 3 || f == 8 || f == 16) ToyDashSmoke.Capture($"comment-day-{tier}-{f}");
+                if (f == 3)
+                {
+                    Require(!GameObject.Find("Comment streak"), "unexpected streak UI");
+                    Require(Field<bool>("focusingBonk") && wool.GetVector("_BonkFocus").w > 0, "focus");
+                    var drops = Field<IList>("commentDrops");
+                    var drop = drops[0];
+                    var animal = drop.GetType().GetField("Animal").GetValue(drop);
+                    var visual = (Transform)animal.GetType().GetField("Visual").GetValue(animal);
+                    float squash = visual.localScale.y / visual.localScale.x;
+                    if (hit == 1) firstSquash = squash;
+                    Require(squash < 1f && Mathf.Abs(squash - firstSquash) < .01f, "fixed squash");
+                    Debug.Log($"COMMENT day hit={hit} squash={squash:F3}");
+                }
+                if (f == 3 || f == 10 || f == 16)
+                {
+                    float y = rig.localScale.y / rest.y;
+                    float x = rig.localScale.x / rest.x;
+                    Debug.Log($"BONK rig frame={f} w={x:F2} h={y:F2} body={body.bounds.size.y:F3}");
+                    Require(f == 16 ? y > 1.35f : y < .21f && x > 2f, "player squash and spring");
+                    Require(Mathf.Abs(body.bounds.size.y - bodyHeight) < .001f, "controller height");
+                    CheckBall(f == 16);
+                    Require(round.FlockCount == originalCount && Mathf.Abs(originalRadius - Field<float>("radius")) < .001f,
+                        "day flock count and radius");
+                    ToyDashSmoke.Capture($"comment-day-{hit}-{f}");
+                }
                 yield return null;
             }
+            Require(rig.localScale == rest && rig.localPosition == restPos, "player restored");
+            Require(!Field<bool>("ballBonked") && Mathf.Abs(pivot.localScale.y - 1) < .05f, "ball restored");
         }
         for (int f = 0; f < 90; f++)
         {
@@ -108,6 +189,9 @@ static class CommentDropCheck
         Require(Pending == 0 && arena.WildCount == day + 5 && round.Darkness == before,
             $"day population {day} -> {arena.WildCount}");
         Require(!GameObject.Find("Comment stars"), "stars expired");
+        Require(!Field<bool>("focusingBonk") && wool.shader == initialShader, "restore wool");
+        Object.Destroy(foreground);
+        Object.Destroy(mesh);
         round.LabSetSheep(500);
         round.Force(Polarity.Chase);
         for (int f = 0; f < 48; f++) yield return null;
@@ -115,23 +199,39 @@ static class CommentDropCheck
         recording = true;
         Require(Batch(1), "night");
         for (int f = 0; f < 35 && !GameObject.Find("Comment stars"); f++) yield return null;
-        Require(Field<int>("starTier") == 1 && GameObject.Find("Comment stars"), "streak reset");
+        Require(GameObject.Find("Comment stars"), "night hit");
         for (int f = 0; f < 3; f++) yield return null;
         ToyDashSmoke.Capture("comment-night");
+        Require(rig.localScale.y < rest.y * .21f, "night squash");
+        CheckBall(false);
         recording = false;
         arena.SetPaused(true);
         long paused = Pending;
         Require(!Batch(1) && paused == 1, "paused");
         for (int f = 0; f < 20; f++) yield return null;
-        Require(Pending == paused && round.ChaseCapacity == capacity, "pause freeze");
+        Require(Pending == paused && round.ChaseCapacity == capacity && rig.localScale.y < rest.y * .21f, "pause freeze");
+        CheckBall(false);
         arena.SetPaused(false);
         recording = true;
+        for (int f = 0; f < 7; f++) yield return null;
+        ToyDashSmoke.Capture("comment-night-flat");
+        CheckBall(false);
+        // Force a landing inside SafeDrop's player exclusion zone.
+        var airborne = Field<IList>("commentDrops")[0];
+        var originalWolf = airborne.GetType().GetField("Animal").GetValue(airborne);
+        airborne.GetType().GetField("Ground").SetValue(airborne,
+            Field<Adventure.Player.ThirdPersonMotor>("player").FootPosition);
+        for (int f = 0; f < 45 && Pending > 0; f++) yield return null;
+        Require(Pending == 0 && round.ChaseCapacity == capacity + 1 &&
+            Field<IList>("flock").Contains(originalWolf), "same wolf after unsafe landing");
+        Debug.Log("COMMENT original wolf landed once");
+        float nightHit = Field<float>("starsStarted");
         Require(Batch(10), "burst");
         bool nightBonk = false;
         for (int f = 0; f < 210 && Pending > 0; f++)
         {
             Require(Field<IList>("commentDrops").Count <= 8, "airborne budget");
-            if (!nightBonk && Field<int>("starTier") == 3 && GameObject.Find("Comment stars"))
+            if (!nightBonk && Field<float>("starsStarted") > nightHit && GameObject.Find("Comment stars"))
             {
                 nightBonk = true;
                 ToyDashSmoke.Capture("comment-night-burst");
@@ -147,9 +247,12 @@ static class CommentDropCheck
         yield return null;
         Require(round.Darkness == before && Pending == 0, "directional comments");
         Require(Batch(100), "reset batch");
-        yield return null;
+        for (int i = 0; i < 40 && rig.localScale.y > rest.y * .21f; i++) yield return null;
+        Require(rig.localScale.y < rest.y * .21f, "end while flat");
         arena.SetPaused(true);
         arena.EndRound();
+        Require(rig.localScale == rest && rig.localPosition == restPos, "restore on end");
+        Require(!Field<bool>("ballBonked"), "ball reset on end");
         Require(Pending == 0 && !GameObject.Find("Comment stars") && !Batch(1), "clear on end");
     }
 }

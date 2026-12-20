@@ -67,6 +67,8 @@ namespace ToyDash
 
         void ResetRollingFlock()
         {
+            slotWaves.Clear();
+            slotLoss = 0;
             foreach(var b in airborne) if (b.Part) b.Part.gameObject.SetActive(false);
             for (int i=0;i<burst.Length;i++)
             {
@@ -79,6 +81,7 @@ namespace ToyDash
             flockCatchTime = float.NegativeInfinity;
             catchImpulsePending = false;
             trainLoss = false;
+            bombLaunchFrame = -1;
             suppressWolfBurst = false;
             nextGainPulse = sizePulse = 0;
             if (woolNova) woolNova.gameObject.SetActive(false);
@@ -379,19 +382,97 @@ namespace ToyDash
             }
         }
 
+        sealed class SlotWave
+        {
+            internal int Delta, Lane;
+            internal float Age;
+        }
+
+        readonly List<SlotWave> slotWaves = new();
+        readonly Matrix4x4[] slotBatch = new Matrix4x4[500];
+        int slotLoss;
+
+        internal void FlySlotSheep(int delta, int lane)
+        {
+            if (delta == 0) return;
+            SignalFlockGift(delta < 0);
+            slotWaves.Add(new SlotWave { Delta = delta, Lane = lane });
+            if (delta < 0) slotLoss -= delta;
+        }
+
+        // A continuous stream per cabinet. Only evaluate sheep currently in flight.
+        void DrawSlotWaves(float dt)
+        {
+            if (slotWaves.Count == 0 || !view || !ball) return;
+            var cameraTransform = view.transform;
+            var center = ball.position;
+            float depth = Mathf.Max(unitSize, Vector3.Dot(center-cameraTransform.position, cameraTransform.forward));
+            Vector3 sky = view.ViewportToWorldPoint(new Vector3(.5f,1.12f,depth));
+            var right = cameraTransform.right;
+            var up = cameraTransform.up;
+            var forward = cameraTransform.forward;
+            float halfWidth = Vector3.Distance(sky,view.ViewportToWorldPoint(new Vector3(1,1.12f,depth)));
+            var draw = new RenderParams(wildModelMaterial) { camera = view,
+                shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off };
+            bool instanced = SystemInfo.supportsInstancing;
+            if (instanced) wildModelMaterial.enableInstancing = true;
+            int used = 0;
+            const float flight = .68f;
+            for (int w = slotWaves.Count-1; w >= 0; w--)
+            {
+                var wave = slotWaves[w];
+                int total = Mathf.Abs(wave.Delta);
+                float interval = (.85f + total * .00065f) / total;
+                // Keep individual silhouettes readable even on a triple jackpot.
+                float density = Mathf.Min(total, flight / interval) * slotWaves.Count;
+                float scale = Mathf.Min(unitSize, halfWidth * Mathf.Clamp(.96f / Mathf.Sqrt(density), .023f, .085f));
+                float age = wave.Age;
+                wave.Age += dt;
+                int first = Mathf.Max(0, Mathf.CeilToInt((age-flight)/interval));
+                if (first >= total) { slotWaves.RemoveAt(w); continue; }
+                int end = Mathf.Min(total, Mathf.FloorToInt(age/interval)+1);
+                for (int j = first; j < end; j++)
+                {
+                    float t = Mathf.Clamp01((age-j*interval)/flight);
+                    float p = wave.Delta > 0 ? 1-t : t;
+                    float seed = j + wave.Lane*371.3f;
+                    float x = Mathf.Repeat(seed*.618034f+.5f,1)*2-1;
+                    float z = Mathf.Sin(seed*1.71f);
+                    Vector3 rim = center + (right*x + up*.64f - forward*.54f).normalized*radius*.91f;
+                    Vector3 top = sky + right*(x*halfWidth*.96f) + forward*(z*depth*.09f);
+                    Vector3 pos = Vector3.Lerp(rim,top,p) + right*(z*halfWidth*.12f*4*p*(1-p));
+                    float size = scale * (.86f+.14f*z) * Mathf.Clamp01(p*9);
+                    var rot = cameraTransform.rotation * Quaternion.Euler(18*z,180+65*x,360*p*z);
+                    var matrix = Matrix4x4.TRS(pos,rot,Vector3.one*size);
+                    if (!instanced) { Graphics.RenderMesh(draw,shellMesh,0,matrix); continue; }
+                    slotBatch[used++] = matrix;
+                    if (used < slotBatch.Length) continue;
+                    Graphics.RenderMeshInstanced(draw,shellMesh,0,slotBatch,used);
+                    used = 0;
+                }
+            }
+            if (used > 0) Graphics.RenderMeshInstanced(draw,shellMesh,0,slotBatch,used);
+        }
+
         void UpdateRollingFlock()
         {
-            if (Round.Status == RoundStatus.Paused) return;
+            if (Round.Status == RoundStatus.Paused) { DrawSlotWaves(0); return; }
             if (!shepherdPose) shepherdPose = player.GetComponentInChildren<Adventure.Player.ShepherdAnimator>();
             if (shepherdPose) shepherdPose.PushingFlock = Round.Status == RoundStatus.Playing && Round.FlockCount > 0 && !MiniGame;
             if (Round.Status != RoundStatus.Playing)
             {
-                if (ball && (ball.gameObject.activeSelf || lastCount!=0)) ResetRollingFlock();
+                if (slotWaves.Count > 0 || (ball && (ball.gameObject.activeSelf || lastCount!=0))) ResetRollingFlock();
                 return;
             }
             var feet = player.FootPosition;
             int count = Round.FlockCount;
-            if (vacuumRoot) count = Mathf.Max(0,count-Mathf.Max(0,duelPayout-woolLanded));
+            // The score is fixed at launch. Grow the ball during the return flights, even on an empty path.
+            if (vacuumRoot)
+            {
+                float remaining = 1-Mathf.SmoothStep(0,1,duelAge/(chargeDuration+WoolFlight));
+                count = Mathf.Max(0,count-Mathf.RoundToInt(duelPayout*remaining));
+            }
             float height = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);
             float maxRadius = MaxRadiusInHeights * height * (BallScale / IslandScale);
             if (!ball && sheepModel && wildModelMaterial) BuildShell();
@@ -401,7 +482,8 @@ namespace ToyDash
             float dt = Time.deltaTime;
             trainBallAge += dt;
             float oldRadius = radius;
-            int loss = lastCount - count;
+            int loss = Mathf.Max(0,lastCount - count) - slotLoss;
+            slotLoss = 0;
             if (!vacuumRoot && !suppressWolfBurst && !trainLoss && loss > 0)
                 SpawnFlockDrops(Mathf.Min(12, loss));
             trainLoss = false;
@@ -429,7 +511,7 @@ namespace ToyDash
                 float zoom = wolfAttack ? Mathf.Max(flockZoomSpeed, 6f) : flockZoomSpeed;
                 orbit.DistanceOverride = Mathf.Lerp(orbit.DistanceOverride, distance, 1-Mathf.Exp(-zoom*dt));
             }
-            ball.gameObject.SetActive(count>0 && (!vacuumRoot || vacuumSeconds<=0));
+            ball.gameObject.SetActive(count>0);
             bool canJump = ball.gameObject.activeSelf && !MiniGame && !RocketViewActive;
             bool slipping = canJump && player.BananaAirborne;
             bool slipStart = slipping && !bananaRolling;
@@ -615,9 +697,9 @@ namespace ToyDash
                     orbit.ProtectFlockView(ball.position, shellMaterial ? 0f : distance + sheepExtent);
             }
             else if (orbit) orbit.ProtectFlockView(Vector3.zero, 0f);
-            if (vacuumRoot && vacuumSeconds<=0) DrawReturningWool();
+            TickBombDrops(dt, count);
             TickBurst(dt);
-            FrameDryer();
+            DrawSlotWaves(dt);
             TickAirborneSheep(dt);
             // Leave room above a leaping wolf for its crown and sponsor.
             if (namedSheep.Count > 0 && !MiniGame && !RocketViewActive)
@@ -691,7 +773,28 @@ namespace ToyDash
             }
         }
 
-        void SpawnFlockDrops(int amount, Vector3 impulse = default)
+        int bombLaunchFrame = -1;
+        float bombDropTimer;
+
+        void TickBombDrops(float dt, int count)
+        {
+            // The controller still reports ground contact on the impact frame.
+            if (bombLaunchFrame < 0 || Time.frameCount == bombLaunchFrame || dt <= 0f) return;
+            if (player.IsGrounded || count <= 0 || !ball.gameObject.activeSelf)
+            {
+                bombLaunchFrame = -1;
+                return;
+            }
+
+            // Visual only. The whole wave's loss was applied at impact.
+            bombDropTimer -= dt;
+            if (bombDropTimer > 0f) return;
+            int drops = Mathf.Min(4, 1 + Mathf.FloorToInt(-bombDropTimer / .045f));
+            bombDropTimer = Mathf.Max(0f, bombDropTimer + drops * .045f);
+            SpawnFlockDrops(drops, falling: true);
+        }
+
+        void SpawnFlockDrops(int amount, Vector3 impulse = default, bool falling = false)
         {
             if (lastCount<=0 && Round.FlockCount<=0) return;
             for (int i=0;i<amount;i++)
@@ -704,7 +807,14 @@ namespace ToyDash
                 var dir=Quaternion.Euler(0,137.5f*nextPart,0)*Vector3.forward;
                 bit.Origin=ball.position+dir*radius*.7f;
                 bit.Travel=dir*.68f+Vector3.up*.18f;
-                if (impulse != Vector3.zero)
+                if (falling)
+                {
+                    bit.Origin = ball.position + (dir * .9f - Vector3.up * .44f) * radius;
+                    bit.Flight = .65f;
+                    bit.Lift = .85f;
+                    bit.Travel = dir * 1.45f + Vector3.down * 3.6f;
+                }
+                else if (impulse != Vector3.zero)
                 {
                     float spread = (i * 7 % 13) / 12f;
                     bit.Flight = .72f + spread * .43f;

@@ -297,7 +297,7 @@ namespace Adventure.Player
             if (WindFocus <= 0) windYaw = Mathf.Round(yaw / 180f) * 180f;
             float windTurn = Mathf.Clamp(Mathf.DeltaAngle(yaw, windYaw), -35f, 35f);
             windYawOffset = Mathf.MoveTowards(windYawOffset, windTurn * WindFocus, 70f * Time.deltaTime);
-            float windPitch = Mathf.Lerp(WindAlongDepth ? 38f : 24f, 46f, TrainFocus);
+            float windPitch = Mathf.Lerp(WindAlongDepth ? 38f : 10f, 46f, TrainFocus);
             Quaternion aim = Quaternion.Euler(Mathf.Lerp(framingPitch, windPitch, WindFocus), yaw + windYawOffset, 0);
             aim = Quaternion.Slerp(aim, StageAim, StageBlend);
             float parcelTurn = 0f;

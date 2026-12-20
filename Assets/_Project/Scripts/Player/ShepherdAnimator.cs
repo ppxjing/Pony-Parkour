@@ -76,6 +76,34 @@ namespace Adventure.Player
         internal bool RidingVacuum, VacuumWin;
         internal bool FlockPose;
 
+        bool bonkDeformed;
+        Vector3 bonkRestScale, bonkRestPosition;
+
+        internal void ResetBonkShape()
+        {
+            if (!bonkDeformed) return;
+            transform.localScale = bonkRestScale;
+            transform.localPosition = bonkRestPosition;
+            bonkDeformed = false;
+        }
+
+        private void OnDisable() => ResetBonkShape();
+
+        // Compress the costume and rig together about the soles. The motor stays full size.
+        internal void ShapeBonk(float flat, float spring)
+        {
+            ResetBonkShape();
+            if (flat == 0 && spring == 0) return;
+            bonkRestScale = transform.localScale;
+            bonkRestPosition = transform.localPosition;
+            bonkDeformed = true;
+            var pivot = transform.parent.InverseTransformPoint(motor.FootPosition);
+            var factor = new Vector3(1 + 1.85f * flat - .38f * spring,
+                1 - .84f * flat + .65f * spring, 1 + .55f * flat - .22f * spring);
+            transform.localScale = Vector3.Scale(bonkRestScale, factor);
+            transform.localPosition = pivot + Vector3.Scale(bonkRestPosition - pivot, factor);
+        }
+
         // Sample the hat after the crouch so a passenger stays seated even while running.
         internal Vector3 PoseCommentBonk(float crouch, float wobble, float height)
         {
@@ -87,7 +115,8 @@ namespace Adventure.Player
             head.Rotate(yawSource.forward, -25f * wobble, Space.World);
             if (leftArm) leftArm.Rotate(yawSource.forward, 40f * wobble, Space.World);
             if (rightArm) rightArm.Rotate(yawSource.forward, 40f * wobble, Space.World);
-            return head.position + Vector3.up * (.18f * height);
+            float vertical = bonkDeformed ? transform.localScale.y / bonkRestScale.y : 1;
+            return head.position + Vector3.up * (.18f * height * vertical);
         }
 
         // The arena runs after animation sampling. Move only the rig, never the controller.

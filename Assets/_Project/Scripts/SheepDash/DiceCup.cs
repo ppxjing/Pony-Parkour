@@ -1,47 +1,62 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace ToyDash
 {
-    // The cup is inverted, with a curved lip facing the dice.
-    internal sealed class DiceCup : MaskableGraphic
+    // Each row owns one reusable model in the last two columns of the dice atlas.
+    internal sealed class DiceCup : MonoBehaviour
     {
-        public bool dark;
-        protected override void OnPopulateMesh(VertexHelper mesh)
+        Material enamel;
+        RectTransform plate;
+
+        public static DiceCup Create(GameObject prefab, Shader shader, Transform camera,
+            Vector3 position, RectTransform plate, int layer, bool dark)
         {
-            mesh.Clear();
-            Color body=dark ? new Color(.43f,.19f,.68f) : new Color(.08f,.77f,.66f);
-            Color gold=new Color(1,.73f,.23f);
-            Color ink=new Color(.14f,.065f,.12f);
-            void Band(float y,float r,float nextY,float nextR,Color tint)
-            {
-                int start=mesh.currentVertCount;
-                for(int j=0;j<=32;j++)
-                {
-                    float x=j/16f-1;
-                    float curve=Mathf.Sqrt(1-x*x);
-                    float light=.47f+.46f*curve+.35f*Mathf.Exp(-32*(x+.36f)*(x+.36f));
-                    Color shade=new Color(tint.r*light,tint.g*light,tint.b*light,1);
-                    mesh.AddVert(new Vector3(x*r,y-curve*r*.22f),shade,Vector2.zero);
-                    mesh.AddVert(new Vector3(x*nextR,nextY-curve*nextR*.22f),shade,Vector2.zero);
-                    if(j==0) continue;
-                    int k=start+j*2;
-                    mesh.AddTriangle(k-2,k,k-1);
-                    mesh.AddTriangle(k-1,k,k+1);
-                }
-            }
-            Band(64,0,56,40,ink);
-            Band(56,40,-50,57,ink);
-            Band(55,37,-46,53,body);
-            Band(55,38,46,39,gold);
-            Band(41,40,39,40,gold);
-            Band(-26,52,-29,53,gold);
-            Band(-35,56,-47,56,gold);
-            Band(-48,54,-48,0,ink);
-            Band(25,0,3,19,gold);
-            Band(3,19,-19,0,gold);
-            Band(14,0,3,10,body);
-            Band(3,10,-8,0,body);
+            var pivot = new GameObject("Crown cup pivot").transform;
+            var model = Instantiate(prefab, pivot, false);
+            var body = model.GetComponentInChildren<MeshRenderer>();
+            var bounds = body.bounds;
+            // The ram relief projects from the front. Account for FBX forward-axis conversion.
+            if (bounds.center.z > 0) model.transform.Rotate(Vector3.up, 180, Space.World);
+            pivot.localScale = Vector3.one * (1.62f / bounds.size.y);
+            pivot.SetParent(camera, false);
+            pivot.localPosition = position;
+            body.gameObject.layer = layer;
+            body.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            body.receiveShadows = false;
+            var cup = pivot.gameObject.AddComponent<DiceCup>();
+            cup.plate = plate;
+            cup.enamel = new Material(shader);
+            cup.enamel.SetFloat("_Dark", dark ? 1 : 0);
+            body.sharedMaterial = cup.enamel;
+            return cup;
+        }
+
+        public void Animate(Vector2 landing, float t, float pour, float kick, float exit)
+        {
+            if (!gameObject.activeSelf) gameObject.SetActive(true);
+            if (!plate.gameObject.activeSelf) plate.gameObject.SetActive(true);
+            plate.SetAsLastSibling();
+            // Accelerate through four strokes, then tip and recoil at each release.
+            float phase = Mathf.PI * (7*t + 2*t*t);
+            float shake = Mathf.Sin(phase) * (1-pour);
+            float roll = Mathf.Cos(phase) * (1-pour);
+            transform.localRotation = Quaternion.Euler(-9 + 18*roll + 38*pour + 8*kick + 24*exit,
+                31*shake, -34*shake + 7*roll + 9*exit);
+            plate.anchoredPosition = landing + new Vector2(63*shake,
+                84 + 22*shake*shake + 11*roll + 34*pour + 10*kick + 50*exit);
+            plate.localScale = Vector3.one * Mathf.SmoothStep(.52f, 1, t*7) * (1-exit);
+        }
+
+        public void Hide()
+        {
+            if (!gameObject.activeSelf) return;
+            plate.gameObject.SetActive(false);
+            gameObject.SetActive(false);
+        }
+
+        void OnDestroy()
+        {
+            if (enamel) Destroy(enamel);
         }
     }
 }

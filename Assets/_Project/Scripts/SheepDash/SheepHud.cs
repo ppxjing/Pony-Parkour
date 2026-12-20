@@ -264,6 +264,8 @@ namespace ToyDash
             if (!arena.StartRound(balance))
                 return;
 
+            shownCount = null;
+            DrawFlockCount(arena.Round);
             LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
             ApplyNextRoundCredits();
             ReleaseEndingFrame();
