@@ -225,6 +225,7 @@ namespace ToyDash
         }
         private void OnDestroy()
         {
+            if (monument) Destroy(monument.gameObject);
             if (skyPhoto) Destroy(skyPhoto);
             if (arena) arena.Round.SheepCountChanged -= DrawFlockCount;
             if (arena) arena.GiftStarted -= TrackEffect;
@@ -275,6 +276,7 @@ namespace ToyDash
             ResetPushFlights();
             ResetPkBar();
             ResetSlotMachines(keepWaiting: true);
+            if (patron!=null) { patron.Id=null; patron.Url=null; patron.Amount=0; plaque.SetActive(false); }
             ReleaseRankAvatars();
             RefreshGiftRanks(true);
             if (fromIntro) arena.RestoreIntroCamera();

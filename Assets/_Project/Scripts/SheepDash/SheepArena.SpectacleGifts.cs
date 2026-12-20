@@ -51,7 +51,7 @@ namespace ToyDash
             internal Vector3[] VisualOffsets, Directions;
             internal Sheep[] Targets;
             internal CloneDelivery[] Deliveries;
-            internal readonly HashSet<Sheep>[] Contacts = { new(), new(), new() };
+            internal readonly HashSet<Sheep>[] Contacts = { new(), new(), new(), new() };
             internal CloneRoute[] Routes;
         }
 
@@ -1079,41 +1079,66 @@ namespace ToyDash
         private const int TrainPassCount = 10;
         private const float TrainDuration = 17f, TrainFinaleSeconds = 1f;
         private const float TrainHitInterval = (TrainDuration - TrainFinaleSeconds) / TrainPassCount;
-        private const float TrainApproach = .27f;
-        private static float WarningLead(int pass) => pass switch
-        {
-            0 => .81f,
-            < 6 => .62f,
-            _ => .55f
-        };
         private const float TrainScale = 2.4f * GiftModelScale;
-        private const float TenderRear = 2.55f * TrainScale;
-        private const float WagonPitch = 1.35f * TrainScale;
-
-
-        private sealed class Wagon
-        {
-            internal Transform Body, Front, Back;
-        }
+        private const float CarLength = 8.14f * GiftModelScale;
+        private const float EngineRear = CarLength - 1.35f * TrainScale;
+        private static float WarningLead(int pass) => pass == 0 ? 1.35f : .95f;
 
         private sealed class Express
         {
-            internal Transform Engine, Lane, Rod, SignalPost;
+            internal Transform Engine, Lane, SignalPost;
             internal bool Active, Hit, Finale, HitBall;
             internal float Started, Lead;
-            internal int LastWagon;
             internal float Tail;
-            internal Wagon[] Wagons;
             internal float Entry, Exit, Speed;
             internal float Travel;
-            internal readonly Transform[] Wheels = new Transform[5];
+            internal readonly List<(Transform pivot, float radius)> Wheels = new();
             internal readonly Transform[] Signals = new Transform[2];
-            internal Vector3 RodCenter;
             internal Renderer Track;
             internal readonly MaterialPropertyBlock Properties = new();
         }
 
-        private GameObject trainModel;
+        private GameObject trainModel, passengerModel, freightModel;
+
+        // Quaternius OBJ files share an origin with their wheel meshes. Recenter
+        // each axle without modifying the imported mesh or duplicating its vertices.
+        private void AddSteamCar(Express train, GameObject prefab, int car, Material enamel)
+        {
+            var model = Instantiate(prefab, train.Engine, false).transform;
+            if (car > 0) model.name = "Express wagon";
+            model.localRotation = Quaternion.Euler(0, -90, 0);
+            model.localScale = Vector3.one * GiftModelScale;
+            model.localPosition = Vector3.forward * (car == 0 ? 1.35f * TrainScale - 4.52f * GiftModelScale
+                : -EngineRear - (car - .5f) * CarLength);
+            foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>())
+            {
+                var part = renderer.transform;
+                bool wheel = part.name.Contains("Wheel");
+                var paints = renderer.sharedMaterials;
+                for (int m = 0; m < paints.Length; m++)
+                {
+                    var paint = paints[m].name switch
+                    {
+                        "Locomotive_Mat0" => wheel ? giftGold : enamel,
+                        "Locomotive_Mat1" or "Passenger_Mat0" or "Wagon_Mat0" => giftInk,
+                        "Passenger_Mat1" or "Passenger_Mat3" => windowPaint,
+                        "Passenger_Mat4" or "Passenger_Mat5" or "Wagon_Mat2" => giftInk,
+                        "Wagon_Mat3" or "Passenger_Mat6" => giftGold,
+                        _ => wheel ? giftInk : enamel
+                    };
+                    paints[m] = CoatTrain(paint);
+                }
+                renderer.sharedMaterials = paints;
+                if (!wheel) continue;
+                var axle = new GameObject("Axle").transform;
+                axle.SetParent(train.Engine, false);
+                axle.position = renderer.bounds.center;
+                float radius = renderer.bounds.extents.y;
+                part.SetParent(axle, true);
+                train.Wheels.Add((axle, Mathf.Max(.01f, radius)));
+            }
+        }
+
         private AudioClip trainWhistle;
         private Material steamPaint;
         private Texture2D steamTexture;
@@ -1175,7 +1200,9 @@ namespace ToyDash
                 sightlineShader = Resources.Load<Shader>("ToyDash/ExpressSightline");
                 PrepareSteam();
                 trainWhistle = Resources.Load<AudioClip>("ToyDash/ExpressWhistle");
-                trainModel = Resources.Load<GameObject>("ToyDash/MidnightExpress");
+                trainModel = Resources.Load<GameObject>("ToyDash/Steam/Locomotive");
+                passengerModel = Resources.Load<GameObject>("ToyDash/Steam/Passenger");
+                freightModel = Resources.Load<GameObject>("ToyDash/Steam/Wagon");
                 trackPaint = new Material(Resources.Load<Shader>("ToyDash/MidnightTrack"));
                 windowPaint = new Material(trainSignal) { color = new Color(1, .79f, .32f) };
                 trainRuby = GiftPaint(new Color(.77f, .05f, .09f));
@@ -1183,35 +1210,15 @@ namespace ToyDash
                 trainGrade = view ? view.GetComponent<ToyDashColorGrade>() : null;
             }
             var train = new Express();
-            var engine = Instantiate(trainModel, root, false).transform;
-            engine.name = "Toy Locomotive";
-            engine.localScale = Vector3.one * TrainScale;
-            train.Engine = engine;
-            foreach (var renderer in engine.GetComponentsInChildren<MeshRenderer>())
-            {
-                var paints = renderer.sharedMaterials;
-                for (int m = 0; m < paints.Length; m++)
-                {
-                    paints[m] = paints[m].name switch
-                    {
-                        "Enamel" => index == 0 ? trainBlue : index == 1 ? trainRuby : trainTeal,
-                        "Cherry" => trainRuby,
-                        "Glass" => windowPaint,
-                        "Brass" or "Lemon" => giftGold,
-                        "Coal" => giftInk,
-                        "Mint" => trainTeal,
-                        _ => paints[m]
-                    };
-                    paints[m] = CoatTrain(paints[m]);
-                }
-                renderer.sharedMaterials = paints;
-            }
-            for (int j = 0; j < 5; j++) train.Wheels[j] = engine.Find("Axle" + j);
-            train.Rod = engine.Find("Coupling");
-            train.RodCenter = train.Rod.localPosition;
+            var engine = train.Engine = new GameObject("Toy Locomotive").transform;
+            engine.SetParent(root, false);
+            var enamel = index == 0 ? trainBlue : index == 1 ? trainRuby : index == 2 ? trainTeal : giftGold;
+            AddSteamCar(train, trainModel, 0, enamel);
+            AddSteamCar(train, passengerModel, 1, enamel);
+            AddSteamCar(train, freightModel, 2, enamel);
             var lamp = new GameObject("Headlight").AddComponent<Light>();
             lamp.transform.SetParent(engine, false);
-            lamp.transform.localPosition = new Vector3(0, .925f, 1.22f);
+            lamp.transform.localPosition = new Vector3(0, 1.56f, 2.36f) * GiftModelScale;
             lamp.transform.localRotation = Quaternion.Euler(19, 0, 0);
             lamp.type = LightType.Spot;
             lamp.color = new Color(1, .68f, .3f);
@@ -1248,14 +1255,14 @@ namespace ToyDash
         {
             trainHasHit = false;
             gift.SheepBudget = RollSheepBudget(ToyGiftQueue.TrainPrice);
-            gift.Trains = new Express[3];
+            gift.Trains = new Express[gift.Contacts.Length];
             // Offset successive convoys even when the camera and player stay still.
             float heading = 8f + (spectacleDone[17] % 6) * 10f;
             Vector3 across = view ? Vector3.ProjectOnPlane(view.transform.right, Vector3.up).normalized : Vector3.right;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < gift.Trains.Length; i++)
             {
                 var train = gift.Trains[i] = CreateExpress(gift.Root, i);
-                Vector3 direction = Quaternion.Euler(0, i * 120 + heading, 0) * across;
+                Vector3 direction = Quaternion.Euler(0, i * 137.5f + heading, 0) * across;
                 train.Lane.rotation = Quaternion.LookRotation(direction);
             }
         }
@@ -1290,37 +1297,16 @@ namespace ToyDash
             target.y = feet.y;
             train.Lane.position = target;
             train.Entry = TrainBoundary(target, -train.Lane.forward);
-            train.Exit = TrainBoundary(target, train.Lane.forward);
-            // Short trains must clear the room before the same engine is reused.
-            float nose = 1.35f * TrainScale;
-            train.Speed = Mathf.Max(Mathf.Max(22f, (train.Entry - nose) / TrainApproach),
-                (train.Exit + nose + TenderRear + 2 * WagonPitch) / .98f);
+            // Recycle beyond the crossing so distant walls never delay the next pass.
+            train.Exit = Mathf.Min(22f * GiftModelScale, TrainBoundary(target, train.Lane.forward));
+            // Fixed world speed keeps long diagonals as readable as short crossings.
+            train.Speed = 10f * GiftModelScale;
             train.Travel = -train.Entry;
             float length = train.Entry + train.Exit;
             train.Track.transform.localScale = new Vector3(4 * GiftModelScale, length, 1);
             train.Track.transform.localPosition = Vector3.forward * ((train.Exit - train.Entry) * .5f);
             train.Properties.SetFloat("_Length", length);
             train.Properties.SetFloat("_Entry", train.Entry);
-            train.LastWagon = 2;
-            if (train.Wagons == null)
-            {
-                train.Wagons = new Wagon[train.LastWagon];
-                var tender = train.Engine.Find("Tender");
-                for (int j = 0; j < train.Wagons.Length; j++)
-                {
-                    var body = new GameObject("Express wagon").transform;
-                    body.SetParent(train.Lane, false);
-                    body.localScale = Vector3.one * TrainScale;
-                    Instantiate(tender, body, false);
-                    train.Wagons[j] = new Wagon
-                    {
-                        Body = body,
-                        Front = Instantiate(train.Wheels[3], body, false),
-                        Back = Instantiate(train.Wheels[4], body, false)
-                    };
-                    body.gameObject.SetActive(false);
-                }
-            }
             train.Lane.gameObject.SetActive(true);
             if (feedbackAudio != null && trainWhistle) feedbackAudio.PlayOneShot(trainWhistle, .38f);
         }
@@ -1330,12 +1316,13 @@ namespace ToyDash
             // Start a fresh warning only after the previous hit and a grounded landing.
             bool grounded = player.IsGrounded;
             if (grounded && gift.NextPass == gift.TrainHits && gift.NextPass < TrainPassCount &&
+                !gift.Trains[gift.NextPass % gift.Trains.Length].Active &&
                 gift.Age >= gift.StarStart + .19f &&
                 gift.Age >= (gift.NextPass + 1) * TrainHitInterval - WarningLead(gift.NextPass))
                 LockTrainRoute(gift, gift.NextPass % gift.Trains.Length, feet);
             bool smoke = gift.Age >= gift.NextTick;
             if (smoke) gift.NextTick = gift.Age + .095f;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < gift.Trains.Length; i++)
             {
                 var train = gift.Trains[i];
                 var engine = train.Engine;
@@ -1355,12 +1342,11 @@ namespace ToyDash
                 train.Travel = Mathf.Max(-train.Entry, (phase - train.Lead) * train.Speed - 1.35f * TrainScale);
                 // Keep the nose at the contact plane for one rendered frame, even on a slow frame.
                 if (!train.Hit) train.Travel = Mathf.Min(train.Travel, -1.35f * TrainScale);
-                train.Tail = train.Travel - train.LastWagon * WagonPitch - TenderRear;
+                train.Tail = train.Travel - 2 * CarLength - EngineRear;
                 if (train.Tail >= train.Exit)
                 {
                     train.Active = false;
                     engine.gameObject.SetActive(false);
-                    foreach (var wagon in train.Wagons) wagon.Body.gameObject.SetActive(false);
                     train.Lane.gameObject.SetActive(false);
                     continue;
                 }
@@ -1374,28 +1360,22 @@ namespace ToyDash
                 if (train.Travel <= -train.Entry) continue;
                 Vector3 direction = train.Lane.forward;
                 float travel = train.Travel;
-                engine.gameObject.SetActive(travel < train.Exit + TenderRear);
-                UpdateWagons(train);
+                engine.gameObject.SetActive(true);
                 engine.SetPositionAndRotation(train.Lane.position + direction * travel, train.Lane.rotation);
-                float distance = (travel + train.Entry) / TrainScale;
-                float crank = distance / .31f;
-                for (int j = 0; j < train.Wheels.Length; j++)
-                {
-                    float angle = j == 1 || j == 2 ? crank : distance / .235f;
-                    train.Wheels[j].localRotation = Quaternion.Euler(angle * Mathf.Rad2Deg, 0, 0);
-                }
-                train.Rod.localPosition = train.RodCenter + new Vector3(0, Mathf.Cos(crank), Mathf.Sin(crank)) * .119f;
+                float distance = travel + train.Entry;
+                foreach (var wheel in train.Wheels)
+                    wheel.pivot.localRotation = Quaternion.Euler(distance / wheel.radius * Mathf.Rad2Deg, 0, 0);
                 if (smoke && engine.gameObject.activeSelf)
                 {
                     steam.Emit(new ParticleSystem.EmitParams
                     {
-                        position = engine.TransformPoint(new Vector3(0, 1.7f, .67f)),
+                        position = engine.TransformPoint(new Vector3(0, 3.6f, 1.35f) * GiftModelScale),
                         velocity = Vector3.up * 1.85f - direction,
                         startSize = 1.65f,
                         startColor = new Color(1, .93f, .88f),
                         startLifetime = .85f
                     }, 1);
-                    EmitActionBurst(engine.TransformPoint(new Vector3(.54f, .07f, -.46f)), new Color(1,.67f,.09f),
+                    EmitActionBurst(engine.TransformPoint(new Vector3(.54f, .07f, -1f) * GiftModelScale), new Color(1,.67f,.09f),
                         5, Vector3.up - direction * 3, .095f, .26f);
                 }
                 Vector3 localFeet = train.Lane.InverseTransformPoint(feet);
@@ -1484,23 +1464,6 @@ namespace ToyDash
             Vector3 top = feet + Vector3.up * (playerCapsule.bounds.size.y + .08f);
             return Physics.Raycast(top, Vector3.up, out var roof, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 ? Mathf.Max(0f, roof.distance - .18f) : 4f;
-        }
-
-        private static void UpdateWagons(Express train)
-        {
-            float distance = train.Travel + train.Entry;
-            var roll = Quaternion.Euler(distance / (TrainScale * .235f) * Mathf.Rad2Deg, 0, 0);
-            for (int j = 0; j < train.Wagons.Length; j++)
-            {
-                var wagon = train.Wagons[j];
-                int number = j + 1;
-                float z = train.Travel - number * WagonPitch;
-                bool visible = z - 1.27f * TrainScale >= -train.Entry && z - TenderRear < train.Exit;
-                wagon.Body.gameObject.SetActive(visible);
-                if (!visible) continue;
-                wagon.Body.localPosition = Vector3.forward * z;
-                wagon.Front.localRotation = wagon.Back.localRotation = roll;
-            }
         }
 
         private static bool TrainTouches(Express train, Vector3 point, float radius)

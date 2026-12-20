@@ -9,6 +9,7 @@ namespace ToyDash
         private sealed class SlotMachine
         {
             internal string Name, Avatar, ViewerId;
+            internal int Slot = 14;
             internal int Revealed;
             internal long Points, Subtotal;
             internal long A, B, C;
@@ -27,6 +28,20 @@ namespace ToyDash
         private readonly Image[] machinePlates = new Image[3];
         private static void RollSlot(SlotMachine machine, SheepRound round)
         {
+            if (machine.Slot is ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin)
+            {
+                // Cabinet points use the opposite sign to the sheep counter.
+                int sign = machine.Slot == ToyGiftQueue.GainSpin ? -1 : 1;
+                int Face() => sign * (Random.Range(0, 3) switch { 0 => 200, 1 => 300, _ => 600 });
+                machine.A = Face();
+                if (Random.Range(0, 3) == 0) machine.B = machine.C = machine.A;
+                else
+                {
+                    do { machine.B = Face(); machine.C = Face(); } while (machine.Triple);
+                }
+                machine.Points = (machine.A + machine.B + machine.C) * (machine.Triple ? 2 : 1);
+                return;
+            }
             int direction = round.Side == Polarity.Chase ? -1 : 1;
             machine.A = machine.B = machine.C = direction * 1000;
             machine.Points = direction * SheepRound.PointerLimit;
@@ -604,9 +619,9 @@ namespace ToyDash
             outline.effectDistance = new Vector2(1.4f, -1.4f);
         }
 
-        private void QueueSlotMachine(string name, string avatar, string viewerId)
+        private void QueueSlotMachine(string name, string avatar, string viewerId, int slot = 14)
         {
-            waitingMachines.Enqueue(new SlotMachine { Name = name, Avatar = avatar, ViewerId = viewerId });
+            waitingMachines.Enqueue(new SlotMachine { Slot = slot, Name = name, Avatar = avatar, ViewerId = viewerId });
         }
 
         private void ResetSlotMachines(bool keepWaiting = false)
@@ -693,9 +708,9 @@ namespace ToyDash
         {
             if (!machine.Announced)
             {
-                var notice = playback[14]?.First?.Value;
-                LiveMetrics.Current?.Started(14);
-                AdvanceReceipt(14, 1);
+                var notice = playback[machine.Slot]?.First?.Value;
+                LiveMetrics.Current?.Started(machine.Slot);
+                AdvanceReceipt(machine.Slot, 1);
                 machine.Announced = true;
                 if (notice != null)
                 {
@@ -707,7 +722,7 @@ namespace ToyDash
             card.root.name = "Slot sender";
             card.root.anchorMin = card.root.anchorMax = card.root.pivot = new Vector2(.5f,.5f);
             card.root.localScale = Vector3.one * .8f;
-            ShowReceipt(card, 14, machine.Count, machine.Name, 0, machine.Started);
+            ShowReceipt(card, machine.Slot, machine.Count, machine.Name, 0, machine.Started);
         }
 
         private void UpdateSlotMachines(SheepRound round)
@@ -865,7 +880,12 @@ namespace ToyDash
                 plate.gameObject.SetActive(false);
                 machines[i] = null;
                 // Keep each cabinet's score separate until it reaches the bar.
-                if (machine.Points != 0)
+                if (machine.Slot is ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin)
+                {
+                    round.ApplyGiftSheep((int)-machine.Points);
+                    arena.SignalFlockGift(machine.Points > 0);
+                }
+                else if (machine.Points != 0)
                 {
                     int side = machine.Points > 0 ? 1 : 0;
                     var flight = flights[side, SlotFlightStart + i];
@@ -874,9 +894,9 @@ namespace ToyDash
                     flight.Label.gameObject.SetActive(true);
                     DrawFlight(flight, side);
                 }
-                LiveMetrics.Current?.Done(14, points: machine.Points);
+                LiveMetrics.Current?.Done(machine.Slot, points: machine.Points);
 #if UNITY_EDITOR
-                executed[14]++;
+                executed[machine.Slot]++;
 #endif
             }
             slotShade.color = new Color(.07f,.025f,.12f,.33f * shade);

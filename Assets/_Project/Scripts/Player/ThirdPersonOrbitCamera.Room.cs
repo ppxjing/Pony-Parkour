@@ -43,14 +43,13 @@ namespace Adventure.Player
 
         bool RoomView => roomShader && OrdinaryFollow && HasGiftSubject();
 
-        MeshRenderer[] woodland;
-        readonly List<MeshRenderer> hiddenTrees = new();
+        bool woodland;
 
         internal void ConfigureRoomSightline(Transform floor, Transform grove = null)
         {
             RestoreRoomMaterials();
             roomMeshes.Clear();
-            woodland = grove ? grove.GetComponentsInChildren<MeshRenderer>(true) : null;
+            woodland = grove != null;
             groundLift = 0f;
             roomShader = Resources.Load<Shader>("ToyDash/FlockSightline");
             if (!roomShader || !roomShader.isSupported) { roomShader = null; return; }
@@ -62,9 +61,12 @@ namespace Adventure.Player
             roomFloor = tiles[0].bounds.max.y;
             supportHeight = roomFloor;
             roomCeiling = roomFloor + 24f;
-            // Spruce materials use alpha-cutout foliage. Swapping them to a solid prop
-            // shader turns the leaf cards into opaque rectangles.
-            if (woodland != null) return;
+            if (woodland)
+            {
+                foreach (var mesh in grove.GetComponentsInChildren<MeshRenderer>(true))
+                    roomMeshes.Add(new RoomMesh { mesh = mesh });
+                return;
+            }
             foreach (var root in floor.gameObject.scene.GetRootGameObjects())
             {
                 if (root.name == "ArenaBounds_AirWalls")
@@ -143,27 +145,7 @@ namespace Adventure.Player
         void BeginRoomCutaway()
         {
             RestoreRoomMaterials();
-            if (woodland != null)
-            {
-                if (!HasGiftSubject()) return;
-                var eye = transform.position;
-                var body = giftSubject.bounds;
-                var vertical = Vector3.up * (body.extents.y * .85f);
-                var side = transform.right * body.extents.x;
-                var ball = VisibleFlock;
-                foreach (var tree in woodland)
-                {
-                    if (!tree || !tree.enabled || tree.forceRenderingOff || !tree.gameObject.activeInHierarchy)
-                        continue;
-                    if (!BlocksSubject(tree, null, eye, body.center, vertical, side, body.extents.y) &&
-                        !(ball.w > 0 && BlocksSubject(tree, null, eye, ball,
-                            transform.up * (.8f * ball.w), transform.right * (.8f * ball.w), ball.w))) continue;
-                    tree.forceRenderingOff = true;
-                    hiddenTrees.Add(tree);
-                }
-                return;
-            }
-            if (!RoomView)
+            if (!(woodland ? roomShader && HasGiftSubject() : RoomView))
             {
                 if (fadeFrame >= 0)
                     foreach (var item in roomMeshes) item.fade = item.hold = 0f;
@@ -191,7 +173,7 @@ namespace Adventure.Player
             foreach (var item in roomMeshes)
             {
                 var mesh = item.mesh;
-                if (!mesh || !mesh.enabled || !mesh.gameObject.activeInHierarchy)
+                if (!mesh || mesh.forceRenderingOff || !mesh.enabled || !mesh.gameObject.activeInHierarchy)
                 {
                     item.fade = item.hold = 0;
                     continue;
@@ -202,6 +184,24 @@ namespace Adventure.Player
                 if (!blocked && item.fade == 0f) continue;
                 float opacity = item.Step(blocked, dt);
                 if (opacity <= 0f) continue;
+                if (woodland)
+                {
+                    // Preserve the leaf alpha mask, wind and lighting on the original shader.
+                    if (activeSwaps == swaps.Count) swaps.Add(default);
+                    var tree = swaps[activeSwaps];
+                    tree.mesh = mesh;
+                    tree.original = null;
+                    tree.saved ??= new MaterialPropertyBlock();
+                    mesh.GetPropertyBlock(tree.saved);
+                    roomProperties ??= new MaterialPropertyBlock();
+                    mesh.GetPropertyBlock(roomProperties);
+                    roomProperties.SetVector(Shepherd, subject);
+                    roomProperties.SetVector(Flock, flock);
+                    roomProperties.SetFloat(Fade, opacity);
+                    mesh.SetPropertyBlock(roomProperties);
+                    swaps[activeSwaps++] = tree;
+                    continue;
+                }
                 mesh.GetSharedMaterials(slots);
                 if (slots.Count == 0) continue;
                 if (activeSwaps == swaps.Count) swaps.Add(default);
@@ -244,14 +244,11 @@ namespace Adventure.Player
 
         void RestoreRoomMaterials()
         {
-            foreach (var tree in hiddenTrees)
-                if (tree) tree.forceRenderingOff = false;
-            hiddenTrees.Clear();
             while (activeSwaps > 0)
             {
                 var swap = swaps[--activeSwaps];
                 if (!swap.mesh) continue;
-                swap.mesh.sharedMaterials = swap.original;
+                if (swap.original != null) swap.mesh.sharedMaterials = swap.original;
                 swap.mesh.SetPropertyBlock(swap.saved.isEmpty ? null : swap.saved);
             }
         }

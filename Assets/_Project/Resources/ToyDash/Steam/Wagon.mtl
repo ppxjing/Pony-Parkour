@@ -1,0 +1,23 @@
+newmtl Wagon_Mat0
+Kd 0.16619 0.16619 0.16619
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Wagon_Mat1
+Kd 0.44260 0.37751 0.31028
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Wagon_Mat2
+Kd 0.38930 0.38930 0.38930
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Wagon_Mat3
+Kd 0.34587 0.27785 0.18086
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2

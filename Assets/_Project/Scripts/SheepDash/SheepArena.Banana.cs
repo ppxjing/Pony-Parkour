@@ -76,7 +76,7 @@ namespace ToyDash
             return target;
         }
 
-        private const int PeelsPerGift = 3;
+        private const int PeelsPerGift = 3, PeelCapacity = 32;
         private const float PeelLifetime = 60f;
         private sealed class GiftPortrait
         {
@@ -145,6 +145,12 @@ namespace ToyDash
             LabApplied[ToyGiftQueue.BananaSlot] += 1;
 #endif
             bananaLandingUntil = Time.time + PeelFallSeconds + PeelBounceSeconds;
+            while (bananaRoots.Count + PeelsPerGift > PeelCapacity)
+            {
+                var oldest = bananaRoots[0];
+                var owner = giftPortraits.Find(g => g.IsBanana && g.Targets.Contains(oldest));
+                RemovePeel(owner, oldest);
+            }
             for (int i = 0; i < PeelsPerGift; i++) SpawnPeel(gift, target);
         }
 
@@ -422,13 +428,15 @@ namespace ToyDash
 
         private void RemovePeel(GiftPortrait gift, Transform root)
         {
-            gift.Targets.Remove(root);
-            if (gift.Targets.Count == 0 && giftPortraits.Remove(gift))
+            gift?.Targets.Remove(root);
+            if (gift != null && gift.Targets.Count == 0 && giftPortraits.Remove(gift))
             {
                 if (gift.Portrait) Destroy(gift.Portrait);
                 LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot);
             }
             bananaRoots.Remove(root);
+            if (!root) return;
+            root.gameObject.SetActive(false);
             Destroy(root.gameObject);
         }
 

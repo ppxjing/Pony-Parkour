@@ -1,0 +1,41 @@
+newmtl Passenger_Mat0
+Kd 0.16619 0.16619 0.16619
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Passenger_Mat1
+Kd 0.44260 0.37751 0.31028
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Passenger_Mat2
+Kd 0.33911 0.34587 0.29459
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Passenger_Mat3
+Kd 0.15001 0.13180 0.15001
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Passenger_Mat4
+Kd 0.39503 0.39503 0.39503
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Passenger_Mat5
+Kd 0.38930 0.19435 0.16619
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Passenger_Mat6
+Kd 0.28636 0.29459 0.25026
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2

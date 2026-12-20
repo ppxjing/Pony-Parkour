@@ -17,6 +17,11 @@ namespace ToyDash
 
         private void Schedule(int slot,string name,string avatar,string viewerId)
         {
+            if (slot is ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin)
+            {
+                QueueSlotMachine(name, avatar, viewerId, slot);
+                return;
+            }
             if (slot == ToyGiftQueue.CreatorSlot) { arena.BeginCreator(name, avatar); LiveMetrics.Current?.Instant(slot, 1); return; }
             if (slot is ToyGiftQueue.DaySlot or ToyGiftQueue.NightSlot)
             {
@@ -44,7 +49,7 @@ namespace ToyDash
             }
             if (slot == 7 || slot == 8)
             {
-                ThrowTriple(slot,name,avatar);
+                ThrowDiceHand(slot,name,avatar);
                 return;
             }
             int lane = System.Array.IndexOf(pushSlots, slot);

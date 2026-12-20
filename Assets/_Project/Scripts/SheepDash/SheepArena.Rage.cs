@@ -52,7 +52,7 @@ namespace ToyDash
                 float best = float.PositiveInfinity;
                 foreach (var s in flock)
                 {
-                    if (s.NameTag || s.Trap != null) continue;
+                    if (s.NightWhite || s.NameTag || s.Trap != null) continue;
                     if (s.JumpDuration <= 0 && (!s.Agent.isOnNavMesh || s.Agent.isOnOffMeshLink)) continue;
                     float d = (s.Agent.transform.position - feet).sqrMagnitude;
                     if (d < best) { king = s; best = d; }
@@ -141,7 +141,7 @@ namespace ToyDash
                 s.Trail.Clear();
             s.TrailOrigin = origin;
             bool royal = s == king;
-            float size = royal ? 3 : Round.Enraged ? 1.2f : 1;
+            float size = royal ? 3 : !s.NightWhite && Round.Enraged ? 1.2f : 1;
             bool rage = size > 1f;
             size *= NamedSheepScale(s);
             if (size == s.Size) return;

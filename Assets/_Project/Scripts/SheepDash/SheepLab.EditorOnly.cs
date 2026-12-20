@@ -330,6 +330,8 @@ namespace ToyDash
             int active = 0, frontRank = 0;
             foreach (var s in flock)
             {
+                if (s.NightWhite && (s.Pursuing || s.CloseAttacker || s == king || (s.Wolf && s.Wolf.enabled) || s.Model.forceRenderingOff))
+                    throw new InvalidOperationException("Night sheep took a wolf role");
                 if (s.Pursuing) active++;
                 if (s.CloseAttacker) frontRank++;
                 if (s.CloseAttacker && !s.Pursuing || s.Pursuing && s.RecoverUntil > actionTime)
@@ -339,12 +341,14 @@ namespace ToyDash
                 throw new InvalidOperationException($"Pack overflow {active}/{frontRank}");
         }
 
-        public void LabTouchFlock(int n)
+        public int LabNightWhites => flock.FindAll(s => s.NightWhite).Count;
+
+        public void LabTouchFlock(int n, bool nightWhite = false)
         {
             nextAttackSelection = 0;
             foreach (var sheep in flock)
             {
-                if (!sheep.Agent.isOnNavMesh) continue;
+                if (sheep.NightWhite != nightWhite || !sheep.Agent.isOnNavMesh) continue;
                 if (!sheep.Agent.Warp(player.FootPosition)) continue;
                 sheep.MustSeparate=false;
                 sheep.PreviousPosition=player.FootPosition;
@@ -412,7 +416,7 @@ namespace ToyDash
             }
         }
         public int LabMixMask =>
-            (WindStrength > 0 ? 1 : 0) | (spectacle.Exists(g => g.Slot == 17) ? 2 : 0) |
+            (DryerStriking ? 1 : 0) | (spectacle.Exists(g => g.Slot == 17) ? 2 : 0) |
             (parcels.Count > 0 ? 4 : 0) | (BubbleCombo > 0 ? 8 : 0) |
             (spectacle.Exists(g => g.Slot == 9) ? 16 : 0) | (spectacle.Exists(g => g.Slot == 13) ? 32 : 0) |
             (player.StarBoostActive ? 64 : 0) | (PalmsBusy ? 128 : 0) |

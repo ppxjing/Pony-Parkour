@@ -138,7 +138,7 @@ public static class DayCycleSmoke
                 var wolf=GameObject.Find("Night Wolf");
                 Debug.Log("Night population "+a.WildCount);
                 float wolfScale = 3.2f * SheepArena.WolfModelScale / SheepArena.ShepherdModelScale;
-                if(a.WildCount!=100 || !wolf || wolf.transform.localScale != Vector3.one * wolfScale ||
+                if(a.WildCount-a.LabNightWhites!=SheepRound.ChaseSheepCount || !wolf || wolf.transform.localScale != Vector3.one * wolfScale ||
                     !Mathf.Approximately(wolf.transform.localPosition.y, -.017f * wolfScale)) { Finish(12); return; }
                 var shell=GameObject.Find("Rolling flock").transform;
                 beforeImpact=shell.GetChild(0).localPosition.magnitude;
@@ -154,11 +154,17 @@ public static class DayCycleSmoke
                 Debug.Log($"Dropped sheep: {a.ActiveWolfDrops}");
                 impactTime=Time.time;
                 a.LabBlockRepeatHits();
-                if(a.ActiveWolfDrops!=0 || a.WildCount!=100) { Finish(18); return; }
+                if(a.ActiveWolfDrops!=0 || a.WildCount-a.LabNightWhites!=SheepRound.ChaseSheepCount) { Finish(18); return; }
                 Capture("WolfHit");
             }
             // Twelve overlapping wolves can only land eight independent bites.
             if(f==50 && a.Round.SheepCount!=1900-SheepRound.WolvesPerWave) { Finish(6); return; }
+            if(f==51)
+            {
+                if(a.LabNightWhites!=SheepArena.NightWhiteCount) { Finish(21); return; }
+                a.LabTouchFlock(1, nightWhite:true);
+            }
+            if(f==52 && a.Round.SheepCount!=1901-SheepRound.WolvesPerWave) { Finish(22); return; }
             if(f==59) Capture("WolfRest");
             if(f==30 || f==60 || f==90)
             {

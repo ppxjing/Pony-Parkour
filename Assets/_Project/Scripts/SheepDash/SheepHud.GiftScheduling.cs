@@ -54,7 +54,6 @@ namespace ToyDash
             return slot switch
             {
 
-                BananaSlot when bananaRoots.Count + PeelsPerGift > 32 => "Waiting for a banana peel to be stepped on",
                 BananaSlot when MiniGame => "Waiting for the shepherdess to return",
                 BananaSlot when !player || !TryBananaLanding(out _) => "Waiting for a banana peel landing spot",
                 18 when DiscoPlaying || PalmsBusy || giantGifts.Count >= 4 => "Waiting for the owner to finish",
@@ -71,7 +70,7 @@ namespace ToyDash
 #if UNITY_EDITOR
         public bool LabPremium => PremiumActive;
         public bool LabFieldBusy => dryerModel || parcels.Count > 0 || TrainsBusy;
-        public bool LabFieldOverlap => WindStrength > 0 && parcels.Count > 0 && spectacle.Exists(g => g.Slot == 17);
+        public bool LabFieldOverlap => DryerStriking && parcels.Count > 0 && spectacle.Exists(g => g.Slot == 17);
         public float LabPlayerX => player.FootPosition.x;
         public bool LabConcurrentControls { get; private set; }
         public bool LabTrainFoot { get; private set; }
@@ -204,12 +203,14 @@ namespace ToyDash
             {
                 BananaSlot => Resources.LoadAsync<GameObject>("ToyDash/BananaPeel"),
                 HairDryerSlot => Resources.LoadAsync<GameObject>("ToyDash/SalonDryer"),
-                17 => Resources.LoadAsync<GameObject>("ToyDash/MidnightExpress"),
+                17 => Resources.LoadAsync<GameObject>("ToyDash/Steam/Locomotive"),
                 19 => Resources.LoadAsync<Shader>("ToyDash/FootStorm"),
                 _ => null
             };
             if (slot == 17)
             {
+                Resources.LoadAsync<GameObject>("ToyDash/Steam/Passenger");
+                Resources.LoadAsync<GameObject>("ToyDash/Steam/Wagon");
                 Resources.LoadAsync<AudioClip>("ToyDash/ExpressWhistle");
                 Resources.LoadAsync<Shader>("ToyDash/MidnightTrack");
             }
@@ -246,7 +247,7 @@ namespace ToyDash
             if (ChannelOf(slot) == Channel.Cinema && cinematicGifts.WaitingAtPrice(slot) >= 12 &&
                 (slot != counterShow || Staged(slot)))
                 return "Waiting for playback";
-            if (slot == 14 && waitingMachines.Count >= 16) return "Waiting for the music box";
+            if (ChannelOf(slot) == Channel.Random && waitingMachines.Count >= 16) return "Waiting for the music box";
             if (slot is 7 or 8 && FreeDiceRow(slot - 7) < 0) return "Waiting for dice";
             return arena.GiftBlock(slot);
         }

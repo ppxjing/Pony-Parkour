@@ -10,6 +10,8 @@ namespace ToyDash
         public const float SheepBallScale = 0.85f;       // 羊球及其表面的羊
         public const float GiftModelScale = 1f;       // 独立的场景礼物模型
 
+        public const int NightWhiteCount = 12;
+
         // 森林白天场地数量，填正整数，不改变得分和夜间狼数。
         public const int FieldSheepCount = 500;   // 全场白羊，包含远处静止的羊
         public const int NearbySheepCount = 205;  // 牧羊女周围活动的目标数，包含在全场数量内

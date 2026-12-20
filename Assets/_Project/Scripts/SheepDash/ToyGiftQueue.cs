@@ -7,12 +7,12 @@ namespace ToyDash
     {
         // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
-            "Hammer", "Sheep Courier", "Name a Big Wolf", "Bounce Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Light Dice", "Dark Dice", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Owner's Foot", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Owner", "Palm", "Enter Day", "Enter Night", "Creator Descends"
+            "Hammer", "Sheep Courier", "Name a Big Wolf", "Bounce Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Shadow Clones", "Tornado",
+            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Giant's Foot", "Banana Peel", "Hair Dryer", "Robot Vacuum", "Parcel Trap", "Claw Machine", "Wake the Giant", "Palm", "Enter Day", "Enter Night", "Creator Descends", "Random Sheep Gain", "Random Sheep Loss"
         };
         public static readonly string[] Commands = {
             "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",
-            "PurifyFlockM", "BlackenFlockM", "RocketSupport", "MeadowMusicBox", "PurifyFlockL", "BlackenFlockL", "ToyTrain", "OwnerHand", "GiantStomp", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WaketheOwner", "Palm", "EnterDay", "EnterNight", "CreatorDescends"
+            "PurifyFlockM", "BlackenFlockM", "RocketSupport", "MeadowMusicBox", "PurifyFlockL", "BlackenFlockL", "ToyTrain", "OwnerHand", "GiantStomp", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WaketheOwner", "Palm", "EnterDay", "EnterNight", "CreatorDescends", "HealthPotion", "PullRod"
         };
         private static readonly string[] LegacyCommands = {
             "StrawSahur", "RapidSweep", "HotPotato", "HayCourier", "BeeSwarm",
@@ -21,6 +21,8 @@ namespace ToyDash
             "HayEngraving", "BlackenFlockL", "MeteorLasso", "Airstrike", "StrawAscension", "BananaPeel", "HairDryer", "RobotVacuum", "ParcelTrap", "ClawMachine", "WakeOwner", "Palm"
         };
         internal const int DaySlot = 27, NightSlot = 28, CreatorSlot = 29;
+        public const int GainSpin = 30, LossSpin = 31;
+        internal const int SpinPrice = 399;
         internal const int PalmSlot = 26, WakeSlot = 25, ClawSlot = 24, ParcelSlot = 23, VacuumSlot = 22, HairDryerSlot = 21, BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
         private sealed class Batch
@@ -164,6 +166,8 @@ namespace ToyDash
             map["进入白天"] = DaySlot;
             map["造物主降临"] = CreatorSlot;
             map["进入黑夜"] = NightSlot;
+            map["Health Potion"] = GainSpin;
+            map["Pull Rod"] = LossSpin;
             map["ToySlots"] = 14;
             // HUNTER or PREY instruction titles alongside their TT command keys.
             map["LuckySheepSpin"] = 14;
@@ -175,8 +179,8 @@ namespace ToyDash
             map["Owner’sFoot"] = 19;
             map["牧场音乐盒"] = 14;
             map["快递盒捕捉"] = ParcelSlot;
-            map["唤醒主人"] = WakeSlot;
-            map["主人的大脚"] = 19;
+            map["唤醒巨人"] = map["唤醒主人"] = WakeSlot;
+            map["巨人的大脚"] = map["主人的大脚"] = 19;
             map["娃娃机"] = ClawSlot;
             map["扫地机器人"] = VacuumSlot;
             map["电吹风"] = HairDryerSlot;
@@ -236,7 +240,7 @@ namespace ToyDash
             StarSlot or 13 => Channel.Boost,
             PalmSlot or BubbleSlot or HairDryerSlot or VacuumSlot => Channel.Control,
             15 or 16 or 17 or 19 or ClawSlot or WakeSlot => Channel.Cinema,
-            14 => Channel.Random,
+            14 or GainSpin or LossSpin => Channel.Random,
             _ => Channel.Scene
         };
 

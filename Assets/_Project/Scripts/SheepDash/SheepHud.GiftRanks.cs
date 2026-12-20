@@ -216,7 +216,7 @@ namespace ToyDash
             foreach (var pair in rankAvatars)
             {
                 bool keep=false;
-                foreach (var row in rankRows)
+                foreach (var row in PortraitRows())
                     if (row.Id==pair.Key && row.Url==pair.Value.Url) { keep=true; break; }
                 if (!keep)
                     foreach(var row in exits)
@@ -226,9 +226,15 @@ namespace ToyDash
             foreach (string id in evict) RemoveAvatar(id);
         }
 
+        private IEnumerable<RankRow> PortraitRows()
+        {
+            foreach (var row in rankRows) yield return row;
+            if (patron!=null) yield return patron;
+        }
+
         private void BindRankAvatars()
         {
-            foreach (var row in rankRows)
+            foreach (var row in PortraitRows())
             {
                 if (string.IsNullOrEmpty(row.Url)) continue;
                 if (!rankAvatars.TryGetValue(row.Id,out var entry))
@@ -258,7 +264,7 @@ namespace ToyDash
             if (request.result!=UnityWebRequest.Result.Success ||
                 !rankAvatars.TryGetValue(id,out var current) || current!=entry) yield break;
             entry.Texture=DownloadHandlerTexture.GetContent(request);
-            foreach (var row in rankRows)
+            foreach (var row in PortraitRows())
                 if (row.Id==id && row.Url==entry.Url) ShowRankPhoto(row,entry.Texture);
         }
 

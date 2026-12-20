@@ -19,7 +19,7 @@ namespace ToyDash
         private void UpdatePreyHorns(Sheep sheep)
         {
             bool royal = sheep == king;
-            float growth = preyScaleWeight;
+            float growth = sheep.NightWhite ? 0f : preyScaleWeight;
             if (sheep.HornGrowth == growth && sheep.RoyalHorns == royal) return;
             if (!sheep.Horns)
             {

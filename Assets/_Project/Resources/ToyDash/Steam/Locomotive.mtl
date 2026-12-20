@@ -1,0 +1,11 @@
+newmtl Locomotive_Mat0
+Kd 0.21865 0.21865 0.21865
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2
+
+newmtl Locomotive_Mat1
+Kd 0.16619 0.16619 0.16619
+Ks 0.03 0.03 0.03
+Ns 10
+illum 2

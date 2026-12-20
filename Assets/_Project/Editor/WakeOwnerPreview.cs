@@ -47,7 +47,7 @@ internal static class WakeOwnerPreview
             foreach (var button in Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 var label = button.GetComponentInChildren<Text>();
-                if (!label || !label.text.Contains("唤醒主人") || !button.IsInteractable()) continue;
+                if (!label || !label.text.Contains("唤醒巨人") || !button.IsInteractable()) continue;
                 button.onClick.Invoke();
                 button.transform.parent.Find("Send gift").GetComponent<Button>().onClick.Invoke();
                 break;

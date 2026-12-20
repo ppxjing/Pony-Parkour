@@ -88,6 +88,8 @@ namespace ToyDash
             (30, ToyGiftQueue.HairDryerSlot, GiftCategory.RemoveSheep),
             (ToyGiftQueue.RainPrice, 13, GiftCategory.RemoveSheep),
             (199, 14, GiftCategory.OverallOnly),
+            (ToyGiftQueue.SpinPrice, ToyGiftQueue.GainSpin, GiftCategory.AddSheep),
+            (ToyGiftQueue.SpinPrice, ToyGiftQueue.LossSpin, GiftCategory.RemoveSheep),
             (ToyGiftQueue.VacuumPrice, ToyGiftQueue.VacuumSlot, GiftCategory.AddSheep),
             (ToyGiftQueue.TrainPrice, 17, GiftCategory.RemoveSheep),
             (ToyGiftQueue.ParcelPrice, ToyGiftQueue.ParcelSlot, GiftCategory.AddSheep),
@@ -113,7 +115,8 @@ namespace ToyDash
             (20, "Blue Lightning"), (1, "Yellow Lightning"), (26, "Red Lightning"),
             (7, null), (8, null),
             (2, "Energy Capsule"), (3, "Energy Drop"), (9, "Power Chip"), (21, "Wooden Box"),
-            (27, null), (28, null), (13, "Bell"), (22, "Scroll"), (24, "Magic Potion"),
+            (27, null), (28, null), (13, "Bell"), (22, "Scroll"), (ToyGiftQueue.GainSpin, "Health Potion"),
+            (ToyGiftQueue.LossSpin, "Pull Rod"), (24, "Magic Potion"),
             (17, "Mystery Box"), (29, null), (19, "Rotary Backpack"), (25, "Summoning Horn")
         };
 
@@ -214,7 +217,7 @@ namespace ToyDash
             Caption(board, "HUNTER OR PREY   /   GIFT LAB", -433, 420, 720, 34, GiftInk, true);
             ActionButton("×", 1602, 50, 76).onClick.AddListener(() => ShowGiftPanel(false));
             // Display order is independent of keyboard and gameplay slots.
-            (string Name, int Price)[] pending = { ("Health Potion", 399), ("Pull Rod", 399), ("Beacon", 2999) };
+            (string Name, int Price)[] pending = { ("Beacon", 2999) };
             int cells = panelOrder.Length + pending.Length;
             const int columns = 5;
             for (int cell = 0; cell < cells; cell++)

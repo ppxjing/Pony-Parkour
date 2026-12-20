@@ -4,6 +4,7 @@ Shader "TriForge/TreeLod"
 {
 	Properties
 	{
+		[HideInInspector] _CutawayFade("Sightline", Float) = 0
 		_Cutoff( "Mask Clip Value", Float ) = 0.5
 		_MainTex1("Base Color", 2D) = "white" {}
 		_MainTextureBrightness("Main Texture Brightness", Range( 0 , 2)) = 0.5
@@ -19,11 +20,14 @@ Shader "TriForge/TreeLod"
 		Tags{ "RenderType" = "TransparentCutout"  "Queue" = "AlphaTest+0" }
 		Cull Off
 		CGPROGRAM
+		#include "Assets/_Project/Resources/ToyDash/Sightline.cginc"
 		#pragma target 3.0
 		#pragma surface surf StandardSpecular keepalpha addshadow fullforwardshadows 
 		struct Input
 		{
 			float2 uv_texcoord;
+			float3 worldPos;
+			float4 screenPos;
 			float2 uv2_texcoord2;
 		};
 
@@ -50,6 +54,9 @@ Shader "TriForge/TreeLod"
 			o.Smoothness = temp_output_19_0;
 			o.Alpha = 1;
 			clip( tex2DNode3.a - _Cutoff );
+            #if !defined(UNITY_PASS_SHADOWCASTER)
+                if (_CutawayFade > 0) ClipSightline(i.worldPos, i.screenPos, 1);
+            #endif
 		}
 
 		ENDCG

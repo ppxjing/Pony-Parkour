@@ -81,6 +81,7 @@ namespace ToyDash
         {
             if (!arena) return;
             var round = arena.Round;
+            UpdateMonument(arena.MonumentView);
             float remaining = round.SettlementRemaining;
             // Sample again after Update so a live gift received on the last frame
             // can protect the clock before the arena advances it in LateUpdate.
@@ -111,7 +112,7 @@ namespace ToyDash
             }
             // A counter accepted before expiry gets time to finish even in the final second.
             appeal.text = available
-                ? (full ? GameLanguage.T("Send Owner's Foot to remove sheep and prevent victory") : GameLanguage.T("Send Wake the Owner to add sheep and avoid defeat"))
+                ? (full ? GameLanguage.T("Send Giant's Foot to remove sheep and prevent victory") : GameLanguage.T("Send Wake the Giant to add sheep and avoid defeat"))
                 : (full ? FullCountdownRule : GameLanguage.T("Catch one sheep to stop the countdown"));
             float age = seconds - remaining;
             float after = Mathf.Max(0, age - Landing);

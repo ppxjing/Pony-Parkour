@@ -15,7 +15,7 @@ namespace ToyDash
         private readonly Quaternion[] diceSettledPose = new Quaternion[DiceCells];
         private struct DiceThrow
         {
-            public bool resolved, triple;
+            public bool resolved, bonus;
             public float scoreAge, exit, finishedAge;
             public float age, delay, duration, height, drift, spin, tilt, size;
             public Vector3 axis;
@@ -88,25 +88,26 @@ namespace ToyDash
         {
             bool top=index%DiceColumns<DicePerGift;
             float half=hudRect.rect.width*.5f;
-            float x=top ? Mathf.Clamp(half-478,152,330) : Mathf.Clamp(half-328,228,410);
-            return new Vector2((index<DiceColumns ? -x : x)+(index%DicePerGift-1)*81,top ? 78 : -110);
+            float spacing=Mathf.Clamp((half-48)/5.5f,38,65);
+            float x=Mathf.Clamp(half-(top ? 426 : 340),spacing*2.75f,390);
+            return new Vector2((index<DiceColumns ? -x : x)+(index%DicePerGift-DiceMiddle)*spacing,top ? 78 : -110);
         }
 
         private void StartDiceModel(int i)
         {
-            float side = i < DiceColumns ? -1f : 1f;
+            int column=i%DicePerGift;
             var offset = DiceLanding(i);
             var plate = (RectTransform)diceGroups[i].transform;
             Place(plate, 0, 0, 176, 176);
             if (diceGlows[i]) diceGlows[i].SetFloat("_Dark", diceRolls[i].slot == 8 ? 1 : 0);
             var motion = new DiceThrow
             {
-                delay = Random.Range(0f, .34f),
+                delay = ShakeTime,
                 duration = Random.Range(.9f, 1.48f),
-                height = Random.Range(170f, 310f),
-                drift = side * Random.Range(180f, 400f),
+                height = 64f,
+                drift = DiceLanding(i-column+DiceMiddle).x-offset.x,
                 landing = offset,
-                size = .64f,
+                size = Mathf.Min(.56f,hudRect.rect.width/1240f),
                 axis = Random.onUnitSphere,
                 spin = Random.Range(420f, 820f),
                 tilt = Random.Range(-12f, 12f)
@@ -176,6 +177,37 @@ namespace ToyDash
                 faces[i] = root.InverseTransformDirection(body.transform.TransformDirection(DiceDirections[i]));
             return faces;
         }
+        const float ShakeTime=.62f;
+        readonly RectTransform[] cups=new RectTransform[DiceCells/DicePerGift];
+
+        void DrawCup(int i,DiceThrow motion)
+        {
+            int row=i/DicePerGift;
+            var cup=cups[row];
+            if(motion.age>=ShakeTime+.21f)
+            {
+                if(cup && cup.gameObject.activeSelf) cup.gameObject.SetActive(false);
+                return;
+            }
+            if(!cup)
+            {
+                var art=new GameObject("Dice cup",typeof(RectTransform),typeof(CanvasRenderer),typeof(DiceCup)).GetComponent<DiceCup>();
+                art.dark=i>=DiceColumns;
+                art.raycastTarget=false;
+                cup=cups[row]=art.rectTransform;
+                cup.SetParent(gameplay.transform,false);
+                Place(cup,0,0,128,144);
+            }
+            if(!cup.gameObject.activeSelf) cup.gameObject.SetActive(true);
+            cup.SetAsLastSibling();
+            float t=Mathf.Clamp01(motion.age/ShakeTime);
+            float shake=Mathf.Sin(t*8*Mathf.PI)*(1-t*t);
+            float lift=Mathf.SmoothStep(0,1,(motion.age-ShakeTime)/.21f);
+            cup.anchoredPosition=motion.landing+new Vector2(31*shake,88+12*Mathf.Abs(shake)+68*lift);
+            cup.localRotation=Quaternion.Euler(0,0,-18*shake+22*lift);
+            cup.localScale=Vector3.one*.8f*(1-lift)*Mathf.SmoothStep(.4f,1,t*6);
+        }
+
         private void DrawDiceModels()
         {
             if (diceCamera) diceCamera.enabled = diceCount > 0 && gameplay.activeInHierarchy;
@@ -187,6 +219,7 @@ namespace ToyDash
                 if (model) model.gameObject.SetActive(visible);
                 if (diceThrows[i].duration <= 0f) continue;
                 var motion = diceThrows[i];
+                if(i%DicePerGift==DiceMiddle) DrawCup(i,motion);
                 float t = Mathf.Clamp01((motion.age - motion.delay) / motion.duration);
                 float remaining = 1f - t;
                 if (model)
@@ -219,11 +252,11 @@ namespace ToyDash
                 plate.anchoredPosition = motion.landing +
                     new Vector2(motion.drift * approach * approach, height * motion.height + 32f * exit);
                 plate.localScale = Vector3.one * motion.size * (1f - .25f * remaining + .1f * reveal - .28f * exit);
-                if (motion.triple)
+                if (motion.bonus)
                 {
                     float impact=Mathf.Sin(Mathf.Clamp01(scored/.34f)*Mathf.PI);
-                    plate.localScale*=1.12f+.19f*impact;
-                    plate.anchoredPosition+=Vector2.right*((i%DicePerGift-1)*(7+13*impact));
+                    plate.localScale*=1.04f+.06f*impact;
+                    plate.anchoredPosition+=Vector2.right*((i%DicePerGift-DiceMiddle)*(2+3*impact));
                     dicePreviews[i].rectTransform.anchoredPosition=Vector2.up*3*impact;
                 }
                 diceGroups[i].alpha = Mathf.Clamp01((motion.age - motion.delay) * 7f) * (1f - exit);
@@ -232,25 +265,25 @@ namespace ToyDash
             }
         }
 
-        // One independent effect per row. The three models stay above the light rays.
-        readonly RawImage[] tripleBursts = new RawImage[DiceCells/DicePerGift];
-        readonly Text[] tripleLabels = new Text[DiceCells/DicePerGift];
+        // One independent effect per row. The five models stay above the light rays.
+        readonly RawImage[] bonusBursts = new RawImage[DiceCells/DicePerGift];
+        readonly Text[] bonusLabels = new Text[DiceCells/DicePerGift];
 
-        void ShowTripleBurst(int first,Text template,string amount)
+        void ShowDiceHandBurst(int first,Text template,string amount,int tenths)
         {
             int row=first/DicePerGift;
-            var burst=tripleBursts[row];
+            var burst=bonusBursts[row];
             if(!burst)
             {
-                burst=tripleBursts[row]=Artwork(gameplay.transform,Texture2D.whiteTexture,"Triple burst");
+                burst=bonusBursts[row]=Artwork(gameplay.transform,Texture2D.whiteTexture,"Dice hand burst");
                 Place(burst.rectTransform,0,0,416,304);
                 burst.material=new Material(Resources.Load<Shader>("ToyDash/GiftDice/TripleBurst"));
                 burst.material.SetFloat("_Dark",first<DiceColumns ? 0 : 1);
-                var label=tripleLabels[row]=Instantiate(template,burst.transform);
-                Place(label.rectTransform,0,68,200,74);
+                var label=bonusLabels[row]=Instantiate(template,burst.transform);
+                Place(label.rectTransform,0,68,260,74);
                 label.rectTransform.localRotation=Quaternion.Euler(0,0,2.65f);
                 if(GameLanguage.Font) label.font=GameLanguage.Font;
-                label.fontSize=41;
+                label.fontSize=34;
                 label.alignment=TextAnchor.MiddleCenter;
                 label.color=new Color32(255,237,102,255);
                 label.supportRichText=true;
@@ -259,28 +292,29 @@ namespace ToyDash
                 outline.effectDistance=new Vector2(2,-3);
                 label.gameObject.SetActive(true);
             }
-            tripleLabels[row].text=string.Format(GameLanguage.T("×{0}  {1}"),TripleMultiplier,
-                "<color=#FFFFFF><size=33>"+amount+"</size></color>");
+            bonusLabels[row].text=string.Format(GameLanguage.T("×{0}  {1}"),(tenths/10f).ToString("0.#",System.Globalization.CultureInfo.InvariantCulture),
+                "<color=#FFFFFF><size=28>"+amount+"</size></color>");
             burst.gameObject.SetActive(true);
             burst.transform.SetAsLastSibling();
             for(int j=first;j<first+DicePerGift;j++) diceGroups[j].transform.SetAsLastSibling();
         }
 
-        void AnimateTripleBurst(int first,float age,float exit)
+        void AnimateDiceHandBurst(int first,float age,float exit)
         {
-            var burst=tripleBursts[first/DicePerGift];
+            var burst=bonusBursts[first/DicePerGift];
             burst.material.SetFloat("_Age",age);
-            burst.rectTransform.anchoredPosition=diceThrows[first+1].landing+Vector2.up*(12+exit*19);
+            burst.rectTransform.anchoredPosition=diceThrows[first+DiceMiddle].landing+Vector2.up*(12+exit*19);
             float pop=Mathf.SmoothStep(.9f,1,age/.09f)+.11f*Mathf.Sin(Mathf.Clamp01(age/.32f)*Mathf.PI);
             burst.rectTransform.localScale=Vector3.one*pop;
             burst.color=new Color(1,1,1,1-exit);
-            tripleLabels[first/DicePerGift].canvasRenderer.SetAlpha(1-exit);
+            bonusLabels[first/DicePerGift].canvasRenderer.SetAlpha(1-exit);
             if(exit>=1) burst.gameObject.SetActive(false);
         }
 
         private void ClearDiceModels()
         {
-            foreach(var burst in tripleBursts) if(burst) burst.gameObject.SetActive(false);
+            foreach(var cup in cups) if(cup) cup.gameObject.SetActive(false);
+            foreach(var burst in bonusBursts) if(burst) burst.gameObject.SetActive(false);
             if (diceCamera) diceCamera.enabled = false;
             foreach (var preview in dicePreviews)
                 if (preview) preview.enabled = false;
@@ -322,7 +356,7 @@ namespace ToyDash
             if (diceCamera) Destroy(diceCamera.gameObject);
             if (diceSurface) Destroy(diceSurface);
 
-            foreach(var burst in tripleBursts) if(burst) Destroy(burst.material);
+            foreach(var burst in bonusBursts) if(burst) Destroy(burst.material);
             foreach (var glow in diceGlows)
                 if (glow) Destroy(glow);
         }

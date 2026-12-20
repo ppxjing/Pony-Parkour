@@ -134,13 +134,18 @@ namespace ToyDash
 
         void SyncWolves()
         {
-            bool night = IntroRound != null ? angry : Round.Side == Polarity.Chase;
-            foreach (var s in flock)
+            bool wolfPhase = IntroRound != null ? angry : Round.Side == Polarity.Chase;
+            foreach (var s in flock) SyncWolf(s);
+            // Airborne comment animals are still outside the playable flock.
+            foreach (var drop in commentDrops) SyncWolf(drop.Animal, drop.Bonk > 0);
+
+            void SyncWolf(Sheep s, bool onHat = false)
             {
-                if (!s.Model || !s.Visual) continue;
+                if (!s.Model || !s.Visual) return;
+                bool night = wolfPhase && !s.NightWhite;
                 if (!s.Wolf)
                 {
-                    if (!night) continue;
+                    if (!night) return;
                     if (!wolfMesh) LoadWolf();
                     var go = new GameObject("Night Wolf", typeof(MeshFilter), typeof(MeshRenderer));
                     go.transform.SetParent(s.Visual, false);
@@ -169,17 +174,20 @@ namespace ToyDash
                 }
                 if (s.StolenSheep && s.StolenSheep.gameObject.activeSelf!=carry)
                     s.StolenSheep.gameObject.SetActive(carry);
-                if (!night) { s.WolfRunWeight = s.WolfImpact = 0; s.WolfPosition = s.Visual.position; continue; }
-                if (!s.Wolf.enabled || Round.Status == RoundStatus.Paused || Time.deltaTime <= 0) continue;
+                if (!night) { s.WolfRunWeight = s.WolfImpact = 0; s.WolfPosition = s.Visual.position; return; }
+                if (!s.Wolf.enabled || Round.Status == RoundStatus.Paused || Time.deltaTime <= 0) return;
                 var pos = s.Visual.position;
                 float step = Vector3.ProjectOnPlane(pos - s.WolfPosition, Vector3.up).magnitude;
                 s.WolfPosition = pos;
                 wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, Time.deltaTime));
+                // The passenger is intentionally in the shepherdess's sightline.
+                if (onHat) wolfPose.SetVector("_StormTarget", Vector4.zero);
                 s.Wolf.SetPropertyBlock(wolfPose);
+                if (onHat) wolfPose.Clear();
             }
             if (wolfMaterial)
             {
-                float flash = night && IntroRound == null && Round.RenewalSide == Polarity.Chase
+                float flash = wolfPhase && IntroRound == null && Round.RenewalSide == Polarity.Chase
                     ? 1f - Mathf.SmoothStep(0f,1f,Round.FlockGiftAge / SkyChargeSeconds) : 0f;
                 wolfMaterial.SetFloat("_SkyEyeFlash", flash);
             }

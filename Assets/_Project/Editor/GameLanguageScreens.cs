@@ -92,7 +92,7 @@ public static class GameLanguageScreens
             Call("ApplyRoot",board,"ToyDash_Playtest");
             Capture(board,code+"-forest-hud");
             view.gameObject.SetActive(false);
-            string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Owner's Foot to remove sheep and prevent victory","Next round"};
+            string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Giant's Foot to remove sheep and prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
             for(int i=0;i<keys.Length;i++)
                 Call("Plate",board.transform,keys[i],0f,145f-i*78,widths[i]*1f,63f,sizes[i],(Color)new Color32(255,234,189,255));

@@ -12,7 +12,7 @@ namespace ToyDash
             public Animator animator;
             public float start, nextSpark;
             public bool incoming, departed;
-            public int row;
+            public int row, sheep;
         }
 
         readonly List<DiceRunner> diceRuns = new();
@@ -35,8 +35,10 @@ namespace ToyDash
             bool incoming = delta > 0;
             int count = incoming ? delta : Mathf.Clamp(Round.SheepCount - reservedDepartures, 0, -delta);
             if (!incoming) reservedDepartures += count;
-            for (int i=0; i<count; i++)
-                diceRuns.Add(new DiceRunner { start=actionTime+i*DiceStride, row=i%2+track*2, incoming=incoming });
+            // Bound animation time while preserving the exact total.
+            int runners=Mathf.Min(count,14);
+            for (int i=0; i<runners; i++)
+                diceRuns.Add(new DiceRunner { sheep=count/runners+(i<count%runners ? 1 : 0), start=actionTime+i*DiceStride, row=i%2+track*2, incoming=incoming });
             return incoming ? count : -count;
         }
 
@@ -114,9 +116,9 @@ namespace ToyDash
                 if(!add && !run.departed)
                 {
                     run.departed=true;
-                    reservedDepartures--;
+                    reservedDepartures-=run.sheep;
                     if(Round.SheepCount==0) { diceRuns.RemoveAt(i); continue; }
-                    Round.ApplyGiftSheep(-1);
+                    Round.ApplyGiftSheep(-run.sheep);
                     suppressWolfBurst=true;
                     SlamFlock(1,center+cam.right*radius*.82f);
                 }
@@ -141,7 +143,7 @@ namespace ToyDash
                 if(t<1) continue;
                 if(add)
                 {
-                    Round.ApplyGiftSheep(1);
+                    Round.ApplyGiftSheep(run.sheep);
                     SlamFlock(-1,center-cam.right*radius*.82f);
                 }
                 run.root.gameObject.SetActive(false);

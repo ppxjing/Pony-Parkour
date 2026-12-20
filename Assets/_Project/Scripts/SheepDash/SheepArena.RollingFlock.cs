@@ -583,7 +583,7 @@ namespace ToyDash
                         woolNova.GetComponent<EchoAuraOwner>().paint.SetFloat("_Phase", phase);
                     }
                 }
-                RockFlockInWind();
+                ApplyDryerImpact();
                 ApplyCourierSlam();
                 if (trainBallAge < trainBallDuration + .38f)
                 {
@@ -617,6 +617,7 @@ namespace ToyDash
             else if (orbit) orbit.ProtectFlockView(Vector3.zero, 0f);
             if (vacuumRoot && vacuumSeconds<=0) DrawReturningWool();
             TickBurst(dt);
+            FrameDryer();
             TickAirborneSheep(dt);
             // Leave room above a leaping wolf for its crown and sponsor.
             if (namedSheep.Count > 0 && !MiniGame && !RocketViewActive)

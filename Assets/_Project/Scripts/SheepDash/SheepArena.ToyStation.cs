@@ -338,7 +338,7 @@ namespace ToyDash
                 for (int i=flock.Count-1; i>=0 && cleared < limit; i--)
                 {
                     var sheep = flock[i];
-                    if (sheep.Boosted || sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing ||
+                    if (sheep.NightWhite || sheep.Boosted || sheep.Trap != null || sheep.MagnetPull || sheep.BubbleBouncing ||
                         driftingFlock.ContainsKey(sheep) || clawLocks.Contains(sheep) ||
                         !sheep.Visual.gameObject.activeSelf) continue;
                     Vector3 at = sheep.Agent.transform.position;

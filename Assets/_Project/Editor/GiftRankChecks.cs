@@ -34,16 +34,20 @@ public static class GiftRankChecks
         if (ledger.TotalCoins != 0) throw new Exception("Premature credit");
         arena.Round.TryStart(0);
         typeof(SheepHud).GetMethod("ApplyNextRoundCredits", flags).Invoke(hud, null);
-        if (Score(0) != 0 || Score(1) != 20 || Score(2) != 23)
+        if (Score(0) != 3 || Score(1) != 0 || Score(2) != 23)
             throw new Exception("Incorrect carried gift ranks");
+        // The live protocol still credits legacy gifts hidden from the lab panel.
+        int[] prices = { 0,1,20,20,10,10,10,10,10,30,0,100,100,299,199,1000,1000,500,0,
+            3000,1,30,299,500,500,3000,1,100,100,1000 };
+        if (prices.Length != ToyGiftQueue.Commands.Length) throw new Exception("Update live price coverage");
         for (int slot = 0; slot < ToyGiftQueue.Commands.Length; slot++)
         {
             ledger.Reset();
             string command = ToyGiftQueue.Commands[slot];
-            int price = SheepHud.LabGiftPrice(slot) ?? 0;
-            bool purify = slot is 5 or 7 or 11 or 14 or 15 or 25;
-            bool dark = slot is 6 or 8 or 12 or 14 or 16 or 19;
-            if ((price == 0) != (slot is 0 or 10 or 18)) throw new Exception("Check pricing " + command);
+            int price = prices[slot];
+            bool purify = slot is 1 or 3 or 7 or 9 or 22 or 23 or 24 or 25;
+            bool dark = slot is 2 or 4 or 8 or 13 or 17 or 19 or 20 or 21 or 26;
+            bool creatorOnly = slot == 29;
             long before = hud.LabAccepted(slot);
             int copies = 0;
             foreach (int count in new[] { 3, 1, 1, 2 })
@@ -53,7 +57,7 @@ public static class GiftRankChecks
                 long expected = (long)price * copies;
                 if (ledger.TotalCoins != expected || hud.LabAccepted(slot) - before != copies ||
                     Score(0) != (purify ? expected : 0) || Score(1) != (dark ? expected : 0) ||
-                    Score(2) != expected)
+                    Score(2) != (creatorOnly ? 0 : expected))
                     throw new Exception($"Incorrect batch for {command} at {copies}");
             }
             log.Write($"{command}\t{price}\t{copies}\t{ledger.TotalCoins}\t{Score(0)}\t{Score(1)}\t{Score(2)}");
@@ -63,7 +67,7 @@ public static class GiftRankChecks
             log.WriteLine($"\t{Score(1)}");
             long paid = (long)price * copies;
             if (Score(2) != paid + 20 || ledger.TotalCoins != paid + 20 ||
-                Score(0) != (purify ? paid : 0) + 10 || Score(1) != (dark ? paid : 0) + 10)
+                Score(0) != (purify ? paid : 0) || Score(1) != (dark ? paid : 0))
                 throw new Exception("Mixed total " + command);
         }
         UnityEngine.Object.DestroyImmediate(host);

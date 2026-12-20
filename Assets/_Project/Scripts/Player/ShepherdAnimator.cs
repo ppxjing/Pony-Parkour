@@ -76,6 +76,20 @@ namespace Adventure.Player
         internal bool RidingVacuum, VacuumWin;
         internal bool FlockPose;
 
+        // Sample the hat after the crouch so a passenger stays seated even while running.
+        internal Vector3 PoseCommentBonk(float crouch, float wobble, float height)
+        {
+            if (!head || !hips || !animator || !animator.enabled)
+                return motor.FootPosition + Vector3.up * height;
+            PoseFlock(true, crouch, 0);
+            if (spine) spine.Rotate(yawSource.forward, 16f * wobble, Space.World);
+            head.Rotate(yawSource.right, -32f * crouch, Space.World);
+            head.Rotate(yawSource.forward, -25f * wobble, Space.World);
+            if (leftArm) leftArm.Rotate(yawSource.forward, 40f * wobble, Space.World);
+            if (rightArm) rightArm.Rotate(yawSource.forward, 40f * wobble, Space.World);
+            return head.position + Vector3.up * (.18f * height);
+        }
+
         // The arena runs after animation sampling. Move only the rig, never the controller.
         internal void PoseFlock(bool impact, float weight, float seatY)
         {

@@ -4,6 +4,7 @@ Shader "TriForge/Top Down/Tree"
 {
 	Properties
 	{
+		[HideInInspector] _CutawayFade("Sightline", Float) = 0
 		_Cutoff( "Mask Clip Value", Float ) = 0.5
 		_MainTex("Base Color", 2D) = "white" {}
 		_Normal("Normal", 2D) = "bump" {}
@@ -36,6 +37,7 @@ Shader "TriForge/Top Down/Tree"
 		Tags{ "RenderType" = "TransparentCutout"  "Queue" = "Geometry+0" "DisableBatching" = "True" }
 		Cull Off
 		CGPROGRAM
+		#include "Assets/_Project/Resources/ToyDash/Sightline.cginc"
 		#include "UnityShaderVariables.cginc"
 		#include "UnityStandardUtils.cginc"
 		#pragma target 3.0
@@ -47,6 +49,7 @@ Shader "TriForge/Top Down/Tree"
 		struct Input
 		{
 			float3 worldPos;
+			float4 screenPos;
 			float2 uv_texcoord;
 			float2 uv2_texcoord2;
 			float2 uv3_texcoord3;
@@ -216,6 +219,9 @@ Shader "TriForge/Top Down/Tree"
 			o.Occlusion = lerpResult162;
 			o.Alpha = 1;
 			clip( tex2DNode1.a - _Cutoff );
+            #if !defined(UNITY_PASS_SHADOWCASTER)
+                if (_CutawayFade > 0) ClipSightline(i.worldPos, i.screenPos, 1);
+            #endif
 		}
 
 		ENDCG

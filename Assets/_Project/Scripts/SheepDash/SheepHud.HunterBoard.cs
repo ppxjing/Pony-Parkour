@@ -24,6 +24,7 @@ namespace ToyDash
             }
         }
         private int previousLikes = -1;
+        private readonly RawImage[] commentStars = new RawImage[SheepArena.MaxCommentStreak];
         private readonly Texture2D[] stickers = new Texture2D[47];
 
         [System.Serializable]
@@ -279,7 +280,7 @@ namespace ToyDash
             // Individual dice identify their senders below the model. Keep combo progress in the dock.
             if (notice.slot is 7 or 8 && notice.count == 1) return;
             notice.dirty = true;
-            if (notice.slot is ToyGiftQueue.WakeSlot or 13 or 14 or ToyGiftQueue.HairDryerSlot or ToyGiftQueue.ParcelSlot or ToyGiftQueue.ClawSlot) return;
+            if (notice.slot is ToyGiftQueue.WakeSlot or 13 or 14 or ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin or ToyGiftQueue.HairDryerSlot or ToyGiftQueue.ParcelSlot or ToyGiftQueue.ClawSlot) return;
             if (notice.waiting != null || System.Array.IndexOf(visibleNotices, notice) >= 0) return;
             int lane = System.Array.IndexOf(pushSlots, notice.slot);
             int side = lane >= 0 && lane % 2 == 0 ? 0 : 1;
@@ -497,8 +498,24 @@ namespace ToyDash
             rect.anchoredPosition = new Vector2(left + rect.rect.width * scale * .5f, y);
         }
 
+        private void RefreshCommentStars(int streak, float pulse)
+        {
+            if (streak == 0 && !commentStars[0].enabled) return;
+            float pop = .4f * Mathf.Sin(pulse * Mathf.PI);
+            for (int i = 0; i < commentStars.Length; i++)
+            {
+                var star = commentStars[i];
+                star.enabled = streak > 0;
+                if (!star.enabled) continue;
+                bool lit = i < streak;
+                star.color = lit ? new Color32(255, 222, 73, 255) : new Color32(87, 109, 112, 255);
+                star.rectTransform.localScale = Vector3.one * (lit ? 1 + pop : .8f);
+            }
+        }
+
         private void RefreshHunterBoard(SheepRound round)
         {
+            RefreshCommentStars(arena ? arena.CommentStreak : 0, arena ? arena.CommentPulse : 0f);
             if(previousLikes!=likeRemainder)
             {
                 previousLikes = likeRemainder;
@@ -686,6 +703,14 @@ namespace ToyDash
 
         private RectTransform BuildReceiptDocks(HunterHudView v)
         {
+            var glint = Resources.Load<Texture2D>("HunterHUD/StarMask");
+            for (int i = 0; i < commentStars.Length; i++)
+            {
+                var star = commentStars[i] = Artwork(v.commentCommand.transform.parent, glint, "Comment streak");
+                Place(star.rectTransform, (i - 2) * 36, 51, 28, 28);
+                star.gameObject.AddComponent<Outline>().effectColor = BoardInk;
+                star.enabled = false;
+            }
             likes=v.likes;
             likePanel=v.likePanel;
             likeFill=v.likeFill;

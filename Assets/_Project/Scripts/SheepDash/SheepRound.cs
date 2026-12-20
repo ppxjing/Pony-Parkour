@@ -309,9 +309,9 @@ namespace ToyDash
 
         public bool TryCatch() => TryCatch(false);
 
-        internal bool TryCatch(bool discoEncore)
+        internal bool TryCatch(bool allowNightCatch)
         {
-            if (Status != RoundStatus.Playing || SwitchRemaining > 0 || (Side != Polarity.Catch && !discoEncore))
+            if (Status != RoundStatus.Playing || SwitchRemaining > 0 || (Side != Polarity.Catch && !allowNightCatch))
                 return false;
 
             return ChangeSheep(1);

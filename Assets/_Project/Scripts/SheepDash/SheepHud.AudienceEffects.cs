@@ -6,8 +6,8 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        const int DicePerGift = 3, DicePerSide = 2, DiceColumns = DicePerGift * DicePerSide;
-        const int TripleMultiplier = 2;
+        const int DicePerGift = 5, DicePerSide = 2, DiceColumns = DicePerGift * DicePerSide;
+        const int DiceMiddle = DicePerGift / 2;
         const int DiceCells = DiceColumns * 2;
         readonly Text[] diceTiles = new Text[DiceCells];
         readonly RawImage[] diceNamePlates = new RawImage[DiceCells];
@@ -16,11 +16,33 @@ namespace ToyDash
         Text commentNotice;
         Font diceSenderFont;
 
-        // Map the sum 3..18 to 7..13, rounding to the nearest sheep before doubling.
-        private static int DiceAward(int a, int b, int c)
+        // Zero-based faces score 10,14,18,22,26,30. Round once per hand.
+        static (int points,int tenths,int gold,int cyan) DiceAward(int a,int b,int c,int d,int e)
         {
-            int normal = 7 + ((a+b+c-3)*2+2)/5;
-            return a==b && b==c ? TripleMultiplier*normal : normal;
+            System.Span<int> counts = stackalloc int[6];
+            counts.Clear();
+            counts[a]++; counts[b]++; counts[c]++; counts[d]++; counts[e]++;
+            int primary=0, secondary=0, highest=0;
+            for(int face=0;face<6;face++)
+            {
+                int n=counts[face];
+                if(n<2) continue;
+                if(n>highest)
+                {
+                    secondary=primary;
+                    primary=1<<face;
+                    highest=n;
+                }
+                else secondary=1<<face;
+            }
+            bool straight=highest==0 && (counts[0]==0 || counts[5]==0);
+            int tenths=highest switch
+            {
+                5 => 50, 4 => 30, 3 => secondary!=0 ? 25 : 18,
+                2 => secondary!=0 ? 15 : 12, _ => straight ? 20 : 10
+            };
+            int total=50+4*(a+b+c+d+e);
+            return ((total*tenths+5)/10,tenths,straight ? 63 : primary,secondary);
         }
 
         private long pendingPurifyComments, pendingRageComments, displayedPurify, displayedRage;
@@ -117,7 +139,7 @@ namespace ToyDash
                 label.raycastTarget = false;
                 diceTiles[i] = label;
                 tile.SetActive(false);
-                if (i % DicePerGift != 1) continue;
+                if (i % DicePerGift != DiceMiddle) continue;
                 var delta = Instantiate(label, gameplay.transform);
                 delta.name = "Dice result";
                 Place(delta.rectTransform, 0, 70, 134, 48);
@@ -167,7 +189,7 @@ namespace ToyDash
 
             if (diceCount == 0) return;
             for (int start=0; start<DiceCells; start+=DicePerGift)
-                if (diceThrows[start].duration>0) TickTriple(start,dt);
+                if (diceThrows[start].duration>0) TickDiceHand(start,dt);
             DrawDiceModels();
         }
 
@@ -182,7 +204,7 @@ namespace ToyDash
         public readonly Queue<int> LabDiceFaces = new();
         public int LabDiceCount => diceCount;
 #endif
-        void ThrowTriple(int slot,string name,string avatar)
+        void ThrowDiceHand(int slot,string name,string avatar)
         {
             int first=FreeDiceRow(slot-7);
             for(int i=first;i<first+DicePerGift;i++)
@@ -195,17 +217,19 @@ namespace ToyDash
                 StartDiceModel(i);
                 diceNamePlates[i].enabled=diceTiles[i].enabled=false;
                 dicePreviews[i].rectTransform.anchoredPosition=Vector2.zero;
+                diceGroups[i].alpha=0;
                 diceGroups[i].gameObject.SetActive(true);
             }
+            DrawCup(first+DiceMiddle,diceThrows[first+DiceMiddle]);
             diceCount+=DicePerGift;
             LiveMetrics.Current?.Started(slot);
             AdvanceReceipt(slot,1);
             arena.GiftCue(slot);
         }
 
-        void TickTriple(int first,float dt)
+        void TickDiceHand(int first,float dt)
         {
-            int middle=first+1, side=first/DiceColumns, row=first%DiceColumns/DicePerGift;
+            int middle=first+DiceMiddle, side=first/DiceColumns, row=first%DiceColumns/DicePerGift;
             bool landed=true;
             for(int i=first;i<first+DicePerGift;i++)
             {
@@ -219,20 +243,23 @@ namespace ToyDash
             {
                 if(!arena.DiceLaneReady) return;
                 var gift=diceRolls[middle];
-                int a=diceRolls[first].face+1,b=gift.face+1,c=diceRolls[first+2].face+1;
-                bool triple=a==b && b==c;
+                var hand=DiceAward(diceRolls[first].face,diceRolls[first+1].face,gift.face,
+                    diceRolls[first+3].face,diceRolls[first+4].face);
+                bool bonus=hand.tenths>10;
                 for(int i=first;i<first+DicePerGift;i++)
                 {
                     diceThrows[i].resolved=true;
-                    diceThrows[i].triple=triple;
-                    if(triple) OutlineDie(i,new Color(1,.75f,.08f));
+                    diceThrows[i].bonus=bonus;
+                    int bit=1<<diceRolls[i].face;
+                    if((hand.gold & bit)!=0) OutlineDie(i,new Color32(255,183,66,255));
+                    if((hand.cyan & bit)!=0) OutlineDie(i,new Color32(66,202,232,255));
                     if(i==middle || !diceModels[i]) ShowDiceSender(i);
                 }
-                int points=DiceAward(a,b,c);
+                int points=hand.points;
                 int delta=arena.QueueDiceRun(side==0 ? points : -points,row);
                 var flight=flights[side,ButtonFlights+row];
                 string amount=delta.ToString("+0;-0;0",System.Globalization.CultureInfo.InvariantCulture);
-                if(triple) ShowTripleBurst(first,flight.Label,amount);
+                if(bonus) ShowDiceHandBurst(first,flight.Label,amount,hand.tenths);
                 else
                 {
                     flight.PopupOrigin=diceThrows[middle].landing+Vector2.up*57;
@@ -248,12 +275,12 @@ namespace ToyDash
 #endif
             }
             float age=diceThrows[first].scoreAge+dt;
-            bool winner=diceThrows[first].triple;
+            bool winner=diceThrows[first].bonus;
             ref var lead=ref diceThrows[first];
             if(!arena.DiceRunBusy(side,row)) lead.finishedAge+=dt;
             float fadeAge=Mathf.Min(age-(winner ? 1.65f : 1f),lead.finishedAge-.5f);
             float exit=Mathf.SmoothStep(0,1,fadeAge/.28f);
-            if(winner) AnimateTripleBurst(first,age,exit);
+            if(winner) AnimateDiceHandBurst(first,age,exit);
             for(int i=first;i<first+DicePerGift;i++)
             {
                 diceThrows[i].scoreAge=age;

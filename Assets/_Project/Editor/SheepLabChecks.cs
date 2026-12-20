@@ -436,13 +436,17 @@ internal static class SheepLabChecks
     {
         hud.LabRestart();
         arena.Round.LabSetSheep(100);
-        foreach(int face in new[]{5,5,5,1,2,3,3,4,6,4,4,4}) hud.LabDiceFaces.Enqueue(face);
+        foreach(int face in new[]{5,5,5,5,5, 1,2,3,4,5, 3,4,6,3,4, 4,4,4,1,1}) hud.LabDiceFaces.Enqueue(face);
         string[] senders = { "Luna", "Mia", "Noah", "Echo" };
         for (int i = 0; i < senders.Length; i++)
             if (!hud.ReceiveLiveGift(i < 2 ? "hunter_dice" : "prey_dice", 1, senders[i], null))
                 throw new InvalidOperationException("Dice sender queue failed");
+        while(hud.LabDiceCount<20) yield return "Waiting for cups";
+        float shake=Time.time+.14f;
+        while(Time.time<shake) yield return "Render cups";
+        ToyDashSmoke.Capture("dice-cups");
         while (hud.LabDone(7) < 2 || hud.LabDone(8) < 2) yield return "Dice senders";
-        if(hud.LabDiceCount!=12 || !hud.LabDiceLanded()) throw new InvalidOperationException("Missing simultaneous dice");
+        if(hud.LabDiceCount!=20 || !hud.LabDiceLanded()) throw new InvalidOperationException("Missing simultaneous dice");
         yield return "Dice sender render";
         foreach (string sender in senders)
             if (!UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)
@@ -450,7 +454,7 @@ internal static class SheepLabChecks
                 throw new InvalidOperationException("Missing die sender " + sender);
         ToyDashSmoke.Capture("dice-senders");
         hud.LabRestart();
-        arena.Round.LabSetSheep(500);
+        arena.Round.LabSetSheep(3000);
         if (!hud.ReceiveLiveGift("hunter_dice", 1, "Hunter Tester", null) ||
             !hud.ReceiveLiveGift("prey_dice", 10, "Prey Tester", null))
             throw new InvalidOperationException("骰子入队失败");
@@ -465,10 +469,17 @@ internal static class SheepLabChecks
         hud.LabRestart();
         var round = arena.Round;
         round.LabSetSheep(100);
-        foreach(int face in new[]{6,6,6,1,2,3}) hud.LabDiceFaces.Enqueue(face);
+        foreach(int face in new[]{6,6,6,6,6,1,2,3,4,5}) hud.LabDiceFaces.Enqueue(face);
         int beforeDice = round.SheepCount;
         if (!hud.ReceiveLiveGift("hunter_dice", 1, "Viewer", null))
             throw new InvalidOperationException("Light die rejected");
+        while(hud.LabDiceCount==0) yield return "Light cup";
+        shake=Time.time+.18f;
+        while(Time.time<shake) yield return "Shaking";
+        if(!UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Graphic>(FindObjectsSortMode.None)
+            .Any(g=>g.name=="Dice cup" && g.isActiveAndEnabled))
+            throw new InvalidOperationException("Missing cup before release");
+        ToyDashSmoke.Capture("dice-light-cup");
         while (hud.LabDone(7) == 0) yield return "Waiting for the light die";
         yield return "First incoming sheep";
         float sample = Time.time + .43f;
@@ -477,11 +488,11 @@ internal static class SheepLabChecks
         float until = Time.time + 4.1f;
         while (Time.time < until)
         {
-            if(arena.LabDiceRunning(0,0) && hud.LabDiceCount!=3) throw new InvalidOperationException("Early incoming dice exit");
+            if(arena.LabDiceRunning(0,0) && hud.LabDiceCount!=5) throw new InvalidOperationException("Early incoming dice exit");
             yield return "Incoming sheep";
         }
         int gain = round.SheepCount - beforeDice;
-        if (gain != 26) throw new InvalidOperationException("Light die sheep count "+gain);
+        if (gain != 750) throw new InvalidOperationException("Light die sheep count "+gain);
         int beforeExit = round.SheepCount;
         if (!hud.ReceiveLiveGift("prey_dice",1,"Viewer",null))
             throw new InvalidOperationException("Dark die rejected");
@@ -492,12 +503,12 @@ internal static class SheepLabChecks
         until=Time.time+3f;
         while (Time.time<until)
         {
-            if(arena.LabDiceRunning(1,0) && hud.LabDiceCount<3) throw new InvalidOperationException("Early outgoing dice exit");
+            if(arena.LabDiceRunning(1,0) && hud.LabDiceCount<5) throw new InvalidOperationException("Early outgoing dice exit");
             yield return "Outgoing sheep";
         }
         if(hud.LabDiceCount!=0) throw new InvalidOperationException("Dice did not clear");
         int loss=beforeExit-round.SheepCount;
-        if(loss!=8) throw new InvalidOperationException("Dark die sheep count "+loss);
+        if(loss!=180) throw new InvalidOperationException("Dark die sheep count "+loss);
         Debug.Log($"DICE RUN PASS +{gain} / -{loss}");
         Debug.Log("DICE MODEL PASS: twelve faces detected, matching top faces, and 11 results");
     }
