@@ -336,7 +336,7 @@ namespace ToyDash
             var pop = new CatchPop
             {
                 Sheep = sheep,
-                Head = (sheep.SunTrail ? sheep.Visual.position : sheep.Agent.transform.position) + Vector3.up * .9f,
+                Head = sheep.Agent.transform.position + Vector3.up * .9f,
                 Start = Time.time
             };
 

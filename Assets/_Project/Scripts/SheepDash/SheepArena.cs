@@ -347,8 +347,6 @@ namespace ToyDash
         {
             if (!Round.TryStart(startingBalance))
                 return false;
-            sunWaves.Clear();
-            sunTally = null;
 
             foreach (Sheep sheep in flock)
             {
@@ -568,28 +566,16 @@ namespace ToyDash
                 EndStorm();
             else
                 TickStorm(feet, creatorActive || frozen || rescueActive || actionTime < rescueUntil || shockwaveGrace > 0);
-            bool sunPull = !ParcelFreezesFlock && !creatorActive && !disco && !toySeated &&
-                !vacuumRoot && !usingClaw && !RocketViewActive && Round.Status == RoundStatus.Playing;
-            TickSunWaves(feet, Time.deltaTime, sunPull);
             for (int i = 0; i < flock.Count && Round.Status == RoundStatus.Playing; i++)
             {
                 Sheep sheep = flock[i];
-                if (sheep.RestingOutside && !sheep.SunTrail && !sheep.ParcelFrozen) continue;
+                if (sheep.RestingOutside && !sheep.ParcelFrozen) continue;
                 if (sheep.SkyHop)
                 {
                     sheep.Visual.localPosition = Vector3.zero;
                     sheep.SkyHop = false;
                 }
                 bool held = frozen || (creatorActive && creatorLift.Contains(sheep));
-                if (sheep.SunTrail)
-                {
-                    if (!sunPull || sheep.Trap != null) CancelSunFlight(sheep);
-                    else
-                    {
-                        if (FlySunSheep(sheep, feet, Time.deltaTime)) i--;
-                        continue;
-                    }
-                }
                 SetParcelFrozen(sheep, held);
                 if (held)
                 {
@@ -1102,7 +1088,7 @@ namespace ToyDash
             !ParcelFreezesFlock && !vacuumRoot && !RocketViewActive && flockFlight <= 0;
 
         private bool CanGraze(Sheep s) => !s.Follows && !s.FromCreator && !s.Boosted && !s.NameTag &&
-            !s.SunTrail && !s.SkyMoving && !s.BubbleBouncing && !s.MagnetPull && !s.StarReserved &&
+            !s.SkyMoving && !s.BubbleBouncing && !s.MagnetPull && !s.StarReserved &&
             !s.HammerReserved && s.Trap == null && s.JumpDuration <= 0 && s != king &&
             s.Agent.isOnNavMesh && !s.Agent.isOnOffMeshLink && !driftingFlock.ContainsKey(s) &&
             !clawLocks.Contains(s) && s.Visual.gameObject.activeSelf;

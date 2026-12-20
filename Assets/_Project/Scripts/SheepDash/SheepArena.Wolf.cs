@@ -154,10 +154,9 @@ namespace ToyDash
                     s.WolfPosition = s.Visual.position;
                 }
                 // Keep the original skinned bounds available to targeting, names and gift effects.
-                bool showWolf = night && !s.SunTrail;
-                s.Model.forceRenderingOff = showWolf;
+                s.Model.forceRenderingOff = night;
                 if (s.Horns) s.Horns.forceRenderingOff = night;
-                s.Wolf.enabled = showWolf && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
+                s.Wolf.enabled = night && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
                 bool carry = s.Wolf.enabled && IsCarrying(s) && shellMesh && !creatorActive;
                 if (carry && !s.StolenSheep)
                 {

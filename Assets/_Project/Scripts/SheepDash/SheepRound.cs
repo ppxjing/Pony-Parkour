@@ -111,15 +111,6 @@ namespace ToyDash
         public const float RenewalDuration = 1.6f;
         public float RenewalAge { get; private set; } = RenewalDuration;
         public Polarity RenewalSide { get; private set; }
-        private int sunGifts;
-        internal int TakeSunGifts()
-        {
-            int count = sunGifts;
-            sunGifts = 0;
-            return count;
-        }
-        internal bool TryCollectSunSheep() => ChangeSheep(1);
-        public const int SkySheepLimit = 100;
         public float FlockGiftAge { get; private set; } = float.PositiveInfinity;
         internal int FlockGiftSequence { get; private set; }
 
@@ -129,10 +120,9 @@ namespace ToyDash
             if (target == Side) ResetPhaseClock();
             else if (SwitchRemaining <= 0) ReversePhase();
 
-            // Only daytime launches sheep. Nightfall never subtracts from the flock.
+            // Phase gifts affect the clock and presentation only.
             FlockGiftAge = 0;
             FlockGiftSequence++;
-            if (target == Polarity.Catch) sunGifts++;
             // The sweep belongs to the gift even while gameplay is still on the old side.
             if (RenewalSide != target || RenewalAge >= RenewalDuration) RenewalAge = 0;
             RenewalSide = target;
@@ -218,7 +208,6 @@ namespace ToyDash
                 return false;
 
             Score = StartingSheep;
-            sunGifts = 0;
             FlockGiftAge = float.PositiveInfinity;
 
             SettlementRemaining = 0;
