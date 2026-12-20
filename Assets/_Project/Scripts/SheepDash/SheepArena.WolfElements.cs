@@ -31,7 +31,7 @@ namespace ToyDash
                 if (u < .15f) { speed = 0; pitch = 16; }
                 if (wolf.DamageLeft == 0)
                 {
-                    root.localScale = Vector3.one*(4.83f*Mathf.SmoothStep(0,1,wolf.Recoil/.31f));
+                    root.localScale = Vector3.one*(4.83f*WolfModelScale*Mathf.SmoothStep(0,1,wolf.Recoil/.31f));
                     if (wolf.Recoil == 0) { RemoveGiftWolf(wolf); return false; }
                 }
             }
@@ -46,7 +46,7 @@ namespace ToyDash
             var dir = new Vector3(Mathf.Sin(wolf.FireAngle),0,Mathf.Cos(wolf.FireAngle));
             root.position = Vector3.MoveTowards(root.position,target+dir*distance,dt*18);
             if (wolf.Recoil <= 0 && wolf.PursuitTime >= 1.34f)
-                ResolveWolfContact(wolf,root.position,target,dir,reach,1.5f,hasBall);
+                ResolveWolfContact(wolf,root.position,target,dir,reach,1.5f * WolfModelScale,hasBall);
             return true;
         }
 
@@ -111,8 +111,8 @@ namespace ToyDash
             var center = target + forward*(reach+2.1f);
             if (descending) center += Vector3.up*(4.2f*(1-Mathf.SmoothStep(0,1,wolf.StormAge/.82f)));
             var from = king ? (forward + right*wolf.Flank*.76f).normalized : right*(attacker==0 ? -1 : 1);
-            float size = king ? 2 : 1.28f;
-            float flankReach = reach - .72f*(hasBall ? 1.32f : 1.04f);
+            float size = (king ? 2 : 1.28f) * WolfModelScale;
+            float flankReach = reach - .72f*WolfModelScale*(hasBall ? 1.32f : 1.04f);
             float biteRange = king ? reach : flankReach;
             var impact = recovering ? wolf.Launch : target + from*biteRange;
             speed = king ? 11 : 0;
@@ -133,7 +133,7 @@ namespace ToyDash
                 ResolveWolfContact(wolf,origin,target,from,biteRange,size,hasBall);
             }
             if (wolf.DamageLeft == 0)
-                root.localScale = Vector3.one * (6.44f * Mathf.SmoothStep(.001f,1,wolf.Recoil/.26f));
+                root.localScale = Vector3.one * (6.44f * WolfModelScale * Mathf.SmoothStep(.001f,1,wolf.Recoil/.26f));
             return true;
         }
 
@@ -241,7 +241,7 @@ namespace ToyDash
             var forward = ViewForward();
             var right = Vector3.Cross(Vector3.up,forward);
             float phase = Mathf.Floor(wolf.StormAge*19);
-            float fade = Mathf.Clamp01(root.localScale.x/6.44f);
+            float fade = Mathf.Clamp01(root.localScale.x/(6.44f * WolfModelScale));
             // Only one veil, even if several viewers summon storms together.
             bool lead = true;
             foreach (var other in namedSheep)

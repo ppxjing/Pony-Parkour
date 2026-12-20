@@ -245,7 +245,7 @@ namespace ToyDash
                     if (!wolfMesh) LoadWolf();
                     var root = new GameObject("Named Wolf", typeof(MeshFilter), typeof(MeshRenderer));
                     root.transform.SetParent(transform, false);
-                    root.transform.localScale = Vector3.one * 3.22f;
+                    root.transform.localScale = Vector3.one * (3.22f * WolfModelScale);
                     float flank = namedSheep.Count % 2 == 0 ? -1 : 1;
                     root.transform.position = player.FootPosition + ViewForward() * 6f
                         + Vector3.Cross(Vector3.up, ViewForward()) * (flank * 1.9f);
@@ -297,7 +297,7 @@ namespace ToyDash
         private void ChaseBall(Sheep wolf, float dt)
         {
             var tr = wolf.Visual;
-            float size = wolf.WolfSize;
+            float size = wolf.WolfSize * WolfModelScale;
             wolf.HuntAge += dt;
             float tempo = wolf.WolfTier == 1 ? 2.72f : wolf.WolfTier == 2 ? 2.32f : 1.43f;
             dt *= tempo;
@@ -575,7 +575,7 @@ namespace ToyDash
             float pulse = Mathf.Clamp01(wolf.WolfImpact/.36f);
             wolf.Rim.color = Color.Lerp(rim,Color.white,pulse);
             var canvas = (RectTransform)namedBubbleCanvas.transform;
-            var pos = view.WorldToViewportPoint(wolf.Visual.position + Vector3.up * (1.42f * wolf.WolfSize));
+            var pos = view.WorldToViewportPoint(wolf.Visual.position + Vector3.up * (1.42f * wolf.WolfSize * WolfModelScale));
             if (pos.z < 0) { pos.x = 1-pos.x; pos.y = 0; }
             float fade = wolf.DamageLeft == 0 ? Mathf.SmoothStep(0,1,wolf.Recoil/.24f) : 1;
             float scale = Mathf.Clamp(canvas.rect.height/1240f,.64f,.91f)*(1+.10f*pulse)*fade;

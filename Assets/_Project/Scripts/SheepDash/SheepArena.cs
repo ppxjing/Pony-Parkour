@@ -18,7 +18,10 @@ namespace ToyDash
         [SerializeField] private Transform forestGrove;
         internal bool ForestActive => forestPond != null;
         internal Bounds PastureBounds => roomBounds;
-        private float ForestScale => ForestActive ? 1.25f : 1f;
+        [SerializeField] private Transform islandShore;
+        [SerializeField, Range(14f, 34f)] private float grazingRadius = 20f;
+        [SerializeField, Range(40, 180)] private int nearbySheep = 105;
+        internal Transform IslandShore => islandShore;
         [SerializeField] private float fleeNoticeDistance = 6f;
         [SerializeField] private float contactPadding = 0.20f;
         private const int MaxFollowers = 50;
@@ -41,6 +44,7 @@ namespace ToyDash
             public bool ParcelFrozen, ParcelUpdatePosition, ParcelUpdateRotation;
             public float BeforeFreezeSpeed;
             public bool Shaking, Follows, MustSeparate, BubbleBouncing;
+            public bool RestingOutside;
             public bool SkyMoving;
             public bool SkyHop;
             public bool SkyCharger;
@@ -214,6 +218,7 @@ namespace ToyDash
             sheepSpawnCenter = spawnPoint.position;
             playerFacing = player.transform.rotation;
             player.ArenaControls = true;
+            player.ArenaTravelMultiplier = islandShore ? 1.3f : 1f;
             player.transform.localScale *= PlayerBodyScale;
             player.ScaleMovement(BaseArenaScale);
             cameraBaseDistance *= ArenaScale;
@@ -366,6 +371,8 @@ namespace ToyDash
             flock.Clear();
             followers = 0;
             spawnSector = 0;
+            openingGrazing = islandShore;
+            nextGrazingCheck = 0;
             escapeHeading = Vector3.zero;
             shockwaveGrace = 0f;
             Gifts.Reset();
@@ -492,6 +499,7 @@ namespace ToyDash
             int visitors = CountRainVisitors();
             if (hunting && flock.Count > Round.ChaseCapacity + visitors)
                 TrimChaseFlock(Round.ChaseCapacity + visitors);
+            if (islandShore) UpdateGrazing(player.FootPosition, LocalGrazing);
             int needed = hunting ? Round.ChaseCapacity + visitors - flock.Count : SheepRound.WildSheepCount + visitors - WildCount;
             for (int i = 0; i < Mathf.Min(needed, 8); i++)
                 SpawnSheep();
@@ -557,6 +565,7 @@ namespace ToyDash
             for (int i = 0; i < flock.Count && Round.Status == RoundStatus.Playing; i++)
             {
                 Sheep sheep = flock[i];
+                if (sheep.RestingOutside && !sheep.SunTrail && !sheep.ParcelFrozen) continue;
                 if (sheep.SkyHop)
                 {
                     sheep.Visual.localPosition = Vector3.zero;
@@ -821,7 +830,7 @@ namespace ToyDash
         {
             // The chibi sheep's ears make it ~.7 m wide, so keep bodies a bit further apart than that.
             bool night = Round.Side == Polarity.Chase;
-            float minimum = night ? wolfAvoidanceRadius * 2f : animatedSheepModel != null ? .66f : .65f;
+            float minimum = night ? wolfAvoidanceRadius * 2f : (animatedSheepModel != null ? .66f : .65f) * WhiteScale;
             int count = flock.Count;
             if (count > spacingPositions.Length)
             {
@@ -834,7 +843,7 @@ namespace ToyDash
             for (int i = 0; i < count; i++)
             {
                 Sheep sheep = flock[i];
-                spacingActive[i] = sheep.Trap == null && sheep.JumpDuration <= 0f && sheep.Agent.isOnNavMesh && !sheep.Agent.isOnOffMeshLink;
+                spacingActive[i] = !sheep.RestingOutside && sheep.Trap == null && sheep.JumpDuration <= 0f && sheep.Agent.isOnNavMesh && !sheep.Agent.isOnOffMeshLink;
                 spacingPositions[i] = sheep.Agent.transform.position;
                 spacingOffsets[i] = Vector3.zero;
             }
@@ -1071,8 +1080,135 @@ namespace ToyDash
             }
         }
 
+        private static float DistanceOnGround(Vector3 a, Vector3 b)
+        {
+            float x = a.x - b.x, z = a.z - b.z;
+            return x*x + z*z;
+        }
+
+        private bool LocalGrazing => islandShore && Round.Side == Polarity.Catch &&
+            Round.SwitchRemaining <= 0 && !usingClaw && !disco && !creatorActive &&
+            !ParcelFreezesFlock && !vacuumRoot && !RocketViewActive && flockFlight <= 0;
+
+        private bool CanGraze(Sheep s) => !s.Follows && !s.FromCreator && !s.Boosted && !s.NameTag &&
+            !s.SunTrail && !s.SkyMoving && !s.BubbleBouncing && !s.MagnetPull && !s.StarReserved &&
+            !s.HammerReserved && s.Trap == null && s.JumpDuration <= 0 && s != king &&
+            s.Agent.isOnNavMesh && !s.Agent.isOnOffMeshLink && !driftingFlock.ContainsKey(s) &&
+            !clawLocks.Contains(s) && s.Visual.gameObject.activeSelf;
+
+        private bool openingGrazing;
+        private int grazingCount;
+        private float nextGrazingCheck;
+        private bool FillNearby => grazingCount < nearbySheep;
+        private void UpdateGrazing(Vector3 feet, bool local)
+        {
+            grazingCount = 0;
+            if (!local || WildCount >= SheepRound.WildSheepCount) openingGrazing = false;
+            bool refill = local && actionTime >= nextGrazingCheck;
+            if (refill) nextGrazingCheck = actionTime + .14f;
+            float r2 = grazingRadius * grazingRadius;
+            int moved = 0;
+            foreach (var s in flock)
+            {
+                if (!local && !s.RestingOutside) continue;
+                var agent = s.Agent;
+                var p = agent.transform.position;
+                float d = DistanceOnGround(feet, p);
+                bool outside = local && d > r2 && !s.ParcelFrozen && CanGraze(s);
+                if (outside != s.RestingOutside)
+                {
+                    s.RestingOutside = outside;
+                    if (agent.isOnNavMesh && !agent.isOnOffMeshLink && !SheepMovementHeld(s) && !s.ParcelFrozen)
+                    {
+                        agent.isStopped = outside;
+                        if (outside) agent.ResetPath();
+                    }
+                    s.NextPathUpdate = 0;
+                    s.Roaming = s.WasFleeing = s.Teasing = false;
+                    s.RestUntil = 0;
+                    s.PreviousPosition = p;
+                    if (outside)
+                    {
+                        if (s.Animator) s.Animator.speed = 0;
+                        s.Visual.localPosition = Vector3.zero;
+                        ApplySheepAppearance(s, false, false);
+                    }
+                }
+                if (d <= r2 && !s.Follows && !s.FromCreator) grazingCount++;
+            }
+            if (!refill || WildCount < SheepRound.WildSheepCount) return;
+            // A gift can gather the full island population at the pond. Gradually
+            // return the off-camera surplus to the wider island after the show.
+            if (grazingCount > nearbySheep + 12)
+            {
+                foreach (var s in flock)
+                {
+                    var p = s.Agent.transform.position;
+                    if (s.RestingOutside || !CanGraze(s) || DistanceOnGround(p, feet) < r2 * .35f ||
+                        !IsHiddenSpawn(p)) continue;
+                    if (!TryChooseRoomSpawn(feet, false, out var far) || DistanceOnGround(far, feet) <= r2) break;
+                    if (!s.Agent.Warp(far)) continue;
+                    s.PreviousPosition = far;
+                    s.NextPathUpdate = 0;
+                    if (++moved >= 4) break;
+                }
+                return;
+            }
+            if (!FillNearby) return;
+            // Reuse off-screen animals. Never move a named sheep, a gift target, or a sheep in view.
+            foreach (var s in flock)
+            {
+                if (!s.RestingOutside || DistanceOnGround(s.Agent.transform.position,feet) < r2*1.45f ||
+                    !IsHiddenSpawn(s.Agent.transform.position)) continue;
+                if (!TryLocalSite(feet, true, out var point)) break;
+                if (!s.Agent.Warp(point)) continue;
+                s.PreviousPosition = point;
+                s.RestingOutside = false;
+                s.Agent.isStopped = false;
+                s.NextPathUpdate = 0;
+                grazingCount++;
+                if (++moved >= 6 || !FillNearby) break;
+            }
+        }
+
+        private bool TryLocalSite(Vector3 feet, bool refill, out Vector3 position)
+        {
+            // Use a ring for replacement sheep so they never materialize under the rolling flock.
+            var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
+            float inner = refill ? grazingRadius * .68f : Mathf.Max(5.5f, radius + 2f);
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = Random.value * Mathf.PI * 2f;
+                float range = Mathf.Sqrt(Random.Range(inner * inner, grazingRadius * grazingRadius));
+                var p = new Vector3(feet.x + Mathf.Cos(angle)*range, roomFloorY.Value, feet.z + Mathf.Sin(angle)*range);
+                if (!NavMesh.SamplePosition(p, out var hit, .35f, filter) ||
+                    DistanceOnGround(hit.position, feet) > grazingRadius*grazingRadius ||
+                    (!openingGrazing && range < grazingRadius*.85f && !IsHiddenSpawn(hit.position)) ||
+                    SpawnClearance(hit.position, feet) < 2.25f) continue;
+                position = hit.position;
+                return true;
+            }
+            position = default;
+            return false;
+        }
+
+#if UNITY_EDITOR
+        private void OnDrawGizmosSelected()
+        {
+            if (!islandShore || !player) return;
+            UnityEditor.Handles.color = new Color(.45f, 1f, .56f, .85f);
+            UnityEditor.Handles.DrawWireDisc(player.transform.position + Vector3.up*.05f, Vector3.up, grazingRadius);
+        }
+#endif
+
         private void SpawnSheep()
         {
+            if (LocalGrazing && FillNearby && TryLocalSite(player.FootPosition, false, out var point))
+            {
+                CreateSheep(point);
+                grazingCount++;
+                return;
+            }
             TrySpawnSheep(player.FootPosition, ViewForward(), (spawnSector++ % 4) * 90f);
         }
 
@@ -1126,7 +1262,7 @@ namespace ToyDash
             {
                 Vector3 candidate = sites[Random.Range(0, sites.Count)];
                 float clearance = SpawnClearance(candidate, feet);
-                if (clearance <= best || (ForestActive && !IsHiddenSpawn(candidate)))
+                if (clearance <= best || (ForestActive && !openingGrazing && !IsHiddenSpawn(candidate)))
                     continue;
 
                 best = clearance;
@@ -1350,13 +1486,12 @@ namespace ToyDash
                     return false;
                 spawnPosition = hit.position;
             }
-            if (OnStationTop(spawnPosition) || !IsHiddenSpawn(spawnPosition))
+            if (OnStationTop(spawnPosition) || (!openingGrazing && !IsHiddenSpawn(spawnPosition)))
                 return false;
             CreateSheep(spawnPosition);
             return true;
         }
 
-        private float NormalSheepDepth => sheepModel == animatedSheepModel ? .45f : .76f;
 
         private Sheep CreateSheep(Vector3 spawnPosition, bool register = true)
         {
@@ -2293,6 +2428,7 @@ namespace ToyDash
                 bounds.Encapsulate(tile.bounds);
 
             roomBounds = bounds;
+            if (islandShore) return; // The floor mesh and shore colliders follow the river.
             AddBoundary("Floor backing", new Vector3(bounds.center.x, bounds.min.y - .04f, bounds.center.z),
                 new Vector3(bounds.size.x, bounds.size.y, bounds.size.z));
             const float height = 18f;
@@ -2452,7 +2588,7 @@ namespace ToyDash
             foreach (Sheep sheep in flock)
             {
                 if (sheep.Agent.isOnNavMesh)
-                    sheep.Agent.isStopped = !playing || ParcelFreezesFlock || SheepMovementHeld(sheep);
+                    sheep.Agent.isStopped = !playing || sheep.RestingOutside || ParcelFreezesFlock || SheepMovementHeld(sheep);
             }
         }
 

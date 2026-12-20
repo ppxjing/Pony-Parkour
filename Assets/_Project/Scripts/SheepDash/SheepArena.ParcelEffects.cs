@@ -309,7 +309,7 @@ namespace ToyDash
             float age=ShieldDuration-shieldSeconds;
             float pulse=Mathf.Sin(Mathf.Clamp01(age/.32f)*Mathf.PI);
             parcelShield.position=player.FootPosition+Vector3.up*.62f;
-            parcelShield.localScale=Vector3.one*(2.85f+.24f*pulse);
+            parcelShield.localScale=Vector3.one*GiftModelScale*(2.85f+.24f*pulse);
             shieldPaint.SetFloat("_Power",Mathf.SmoothStep(0,1,shieldSeconds/.38f)*(1+.5f*pulse));
         }
     }

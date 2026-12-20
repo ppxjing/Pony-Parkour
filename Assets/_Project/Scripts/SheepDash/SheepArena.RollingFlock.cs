@@ -115,7 +115,7 @@ namespace ToyDash
             shellMesh.RecalculateBounds();
             var size = shellMesh.bounds.size;
             float width = Mathf.Max(.001f, Mathf.Max(size.x,size.y,size.z));
-            unitSize = width * NormalSheepDepth / Mathf.Max(.001f,size.z);
+            unitSize = width * BaseSheepDepth * BallScale / Mathf.Max(.001f,size.z);
             for (int i=0;i<verts.Length;i++) verts[i] /= width;
             contactVertices = verts;
             foreach (var vertex in verts) sheepExtent = Mathf.Max(sheepExtent,vertex.magnitude*unitSize);
@@ -394,7 +394,7 @@ namespace ToyDash
             int count = Round.FlockCount;
             if (vacuumRoot) count = Mathf.Max(0,count-Mathf.Max(0,duelPayout-woolLanded));
             float height = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);
-            float maxRadius = MaxRadiusInHeights * height;
+            float maxRadius = MaxRadiusInHeights * height * (BallScale / IslandScale);
             if (!ball && sheepModel && wildModelMaterial) BuildShell();
             if (!ball) return;
             float target = FlockRadius(count,maxRadius);

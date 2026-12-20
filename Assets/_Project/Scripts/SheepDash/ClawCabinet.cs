@@ -160,7 +160,8 @@ namespace ToyDash
             rubber=Pop(new(.16f,.10f,.25f));
             lamp=Paint(new(1,.7f,.22f));
             lamp.EnableKeyword("_EMISSION");
-            var deck = Pivot(transform, "Prize counter", new(0,-.33f,-.4f));
+            var deck = Pivot(transform, "Prize counter", new Vector3(0,-.33f,-.4f) * SheepArena.GiftModelScale);
+            deck.localScale = Vector3.one * SheepArena.GiftModelScale;
             Case(deck, navy, new(0,.08f,0), new(2.65f,.16f,1.42f),.07f);
             Case(deck, shell, new(0,.46f,0), new(2.58f,.82f,1.38f),.16f);
             Case(deck, trim, new(0,.82f,0), new(2.61f,.15f,1.4f),.07f);
@@ -336,10 +337,10 @@ namespace ToyDash
             lamp.SetColor("_EmissionColor", new Color(1,.46f,.06f)*(active ? 2 : .6f+.3f*Mathf.Sin(Time.time*3)));
             lever.localRotation=Quaternion.Euler(input.z*19,0,-input.x*19);
             button.localPosition=new(-.82f,1.06f-drop*.07f,.15f);
-            float scale=golden ? 2.15f : 1;
+            float scale=(golden ? 2.15f : 1) * SheepArena.GiftModelScale;
             var tip=new Vector3(at.x,swivel.position.y,at.z);
             swivel.rotation=Quaternion.LookRotation(tip-swivel.position);
-            float length=Vector3.Distance(tip,swivel.position)/4;
+            float length=Vector3.Distance(tip,swivel.position)/(4 * SheepArena.GiftModelScale);
             for(int i=0;i<4;i++)
             {
                 sleeves[i].localPosition=Vector3.forward*(i*length);
@@ -351,7 +352,7 @@ namespace ToyDash
             var raised=new Vector3(at.x,hover+.1f*Mathf.Sin(Time.time*3),at.z);
             head.position=Vector3.Lerp(raised,at+Vector3.up*scale,drop);
             rope.position=(tip+head.position)*.5f;
-            rope.localScale=new(.065f,(tip.y-head.position.y)*.5f,.065f);
+            rope.localScale=new(.065f * SheepArena.GiftModelScale,(tip.y-head.position.y)*.5f,.065f * SheepArena.GiftModelScale);
             for(int i=0;i<3;i++) jaws[i].localRotation=Quaternion.Euler(Mathf.Lerp(-36,13,squeeze),0,0);
             pool.enabled=ring.enabled=active;
             if(!active) { ClearHighlights(); Vortex(at,0,0,false); return; }

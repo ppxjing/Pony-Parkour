@@ -622,7 +622,7 @@ namespace ToyDash
                     foot.stamp.position=point+Vector3.up*.055f;
                     foot.shoe.rotation=stormFacing*Quaternion.Euler(0,delta.x>0 ? -106 : 106,0);
                 }
-                float size=i<7 ? 1.08f : i<23 ? 1.26f : 1.44f;
+                float size=GiftModelScale * (i<7 ? 1.08f : i<23 ? 1.26f : 1.44f);
                 if (t >= 0 && i >= stormLanded)
                 {
                     StompBurst(foot.stamp.position, 3.6f * size);
@@ -854,7 +854,7 @@ namespace ToyDash
             AnimateImpactWave(gift.Actors[2], t, 1.18f);
             float squash = t > 0 ? .1f * Mathf.Max(0, 1 - t * 4) : 0;
             gift.Actors[1].localScale = new Vector3(FootHalfWidth / .95f * (1 + squash),
-                1.18f * (1 - squash), FootHalfLength / 1.6f * (1 + squash));
+                1.18f * GiftModelScale * (1 - squash), FootHalfLength / 1.6f * (1 + squash));
         }
 
         private static void AnimateImpactWave(Transform wave, float t, float scale)

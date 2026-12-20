@@ -175,6 +175,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
         public Vector3 FootPosition => controller.bounds.center - Vector3.up * controller.bounds.extents.y;
         internal bool WatchingCreator;
         public bool ArenaControls { get; set; }
+        internal float ArenaTravelMultiplier { get; set; } = 1f;
 
         internal void ScaleMovement(float scale)
         {
@@ -273,7 +274,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             float speedMultiplier = ArenaControls || IsSprinting ? sprintSpeedMultiplier : 1f;
             if (bubbleFlight && !ArenaControls && !IsSprinting) speedMultiplier = 1.25f;
             if (RocketEquipped) speedMultiplier *= .9f;
-            if (!bubbleFlight && !RocketEquipped) speedMultiplier *= FlockPace;
+            if (!bubbleFlight && !RocketEquipped) speedMultiplier *= FlockPace * ArenaTravelMultiplier;
             if (PillowPressed) speedMultiplier *= .22f;
             if (StarBoostActive) speedMultiplier *= 3f;
             if (Time.time < bananaUntil) speedMultiplier *= .5f;

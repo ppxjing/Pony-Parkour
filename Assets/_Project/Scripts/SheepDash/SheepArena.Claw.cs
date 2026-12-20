@@ -91,7 +91,7 @@ namespace ToyDash
             clawShow.enabled=true;
             returnPoint=player.transform.position;
             returnRotation=player.transform.rotation;
-            player.TeleportAndReset(Station+Vector3.up*.06f+Vector3.forward*.49f+
+            player.TeleportAndReset(Station+(Vector3.up*.06f+Vector3.forward*.49f)*GiftModelScale+
                 (returnPoint-player.FootPosition),Quaternion.Euler(0,180,0));
             player.enabled=false;
             oldCursorLock=Cursor.lockState;
@@ -451,7 +451,7 @@ namespace ToyDash
                 prize.position=Vector3.Lerp(start,cabinet.Grip.TransformPoint(slot),pull)
                     +Vector3.up*(Mathf.Sin(pull*Mathf.PI)*.55f);
                 prize.localRotation=Quaternion.Slerp(p.initial,rotation,pull);
-                prize.localScale=Vector3.one*Mathf.Lerp(Golden ? 1/2.15f : 1,p.size,pull);
+                prize.localScale=Vector3.one*(IslandScale/GiftModelScale)*Mathf.Lerp(Golden ? 1/2.15f : 1,p.size,pull);
             }
         }
         void CloseGrab()
@@ -465,10 +465,10 @@ namespace ToyDash
         void FrameClaw(float reveal)
         {
             float t=Mathf.SmoothStep(0,1,entry);
-            var behind=Station+Vector3.Lerp(new Vector3(0,2.5f,3.7f),new Vector3(0,11.3f,4.65f),t);
+            var behind=Station+Vector3.Lerp(new Vector3(0,2.5f,3.7f)*GiftModelScale,new Vector3(0,11.3f,4.65f)*Mathf.Sqrt(GiftModelScale),t);
             var angle=Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(27,53,t),18,reveal),180,0);
-            var close=cabinet.Grip.position-Vector3.up*(Golden ? 1.1f : .5f)
-                -angle*Vector3.forward*(Golden ? 6.6f : 4.1f);
+            var close=cabinet.Grip.position-Vector3.up*(Golden ? 1.1f : .5f)*GiftModelScale
+                -angle*Vector3.forward*(Golden ? 6.6f : 4.1f)*GiftModelScale;
             view.transform.SetPositionAndRotation(Vector3.Lerp(behind,close,reveal),angle);
         }
 

@@ -8,6 +8,7 @@ public static class GiftWolfPlayCheck
     const string Key = "ToyDash.WolfCheck";
     static int stage, frame, shots, hits;
     static float start, next;
+    static double began;
     static int last;
     static int Gifts => stage <= 4 ? 1 : stage <= 6 ? 10 : 20;
     static int Bites => Gifts == 20 ? 6 : Gifts == 10 ? 5 : 3;
@@ -26,12 +27,15 @@ public static class GiftWolfPlayCheck
     }
     static void Tick()
     {
-        if (!Application.isPlaying || !SessionState.GetBool(Key,false) || frame == Time.frameCount) return;
-        frame = Time.frameCount;
-        if (Time.timeSinceLevelLoad < 1) return;
+        if (!Application.isBatchMode || !EditorApplication.isPlaying || !SessionState.GetBool(Key,false)) return;
+        if (EditorApplication.isPaused) EditorApplication.isPaused = false;
+        if (began == 0) began = EditorApplication.timeSinceStartup;
         try
         {
-            if (Time.timeSinceLevelLoad > 48) throw new System.Exception("Wolf check timeout");
+            if (Time.timeSinceLevelLoad > 48 || EditorApplication.timeSinceStartup - began > 120)
+                throw new System.Exception($"Wolf check timeout at stage {stage}, frame {frame}");
+            if (frame == Time.frameCount || Time.frameCount < 4) return;
+            frame = Time.frameCount;
             var h = Object.FindFirstObjectByType<SheepHud>();
             var a = Object.FindFirstObjectByType<SheepArena>();
             if (!h || !a) return;
@@ -115,7 +119,7 @@ public static class GiftWolfPlayCheck
                         throw new System.Exception("Missing sponsor name");
                     if (age > .75f)
                     {
-                        if (Mathf.Abs(w.transform.localScale.x - 3.22f * (Gifts==20 ? 2 : Gifts==10 ? 1.5f : 1)) > .02f && last > 500-20*Gifts)
+                        if (Mathf.Abs(w.transform.localScale.x - 3.22f * SheepArena.WolfModelScale * (Gifts==20 ? 2 : Gifts==10 ? 1.5f : 1)) > .02f && last > 500-20*Gifts)
                             throw new System.Exception("Wolf tier size");
                         if (Gifts==20 && (w.GetComponentsInChildren<LineRenderer>().Length < 15 || !w.transform.Find("Thunder dusk")))
                             throw new System.Exception("Missing storm pack");

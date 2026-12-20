@@ -62,7 +62,7 @@ namespace ToyDash
             Vector3 forward = ViewForward();
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Bounds body = playerCapsule.bounds;
-            float size = Mathf.Min(body.size.y * .5f, .5f);
+            float size = Mathf.Min(body.size.y * .5f, .5f * GiftModelScale);
             if (view)
             {
                 // Leave room above the open lid for the prize and its particles.

@@ -18,7 +18,6 @@ namespace ToyDash
         MaterialPropertyBlock wolfPose;
         static readonly int WolfPoseId = Shader.PropertyToID("_WolfPose");
         const int WolfIdle = 0, Running = 3; // Baked frame table indices
-        const float NightWolfScale = 3.2f;
         const float IdlePawHeight = .017f; // In baked mesh space.
         [SerializeField, Range(.39f, 1f)] float wolfAvoidanceRadius = .68f;
         readonly (int first, int count, float duration)[] wolfClips = new (int, int, float)[5];

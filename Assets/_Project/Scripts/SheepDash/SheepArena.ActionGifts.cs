@@ -18,7 +18,7 @@ namespace ToyDash
         private readonly long[] actionWaiting = new long[Commands.Length];
         private readonly long[] actionDone = new long[Commands.Length];
         private readonly List<GiftDrop> fallingGifts = new();
-        private const float ActionGiftVisualScale = 2.2f;
+        private const float ActionGiftVisualScale = 2.2f * GiftModelScale;
         private const float ActionGiftFallSeconds = .45f;
         private const int PillowCapacity = 16;
         private readonly Rect[] pillowFootprints = new Rect[PillowCapacity];
@@ -223,7 +223,7 @@ namespace ToyDash
             {
                 float swing = Mathf.Clamp01((age - .27f) / .18f);
                 swing *= swing;
-                float size = hand.Size = Mathf.Max(.35f, radius * 1.15f);
+                float size = hand.Size = Mathf.Max(.35f * GiftModelScale, radius * 1.15f);
                 var target = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
                 root.localScale = Vector3.one * (size * Mathf.SmoothStep(0, 1, age / .16f));
                 root.position = target + Vector3.up * (size * Mathf.Lerp(1.65f, .18f, swing))
@@ -994,7 +994,7 @@ namespace ToyDash
             var pink = new Color(1f, .45f, .63f);
             rose.SetColor("_BaseColor", pink);
             rose.SetColor("_Color", pink);
-            const float pillowScale = 2f;
+            const float pillowScale = 2f * GiftModelScale;
             float originalLength = 2f * radius * Mathf.Tan(Mathf.PI / 8f);
             float originalPitch = originalLength / Mathf.Clamp(Mathf.CeilToInt(originalLength / 3f), 3, 10);
             var pillowSize = new Vector3(originalPitch * 1.65f, (top - bottom) * .55f, 2.1f) * pillowScale;

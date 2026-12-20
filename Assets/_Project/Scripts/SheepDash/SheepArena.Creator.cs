@@ -471,7 +471,7 @@ namespace ToyDash
                     wolfPose.SetVector(WolfPoseId,new Vector4(frame,frame,1,0));
                     paint.SetPropertyBlock(wolfPose);
                 }
-                float scale=rainNight ? 1.65f : .46f/Mathf.Max(.001f,mesh.bounds.size.z);
+                float scale=rainNight ? 1.65f * WolfModelScale : .46f * SheepModelScale / Mathf.Max(.001f,mesh.bounds.size.z);
                 obj.transform.localScale=Vector3.one*scale;
                 obj.transform.rotation=Quaternion.Euler(0,i*137.5f,0);
                 if (!rainNight)

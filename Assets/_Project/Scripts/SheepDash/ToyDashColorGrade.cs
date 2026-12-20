@@ -137,6 +137,13 @@ namespace ToyDash
                     face.transform.SetPositionAndRotation(bounds.center + turn * new Vector3(
                         (i % 2 == 0 ? -.48f : .32f) * bounds.extents.x,
                         1.8f + (i % 3) * .25f, bounds.extents.z + .65f), turn);
+                    var shore = arena.IslandShore;
+                    if (shore && shore.childCount > 0)
+                    {
+                        var bank = shore.GetChild(i * shore.childCount / 8);
+                        face.transform.SetPositionAndRotation(bank.position + Vector3.down * 17.3f,
+                            Quaternion.LookRotation(Vector3.Cross(bank.forward, Vector3.up)));
+                    }
                     face.transform.localScale = new Vector3(2.1f, 2f, .1f);
                     face.AddComponent<MeshFilter>().sharedMesh = cube;
                     var glow = face.AddComponent<MeshRenderer>();

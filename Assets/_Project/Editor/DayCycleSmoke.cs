@@ -137,8 +137,9 @@ public static class DayCycleSmoke
             {
                 var wolf=GameObject.Find("Night Wolf");
                 Debug.Log("Night population "+a.WildCount);
-                if(a.WildCount!=100 || !wolf || wolf.transform.localScale != Vector3.one * 3.2f ||
-                    !Mathf.Approximately(wolf.transform.localPosition.y, -.0544f)) { Finish(12); return; }
+                float wolfScale = 3.2f * SheepArena.WolfModelScale / SheepArena.ShepherdModelScale;
+                if(a.WildCount!=100 || !wolf || wolf.transform.localScale != Vector3.one * wolfScale ||
+                    !Mathf.Approximately(wolf.transform.localPosition.y, -.017f * wolfScale)) { Finish(12); return; }
                 var shell=GameObject.Find("Rolling flock").transform;
                 beforeImpact=shell.GetChild(0).localPosition.magnitude;
                 Capture("BeforeWolfHit");

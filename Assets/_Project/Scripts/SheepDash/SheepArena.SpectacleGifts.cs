@@ -724,7 +724,7 @@ namespace ToyDash
             gift.Bombs = new RainBomb[BombsPerWave];
             for (int i = 0; i < gift.Bombs.Length; i++)
             {
-                var body = Mark(gift.Root, PrimitiveType.Sphere, Vector3.zero, Vector3.one * .78f, giftInk);
+                var body = Mark(gift.Root, PrimitiveType.Sphere, Vector3.zero, Vector3.one * (.78f * GiftModelScale), giftInk);
                 body.name = "Falling bomb";
                 Mark(body, PrimitiveType.Cylinder, Vector3.zero, new Vector3(1.02f,.07f,1.02f), giftPink);
                 Mark(body, PrimitiveType.Cylinder, Vector3.up*.52f, new Vector3(.32f,.1f,.32f), giftGold);
@@ -912,7 +912,7 @@ namespace ToyDash
                 float t = elapsed / .18f;
                 rocket.position = Vector3.Lerp(gift.Muzzle, gift.Landing, t) + Vector3.up * (.28f * Mathf.Sin(t * Mathf.PI));
                 rocket.rotation = Quaternion.LookRotation(gift.Landing - gift.Muzzle);
-                rocket.localScale = new Vector3(.17f,.17f,.50f) * (finale ? 1.65f : 1);
+                rocket.localScale = new Vector3(.17f,.17f,.50f) * GiftModelScale * (finale ? 1.65f : 1);
                 for (int i = 0; i < gift.RocketTrail.positionCount; i++)
                 {
                     float u = Mathf.Lerp(Mathf.Max(0,t-.8f),t,i/(gift.RocketTrail.positionCount-1f));
@@ -1082,7 +1082,7 @@ namespace ToyDash
             < 6 => .62f,
             _ => .55f
         };
-        private const float TrainScale = 2.4f;
+        private const float TrainScale = 2.4f * GiftModelScale;
         private const float TenderRear = 2.55f * TrainScale;
         private const float WagonPitch = 1.35f * TrainScale;
 
@@ -1293,7 +1293,7 @@ namespace ToyDash
                 (train.Exit + nose + TenderRear + 2 * WagonPitch) / .98f);
             train.Travel = -train.Entry;
             float length = train.Entry + train.Exit;
-            train.Track.transform.localScale = new Vector3(4, length, 1);
+            train.Track.transform.localScale = new Vector3(4 * GiftModelScale, length, 1);
             train.Track.transform.localPosition = Vector3.forward * ((train.Exit - train.Entry) * .5f);
             train.Properties.SetFloat("_Length", length);
             train.Properties.SetFloat("_Entry", train.Entry);
@@ -1538,8 +1538,8 @@ namespace ToyDash
         private const float PortraitHold = .5f;
         private const float PortraitReturn = .5f;
         private const float FootLeadIn = PortraitHold + PortraitReturn + .05f - FootSwingStart;
-        private const float FootHalfWidth = 1.35f;
-        private const float FootHalfLength = 1.9f;
+        private const float FootHalfWidth = 1.35f * GiftModelScale;
+        private const float FootHalfLength = 1.9f * GiftModelScale;
         // Absolute contacts keep the accelerating finish independent of frame rate.
         private static readonly float[] FootHits = {
             FootWarningSeconds, 1.33f, 2.10f, 2.80f, 3.45f, 4.05f, 4.60f, 5.10f, 5.56f,
@@ -1863,9 +1863,10 @@ namespace ToyDash
         {
             var model = gift.Actors[1];
             float fall = Mathf.Clamp01((gift.Age - .23f) / .35f);
-            model.position = gift.Origin + Vector3.up * (.32f + (1f - fall * fall) * 7f);
+            model.localScale = Vector3.one * GiftModelScale;
+            model.position = gift.Origin + Vector3.up * (.32f * GiftModelScale + (1f - fall * fall) * 7f);
             model.rotation = Quaternion.Euler(0, 22f, (1f - fall) * 17f);
-            gift.Actors[0].localScale = Vector3.one * (.92f + .08f * Mathf.Sin(gift.Age * 28f));
+            gift.Actors[0].localScale = Vector3.one * GiftModelScale * (.92f + .08f * Mathf.Sin(gift.Age * 28f));
             if (fall < 1f) return;
             float pulse = Mathf.Clamp01((gift.Age - .58f) / .47f);
             gift.Shockwave.enabled = true;

@@ -79,7 +79,7 @@ namespace ToyDash
             concertDepth = Mathf.Max(40f, 68f / view.aspect);
             if (ForestActive)
             {
-                float scale = Mathf.Min(.54f, 19f / concertDepth);
+                float scale = GiftModelScale * Mathf.Min(.54f, 19f / concertDepth);
                 stage.localScale = Vector3.one * scale;
                 stage.SetPositionAndRotation(forestPond.position + Vector3.forward * (7.8f * scale - 3f), Quaternion.identity);
                 return forestPond.position + Vector3.back * 3f + Vector3.up * .03f;

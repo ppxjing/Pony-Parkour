@@ -137,7 +137,7 @@ namespace ToyDash
             LeaveToyStation();
             vacuumName = vacuumQueue.Dequeue().name;
             GiftStarted?.Invoke(ToyGiftQueue.VacuumSlot,1);
-            discSize = Mathf.Clamp(playerCapsule.bounds.size.y*4f,2.9f,5f);
+            discSize = Mathf.Clamp(playerCapsule.bounds.size.y*4f / IslandScale,2.9f,5f) * GiftModelScale;
             vacuumRoot = new GameObject("Robot Vacuum").transform;
             vacuumRoot.SetParent(transform,true);
             vacuumRoot.SetPositionAndRotation(player.FootPosition,player.transform.rotation);

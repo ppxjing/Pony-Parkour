@@ -301,7 +301,7 @@ namespace ToyDash
         private void DrawParcelCount(Parcel box)
         {
             if (!box.Landed || (box.Open && !box.ReturnToGate) || box.SinceTrigger > 1.65f) return;
-            var pos = view.WorldToScreenPoint(box.Root.position + Vector3.up*(box.Open ? 1.5f : 3.8f));
+            var pos = view.WorldToScreenPoint(box.Root.position + Vector3.up*(box.Open ? 1.5f * GiftModelScale : CartonSize));
             if (pos.z <= 0 || pos.x < 0 || pos.x > Screen.width || pos.y < 0) return;
             string label = box.Open ? $"{GameLanguage.T("SENT AWAY")}   × {box.Packed}" :
                 box.GroundAge < CollectionTime || box.Packed < ParcelCapacity ? $"{GameLanguage.T("PACKING")}   × {box.Packed}" :
