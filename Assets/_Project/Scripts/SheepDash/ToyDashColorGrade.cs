@@ -121,6 +121,33 @@ namespace ToyDash
             faceMaterial = Load("Mischief");
             if (!faceMaterial) return;
             var properties = new MaterialPropertyBlock();
+            if (arena.ForestActive)
+            {
+                // Reuse the glowing eyes in the tree line, outside the playable fence.
+                var bounds = arena.PastureBounds;
+                var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                if (!cube) return;
+                properties.SetVector("_Center", cube.bounds.center);
+                properties.SetVector("_Size", cube.bounds.size);
+                for (int i = 0; i < 8; i++)
+                {
+                    var turn = Quaternion.Euler(0, 90 * (i / 2), 0);
+                    var face = new GameObject("Forest eyes");
+                    face.transform.SetParent(arena.transform, false);
+                    face.transform.SetPositionAndRotation(bounds.center + turn * new Vector3(
+                        (i % 2 == 0 ? -.48f : .32f) * bounds.extents.x,
+                        1.8f + (i % 3) * .25f, bounds.extents.z + .65f), turn);
+                    face.transform.localScale = new Vector3(2.1f, 2f, .1f);
+                    face.AddComponent<MeshFilter>().sharedMesh = cube;
+                    var glow = face.AddComponent<MeshRenderer>();
+                    glow.sharedMaterial = faceMaterial;
+                    glow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    glow.SetPropertyBlock(properties);
+                    face.SetActive(false);
+                    faces.Add(face);
+                }
+                return;
+            }
             foreach (var target in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
             {
                 bool pillow = target.name.Contains("Pillow_01") && target.sharedMaterial && target.sharedMaterial.name.StartsWith("CheckpointFrame");
@@ -181,19 +208,23 @@ namespace ToyDash
             float night = Mathf.SmoothStep(0, 1, next);
             // Restore the camera sky even if the role hasn't changed since a material reset.
             if (sky && background && background.material != sky) background.material = sky;
-            if (next == blend && (!sky || sky.GetFloat("_Night") == night)) return;
+            if (next == blend && (!sky || Mathf.Approximately(sky.GetFloat("_Night"), SkyBlend(night)))) return;
             blend = next;
             Apply(night);
         }
 
+        // Twilight affects lighting only. Leave the eyes and gameplay at full strength.
+        private float SkyBlend(float night) => arena && arena.ForestActive ? night * .54f : night;
+
         private void Apply(float night)
         {
-            if (sky) sky.SetFloat("_Night", night);
+            float light = SkyBlend(night);
+            if (sky) sky.SetFloat("_Night", light);
             if (faceMaterial) faceMaterial.SetFloat("_Night", night);
             foreach (var face in faces)
                 if (face && face.activeSelf != (night > 0)) face.SetActive(night > 0);
-            if (material) material.SetFloat("_Night", night);
-            if (sun) sun.color = Color.Lerp(originalSun, new Color(.69f,.43f,1f), night);
+            if (material) material.SetFloat("_Night", light);
+            if (sun) sun.color = Color.Lerp(originalSun, new Color(.69f,.43f,1f), light);
         }
 
         internal void SetDelivery(float amount)

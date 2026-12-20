@@ -43,10 +43,14 @@ namespace Adventure.Player
 
         bool RoomView => roomShader && OrdinaryFollow && HasGiftSubject();
 
-        internal void ConfigureRoomSightline(Transform floor)
+        MeshRenderer[] woodland;
+        readonly List<MeshRenderer> hiddenTrees = new();
+
+        internal void ConfigureRoomSightline(Transform floor, Transform grove = null)
         {
             RestoreRoomMaterials();
             roomMeshes.Clear();
+            woodland = grove ? grove.GetComponentsInChildren<MeshRenderer>(true) : null;
             groundLift = 0f;
             roomShader = Resources.Load<Shader>("ToyDash/FlockSightline");
             if (!roomShader || !roomShader.isSupported) { roomShader = null; return; }
@@ -58,6 +62,9 @@ namespace Adventure.Player
             roomFloor = tiles[0].bounds.max.y;
             supportHeight = roomFloor;
             roomCeiling = roomFloor + 24f;
+            // Spruce materials use alpha-cutout foliage. Swapping them to a solid prop
+            // shader turns the leaf cards into opaque rectangles.
+            if (woodland != null) return;
             foreach (var root in floor.gameObject.scene.GetRootGameObjects())
             {
                 if (root.name == "ArenaBounds_AirWalls")
@@ -136,6 +143,26 @@ namespace Adventure.Player
         void BeginRoomCutaway()
         {
             RestoreRoomMaterials();
+            if (woodland != null)
+            {
+                if (!HasGiftSubject()) return;
+                var eye = transform.position;
+                var body = giftSubject.bounds;
+                var vertical = Vector3.up * (body.extents.y * .85f);
+                var side = transform.right * body.extents.x;
+                var ball = VisibleFlock;
+                foreach (var tree in woodland)
+                {
+                    if (!tree || !tree.enabled || tree.forceRenderingOff || !tree.gameObject.activeInHierarchy)
+                        continue;
+                    if (!BlocksSubject(tree, null, eye, body.center, vertical, side, body.extents.y) &&
+                        !(ball.w > 0 && BlocksSubject(tree, null, eye, ball,
+                            transform.up * (.8f * ball.w), transform.right * (.8f * ball.w), ball.w))) continue;
+                    tree.forceRenderingOff = true;
+                    hiddenTrees.Add(tree);
+                }
+                return;
+            }
             if (!RoomView)
             {
                 if (fadeFrame >= 0)
@@ -217,6 +244,9 @@ namespace Adventure.Player
 
         void RestoreRoomMaterials()
         {
+            foreach (var tree in hiddenTrees)
+                if (tree) tree.forceRenderingOff = false;
+            hiddenTrees.Clear();
             while (activeSwaps > 0)
             {
                 var swap = swaps[--activeSwaps];

@@ -156,7 +156,8 @@ public static class DayCycleSmoke
                 if(a.ActiveWolfDrops!=0 || a.WildCount!=100) { Finish(18); return; }
                 Capture("WolfHit");
             }
-            if(f==50 && a.Round.SheepCount!=1897) { Finish(6); return; }
+            // The first impact starts the motor cooldown, blocking the other simultaneous bites.
+            if(f==50 && a.Round.SheepCount!=1899) { Finish(6); return; }
             if(f==59) Capture("WolfRest");
             if(f==30 || f==60 || f==90)
             {

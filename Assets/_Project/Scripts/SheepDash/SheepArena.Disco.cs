@@ -77,6 +77,13 @@ namespace ToyDash
         {
             // Choose an open aisle once. Neither the towers nor the camera follow the player into furniture.
             concertDepth = Mathf.Max(40f, 68f / view.aspect);
+            if (ForestActive)
+            {
+                float scale = Mathf.Min(.54f, 19f / concertDepth);
+                stage.localScale = Vector3.one * scale;
+                stage.SetPositionAndRotation(forestPond.position + Vector3.forward * (7.8f * scale - 3f), Quaternion.identity);
+                return forestPond.position + Vector3.back * 3f + Vector3.up * .03f;
+            }
             var center = roomBounds.center;
             center.y = roomFloorY ?? origin.y;
             // Mesh-only props (books, shelves) can block the view without a physics collider.

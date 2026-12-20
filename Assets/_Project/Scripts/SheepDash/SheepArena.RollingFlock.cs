@@ -12,8 +12,9 @@ namespace ToyDash
         const float CameraMaxRadiusInHeights = 2.5f;
         [SerializeField, Range(.5f, 2f)] float flockSizeMultiplier = 1f;
         [SerializeField, Range(-.3f, 2f)] float flockGap;
-        const float ArenaScale = .67f;
-        const float PlayerBodyScale = .65f * ArenaScale;
+        const float BaseArenaScale = .67f;
+        float ArenaScale => BaseArenaScale * ForestScale;
+        float PlayerBodyScale => .65f * ArenaScale;
         [SerializeField, Range(.5f, 15f)] float cameraBaseDistance = 1.55f;
         [SerializeField, Range(-2f, 4f)] float cameraHeightOffset;
         [SerializeField, Range(0f, 4f)] float flockZoom = 2.15f;

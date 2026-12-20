@@ -128,15 +128,23 @@ namespace ToyDash
         void StageCreatorView()
         {
             if (!player || !view) return;
-            var platform = GameObject.Find("Crest_Landing");
-            if (!platform || !platform.TryGetComponent<Collider>(out var deck)) return;
-            var b = deck.bounds;
-            var ray = new Ray(new Vector3(b.center.x,b.max.y+1,b.max.z-1.55f),Vector3.down);
-            if (!deck.Raycast(ray,out var hit,2)) return;
+            if (ForestActive)
+            {
+                // Leave space for the flock and the camera dive in front of the fountain.
+                creatorLanding = forestPond.position + Vector3.back * 5.5f;
+            }
+            else
+            {
+                var platform = GameObject.Find("Crest_Landing");
+                if (!platform || !platform.TryGetComponent<Collider>(out var deck)) return;
+                var b = deck.bounds;
+                var ray = new Ray(new Vector3(b.center.x,b.max.y+1,b.max.z-1.55f),Vector3.down);
+                if (!deck.Raycast(ray,out var hit,2)) return;
+                creatorLanding = hit.point;
+            }
             creatorVisual = player.transform.Find("Visuals");
             if (!creatorVisual) return;
             creatorStaged = true;
-            creatorLanding = hit.point;
             savedCreatorPosition = player.transform.position;
             savedCreatorFacing = creatorVisual.rotation;
             savedCreatorCamera = new Pose(view.transform.position,view.transform.rotation);

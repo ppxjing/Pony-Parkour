@@ -14,6 +14,11 @@ namespace ToyDash
         [SerializeField] private NavMeshAgent sheepPrefab;
         [SerializeField] private Transform spawnPoint;
         [SerializeField] private Transform arenaFloor;
+        [SerializeField] private Transform forestPond;
+        [SerializeField] private Transform forestGrove;
+        internal bool ForestActive => forestPond != null;
+        internal Bounds PastureBounds => roomBounds;
+        private float ForestScale => ForestActive ? 1.25f : 1f;
         [SerializeField] private float fleeNoticeDistance = 6f;
         [SerializeField] private float contactPadding = 0.20f;
         private const int MaxFollowers = 50;
@@ -210,7 +215,7 @@ namespace ToyDash
             playerFacing = player.transform.rotation;
             player.ArenaControls = true;
             player.transform.localScale *= PlayerBodyScale;
-            player.ScaleMovement(ArenaScale);
+            player.ScaleMovement(BaseArenaScale);
             cameraBaseDistance *= ArenaScale;
             playerCapsule = player.GetComponent<CharacterController>();
             movementInput = player.GetComponent<PlayerInputReader>();
@@ -225,7 +230,7 @@ namespace ToyDash
                 view.gameObject.AddComponent<ToyDashColorGrade>();
             }
             SealFloorGaps();
-            if (orbit && arenaFloor) orbit.ConfigureRoomSightline(arenaFloor);
+            if (orbit && arenaFloor) orbit.ConfigureRoomSightline(arenaFloor, forestGrove);
 
             PreloadVacuumAssets();
             // Sprint trail: colourful glow from the feet instead of behind the waist.
@@ -1073,8 +1078,22 @@ namespace ToyDash
 
         private void CacheRoomSpawnSites(NavMeshQueryFilter filter)
         {
-            var mesh = NavMesh.CalculateTriangulation();
             var path = new NavMeshPath();
+            if (ForestActive)
+            {
+                // The open meadow has very large triangles. Sample by area, not by vertex density.
+                for (float z = roomBounds.min.z + 1f; z < roomBounds.max.z; z += 2f)
+                for (float x = roomBounds.min.x + 1f; x < roomBounds.max.x; x += 2f)
+                {
+                    var sample = new Vector3(x, roomFloorY.Value, z);
+                    if (NavMesh.SamplePosition(sample, out var site, .25f, filter) &&
+                        NavMesh.CalculatePath(playerStart, site.position, filter, path) &&
+                        path.status == NavMeshPathStatus.PathComplete)
+                        groundSpawnSites.Add(site.position);
+                }
+                return;
+            }
+            var mesh = NavMesh.CalculateTriangulation();
             var cells = new System.Collections.Generic.HashSet<Vector3Int>();
             for (int i = 0; i + 2 < mesh.indices.Length; i += 3)
             {
@@ -1107,7 +1126,7 @@ namespace ToyDash
             {
                 Vector3 candidate = sites[Random.Range(0, sites.Count)];
                 float clearance = SpawnClearance(candidate, feet);
-                if (clearance <= best)
+                if (clearance <= best || (ForestActive && !IsHiddenSpawn(candidate)))
                     continue;
 
                 best = clearance;
@@ -1321,7 +1340,7 @@ namespace ToyDash
             Vector3 candidate = center + direction * radius;
             var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
             Vector3 spawnPosition;
-            bool useUpperFloor = spawnSector % 4 == 0;
+            bool useUpperFloor = !ForestActive && spawnSector % 4 == 0;
             if (!TryChooseRoomSpawn(feet, useUpperFloor, out spawnPosition))
             {
                 if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, sheepSpawnSampleDistance, filter) ||
@@ -1342,7 +1361,7 @@ namespace ToyDash
         private Sheep CreateSheep(Vector3 spawnPosition, bool register = true)
         {
             NavMeshAgent agent = Instantiate(sheepPrefab, spawnPosition, Quaternion.identity, transform);
-            agent.transform.localScale *= .65f;
+            agent.transform.localScale *= .65f * ForestScale;
             Transform visual = new GameObject("Sheep Visual").transform;
             visual.SetParent(agent.transform, false);
             while (agent.transform.childCount > 1)

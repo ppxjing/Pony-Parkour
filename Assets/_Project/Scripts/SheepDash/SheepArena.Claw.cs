@@ -7,7 +7,9 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        static readonly Vector3 Station = new(-2.29f, 7.82f, 17.25f);
+        // The cabinet looks south. Its playable rectangle is centred 11.25 units ahead.
+        Vector3 Station => ForestActive ? forestPond.position + new Vector3(.71f, 7.67f, 11.25f)
+                                       : new Vector3(-2.29f, 7.82f, 17.25f);
         const float PlaySeconds = 15;
         const float GoldenAfter = 10f;
         const float Descent = .25f;
@@ -75,6 +77,7 @@ namespace ToyDash
 
         void ParkClaw()
         {
+            if(ForestActive && !usingClaw) { cabinet.gameObject.SetActive(false); return; }
             cabinet.Celebrate(0,Quaternion.identity,false);
             aimPoint=Station+Vector3.back*4;
             cabinet.Pose(aimPoint,0,0,false,false,0,Vector3.zero,0,0);
@@ -83,6 +86,7 @@ namespace ToyDash
         void EnterClaw()
         {
             usingClaw=true;
+            cabinet.gameObject.SetActive(true);
             if(!clawShow) clawShow=ClawShow.Create(transform);
             clawShow.enabled=true;
             returnPoint=player.transform.position;
