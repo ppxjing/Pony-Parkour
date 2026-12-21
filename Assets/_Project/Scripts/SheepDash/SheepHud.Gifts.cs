@@ -18,7 +18,7 @@ namespace ToyDash
                 if (arena) arena.Round?.InterruptSettlement();
                 int slot = giftQueue.LastAcceptedSlot;
                 QueueFlockComboVideos(slot, count, name);
-                if (paid) LiveMetrics.Current?.Enqueue(slot, count, Time.realtimeSinceStartupAsDouble);
+                if (paid) LiveMetrics.Current?.Enqueue(slot, count, Time.realtimeSinceStartupAsDouble, viewerId);
                 LiveHitchAnalytics.Mark("gift_queued", paid ? "viewer" : "host", ToyGiftQueue.Commands[slot], count);
                 PreloadGift(slot);
                 if (paid && arena && arena.Round != null)
@@ -78,6 +78,13 @@ namespace ToyDash
         private const int FlockMPrice = ToyGiftQueue.FlockM * ToyGiftQueue.FlockUnitPrice;
         private const int FlockLPrice = ToyGiftQueue.FlockL * ToyGiftQueue.FlockUnitPrice;
         // Credit the configured side at receipt, independent of random gameplay outcomes.
+        internal static int GiftPrice(int slot)
+        {
+            foreach (var gift in panelGifts)
+                if (gift.Slot == slot) return gift.Price;
+            return 0;
+        }
+
         private static readonly (int Price, int Slot, GiftCategory Category)[] panelGifts = {
             (1, ToyGiftQueue.BananaSlot, GiftCategory.RemoveSheep),
             (1, 1, GiftCategory.AddSheep),

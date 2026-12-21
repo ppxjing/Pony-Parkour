@@ -267,7 +267,7 @@ namespace ToyDash
 
         public void StartRound() => BeginRound(0);
 
-        private void BeginRound(int balance)
+        private void BeginRound(int balance, bool replay = false)
         {
             if (!arena.StartRound(balance))
                 return;
@@ -275,7 +275,8 @@ namespace ToyDash
             shownCount = null;
             DrawFlockCount(arena.Round);
             forestView.StartOpening();
-            LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
+            LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble, startSource: replay ? "next_round" : "start");
+            LiveMetrics.Current?.Opening(true);
             ApplyNextRoundCredits();
             ReleaseEndingFrame();
             endingShown = false;
@@ -333,7 +334,7 @@ namespace ToyDash
             LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
         }
 
-        public void NextRound() => StartRound();
+        public void NextRound() => BeginRound(0, true);
 
         private void Update()
         {

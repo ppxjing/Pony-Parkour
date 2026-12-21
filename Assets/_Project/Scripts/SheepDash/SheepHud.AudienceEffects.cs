@@ -80,7 +80,10 @@ namespace ToyDash
 
         public bool ReceiveLiveComment(string message) => ReceiveLiveComment("AudienceComment", message, 1);
 
-        internal bool ReceiveLiveComment(string instruction, string text, int count)
+        internal bool ReceiveLiveComment(string instruction, string text, int count) =>
+            AcceptComment(instruction, text, count, false, null);
+
+        internal bool AcceptComment(string instruction, string text, int count, bool live, string viewer)
         {
             if (count < 1 || string.IsNullOrWhiteSpace(instruction)) return false;
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
@@ -88,7 +91,11 @@ namespace ToyDash
             if (instruction.Equals("ADD", ignoreCase) ||
                 ((instruction.Equals("AudienceComment", ignoreCase) || instruction.Equals("web_comment", ignoreCase)) &&
                  string.Equals(text?.Trim(), "ADD", ignoreCase)))
-                return arena && arena.QueueCommentAnimals(count);
+            {
+                if (!arena || !arena.QueueCommentAnimals(count)) return false;
+                if (live) LiveMetrics.Current?.Comment(0, count, viewer);
+                return true;
+            }
             int side = CommentSide(instruction);
             if (side == 0)
             {
@@ -101,6 +108,7 @@ namespace ToyDash
             // aliases retain the original body consistency check.
             else if ((instruction.Equals("HUNTER", ignoreCase) || instruction.Equals("PREY", ignoreCase)) &&
                      !string.IsNullOrWhiteSpace(text) && CommentSide(text) != side) return false;
+            if (live) LiveMetrics.Current?.Comment(side, count, viewer);
             if (side > 0) pendingPurifyComments += count;
             else pendingRageComments += count;
             return true;

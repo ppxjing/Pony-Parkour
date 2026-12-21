@@ -34,7 +34,7 @@ internal sealed class LiveHitchAnalytics : MonoBehaviour
         foreach (long n in pending) total += n;
         r.queue = (int)Math.Min(int.MaxValue, total);
         r.entities = sheep;
-        LiveMetrics.Current?.Round(round, Time.realtimeSinceStartupAsDouble);
+        LiveMetrics.Current?.Round(round, Time.realtimeSinceStartupAsDouble, video, mini);
         if (!Recording) return;
         if (r.status != round.Status) Mark("round_" + round.Status, "game");
         if (r.side != round.Side) Mark(round.Side == Polarity.Catch ? "hunter" : "prey", "game");
@@ -134,6 +134,7 @@ internal sealed class LiveHitchAnalytics : MonoBehaviour
 
     private void SceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (mode == LoadSceneMode.Single) LiveMetrics.Current?.Scene(scene.name, Time.realtimeSinceStartupAsDouble);
         ignoreUntil = Math.Max(ignoreUntil, Time.realtimeSinceStartupAsDouble + 3);
         ResetWindow();
         severeStreak = 0;
@@ -208,7 +209,7 @@ internal sealed class LiveHitchAnalytics : MonoBehaviour
         else if (Bridge && Bridge.Authenticated)
         {
             StartLive();
-            LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble);
+            LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble, Bridge.HostKey);
         }
     }
 

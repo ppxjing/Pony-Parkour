@@ -56,7 +56,8 @@ namespace ToyDash
   }
   Task sending;bool closing,quitting,quitAllowed;float authDeadline;
   SheepHud panel;
-  string play,status="";
+  string play,gameId,status="";
+  internal string HostKey => Authenticated ? LiveMetrics.HostKey(gameId,play) : null;
   public bool Authenticated {get;private set;}
   public int Acknowledged {get;private set;}
   public string Status=>status;
@@ -75,7 +76,7 @@ namespace ToyDash
    LiveHitchAnalytics.StartLive();
    Application.wantsToQuit+=WantsToQuit;Application.runInBackground=true;
    int port;if(!int.TryParse(Arg("--ws-port"),out port)||port<1||port>65535||string.IsNullOrEmpty(Arg("--auth-token"))||string.IsNullOrEmpty(Arg("--play-id"))||string.IsNullOrEmpty(Arg("--language"))){LiveHitchAnalytics.EndLive("invalid_launch");status="Invalid TikTok launch parameters. Restart from TikTok LIVE Studio.";return;}
-   var gameId=ResolveGameId();
+   gameId=ResolveGameId();
    if(string.IsNullOrWhiteSpace(gameId)){LiveHitchAnalytics.EndLive("missing_game");status="Set the Toy Dash Game ID (--game-id or TOY_DASH_GAME_ID).";return;}
    play=Arg("--play-id");
    cancel=new CancellationTokenSource();socket=new ClientWebSocket();socket.Options.KeepAliveInterval=TimeSpan.FromSeconds(15);
@@ -111,7 +112,7 @@ namespace ToyDash
    while(limit++<32 && Time.realtimeSinceStartupAsDouble < deadline && incoming.TryDequeue(out json)){
     if(json=="END"){End();continue;}
     Message m;try{m=JsonUtility.FromJson<Message>(json);}catch{continue;}if(m==null)continue;
-    if(m.type=="AUTH_RESULT"){authDeadline=0;Authenticated=m.success;if(m.success)LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble);else LiveHitchAnalytics.EndLive("auth_failed");LastErrorCode=m.error_code;status=m.success?"":"TikTok authentication failed ("+m.error_code+"). Restart from TikTok LIVE Studio.";if(!m.success)BeginClose(false);continue;}
+    if(m.type=="AUTH_RESULT"){authDeadline=0;Authenticated=m.success;if(m.success)LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble,HostKey);else LiveHitchAnalytics.EndLive("auth_failed");LastErrorCode=m.error_code;status=m.success?"":"TikTok authentication failed ("+m.error_code+"). Restart from TikTok LIVE Studio.";if(!m.success)BeginClose(false);continue;}
     if(m.type=="DISCONNECT"){LiveHitchAnalytics.EndLive("platform_disconnect");BeginClose(false);continue;}
     if(!Authenticated||closing||m.type!="GAME_COMMAND"||m.payload==null||m.payload.command!="TRIGGER_EFFECT"||m.payload.data==null)continue;
     var d=m.payload.data;if(string.IsNullOrEmpty(d.interaction_id)||d.interaction_id.Length>160)continue;
@@ -125,8 +126,12 @@ namespace ToyDash
     Action<bool> complete=ok=>{if(result.Completed)return;if(!ok)LiveMetrics.Current?.Reject(slot,d.count);result.Completed=true;result.Success=ok;for(int n=0;n<result.Deliveries;n++)AckFor(d.interaction_id,ok);};
     if(d.play_id!=play){complete(false);continue;}
     if (!panel) panel = FindFirstObjectByType<SheepHud>();
-    complete(panel && (panel.ReceiveLiveGift(d.instruction, d.count, d.trigger_nick_name, d.trigger_avatar_url, d.trigger_encrypted_id, paid: slot >= 0)
-      || panel.ReceiveLiveComment(d.instruction, d.comment_text, d.count)));
+    bool accepted = panel && (panel.ReceiveLiveGift(d.instruction, d.count, d.trigger_nick_name, d.trigger_avatar_url, d.trigger_encrypted_id, paid: slot >= 0)
+      || panel.AcceptComment(d.instruction, d.comment_text, d.count, true, d.trigger_encrypted_id));
+    if (accepted && (string.Equals(d.instruction,"web_like",StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(d.instruction,"AudienceLike",StringComparison.OrdinalIgnoreCase)))
+        LiveMetrics.Current?.Likes(d.count);
+    complete(accepted);
    }
    if(sending!=null&&sending.IsCompleted){if(sending.IsFaulted)End();sending=null;}
    if(!closing&&sending==null&&outgoing.Count>0&&socket!=null&&socket.State==WebSocketState.Open)sending=SendPending();

@@ -73,7 +73,7 @@ namespace ToyDash
         {
             // Scale the entire monument once about the fountain, including its world-space plaque.
             transform.localScale=Vector3.one*1.8f;
-            gold=new Material(Resources.Load<Shader>("RamGold"));
+            gold=Resources.Load<Material>("RamMonumentGold");
             AddSculpture("RegentPlinth",PlaqueHeight,0);
             AddSculpture("Regent",8.52f,9);
             Ring(0,3.76f,.045f,Light,true);
@@ -127,7 +127,6 @@ namespace ToyDash
         void OnDestroy()
         {
             foreach(var mesh in meshes) Destroy(mesh);
-            Destroy(gold);
             Destroy(radiance);
             Destroy(starlight);
         }

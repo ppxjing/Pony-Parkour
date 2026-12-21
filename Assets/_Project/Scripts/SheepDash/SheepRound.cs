@@ -275,7 +275,7 @@ namespace ToyDash
                 SettlementRemaining = SettlementSeconds;
         }
 
-        public void Tick(float elapsed, bool holdSettlement = false)
+        public void Tick(float elapsed, bool holdSettlement = false, bool holdPhaseClock = false)
         {
             if (Status != RoundStatus.Playing || elapsed <= 0)
                 return;
@@ -308,7 +308,7 @@ namespace ToyDash
             SwitchFeedback = Math.Max(0, SwitchFeedback - elapsed);
             RenewalAge = Math.Min(RenewalDuration, RenewalAge + elapsed);
             FlockGiftAge += elapsed;
-            AdvancePhase(elapsed);
+            if (!holdPhaseClock) AdvancePhase(elapsed);
             ImmunityRemaining = Math.Max(0, ImmunityRemaining - elapsed);
             ComboRemaining = Math.Max(0, ComboRemaining - elapsed);
             if (ComboRemaining == 0)

@@ -7,7 +7,7 @@ using UnityEngine.Profiling;
 
 namespace ToyDash
 {
-    // Main thread only. Inputs are counters, game enums and fixed reason codes.
+    // Main thread only. Never serialize raw platform identifiers.
     internal sealed class LiveMetrics
     {
         private const string DirtyKey = "hunter.live.unclosed";
@@ -26,6 +26,72 @@ namespace ToyDash
         private double roundStart, sample, hunter, prey;
         private Polarity side;
         private SheepRound currentRound;
+        private readonly HashSet<string> senders = new(), catchers = new(), runners = new(), adders = new(), participants = new();
+        private long copies, coins, unpriced, missingSender, catchCount, runCount, addCount, missingCommenter, likes;
+        private double lastEnd, lastSettings;
+        private string lastResult, screen = "menu", phase = "none";
+        private bool opening, settingsDirty;
+
+        internal void Comment(int side, int count, string viewer)
+        {
+            if (!connected || closed || count <= 0) return;
+            if (side > 0) catchCount += count;
+            else if (side < 0) runCount += count;
+            else addCount += count;
+            if (string.IsNullOrWhiteSpace(viewer)) { missingCommenter += count; return; }
+            (side > 0 ? catchers : side < 0 ? runners : adders).Add(viewer);
+            participants.Add(viewer);
+        }
+
+        internal void Likes(int count) => likes += count;
+
+        private void Audience()
+        {
+            Row("audience", new {
+                gift_copies = copies, gift_coins = coins, unpriced_copies = unpriced,
+                gift_senders = senders.Count, missing_sender_copies = missingSender,
+                catch_count = catchCount, run_count = runCount, catch_users = catchers.Count,
+                run_users = runners.Count, add_count = addCount, add_users = adders.Count, command_users = participants.Count,
+                missing_commenter_count = missingCommenter, likes
+            });
+        }
+
+        internal void Opening(bool start, bool completed = false)
+        {
+            if (!playing || opening == start) return;
+            opening = start;
+            Row("guide", new { state = start ? "start" : completed ? "completed" : "interrupted" });
+        }
+
+        internal void Screen(string value)
+        {
+            if (value == screen) return;
+            if (screen == "controls") Row("controls", new { opened = false });
+            screen = value;
+            if (screen == "controls") Row("controls", new { opened = true });
+        }
+
+        internal void Scene(string name, double now)
+        {
+            if (playing) FinishRound("interrupted", now);
+            phase = "none";
+            Screen(name == "HunterRoundSettings" ? "setup" : name == "ToyDash_Playtest" ? "game" : "menu");
+        }
+
+        internal void SettingsChanged() => settingsDirty = true;
+        private void Settings(double now)
+        {
+            if (probe || !connected) return;
+            settingsDirty = false;
+            lastSettings = now;
+            Row("settings", new {
+                language = GameLanguage.Code, quality = QualitySettings.GetQualityLevel(),
+                goal = SheepRound.MaxSheep, outfit = HunterOrPrey.HunterSettings.SelectedOutfit,
+                master = Mathf.RoundToInt(PlayerPrefs.GetFloat(HunterOrPrey.HunterSettings.MasterKey, .8f) * 100),
+                music = Mathf.RoundToInt(HunterOrPrey.HunterSettings.Music * 100),
+                effects = Mathf.RoundToInt(HunterOrPrey.HunterSettings.Effects * 100)
+            });
+        }
 
         internal LiveMetrics(double now, bool test, Action<string,string> output)
         {
@@ -74,13 +140,24 @@ namespace ToyDash
             catch (Exception e) { Debug.LogWarning("Live metrics: " + e.GetType().Name); }
         }
 
-        internal void Connected(double now)
+        internal static string HostKey(string gameId, string playId)
+        {
+            if (string.IsNullOrWhiteSpace(gameId) || string.IsNullOrWhiteSpace(playId)) return null;
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            var bytes = System.Text.Encoding.UTF8.GetBytes($"live-host-v1:{gameId.Length}:{gameId}:{playId}");
+            return "v1_" + BitConverter.ToString(hash.ComputeHash(bytes), 0, 16).Replace("-", "").ToLowerInvariant();
+        }
+
+        internal void Connected(double now, string hostKey = null)
         {
             if (connected || closed) return;
             connected = true;
             connectedAt = window = lastFrame = now;
             firstMemory = Memory();
-            Row("connected", new { auth_ms = (now - launch) * 1000 });
+            Row("connected", new { auth_ms = (now - launch) * 1000, host_key = hostKey,
+                version = probe ? "test" : Application.version, language = probe ? "en" : GameLanguage.Code });
+            if (!probe) Scene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, now);
+            Settings(now);
         }
 
         internal void Close(string reason, double now)
@@ -91,15 +168,17 @@ namespace ToyDash
                 if (currentRound.IsComplete) Round(currentRound, now);
                 else FinishRound("interrupted", now);
             }
+            if (settingsDirty) Settings(now);
             closed = true;
             Flush(now, true);
-            Row("session_end", new { reason, elapsed_s = now - launch, connected_s = connected ? now - connectedAt : 0 });
+            Row("session_end", new { reason, screen, phase, elapsed_s = now - launch, connected_s = connected ? now - connectedAt : 0 });
         }
 
         private static double Memory() => Profiler.GetTotalAllocatedMemoryLong() / 1048576d;
         internal void Frame(double now, int queued, int sheep)
         {
             if (!connected || closed) return;
+            if (settingsDirty && now - lastSettings >= 1) Settings(now);
             double dt = now - lastFrame;
             lastFrame = now;
             if (dt > 0)
@@ -116,6 +195,7 @@ namespace ToyDash
         private void Flush(double now, bool final)
         {
             double elapsed = connected ? now - window : 0;
+            if (connected) Audience();
             if (connected && elapsed > 0)
             {
                 double fps = frames / elapsed, memory = Memory();
@@ -145,7 +225,9 @@ namespace ToyDash
                 g.Expire(now);
                 if (!g.dirty && (!final || g.pending + g.active == 0)) continue;
                 Row("gift", new {
-                    key = ToyGiftQueue.Commands[i], g.received, g.queued, g.dispatched, g.started, g.finished,
+                    key = ToyGiftQueue.Commands[i], g.coins, g.unpriced,
+                    g.samples, score_before_sum = g.before, score_after_sum = g.after,
+                    side_changes = g.sideChanges, g.received, g.queued, g.dispatched, g.started, g.finished,
                     g.failed, g.duplicates, g.overdue, g.pending, g.active, g.interrupted, g.points,
                     max_wait_ms = g.maxWait, max_handler_ms = g.maxHandler, max_start_wait_ms = g.maxStartWait, asset_retries = g.assetRetries, final
                 });
@@ -153,9 +235,13 @@ namespace ToyDash
             }
         }
 
-        internal void Round(SheepRound r, double now)
+        internal void Round(SheepRound r, double now, bool video = false, bool mini = false, string startSource = "observed")
         {
             if (!connected || closed || r == null) return;
+            phase = video ? "video" : mini ? "minigame" : r.IsComplete ? "results" :
+                r.Status == RoundStatus.Paused ? "paused" : r.SettlementRemaining > 0 ? "countdown" :
+                r.Side == Polarity.Catch ? "hunter" : "prey";
+            if (r.Status != RoundStatus.Paused) Screen(r.IsComplete && !video ? "results" : "game");
             if (playing && (r != currentRound || r.Status == RoundStatus.Setup))
                 FinishRound("interrupted", now);
             if (!playing)
@@ -169,7 +255,10 @@ namespace ToyDash
                 side = r.Side;
                 hunter = prey = 0;
                 switches = reversals = lead = 0;
-                Row("round_start", new { mode = side.ToString(), score = r.Score });
+                if (settingsDirty) Settings(now);
+                Row("round_start", new { source = startSource, mode = side.ToString(), score = r.Score, goal = SheepRound.MaxSheep,
+                    connected_s = now - connectedAt, launch_s = now - launch, previous_result = lastResult,
+                    replay_s = lastResult == null ? (double?)null : now - lastEnd });
             }
             Accumulate(now);
             paused = r.Status == RoundStatus.Paused;
@@ -199,6 +288,9 @@ namespace ToyDash
         private void FinishRound(string result, double now)
         {
             Accumulate(now);
+            Opening(false);
+            lastEnd = now;
+            lastResult = result;
             FlushGifts(now, false);
             Row("round_end", new { result, duration_s = now - roundStart, hunter_s = hunter, prey_s = prey,
                 switches, reversals, score, light, dark });
@@ -212,6 +304,9 @@ namespace ToyDash
             internal bool dirty;
             internal long received, queued, dispatched, started, finished, failed, duplicates, overdue,
                 pending, active, interrupted, points, assetRetries;
+            internal long coins, unpriced, samples, before, after, sideChanges;
+            internal int sampleRound, startScore;
+            internal Polarity startSide;
             internal float maxWait, maxHandler, maxStartWait;
             private long expired;
             private double oldestExpired = -1;
@@ -273,6 +368,7 @@ namespace ToyDash
             {
                 received = queued = dispatched = started = finished = failed = duplicates = overdue = 0;
                 interrupted = points = assetRetries = 0;
+                coins = unpriced = samples = before = after = sideChanges = 0;
                 maxWait = maxHandler = maxStartWait = 0;
                 dirty = false;
             }
@@ -298,7 +394,26 @@ namespace ToyDash
             g.dirty = true;
         }
 
-        internal void Enqueue(int slot, int count, double now) => gifts[slot].Add(count, now);
+        internal void Enqueue(int slot, int count, double now, string viewer = null)
+        {
+            if (!connected || closed || count <= 0) return;
+            var g = gifts[slot];
+            g.Add(count, now);
+            int price = SheepHud.GiftPrice(slot);
+            if (price > 0)
+            {
+                long value = (long)price * count;
+                coins += value;
+                g.coins += value;
+            }
+            else { unpriced += count; g.unpriced += count; }
+            if (string.IsNullOrWhiteSpace(viewer)) missingSender += count;
+            else senders.Add(viewer);
+            if (copies == 0)
+                Row("first_gift", new { key = ToyGiftQueue.Commands[slot], connected_s = now - connectedAt,
+                    round_s = playing ? now - roundStart : (double?)null });
+            copies += count;
+        }
         internal void Dispatch(int slot, int count, float wait, float handler)
         {
             var g = gifts[slot];
@@ -311,6 +426,14 @@ namespace ToyDash
         {
             var g = gifts[slot];
             long n = g.Take(count, at ?? Now, true);
+            if (n == 0) return;
+            // Only match a single isolated copy of this type within one round.
+            g.sampleRound = playing && g.active == 0 && n == 1 ? roundId : 0;
+            if (g.sampleRound != 0)
+            {
+                g.startScore = currentRound.Score;
+                g.startSide = currentRound.Side;
+            }
             g.active += n;
             g.started += n;
         }
@@ -319,6 +442,14 @@ namespace ToyDash
             var g = gifts[slot];
             long n = Math.Min(g.active, count);
             if (n == 0) return;
+            if (!interrupted && playing && g.sampleRound == roundId)
+            {
+                g.samples++;
+                g.before += g.startScore;
+                g.after += currentRound.Score;
+                if (g.startSide != currentRound.Side) g.sideChanges++;
+            }
+            g.sampleRound = 0;
             g.active -= n;
             if (interrupted) g.interrupted += n;
             else g.finished += n;

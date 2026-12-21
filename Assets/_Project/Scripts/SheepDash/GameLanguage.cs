@@ -32,6 +32,7 @@ namespace ToyDash
             return rounded;
         }
         static int selected;
+        internal static string Code => codes == null || selected < 0 ? null : codes[selected];
         internal static bool English => selected == 0;
         internal static bool Burmese => codes != null && codes[selected] == "my";
         internal static bool RightToLeft => codes != null && codes[selected] is "ar" or "he";
@@ -215,6 +216,7 @@ namespace ToyDash
         {
             var old=font;
             Initialize(code);
+            LiveMetrics.Current?.SettingsChanged();
             foreach(var t in UnityEngine.Object.FindObjectsByType<Text>(FindObjectsInactive.Include,FindObjectsSortMode.None))
                 if(t.font==old) Fit(t);
             refresh.RemoveAll(binding=>!binding.label);

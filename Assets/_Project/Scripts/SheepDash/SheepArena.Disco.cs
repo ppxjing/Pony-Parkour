@@ -52,7 +52,6 @@ namespace ToyDash
             if (disco || Round.Status != RoundStatus.Playing) return;
             if (!view) view = Camera.main;
             if (!view) return;
-            Round.EnterPhase(Polarity.Catch);
             ResetKing();
             LeaveToyStation();
             var origin = player.FootPosition;
@@ -234,6 +233,8 @@ namespace ToyDash
             bool wasEncore = disco.Encore;
             if (!disco.Advance())
             {
+                // Only a completed party starts a fresh day. Cleanup can also run on exit.
+                Round.EnterPhase(Polarity.Catch);
                 LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot);
                 StopDisco();
                 return;

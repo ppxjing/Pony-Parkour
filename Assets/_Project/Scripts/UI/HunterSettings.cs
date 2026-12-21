@@ -34,6 +34,7 @@ namespace HunterOrPrey
         internal static void EquipOutfit(int index)
         {
             if (index < 0 || index > OutfitWins || index == SelectedOutfit) return;
+            ToyDash.LiveMetrics.Current?.SettingsChanged();
             PlayerPrefs.SetInt(OutfitKey, index);
             PlayerPrefs.Save();
         }
@@ -41,6 +42,7 @@ namespace HunterOrPrey
         const string GoalKey = "forest-goal";
         internal static void Goal(int value)
         {
+            ToyDash.LiveMetrics.Current?.SettingsChanged();
             ToyDash.SheepRound.SetGoal(value);
             PlayerPrefs.SetInt(GoalKey,ToyDash.SheepRound.MaxSheep);
             PlayerPrefs.Save();
@@ -64,6 +66,7 @@ namespace HunterOrPrey
             string[] names = QualitySettings.names;
             index = Mathf.Clamp(index, 0, names.Length - 1);
             QualitySettings.SetQualityLevel(index, true);
+            ToyDash.LiveMetrics.Current?.SettingsChanged();
             PlayerPrefs.SetString(QualityKey, names[index]);
             PlayerPrefs.Save();
         }

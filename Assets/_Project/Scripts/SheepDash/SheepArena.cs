@@ -476,7 +476,7 @@ namespace ToyDash
             if (!dryerModel) TickClaw();
             if (Round.Status != RoundStatus.Playing) { RefreshMovement(); return; }
             TickDisco();
-            Round.Tick(Time.deltaTime, SettlementBlocked);
+            Round.Tick(Time.deltaTime, SettlementBlocked, holdPhaseClock: DiscoPlaying);
             // Only this Playing -> Cleared transition counts, before any result UI or replay.
             if (Round.Status == RoundStatus.Cleared)
                 UnlockedOutfit = HunterOrPrey.HunterSettings.RecordOutfitWin();

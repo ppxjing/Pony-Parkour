@@ -13,15 +13,12 @@ namespace HunterOrPrey
         private static void StartAtDisplayResolution()
         {
             if (Application.isBatchMode) return;
-            foreach (var arg in System.Environment.GetCommandLineArgs())
-                if (arg.Equals("-screen-width", System.StringComparison.OrdinalIgnoreCase) ||
-                    arg.Equals("-screen-height", System.StringComparison.OrdinalIgnoreCase) ||
-                    arg.Equals("-screen-fullscreen", System.StringComparison.OrdinalIgnoreCase)) return;
-
-            // Unity may restore a previous build's window size before loading the first scene.
+            // Override both saved window geometry and launcher-supplied portrait dimensions.
             var display = Screen.mainWindowDisplayInfo;
-            if (display.width > 0 && display.height > 0)
-                Screen.SetResolution(display.width, display.height, FullScreenMode.FullScreenWindow);
+            var native = Screen.currentResolution;
+            int width = display.width > 0 ? display.width : native.width;
+            int height = display.height > 0 ? display.height : native.height;
+            Screen.SetResolution(width, height, FullScreenMode.FullScreenWindow);
         }
 #endif
 
@@ -101,6 +98,11 @@ namespace HunterOrPrey
 
         private void Update()
         {
+            if (ToyDash.LiveMetrics.Current != null)
+                ToyDash.LiveMetrics.Current.Screen(controlsPanel && controlsPanel.activeSelf ? "controls" :
+                    quitConfirmation && quitConfirmation.activeSelf ? "quit_dialog" :
+                    LanguagePanel && LanguagePanel.activeSelf ? "language" :
+                    pausedHud ? "pause_settings" : IsSetup ? "setup" : "menu");
             if(!pausedHud && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame==true)
                 Back();
         }
@@ -167,6 +169,7 @@ namespace HunterOrPrey
         public void SetVolume(float value)
         {
             AudioListener.volume = value;
+            ToyDash.LiveMetrics.Current?.SettingsChanged();
             PlayerPrefs.SetFloat(HunterSettings.MasterKey, value);
             PlayerPrefs.Save();
         }
@@ -181,6 +184,7 @@ namespace HunterOrPrey
         {
             if (musicSource) musicSource.volume = value;
             if (musicPercent) musicPercent.text = Mathf.RoundToInt(value * 100) + "%";
+            ToyDash.LiveMetrics.Current?.SettingsChanged();
             PlayerPrefs.SetFloat(HunterSettings.MusicKey, value); PlayerPrefs.Save();
             if(pausedHud) pausedHud.ApplyAudioSettings();
         }
@@ -188,6 +192,7 @@ namespace HunterOrPrey
         {
             if (effectsSource) effectsSource.volume = value;
             if (effectsPercent) effectsPercent.text = Mathf.RoundToInt(value * 100) + "%";
+            ToyDash.LiveMetrics.Current?.SettingsChanged();
             PlayerPrefs.SetFloat(HunterSettings.EffectsKey, value); PlayerPrefs.Save();
             if(pausedHud) pausedHud.ApplyAudioSettings();
         }

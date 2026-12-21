@@ -262,7 +262,7 @@ namespace ToyDash
         {
             if (openingTime >= OpeningDuration) return;
             float t = openingTime + delta;
-            if (t >= OpeningDuration) { FinishOpening(); return; }
+            if (t >= OpeningDuration) { LiveMetrics.Current?.Opening(false, true); FinishOpening(); return; }
             openingTime = t;
             if (openingFont != GameLanguage.Font) FormatOpening();
             float Ease(float start,float duration) => Mathf.SmoothStep(0,1,(t-start)/duration);
@@ -299,6 +299,7 @@ namespace ToyDash
         internal void FinishOpening()
         {
             if (openingTime >= OpeningDuration) return;
+            LiveMetrics.Current?.Opening(false);
             openingTime = OpeningDuration;
             counter.anchoredPosition = dockPosition;
             counter.localScale = dockScale;
