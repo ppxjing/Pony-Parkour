@@ -17,6 +17,121 @@ namespace ToyDash
         float sprayClock;
         int sprayBeat;
 
+        Mesh chargeRiderMesh;
+        Renderer chargeLeader;
+        MaterialPropertyBlock chargeColors;
+        GiftPortrait chargeSender;
+        RawImage chargeFace;
+        RectTransform chargeTag;
+        float chargeHatHeight;
+
+        void MountChargeRiders(string avatar)
+        {
+            // Bake a single seated shepherdess in world axes, with the hips at the origin.
+            var source = Instantiate(Resources.Load<GameObject>("PlayerCharacterPrefabs/shepherd"),
+                Vector3.zero, Quaternion.identity);
+            var seat = source.GetComponent<Adventure.Player.ShepherdAnimator>().SampleChargeSeat();
+            var skin = source.GetComponentInChildren<SkinnedMeshRenderer>();
+            chargeRiderMesh = new Mesh { name = "Seated shepherdess" };
+            skin.BakeMesh(chargeRiderMesh);
+            var vertices = chargeRiderMesh.vertices;
+            for (int i = 0; i < vertices.Length; i++)
+                vertices[i] = skin.transform.TransformPoint(vertices[i]) - seat;
+            chargeRiderMesh.vertices = vertices;
+            var normals = chargeRiderMesh.normals;
+            for (int i = 0; i < normals.Length; i++)
+                normals[i] = skin.transform.TransformDirection(normals[i]);
+            chargeRiderMesh.normals = normals;
+            chargeRiderMesh.RecalculateBounds();
+            var materials = skin.sharedMaterials;
+            source.SetActive(false);
+            Destroy(source);
+
+            float saddle = shellMesh.bounds.max.y * .86f;
+            float scale = .68f / chargeRiderMesh.bounds.size.y;
+            chargeHatHeight = saddle + chargeRiderMesh.bounds.max.y * scale;
+            foreach (var runner in chargers)
+            {
+                var rider = new GameObject("Shepherdess", typeof(MeshFilter), typeof(MeshRenderer));
+                rider.transform.SetParent(runner, false);
+                rider.transform.localPosition = new Vector3(0, saddle, -.065f);
+                rider.transform.localScale = Vector3.one * scale;
+                rider.GetComponent<MeshFilter>().sharedMesh = chargeRiderMesh;
+                rider.GetComponent<MeshRenderer>().sharedMaterials = materials;
+            }
+            chargeLeader = chargers[ChargeSize/2].GetComponent<Renderer>();
+            if (shellMaterial) chargeLeader.sharedMaterial = shellMaterial;
+            chargeColors ??= new MaterialPropertyBlock();
+            chargeColors.SetVector("_Shepherd", Vector4.zero);
+            if (!gainBadge) return;
+            chargeSender = CreateGiftPortrait(avatar);
+            if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
+            var panel = new GameObject("Charge sender", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            panel.raycastTarget = false;
+            panel.color = new Color(.09f,.045f,.16f,.86f);
+            chargeTag = panel.rectTransform;
+            chargeTag.SetParent(gainBadge.parent, false);
+            chargeTag.pivot = new Vector2(.5f,0);
+            chargeFace = new GameObject("Portrait", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            chargeFace.transform.SetParent(chargeTag,false);
+            chargeFace.raycastTarget = false;
+            chargeFace.rectTransform.anchorMin = chargeFace.rectTransform.anchorMax = new Vector2(0,.5f);
+            chargeFace.rectTransform.anchoredPosition = new Vector2(33,0);
+            chargeFace.rectTransform.sizeDelta = Vector2.one * 54;
+            var label = new GameObject("Sender",typeof(RectTransform),typeof(Text)).GetComponent<Text>();
+            label.transform.SetParent(chargeTag,false);
+            label.raycastTarget = false;
+            label.font = GameLanguage.Font;
+            label.fontSize = 34;
+            label.supportRichText = false;
+            label.text = RivalName;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = new Color(1,.91f,.55f);
+            float width = Mathf.Clamp(label.preferredWidth+12,60,380);
+            label.rectTransform.sizeDelta = new Vector2(width,62);
+            label.rectTransform.anchoredPosition = new Vector2(29,0);
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 12;
+            label.resizeTextMaxSize = 34;
+            chargeTag.sizeDelta = new Vector2(width+80,66);
+        }
+
+        void UpdateChargeLeader()
+        {
+            var leader = chargeLeader.transform;
+            float size = leader.localScale.x;
+            bool visible = leader.gameObject.activeSelf && size > LaneSpacing*.1f;
+            if (visible)
+            {
+                var p = leader.position;
+                chargeColors.SetVector("_StarBody",new Vector4(p.y-.5f*size,1.4f/size,1.5f,p.x));
+                chargeLeader.SetPropertyBlock(chargeColors);
+            }
+            if (!chargeTag) return;
+            var point = view.WorldToViewportPoint(leader.TransformPoint(0,chargeHatHeight,-.065f));
+            var center = view.WorldToViewportPoint(leader.position);
+            visible &= center.z > 0 && center.x > 0 && center.x < 1 && center.y > 0 && center.y < 1;
+            chargeTag.gameObject.SetActive(visible);
+            if (!visible) return;
+            chargeFace.texture = chargeSender.Portrait ? chargeSender.Portrait : defaultViewerPortrait;
+            var screen = ((RectTransform)chargeTag.parent).rect.size;
+            float scale = Mathf.Min(screen.x/790,screen.y/950);
+            chargeTag.localScale = Vector3.one*scale;
+            float margin = (chargeTag.sizeDelta.x*.5f+8)*scale/screen.x;
+            chargeTag.anchorMin = chargeTag.anchorMax = new Vector2(Mathf.Clamp(point.x,margin,1-margin),
+                Mathf.Clamp(point.y+8*scale/screen.y,.02f,.86f-76*scale/screen.y));
+            chargeTag.anchoredPosition = Vector2.zero;
+        }
+
+        void ClearChargeRiders()
+        {
+            if (chargeTag) Destroy(chargeTag.gameObject);
+            if (chargeRiderMesh) Destroy(chargeRiderMesh);
+            if (chargeSender != null && giftPortraits.Remove(chargeSender) && chargeSender.Portrait)
+                Destroy(chargeSender.Portrait);
+            chargeSender = null;
+        }
+
         void BeginSpray()
         {
             if (!feedbackBurst) return;

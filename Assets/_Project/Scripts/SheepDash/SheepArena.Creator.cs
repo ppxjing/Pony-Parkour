@@ -15,7 +15,7 @@ namespace ToyDash
         internal void RegisterMonument(GameObject root)
         {
             fountainMonument = root;
-            root.SetActive(!creatorActive);
+            RefreshMonumentVisibility();
         }
 
         float creatorTime;
@@ -28,7 +28,7 @@ namespace ToyDash
         {
             EndCreator();
             creatorActive = true;
-            if (fountainMonument) fountainMonument.SetActive(false);
+            RefreshMonumentVisibility();
             if (Round.Side == Polarity.Chase)
             {
                 // Drop existing chase paths before moving the player to the platform.
@@ -112,7 +112,7 @@ namespace ToyDash
             }
             creatorCanvas = null;
             creatorActive = false;
-            if (fountainMonument) fountainMonument.SetActive(true);
+            RefreshMonumentVisibility();
             creatorVersion++;
             if (creatorFace) Destroy(creatorFace);
             creatorFace = null;

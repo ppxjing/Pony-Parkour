@@ -44,7 +44,9 @@ namespace ToyDash
             digit.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -13);
             verdict = Type("", 36, 2);
             appeal = Type("", 30, 2);
-            appeal.rectTransform.sizeDelta = new Vector2(1000, 90);
+            // RTL strings arrive in visual order. Keep them on one line so wrapping cannot reverse the lines.
+            appeal.rectTransform.sizeDelta = GameLanguage.RightToLeft
+                ? new Vector2(1140, 50) : new Vector2(1000, 90);
             verdict.font = appeal.font = countFont;
             GameLanguage.Fit(verdict);
             GameLanguage.Fit(appeal);
@@ -85,13 +87,17 @@ namespace ToyDash
             float remaining = round.SettlementRemaining;
             // Sample again after Update so a live gift received on the last frame
             // can protect the clock before the arena advances it in LateUpdate.
-            arena.SettlementHudBusy = remaining > 0 && (presentedSlot >= 0 || FindCounterShow() >= 0 ||
-                (remaining == SheepRound.SettlementSeconds && HudEffectsBusy(giftsOnly: true)));
+            arena.SettlementHudBusy = remaining > 0 && (CinematicPlaying || presentedSlot >= 0 ||
+                cinematicGifts.Count > 0 || giftQueue.HasPending ||
+                waitingMachines.Count > 0 || pendingLikeBoxes > 0 || (skyLayer && skyLayer.gameObject.activeSelf) ||
+                HudEffectsBusy(giftsOnly: true));
+            bool blocked = arena.SettlementBlocked;
+            if (blocked) round.InterruptSettlement();
             if (remaining <= 0 || round.Status != RoundStatus.Playing || CinematicPlaying ||
-                Time.timeScale <= 0 || arena.SettlementBlocked)
+                Time.timeScale <= 0 || blocked)
             {
                 if (countdownRoot && countdownRoot.gameObject.activeSelf) countdownRoot.gameObject.SetActive(false);
-                if (remaining <= 0) struckSecond = 0;
+                if (remaining <= 0 || blocked) struckSecond = 0;
                 return;
             }
             if (!countdownRoot) BuildCountdown();
@@ -112,7 +118,7 @@ namespace ToyDash
             }
             // A counter accepted before expiry gets time to finish even in the final second.
             appeal.text = available
-                ? (full ? GameLanguage.T("Send Giant's Foot to remove sheep and prevent victory") : GameLanguage.T("Send Wake the Giant to add sheep and avoid defeat"))
+                ? (full ? GameLanguage.T("Send Giant Stomp to remove sheep and prevent victory") : GameLanguage.T("Send Sheep Disco Party to add sheep and avoid defeat"))
                 : (full ? FullCountdownRule : GameLanguage.T("Catch one sheep to stop the countdown"));
             float age = seconds - remaining;
             float after = Mathf.Max(0, age - Landing);

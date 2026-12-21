@@ -12,6 +12,7 @@ namespace HunterOrPrey
         int outfitIndex;
         Material lockMaterial;
         Text pageNumber;
+        Text[] outfitTitles;
         RawImage costume;
         public static Color DressTint(int index) => index switch {
             1=>new Color(.94f,.12f,.32f), 2=>new Color(.08f,.72f,.68f), _=>Color.white
@@ -383,12 +384,17 @@ namespace HunterOrPrey
             CornerIcon(back,true);
             MetalRule(root,-123,15,494,true);
             var card=Surface(root,"Flock options",-433,0,530,520,Color.clear).transform;
-            Caption(card,"Outfit",0,250,455,36).color=Amber;
+            outfitTitles=new[]{
+                Caption(card,"Outfit",0,250,510,36),
+                Caption(card,"Scarlet Dress, Silver Tail",0,250,510,36),
+                Caption(card,"Wolf Queen of Night",0,250,510,36)
+            };
+            foreach(var title in outfitTitles) title.color=Amber;
             costume=new GameObject("Shepherdess",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
             costume.transform.SetParent(card,false);
-            costume.rectTransform.sizeDelta=new Vector2(402,402);
             costume.raycastTarget=false;
             pageNumber=Caption(card,"",0,-230,200,26);
+            outfitIndex=Application.isPlaying ? HunterSettings.SelectedOutfit : 0;
             RefreshOutfit();
 
             Caption(root,"Sheep goal",x-200,262,240,33).alignment=TextAnchor.MiddleLeft;
@@ -398,7 +404,7 @@ namespace HunterOrPrey
             var slider=track.gameObject.AddComponent<Slider>();
             slider.wholeNumbers=true;
             slider.minValue=3000;
-            slider.maxValue=20000;
+            slider.maxValue=ToyDash.SheepRound.FullBallCount;
             slider.value=SheepRound.MaxSheep;
             Track(slider);
             number.text=SheepRound.MaxSheep.ToString();
@@ -428,12 +434,20 @@ namespace HunterOrPrey
 
         void RefreshOutfit()
         {
-            bool lockedPreview=outfitIndex!=0;
-            if(lockedPreview && !lockMaterial)
-                lockMaterial=new Material(Resources.Load<Shader>("ForestLock"));
+            bool portrait=outfitIndex!=0;
+            if(portrait)
+            {
+                if(!lockMaterial) lockMaterial=new Material(Resources.Load<Shader>("ForestLock"));
+                lockMaterial.SetFloat("_Required",outfitIndex);
+                lockMaterial.SetFloat("_Earned",Application.isPlaying ? HunterSettings.OutfitWins : 0);
+            }
             costume.texture=Resources.Load<Texture2D>(Outfits[outfitIndex]);
-            costume.material=lockedPreview?lockMaterial:null;
-            costume.rectTransform.sizeDelta=lockedPreview?new Vector2(390f*costume.texture.width/costume.texture.height,390):new Vector2(402,402);
+            costume.material=portrait?lockMaterial:null;
+            for(int i=0;i<outfitTitles.Length;i++)
+                outfitTitles[i].gameObject.SetActive(i==outfitIndex);
+            float maxHeight=portrait?390f:402f;
+            var size=new Vector2(costume.texture.width,costume.texture.height);
+            costume.rectTransform.sizeDelta=size*Mathf.Min(402f/size.x,maxHeight/size.y);
             pageNumber.text=$"{outfitIndex+1} / {Outfits.Length}";
         }
 

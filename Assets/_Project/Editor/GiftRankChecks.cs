@@ -37,16 +37,16 @@ public static class GiftRankChecks
         if (Score(0) != 3 || Score(1) != 0 || Score(2) != 23)
             throw new Exception("Incorrect carried gift ranks");
         // The live protocol still credits legacy gifts hidden from the lab panel.
-        int[] prices = { 0,1,20,20,10,10,10,10,10,30,0,100,100,299,199,1000,1000,500,0,
-            3000,1,30,299,500,500,3000,1,100,100,1000 };
+        int[] prices = { 0,1,10,10,10,10,10,20,20,30,0,100,100,299,199,1000,1000,500,0,
+            3000,1,30,299,500,500,3000,1,100,100,1000,399,399 };
         if (prices.Length != ToyGiftQueue.Commands.Length) throw new Exception("Update live price coverage");
         for (int slot = 0; slot < ToyGiftQueue.Commands.Length; slot++)
         {
             ledger.Reset();
             string command = ToyGiftQueue.Commands[slot];
             int price = prices[slot];
-            bool purify = slot is 1 or 3 or 7 or 9 or 22 or 23 or 24 or 25;
-            bool dark = slot is 2 or 4 or 8 or 13 or 17 or 19 or 20 or 21 or 26;
+            bool purify = slot is 1 or 3 or 7 or 9 or 22 or 23 or 24 or 25 or 30;
+            bool dark = slot is 2 or 4 or 8 or 13 or 17 or 19 or 20 or 21 or 26 or 31;
             bool creatorOnly = slot == 29;
             long before = hud.LabAccepted(slot);
             int copies = 0;

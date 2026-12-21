@@ -10,7 +10,6 @@ namespace ToyDash
         private readonly Transform[] arms = new Transform[2], shoes = new Transform[2], beams = new Transform[2];
         private readonly Material[] tiles = new Material[4];
         private SheepArena arena;
-        internal float ShowTime => age;
         private Shader concert;
         private readonly Material[] panels = new Material[2];
         private Transform finale;
@@ -97,7 +96,7 @@ namespace ToyDash
             }
         }
 
-        internal void Begin(SheepArena owner, GameObject model, Material constellation, SheepHud hud)
+        internal void Begin(SheepArena owner, GameObject model, Material constellation)
         {
             ambient = RenderSettings.ambientLight;
             blue = Paint(new Color(.035f,.31f,1), .62f);
@@ -115,7 +114,7 @@ namespace ToyDash
             concert = Resources.Load<Shader>("ToyDash/Concert");
             BuildLights();
             BuildFollowSpot();
-            BuildShow(hud);
+            BuildShow();
             song = gameObject.AddComponent<AudioSource>();
             song.clip = Resources.Load<AudioClip>("ToyDash/SixSevenChorus") ?? Resources.Load<AudioClip>("ToyDash/WakeOwner");
             song.volume = .76f * HunterOrPrey.HunterSettings.Music;
@@ -304,11 +303,10 @@ namespace ToyDash
         private readonly Transform[] speakers = new Transform[2];
         private const int FloorBeams = 16;
         private readonly (Transform shaft, Transform spot, Vector3 offset, float width)[] rays = new (Transform, Transform, Vector3, float)[36];
-        private int launched;
+        private bool portalStarted;
         private readonly Transform[] notes = new Transform[24];
         private readonly float[] born = new float[24];
         private const int Count = 60;
-        private SheepHud meter;
         private int nextCue, nextNote, landed;
         private Color flashTint;
         private float hit;
@@ -345,9 +343,8 @@ namespace ToyDash
             }
         }
 
-        private void BuildShow(SheepHud hud)
+        private void BuildShow()
         {
-            meter = hud;
             var shader = Resources.Load<Shader>("ToyDash/DiscoBeam");
             if (shader)
             {
@@ -397,8 +394,8 @@ namespace ToyDash
         }
 
         private static float Impact(int index) => 1.65f + index*.15f;
-        // Keep the original rain density independent of the sheep credited per beat.
-        private static int IconsThrough(int batch) => batch * 1000 / Count;
+        internal float StreamAge => age - Impact(0) + SheepArena.SlotFlightSeconds;
+        internal float StreamInterval => (Impact(Count-1)-Impact(0)) / (ToyGiftQueue.OwnerSheep-1);
 
         private void AnimateShow()
         {
@@ -437,18 +434,22 @@ namespace ToyDash
                 panels[i].SetFloat("_Beat",hit);
                 panels[i].SetFloat("_Clock",age);
             }
-            // Schedule flights and rewards on the same song clock.
-            while (launched < Count && age >= Impact(launched) - SheepArena.DiscoFlightTime)
+            TickRewards();
+        }
+
+        private void TickRewards()
+        {
+            if (!portalStarted && StreamAge >= -SheepArena.PortalOpen)
             {
-                float arrival = Impact(launched);
-                if (arrival > age)
-                    arena.LaunchDiscoSheep(IconsThrough(launched), IconsThrough(launched+1), arrival);
-                launched++;
+                portalStarted = true;
+                arena.StartPortalWave(ToyGiftQueue.OwnerSheep, 0, this);
             }
             while (landed < Count && age >= Impact(landed))
             {
                 int points = (landed+1)*ToyGiftQueue.OwnerPrice/Count - landed*ToyGiftQueue.OwnerPrice/Count;
-                if (meter) meter.LandDiscoSheep(arena.DiscoBallScreen(), points, ToyGiftQueue.Share(ToyGiftQueue.OwnerSheep, landed, Count));
+                arena.Round.ApplyGiftSheep(ToyGiftQueue.Share(ToyGiftQueue.OwnerSheep, landed, Count));
+                arena.Round.ApplyAudienceFrame(0, points, 0, 0);
+                arena.SignalFlockGift(false);
                 landed++;
             }
         }

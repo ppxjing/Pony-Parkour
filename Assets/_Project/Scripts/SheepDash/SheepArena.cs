@@ -113,11 +113,14 @@ namespace ToyDash
         }
 
         private readonly List<Sheep> flock = new List<Sheep>();
-        private Vector3[] spacingPositions = new Vector3[SheepRound.WildSheepCount + SheepRound.TargetScore];
-        private Vector3[] spacingOffsets = new Vector3[SheepRound.WildSheepCount + SheepRound.TargetScore];
-        private bool[] spacingActive = new bool[SheepRound.WildSheepCount + SheepRound.TargetScore];
-        private int[] spacingNext = new int[SheepRound.WildSheepCount + SheepRound.TargetScore];
-        private readonly Dictionary<(int x, int z), int> spacingHeads = new Dictionary<(int, int), int>(512);
+        private Vector3[] spacingPositions = new Vector3[FieldSheepCount];
+        private Vector3[] spacingOffsets = new Vector3[FieldSheepCount];
+        private bool[] spacingActive = new bool[FieldSheepCount];
+        private int[] spacingNext = new int[FieldSheepCount];
+        // Wrap cells every 64 m. Aliases are rejected by the 2 m distance check.
+        // The nine adjacent cells always use distinct buckets.
+        private static int SpacingBucket(int x, int z) => ((x & 31) << 5) | (z & 31);
+        private readonly int[] spacingHeads = new int[32 * 32];
         private int pathSequence;
         private int followers;
         private static readonly float[] FleeAngles = { 0f, 35f, -35f, 70f, -70f, 105f, -105f };
@@ -350,10 +353,13 @@ namespace ToyDash
             CacheRoomSpawnSites(filter);
         }
 
+        internal int UnlockedOutfit { get; private set; }
+
         public bool StartRound(int startingBalance)
         {
             if (!Round.TryStart(startingBalance))
                 return false;
+            UnlockedOutfit = 0;
 
             foreach (Sheep sheep in flock)
             {
@@ -471,6 +477,9 @@ namespace ToyDash
             if (Round.Status != RoundStatus.Playing) { RefreshMovement(); return; }
             TickDisco();
             Round.Tick(Time.deltaTime, SettlementBlocked);
+            // Only this Playing -> Cleared transition counts, before any result UI or replay.
+            if (Round.Status == RoundStatus.Cleared)
+                UnlockedOutfit = HunterOrPrey.HunterSettings.RecordOutfitWin();
             if (Round.IsComplete) { RefreshMovement(); return; }
             TickSpectacleGifts(player.FootPosition);
 
@@ -675,14 +684,14 @@ namespace ToyDash
                         sheep.WolfImpact = .36f;
                         Vector3 toward = Vector3.ProjectOnPlane(feet - sheepPosition, Vector3.up);
                         if (toward.sqrMagnitude > .001f) sheep.Visual.forward = toward.normalized;
-                        if (beforeHit == 0)
+                        if (beforeHit > 0 && !ForestActive && !player.Swimming && TryFlockEscape(feet, capsuleHeight, capsuleRadius,
+                            toward.sqrMagnitude > .001f ? toward.normalized : Vector3.forward, out var escape))
+                            player.TryReceiveSheepImpact(escape, .25f, .8f);
+                        else
                         {
                             var away = toward.sqrMagnitude > .001f ? toward.normalized : -player.transform.forward;
                             player.TryReceiveSheepImpact(away * 8f + Vector3.up * 8f, .3f, .8f);
                         }
-                        else if (!ForestActive && !player.Swimming && TryFlockEscape(feet, capsuleHeight, capsuleRadius,
-                            toward.sqrMagnitude > .001f ? toward.normalized : Vector3.forward, out var escape))
-                            player.TryReceiveSheepImpact(escape, .25f, .8f);
                         LastDamage = beforeHit - Round.SheepCount;
                         recentHits = Mathf.Min(4, recentHits + 1.35f);
                         ShowWolfBite(sheepPosition);
@@ -881,33 +890,35 @@ namespace ToyDash
             {
                 Sheep sheep = flock[i];
                 spacingActive[i] = !sheep.ParcelFrozen && !sheep.RestingOutside && sheep.Trap == null && sheep.JumpDuration <= 0f && sheep.Agent.isOnNavMesh && !sheep.Agent.isOnOffMeshLink;
+                if (!spacingActive[i]) continue;
                 spacingPositions[i] = sheep.Agent.transform.position;
                 spacingOffsets[i] = Vector3.zero;
             }
 
             // Each cell spans the old 2 m cutoff. Insert after querying so every
             // pair is processed once, with the original index order for exact overlaps.
-            spacingHeads.Clear();
+            System.Array.Fill(spacingHeads, -1);
             for (int j = 0; j < count; j++)
             {
                 if (!spacingActive[j]) continue;
                 int x = Mathf.FloorToInt(spacingPositions[j].x * .5f);
                 int z = Mathf.FloorToInt(spacingPositions[j].z * .5f);
-                spacingNext[j] = -1;
+                int bucket = SpacingBucket(x, z);
+                spacingNext[j] = spacingHeads[bucket];
                 for (int dx = -1; dx <= 1; dx++)
                 for (int dz = -1; dz <= 1; dz++)
                 {
-                    if (!spacingHeads.TryGetValue((x + dx, z + dz), out int head)) continue;
-                    if (dx == 0 && dz == 0) spacingNext[j] = head;
+                    int head = spacingHeads[SpacingBucket(x + dx, z + dz)];
                     for (int i = head; i >= 0; i = spacingNext[i])
                     {
                         Vector3 offset = spacingPositions[i] - spacingPositions[j];
                         if (Mathf.Abs(offset.y) >= .45f)
                             continue;
                         offset.y = 0f;
-                        if (offset.sqrMagnitude >= 4f) continue;
+                        float distanceSquared = offset.sqrMagnitude;
+                        if (distanceSquared >= 4f) continue;
                         float separation = minimum + FollowerPadding(flock[i]) + FollowerPadding(flock[j]);
-                        if (offset.sqrMagnitude >= separation * separation)
+                        if (distanceSquared >= separation * separation)
                             continue;
 
                         float distance = offset.magnitude;
@@ -918,7 +929,7 @@ namespace ToyDash
                         spacingOffsets[j] -= correction;
                     }
                 }
-                spacingHeads[(x, z)] = j;
+                spacingHeads[bucket] = j;
             }
 
             // Caught sheep in the line must not sink into the pony: keep them outside its capsule.
@@ -945,7 +956,7 @@ namespace ToyDash
 
             for (int i = 0; i < count; i++)
             {
-                if ((!night || flock[i].Pursuing) && spacingOffsets[i].sqrMagnitude > .000001f)
+                if (spacingActive[i] && spacingOffsets[i].sqrMagnitude > .000001f && (!night || flock[i].Pursuing))
                     flock[i].Agent.Move(Vector3.ClampMagnitude(spacingOffsets[i], night ? .55f * Time.deltaTime : .2f));
             }
         }
@@ -996,7 +1007,7 @@ namespace ToyDash
             public Vector3 Ground;
             public float Age;
             public Collider[] Colliders;
-            public bool Bonk, KeepWolf;
+            public bool Bonk;
             public int Side;
             public Vector3 Launch;
         }
@@ -1070,24 +1081,13 @@ namespace ToyDash
                 drop.Age += Time.deltaTime;
                 float t = Mathf.Clamp01((drop.Age - (drop.Bonk ? BonkRelease : 0f)) / .56f);
                 float y = drop.Height * (1f - t*t);
-                // A wolf already in flight keeps its identity even if the camera turns.
-                if (drop.KeepWolf && t >= 1f)
-                {
-                    var route = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
-                    if (!NavMesh.SamplePosition(drop.Ground, out var landing, 1.5f, route) &&
-                        !NavMesh.SamplePosition(player.FootPosition, out landing, 3f, route))
-                        continue;
-                    drop.Ground = landing.position;
-                }
-                if (!drop.KeepWolf && (!drop.Bonk || t >= 1f) && !SafeDrop(drop.Ground, y))
+                if ((!drop.Bonk || t >= 1f) && !SafeDrop(drop.Ground, y))
                 {
                     Destroy(agent.gameObject);
                     commentDrops.RemoveAt(i);
                     queuedAnimals++;
                     continue;
                 }
-                animal.ApplyRoleScale(preyScaleWeight, 0f);
-                UpdatePreyHorns(animal);
                 if (drop.Bonk) PoseCommentDrop(drop, t);
                 else agent.transform.position = drop.Ground + Vector3.up * y;
                 if (t < 1f && (!drop.Bonk || t > 0 || drop.Age < BonkHit) &&
@@ -1095,11 +1095,6 @@ namespace ToyDash
                     CommentSparkles(agent.transform.position, false);
                 if (t < 1f) continue;
                 agent.enabled = true;
-                if (!agent.isOnNavMesh && drop.KeepWolf)
-                {
-                    agent.enabled = false;
-                    continue;
-                }
                 commentDrops.RemoveAt(i);
                 if (!agent.isOnNavMesh)
                 {
@@ -1109,7 +1104,8 @@ namespace ToyDash
                 }
                 foreach (var c in drop.Colliders) if (c) c.enabled = true;
                 if (drop.Bonk && animal.Model) animal.Model.SetPropertyBlock(null);
-                if (Round.Side == Polarity.Chase) Round.AddCommentWolf();
+                // Resolve the catchable role at landing, including a phase change in flight.
+                animal.NightWhite = Round.Side == Polarity.Chase;
                 flock.Add(animal);
                 CommentSparkles(drop.Ground, true);
             }
@@ -1136,14 +1132,13 @@ namespace ToyDash
                     height -= .4f;
                 if (OnStationTop(ground) || !SafeDrop(ground, height) ||
                     commentDrops.Exists(d => (d.Ground-ground).sqrMagnitude < 1f)) continue;
-                var animal = CreateSheep(ground, false);
+                var animal = CreateSheep(ground, register: false, nightWhite: true);
                 var agent = animal.Agent;
                 agent.enabled = false;
                 var colliders = System.Array.FindAll(agent.GetComponentsInChildren<Collider>(), c => c.enabled);
                 foreach (var c in colliders) c.enabled = false;
                 agent.transform.position = ground + Vector3.up * height;
                 var drop = new CommentDrop { Animal = animal, Ground = ground, Height = height, Colliders = colliders };
-                drop.KeepWolf = Round.Side == Polarity.Chase;
                 if (bonk) BeginCommentBonk(drop);
                 commentDrops.Add(drop);
                 queuedAnimals--;
@@ -2722,6 +2717,7 @@ namespace ToyDash
             if (diceCoat) DisposeCourierObject(diceCoat);
             ClearBananaPortraits();
             if (shellMesh) Destroy(shellMesh);
+            if (slotPortal) Destroy(slotPortal);
             if (shellMaterial) Destroy(shellMaterial);
             if (player) player.FlockPace = 1f;
 #if UNITY_EDITOR

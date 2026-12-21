@@ -609,7 +609,7 @@ namespace ToyDash
                 alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold, fontSize=Mathf.RoundToInt(size)
             };
             var rect=new Rect(0,Screen.height*.84f-size,Screen.width,size*2);
-            string text=$"[E]   {GameLanguage.T("Claw Machine")}   × {credits}";
+            string text=$"[E]   {GameLanguage.T("Sheep Grabber")}   × {credits}";
             style.normal.textColor=new Color(.14f,.035f,.015f);
             GUI.Label(rect,text,style);
             rect.y-=2;

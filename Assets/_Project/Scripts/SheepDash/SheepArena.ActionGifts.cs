@@ -15,6 +15,7 @@ namespace ToyDash
             public float LandsAt;
         }
 
+        private float lastHammerEnd;
         private readonly long[] actionWaiting = new long[Commands.Length];
         private readonly long[] actionDone = new long[Commands.Length];
         private readonly List<GiftDrop> fallingGifts = new();
@@ -63,18 +64,22 @@ namespace ToyDash
 
         internal void ResetActionGifts(bool resetCounts = true)
         {
-            foreach (int slot in new[] { PalmSlot, StarSlot, TornadoSlot, PillowSlot, ToyGiftQueue.BananaSlot })
+            foreach (int slot in new[] { PalmSlot, StarSlot, TornadoSlot, PillowSlot })
                 LiveMetrics.Current?.Done(slot, int.MaxValue, interrupted: true);
             StopFlockPose();
             ResetPalms(resetCounts);
             if (resetCounts) carryBoost = 0;
             ClearCouriers(resetCounts);
             ClearPlayerStar(true);
-            foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);
-            bananaRoots.Clear();
-            ClearBananaPortraits();
+            if (resetCounts)
+            {
+                LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot, int.MaxValue, interrupted: true);
+                foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);
+                bananaRoots.Clear();
+                ClearBananaPortraits();
+                bananaLandingUntil = 0;
+            }
             ClearDiceRuns();
-            bananaLandingUntil = 0;
             if (bananaReaction) Destroy(bananaReaction.gameObject);
             if (resetCounts)
             {
@@ -103,7 +108,7 @@ namespace ToyDash
             System.Array.Clear(pillowStarted, 0, pillowStarted.Length);
             System.Array.Clear(gustEnds, 0, gustEnds.Length);
             ClearDryer(keepProgress: !resetCounts);
-            actionTime = nextGust = nextAttackSelection = rescueUntil = starGuardUntil = 0;
+            lastHammerEnd = actionTime = nextGust = nextAttackSelection = rescueUntil = starGuardUntil = 0;
             rescueWasActive = false;
             lastGust = -10f;
             gustCombo = gustDirection = 0;
@@ -252,13 +257,22 @@ namespace ToyDash
             strike.Hit = true;
             lastPalmHit = actionTime;
             // Both hands in a paired strike share one impact.
-            if (Round.SheepCount > 0) Round.PenalizeGiftHit(strike.Count);
+            int before = Round.SheepCount;
+            if (before <= 0) return;
+            Round.PenalizeGiftHit(strike.Count);
+            int lost = before - Round.SheepCount;
+            if (lost > 0 && view)
+            {
+                animatedLoss += lost;
+                SpawnFlockDrops(lost, palmSide: strike.First.Side);
+            }
         }
 
         private void TickPalms(float dt)
         {
             // Keep excess gifts in the dispatcher while impacts are blocked.
-            if (pendingPalms.Count > 0 && actionTime >= nextPalm && palmStrikes.Count < 7 && ball && radius > 0)
+            if (!HoldFieldStarts && !MiniGame && !PremiumActive && !OwnerBusy &&
+                pendingPalms.Count > 0 && actionTime >= nextPalm && palmStrikes.Count < 7 && ball && radius > 0)
             {
                 int mode = Random.Range(0, pendingPalms.Count >= 2 ? 3 : 2);
                 if (lastPalmSide == 0) lastPalmSide = Random.value < .5f ? -1 : 1;
@@ -318,7 +332,7 @@ namespace ToyDash
                     if (hammer)
                     {
                         drop.Target.HammerReserved = false;
-                        drop.Target.HammerUntil = actionTime + 2f;
+                        lastHammerEnd = drop.Target.HammerUntil = actionTime + 2f;
                     }
                     else
                     {

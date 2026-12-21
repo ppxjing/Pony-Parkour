@@ -78,10 +78,12 @@ namespace ToyDash
             Send(5, 100, "C");
             Send(6, 100, "D");
             arena = gameObject.AddComponent<SheepArena>();
+            giftQueue.DispatchViewer(8, Schedule, pass: ToyGiftQueue.Pass.Cinema, onIntro: StageIntro);
             ReserveExclusive();
             if (reservedExclusive >= 0) throw new Exception("Flock intro reserved an unrelated exclusive gift");
             Send(11, 250, "E");
             Send(11, 50, "E");
+            giftQueue.DispatchViewer(8, Schedule, pass: ToyGiftQueue.Pass.Cinema, onIntro: StageIntro);
             Send(15, 1, "F");
             Send(16, 1, "G");
             Finish(15, "C");
@@ -106,6 +108,15 @@ namespace ToyDash
         public long LabDispatched(int slot) => giftQueue.Counts[slot];
         public string LabBlocked(int slot) => blockedBy[slot];
         public int LabRetries => retryCount;
+        public static int[] LabPanelSlots() => Array.ConvertAll(panelOrder, item => item.Slot);
+        public bool LabShowsIdle => cinematicGifts.Count == 0 && !giftQueue.HasCinema && presentedSlot < 0 &&
+            !CinematicPlaying && !arena.MiniGame && !arena.PremiumActive && !arena.LabRunningField &&
+            !HudEffectsBusy(giftsOnly: true);
+        public string LabSchedulingState =>
+            $"game={Time.time:F1} sheep={arena.Round.SheepCount} hold={arena.HoldFieldStarts} " +
+            $"reserve={reservedExclusive} counter={counterShow} presented={presentedSlot} video={currentVideo} " +
+            $"premium={arena.PremiumActive} mini={arena.MiniGame} field={arena.LabScheduleField} " +
+            $"hud={HudEffectsBusy(true)} push={HasActivePush(0)}/{HasActivePush(1)} dice={diceCount}";
         public double LabDispatchSeconds => giftQueue.LongestWait;
         public bool LabPreparedVideo => giftVideo && giftVideo.isPrepared && preparingVideo != null;
         public int LabBursts => PendingSlotMachines;
@@ -172,6 +183,62 @@ namespace ToyDash
             int start = charge.SheepCount;
             if (AwardCharge(charge)!=299 || AwardCharge(charge)!=299 || charge.SheepCount!=start+598)
                 throw new InvalidOperationException("Each charge must award exactly 299 sheep");
+        }
+
+        public void LabCheckBombRain(Camera camera)
+        {
+            view = camera;
+            player = GiftRoot("Rain player").gameObject.AddComponent<Adventure.Player.ThirdPersonMotor>();
+            feedbackBurst = gameObject.AddComponent<ParticleSystem>();
+            var floor = gameObject.AddComponent<BoxCollider>();
+            floor.center = Vector3.down * .5f;
+            floor.size = new Vector3(80, 1, 80);
+            Physics.SyncTransforms();
+            var airborne = new Vector3(3, 4, 0);
+            if (Vector3.Distance(RainHitPosition(airborne, true), Vector3.right * 3) > .01f ||
+                RainHitPosition(airborne, false) != airborne ||
+                RainHitPosition(Vector3.up * 6, true) != Vector3.up * 6)
+                throw new InvalidOperationException("Rain launch height or horizontal dodge changed");
+            var gift = new GiftEffect { Root = GiftRoot("Rain check") };
+            BuildBombRain(gift);
+            Vector3 locked = default;
+            for (int frame = 0; frame <= 300; frame++)
+            {
+                float age = frame / 30f;
+                var feet = new Vector3(age, frame == 0 ? 0 : 4, 0);
+                gift.Age = age;
+                bool armed = gift.Warning;
+                int previous = gift.WavesDropped;
+                TickBombRain(gift, feet);
+                var bomb = gift.Bombs[0];
+                if (!armed && gift.Warning)
+                {
+                    locked = bomb.Target;
+                    if (Vector3.Distance(locked, Vector3.right * age) > .01f)
+                        throw new InvalidOperationException("Airborne rain missed floor");
+                }
+                if (gift.Age != age || !gift.Root.gameObject.activeSelf || (armed && bomb.Target != locked))
+                    throw new InvalidOperationException("Jump interrupted rain");
+                if (gift.WavesDropped == previous) continue;
+                float delay = age - (previous * RainInterval + RainWarning);
+                if (delay < -.001f || delay > .034f || !bomb.Explosion[0].enabled)
+                    throw new InvalidOperationException("Rain impact off schedule");
+            }
+            if (gift.WavesDropped != 10 || gift.Warning || gift.Bombs[0].Explosion[1].enabled ||
+                RainDuration > 10f || RainDuration < 9 * RainInterval + RainWarning + .55f)
+                throw new InvalidOperationException("Rain must finish within ten seconds");
+
+            Round.TryStart(0);
+            Round.LabSetSheep(100);
+            player.ScaleMovement(BaseArenaScale);
+            player.LabSimulateBombLaunch(RainInterval);
+            gift.WavesDropped = 1;
+            gift.Warning = true;
+            gift.Age = RainInterval + RainWarning + .001f;
+            foreach (var bomb in gift.Bombs) bomb.Target = Vector3.right * 3.5f;
+            TickBombRain(gift, airborne);
+            if (Round.SheepCount != 100 - BombWaveDamage(1))
+                throw new InvalidOperationException("Airborne follow-up must hit exactly once");
         }
 
         public void LabCheckPeelContact()
@@ -307,6 +374,11 @@ namespace ToyDash
             return false;
         }
 
+        internal bool LabRunningField => FieldBusy;
+        public string LabScheduleField =>
+            $"{FieldBusy} mask={LabMixMask} trains={LabTrainHits} flight={flockFlight:F1} " +
+            $"shield={shieldSeconds:F1} drops={fallingGifts.Count} diceRuns={diceRuns.Count} gusts={tornadoes.Count}";
+        public int LabPeels => bananaRoots.Count;
         public bool LabTrainHit => trainHasHit;
         public bool LabCoatedTrain => trainCoatings.Count > 0 && sightlineShader && sightlineShader.isSupported;
         public float LabCameraDistance => Vector3.Distance(view.transform.position, playerCapsule.bounds.center);
@@ -434,7 +506,7 @@ namespace ToyDash
             (DryerStriking ? 1 : 0) | (spectacle.Exists(g => g.Slot == 17) ? 2 : 0) |
             (parcels.Count > 0 ? 4 : 0) | (BubbleCombo > 0 ? 8 : 0) |
             (spectacle.Exists(g => g.Slot == 9) ? 16 : 0) | (spectacle.Exists(g => g.Slot == 13) ? 32 : 0) |
-            (player.StarBoostActive ? 64 : 0) | (PalmsBusy ? 128 : 0) |
+            (couriers.Count > 0 ? 64 : 0) | (PalmsBusy ? 128 : 0) |
             ((previewPillows || Array.Exists(pillowStarted, t => t > 0)) ? 256 : 0) | (bananaRoots.Count > 0 ? 512 : 0);
         public string LabMixIssue()
         {

@@ -14,10 +14,10 @@ internal static class SheepLabChecks
             ("field", 7, 0, new[]{17,21,23}),
             ("deep", 12, 50, new[]{3,23}),
             ("deepField", 15, 50, new[]{17,21,23,3}),
-            ("flight", 15, 10, new[]{17,21,23,3}),
+            ("flight", 15, 20, new[]{17,21,23,3}),
             ("team", 895, 1, new[]{17,21,23,9,13,3,20,1,4}),
             ("palm", 135, 0, new[]{17,21,23,26}),
-            ("palmBubble", 136, 10, new[]{3,26,26,26,26,26,26,26,26}),
+            ("palmBubble", 136, 20, new[]{3,26,26,26,26,26,26,26,26}),
             ("score", 7, 0, new[]{17,21,23,2,7,8,14}),
             ("burst", 7, 0, new[]{17,17,17,21,21,23,23,23,9,13}),
             ("duel", 7, 0, new[]{22,17,21,23})
@@ -63,7 +63,7 @@ internal static class SheepLabChecks
                 }
                 bool done = injected && !a.LabFieldBusy && !a.LabDuel && (mask & 248) == 0;
                 foreach (int slot in test.slots) done &= h.LabDone(slot) == expected[slot];
-                if (done || Time.time - start > 48) break;
+                if (done || Time.time - start > Math.Max(60, expected[17] * 25)) break;
                 yield return "Mix " + test.name;
             }
             foreach (int slot in test.slots)
@@ -79,6 +79,157 @@ internal static class SheepLabChecks
         }
         Debug.Log($"MIX total={total} failures={failures}");
         if (failures > 0) throw new Exception("Gift mix failed");
+    }
+
+    // Stop input and wait for the scene to finish, independently of the
+    // fixed-duration throughput tests, which can end with a large backlog.
+    internal static IEnumerator<string> PanelDrain(SheepArena arena, SheepHud hud)
+    {
+        hud.LabRestart();
+        while (arena.WildCount < 10) yield return "Starting panel drain";
+        int[] slots = SheepHud.LabPanelSlots();
+        if (slots.Length == 0 || slots.Distinct().Count() != slots.Length) throw new Exception("Panel slots");
+        Debug.Log("PANEL slots=" + string.Join(",", slots));
+        long coins = arena.Gifts.TotalCoins;
+        foreach (int s in slots)
+        {
+            string sender = "All" + s;
+            if (!hud.ReceiveLiveGift(ToyGiftQueue.Commands[s], 1, sender, null, sender, paid:true))
+                throw new Exception("Panel rejection " + s);
+            coins += SheepHud.LabGiftPrice(s) ?? throw new Exception("No panel price " + s);
+        }
+        float started = Time.time, reportAt = started;
+        int hits = 0;
+        while (true)
+        {
+            if (arena.Round.IsComplete || arena.Gifts.TotalCoins != coins)
+                throw new Exception($"Unexpected settlement or coins {arena.Gifts.TotalCoins}/{coins}");
+            if (arena.LabTrainFoot || (arena.LabPremium && arena.LabFieldBusy))
+                throw new Exception("Exclusive overlapped field");
+            hits = Math.Max(hits, arena.LabTrainHits);
+            bool done = hud.LabShowsIdle && hud.LabWaiting == 0;
+            foreach (int s in slots)
+            {
+                if (hud.LabAccepted(s) != 1 || hud.LabDispatched(s) > 1 ||
+                    hud.LabDone(s) > hud.LabDispatched(s) || hud.LabSkipped(s) != 0)
+                    throw new Exception("Panel count mismatch " + s);
+                done &= hud.LabDone(s) == 1;
+            }
+            if (done) break;
+            if (Time.time >= reportAt)
+            {
+                string pending = string.Join(",", slots.Where(s => hud.LabDone(s) == 0));
+                Debug.Log($"PANELDRAIN outstanding={pending} {hud.LabSchedulingState}");
+                reportAt += 10;
+            }
+            if (Time.time - started > 360) throw new TimeoutException("Panel drain");
+            yield return "Draining panel gifts";
+        }
+        if (hits != 10) throw new Exception("Incomplete train " + hits);
+        Debug.Log($"PANELDRAIN PASS slots={slots.Length} hits={hits} coins={coins} waiting=0 elapsed={Time.time-started:F1}");
+    }
+
+    // Repro for the shared 500-price queue. Check actual scene completions,
+    // not just dequeue counts. A later claw must not block the first train.
+    internal static IEnumerator<string> QueueDrain(SheepArena arena, SheepHud hud)
+    {
+        hud.LabRestart();
+        while (arena.WildCount < 10) yield return "Waiting for flock";
+        void Give(int slot, int count, string name)
+        {
+            if (!hud.ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, name, null, name, paid:true))
+                throw new Exception("Rejected " + slot);
+        }
+        Give(17, 12, "Train");
+        Give(24, 1, "Claw");
+        Give(1, 1, "Courier");
+        int trains = 0;
+        bool joined = false, resumed = false;
+        int hits = 0;
+        float began = Time.time;
+        while (true)
+        {
+            if (arena.Round.IsComplete) throw new Exception("Unexpected round end");
+            if (Time.time - began > 360) throw new TimeoutException("Queue did not drain");
+            foreach (int slot in new[] { 17, 24, 1, 19, 21 })
+                if (hud.LabDone(slot) > hud.LabDispatched(slot) || hud.LabDispatched(slot) > hud.LabAccepted(slot))
+                    throw new Exception("Duplicate " + slot);
+            if (arena.LabTrainFoot || (arena.LabPremium && arena.LabFieldBusy))
+                throw new Exception("Exclusive overlapped field");
+            if (hud.LabDone(17) > trains)
+            {
+                if (trains > 0 && hits != 10) throw new Exception("Train cut short " + trains + " hits=" + hits);
+                hits = 0;
+                trains++;
+                if (trains > 1 && hud.LabDone(19) != 1) throw new Exception("Higher price missed handoff");
+                Debug.Log($"DRAIN train={trains} waiting={hud.LabWaiting} elapsed={Time.time-began:F1}");
+            }
+            hits = Math.Max(hits, arena.LabTrainHits);
+            if (!joined && trains == 1 && arena.LabTrainHit)
+            {
+                Give(19, 1, "Foot");
+                joined = true;
+            }
+            if (joined && !resumed && arena.LabPremium)
+            {
+                if (trains != 1 || hud.LabDone(1) != 1) throw new Exception("Field did not finish");
+                Give(21, 1, "Dryer");
+                resumed = true;
+            }
+            if (hud.LabDone(24) != 0 && trains != 12) throw new Exception("Claw overtook train");
+            if (resumed && hud.LabDone(24) == 1 && !arena.LabPremium && !arena.LabFieldBusy) break;
+            yield return "Queue drain " + trains;
+        }
+        foreach (int slot in new[] { 17, 24, 1, 19, 21 })
+            if (hud.LabDone(slot) != hud.LabAccepted(slot)) throw new Exception("Incomplete " + slot);
+        if (hits != 10 || hud.LabWaiting != 0) throw new Exception("Last train incomplete or leftover tickets");
+        Debug.Log("DRAIN PASS train=12 hits=120 foot=1 claw=1 courier=1 dryer=1 waiting=0");
+
+        // Both purchases arrive inside the final second. The reversing foot
+        // must pass the earlier wake ticket without discarding it.
+        arena.Round.LabSetSheep(SheepRound.MaxSheep);
+        while (arena.Round.SettlementRemaining > .8f) yield return "Late settlement";
+        if (arena.Round.IsComplete || arena.Round.SettlementRemaining <= 0)
+            throw new Exception("Missed countdown");
+        long coins = arena.Gifts.TotalCoins;
+        Give(25, 1, "Wake");
+        Give(19, 1, "Counter");
+        while (hud.LabDone(19) < 2)
+        {
+            if (arena.Round.IsComplete || hud.LabDone(25) != 0)
+                throw new Exception("Counter did not go first");
+            yield return "Waiting for reversal";
+        }
+        if (arena.Round.SettlementRemaining > 0 || arena.Round.SheepCount >= SheepRound.MaxSheep)
+            throw new Exception("Counter did not cancel settlement");
+        while (hud.LabDone(25) == 0 || arena.LabPremium)
+        {
+            if (arena.Round.IsComplete) throw new Exception("Interrupted wake");
+            yield return "Restoring original ticket";
+        }
+        if (hud.LabDone(25) != 1 || hud.LabDone(19) != 2 || hud.LabWaiting != 0 ||
+            arena.Gifts.TotalCoins - coins != 6000) throw new Exception("Counter accounting");
+        Debug.Log("COUNTER PASS final second, foot before wake, restored=1 extraCoins=6000");
+
+        hud.LabRestart();
+        while (arena.WildCount < 10) yield return "Waiting for peel scene";
+        Give(20, 11, "Peels");
+        while (hud.LabDone(20) < 10) yield return "Filling peel field";
+        float fullAt = Time.time;
+        while (Time.time - fullAt < 2) yield return "Checking backpressure";
+        if (arena.LabPeels != 30 || hud.LabWaiting != 1) throw new Exception("Old peels evicted");
+        arena.SetPaused(true);
+        arena.EndRound();
+        hud.NextRound();
+        if (arena.LabPeels != 30 || hud.LabWaiting != 1) throw new Exception("Peel carry failed");
+        while (hud.LabDone(20) < 11)
+        {
+            if (Time.time - fullAt > 75 || arena.LabPeels > 32) throw new Exception("Peel capacity");
+            yield return "Waiting for peel expiration";
+        }
+        if (hud.LabWaiting != 0 || hud.LabDone(20) != 11 || arena.LabPeels > 32)
+            throw new Exception("Peel grant duplicated or lost");
+        Debug.Log("PEEL PASS carried=30 delivered=11 waiting=0");
     }
 
     internal static IEnumerator<string> FieldParallel(SheepArena arena, SheepHud hud)
@@ -136,6 +287,12 @@ internal static class SheepLabChecks
         for (int i=0; i<ToyGiftQueue.Commands.Length && (comparisonSlots<=0 || i<comparisonSlots); i++)
             if (!SheepHud.EffectsUnsupported(i)) available.Add(i);
         int[] common = { 1, 2, 3, 4, 7, 8, 9, 13, 14, 20, 21, 22, 23 };
+        if (comparisonSlots == 0)
+        {
+            available = new List<int>(SheepHud.LabPanelSlots());
+            common = common.Where(available.Contains).ToArray();
+            log("PANEL slots=" + string.Join(",", available));
+        }
         int sent = 0, frames = 0, lastReport = -1;
         double start = Time.realtimeSinceStartupAsDouble;
         string report = "开始发礼";
@@ -152,6 +309,8 @@ internal static class SheepLabChecks
                     5 => available[sent % available.Count],
                     _ => common[sent % common.Length]
                 };
+                if (comparisonSlots == 0 && SheepHud.GiftHidden(slot))
+                    throw new InvalidOperationException("Hidden gift " + slot);
                 int count = mode == 3 ? 1000 : 1;
                 string user = "Lab" + (sent % 37);
                 if (!hud.ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, user, null, user, paid:true))
@@ -174,6 +333,8 @@ internal static class SheepLabChecks
                     throw new InvalidOperationException($"数量不一致 发送 {sent} 接收 {accepted} 分发 {dispatched} 跳过 {skipped}");
                 report=$"{elapsed:F0}s 接收 {accepted} 分发 {dispatched} 生效 {done} 待生效 {accepted-done} 重试 {hud.LabRetries} 最长分发等待 {hud.LabDispatchSeconds:F2}s 平均 {frames/Math.Max(.1,elapsed):F1} FPS";
                 lastReport=(int)elapsed;
+                if (mode == 5 && (lastReport % 10 == 0 || finished))
+                    log("GIFTWATCH " + hud.LabSchedulingState);
                 if(finished)
                 {
                     log("压测发礼结束 "+report);
@@ -182,9 +343,13 @@ internal static class SheepLabChecks
                         long count=hud.LabAccepted(i);
                         if(count==0) continue;
                         long applied=hud.LabDone(i);
-                        if(applied>count || hud.LabDispatched(i)>count) throw new InvalidOperationException("重复执行 "+i);
+                        if(applied>hud.LabDispatched(i) || hud.LabDispatched(i)>count) throw new InvalidOperationException("重复执行 "+i);
                         log($"GIFTSTAT {i} {ToyGiftQueue.Commands[i]} received={count} dispatched={hud.LabDispatched(i)} applied={applied} pending={count-applied} {hud.LabBlocked(i)}");
                     }
+                    if (mode == 5 && seconds >= 300 && comparisonSlots == 0 &&
+                        (hud.LabDone(1) == 0 || hud.LabDone(7) + hud.LabDone(8) == 0 ||
+                         hud.LabDone(19) + hud.LabDone(24) + hud.LabDone(25) + hud.LabDone(29) == 0))
+                        throw new InvalidOperationException("No progress in courier, dice or exclusive gifts");
                     log($"OVERLAP controls={arena.LabConcurrentControls} trainFoot={arena.LabTrainFoot} parcels={arena.LabMaxParcels}");
                     yield break;
                 }
@@ -307,10 +472,10 @@ internal static class SheepLabChecks
         q.Enqueue("Gift05", 1, "Alex", null, "b");
         Check(q.LabPendingBatches == 2 && q.LabWaiting == 11, "同一观众合批，同名不同观众隔离");
         q.LabClear();
-        q.Enqueue("BounceBubble", 6, "Kai", null, "k");
+        q.Enqueue("BounceBubble", 16, "Kai", null, "k");
         q.Enqueue("BounceBubble", 4, "Kai", null, "k");
         q.Enqueue("BounceBubble", 1, "Kai", null, "k");
-        Check(q.LabPendingBatches == 2 && q.LabWaiting == 11, "泡泡合批满十后保留后续份数");
+        Check(q.LabPendingBatches == 2 && q.LabWaiting == 21, "泡泡合批满二十后保留后续份数");
         q.LabClear();
         order.Clear();
         q.Enqueue("OwnerFoot", 1);
@@ -331,12 +496,12 @@ internal static class SheepLabChecks
         q.DispatchNamed(128, (_, sender, avatar) => order.Add(sender));
         Check(string.Concat(order) == "AAB" && q.Counts[25] == 3 && q.LabWaiting == 0,
             "唤醒主人连送和追加送礼逐份保留发送者");
-        Check(SheepHud.LabGiftPrice(7)==30 && SheepHud.LabGiftPrice(8)==30, "Dice panel prices");
+        Check(SheepHud.LabGiftPrice(7)==20 && SheepHud.LabGiftPrice(8)==20, "Dice panel prices");
         Check(SheepHud.GiftHidden(4) && SheepHud.GiftHidden(14) && SheepHud.GiftHidden(23) &&
               SheepHud.LabGiftPrice(17) == 500 && SheepHud.LabGiftPrice(24) == 500,
             "礼物测试面板隐藏旧礼物并同步火车与娃娃机价格");
         Check(SheepHud.LabGiftPrice(2) == 10 && SheepHud.LabGiftPrice(3) == 10 &&
-              SheepHud.LabGiftPrice(9) == 20 && SheepHud.LabGiftPrice(21) == 20 && SheepHud.LabGiftPrice(13) == 299,
+              SheepHud.LabGiftPrice(9) == 30 && SheepHud.LabGiftPrice(21) == 30 && SheepHud.LabGiftPrice(13) == 299,
             "冠名大狼、送羊泡泡、影分身、火箭炮支援按飞书计价");
         log($"规则检查共 {total} 项，失败 {failed} 项");
         return failed;
@@ -396,7 +561,7 @@ internal static class SheepLabChecks
         if (!hud.ReceiveLiveGift("SheepSlow", 10, "Hammer Tester", null))
             throw new InvalidOperationException("铁锤十连被拒绝");
         while (hud.LabDone(0) < 11) yield return "等待铁锤单送加十连结算";
-        if (hud.LabDone(0) != 11) throw new InvalidOperationException("铁锤执行次数异常");
+        if (hud.LabDone(1) != 11) throw new InvalidOperationException("铁锤执行次数异常");
         Debug.Log("HAMMER MODEL PASS: imported mesh and 11 impacts");
     }
 
@@ -513,7 +678,7 @@ internal static class SheepLabChecks
         ToyDashSmoke.Capture("dice-gain-hold");
         while(hud.LabDiceCount>0) yield return "Gain fade";
         int gain = round.SheepCount - beforeDice;
-        if (gain != 45) throw new InvalidOperationException("Light die sheep count "+gain);
+        if (gain != 30) throw new InvalidOperationException("Light die sheep count "+gain);
         int beforeExit = round.SheepCount;
         if (!hud.ReceiveLiveGift("prey_dice",1,"Viewer",null))
             throw new InvalidOperationException("Dark die rejected");
@@ -535,7 +700,7 @@ internal static class SheepLabChecks
         ToyDashSmoke.Capture("dice-loss-hold");
         while(hud.LabDiceCount>0) yield return "Loss fade";
         int loss=beforeExit-round.SheepCount;
-        if(loss!=40) throw new InvalidOperationException("Dark die sheep count "+loss);
+        if(loss!=27) throw new InvalidOperationException("Dark die sheep count "+loss);
         Debug.Log($"DICE RUN PASS +{gain} / -{loss}");
         Debug.Log("DICE MODEL PASS: twelve faces detected, matching top faces, and 11 results");
     }
@@ -603,13 +768,16 @@ internal static class SheepLabChecks
         Require(h.ReceiveLiveGift("bounce_bubble", 1, "Bubble Tester", null), "弹飞泡泡单送接收");
         while (a.ActiveBubbleSender != "Bubble Tester") yield return "等待单送生效";
         Require(a.BubbleCombo == 1 && a.BubbleFlightSeconds == 0 && a.ProtectionSeconds == 0 && !a.LabOceanActive, "单送仅泡泡羊");
-        Require(h.ReceiveLiveGift("弹飞泡泡", 10, "Flight Tester", null), "十连接收");
-        while (a.ActiveBubbleSender != "Flight Tester") yield return "等待十连合并生效";
+        Require(h.ReceiveLiveGift("弹飞泡泡", 10, "Half Tester", null), "十连接收");
+        while (a.ActiveBubbleSender != "Half Tester") yield return "等待十连生效";
+        Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds == 0 && !a.LabOceanActive, "十连仅泡泡羊");
+        Require(h.ReceiveLiveGift("弹飞泡泡", 20, "Flight Tester", null), "二十连接收");
+        while (a.ActiveBubbleSender != "Flight Tester") yield return "等待二十连合并生效";
         Require(a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds && a.LabOceanActive &&
-            a.BubbleCombo == 10, "十连开启海洋世界和牧羊女飞行保护");
+            a.BubbleCombo == 20, "二十连开启海洋世界和牧羊女飞行保护");
         Require(h.ReceiveLiveGift("bounce_bubble", 50, "Flock Tester", null), "五十连接收");
         while (a.ActiveBubbleSender != "Flock Tester") yield return "等待大额泡泡首批生效";
-        Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds && a.LabOceanActive, "大额泡泡首批按十连生效");
+        Require(a.BubbleCombo == 20 && a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds && a.LabOceanActive, "大额泡泡首批按二十连生效");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重新生成回归测试羊群";
         while(r.Score==SheepRound.StartingSheep)

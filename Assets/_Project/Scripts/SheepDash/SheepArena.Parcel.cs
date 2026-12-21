@@ -132,6 +132,8 @@ namespace ToyDash
                 box.Root.localScale = Vector3.one * CartonSize;
                 BuildTrapCarton(box);
                 parcels.Add(box);
+                // Parcels spawn in the arena's LateUpdate, after the HUD visibility check.
+                RefreshMonumentVisibility();
                 nextParcelAttempt = parcelClock + 1.5f;
                 pendingParcelGroups--;
                 GiftStarted?.Invoke(ToyGiftQueue.ParcelSlot, 1);

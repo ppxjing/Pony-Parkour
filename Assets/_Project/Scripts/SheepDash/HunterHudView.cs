@@ -130,8 +130,13 @@ namespace ToyDash
             Layout(count,-3,15,306,134);
             Layout(flockTarget,125,15,224,124);
             Layout(phaseReminder,0,12,1100,148);
-            Layout(commentCommand,-56,0,212,85);
-            Layout(commentEffect,99,0,360,85);
+            // Enlarge the whole guide so the icons and progress track follow the text.
+            var commentPanel=(RectTransform)commentCommand.transform.parent;
+            commentPanel.localScale=likePanel.localScale=Vector3.one*1.14f;
+            commentPanel.anchoredPosition=new Vector2(-564,-201);
+            likePanel.anchoredPosition=new Vector2(-564,-278);
+            Layout(commentCommand,-56,0,226,94);
+            Layout(commentEffect,113,0,408,94);
             commentCommand.alignment=TextAnchor.MiddleRight;
             commentEffect.alignment=TextAnchor.MiddleLeft;
             Layout(likes,70,11,256,80);
@@ -150,7 +155,8 @@ namespace ToyDash
             foreach(var t in new[]{countTitle,count,flockTarget,phaseName,phaseReminder,addedTitle,removedTitle,commentCommand,commentEffect,likes,likeTitle})
             {
                 t.color=cream;
-                t.fontStyle=FontStyle.Normal;
+                t.fontStyle=t==addedTitle || t==removedTitle || t==commentCommand ||
+                    t==commentEffect || t==likes || t==likeTitle ? FontStyle.Bold : FontStyle.Normal;
                 t.fontSize=t.resizeTextMaxSize=t==count?94:t==flockTarget?72:t==phaseName?51:t==phaseReminder?58:t==countTitle?60:t==likeTitle?26:53;
                 GameLanguage.Fit(t);
                 var edge=t.GetComponent<Shadow>();
@@ -168,14 +174,14 @@ namespace ToyDash
                 var backdrop=Detail(title.transform.parent,"Rank shade",0,5,610,394,new Color(1,1,1,.64f));
                 backdrop.texture=SoftShade();
                 backdrop.transform.SetAsFirstSibling();
-                title.resizeTextMaxSize=title.fontSize=54;
+                title.resizeTextMaxSize=title.fontSize=78;
 
-                title.rectTransform.anchoredPosition=new Vector2(8,102);
+                title.rectTransform.anchoredPosition=new Vector2(20,102);
                 title.alignment=TextAnchor.MiddleLeft;
-                title.rectTransform.sizeDelta=new Vector2(464,78);
-                var sign=Detail(title.transform.parent,"Sign",-149,102,20,4,title==addedTitle?
+                title.rectTransform.sizeDelta=new Vector2(512,112);
+                var sign=Detail(title.transform.parent,"Sign",-149,102,26,5,title==addedTitle?
                     new Color32(104,240,195,255):new Color32(255,161,117,255));
-                if(title==addedTitle) Detail(sign.transform,"Plus",0,0,4,20,sign.color);
+                if(title==addedTitle) Detail(sign.transform,"Plus",0,0,5,26,sign.color);
             }
             likeTitle.rectTransform.localScale=Vector3.one;
             likeTitle.rectTransform.anchoredPosition=new Vector2(-30,0);
@@ -183,6 +189,123 @@ namespace ToyDash
             if(likeFill.parent.TryGetComponent<Graphic>(out var track) && track.name=="LikeTrack")
                 track.color=new Color(1,.96f,.83f,.44f);
             likeFill.GetComponent<Graphic>().color=gold;
+        }
+
+        const float OpeningDuration = 3.22f;
+        float openingTime = OpeningDuration;
+        RectTransform counter;
+        Vector2 dockPosition;
+        Vector3 dockScale;
+        CanvasGroup counterFade, messageFade, reminderFade;
+        RawImage openingShade;
+        Text openingMessage;
+        Font openingFont;
+        readonly RectTransform[] glints = new RectTransform[8];
+
+        internal void StartOpening()
+        {
+            if (!counter)
+            {
+                counter = (RectTransform)count.transform.parent;
+                dockPosition = counter.anchoredPosition;
+                dockScale = counter.localScale;
+                counterFade = counter.gameObject.AddComponent<CanvasGroup>();
+                reminderFade = phaseReminder.gameObject.AddComponent<CanvasGroup>();
+                openingShade = Detail(counter,"Opening glow",0,0,890,185,Color.white);
+                openingShade.texture = SoftShade();
+                openingShade.transform.SetAsFirstSibling();
+
+                var shade = Detail(transform,"Opening goal",0,0,940,210,Color.white);
+                shade.texture = SoftShade();
+                messageFade = shade.gameObject.AddComponent<CanvasGroup>();
+                messageFade.blocksRaycasts = false;
+                openingMessage = GameLanguage.Plate(shade.transform,"",0,0,2400,196,56,Color.clear);
+                openingMessage.color = new Color32(255,248,220,255);
+                openingMessage.supportRichText = true;
+                openingMessage.horizontalOverflow = HorizontalWrapMode.Overflow;
+                openingMessage.resizeTextForBestFit = false;
+                var outline = openingMessage.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color32(3,30,25,245);
+                outline.effectDistance = new Vector2(2,-2);
+                for (int i=0; i<glints.Length; i++)
+                {
+                    var ray = Detail(shade.transform,"Glint",0,0,8,8,new Color32(255,219,122,255));
+                    glints[i] = ray.rectTransform;
+                    glints[i].localRotation = Quaternion.Euler(0,0,45);
+                }
+            }
+            flockTarget.text = "/ " + SheepRound.MaxSheep;
+            openingShade.enabled = true;
+            openingTime = 0;
+            FormatOpening();
+            AdvanceOpening(0);
+        }
+
+        void FormatOpening()
+        {
+            openingFont = openingMessage.font = GameLanguage.Font;
+            openingMessage.resizeTextForBestFit = false;
+            openingMessage.text = string.Format(GameLanguage.T("Bring {0} sheep home!"),
+                $"<color=#FFDA79><size=84>{SheepRound.MaxSheep}</size></color>");
+            float width = openingMessage.preferredWidth;
+            // Reserve both rank columns and room for the glints at peak scale.
+            float fit = Mathf.Min(1,636f/Mathf.Max(1,width));
+            openingMessage.rectTransform.localScale = Vector3.one * fit;
+            for (int i=0; i<glints.Length; i++)
+            {
+                float x = width*fit*.5f + 22 + (i%4)*12;
+                glints[i].anchoredPosition = new Vector2(i<4 ? -x : x, i%2==0 ? 8 : -10);
+            }
+        }
+
+        internal void AdvanceOpening(float delta)
+        {
+            if (openingTime >= OpeningDuration) return;
+            float t = openingTime + delta;
+            if (t >= OpeningDuration) { FinishOpening(); return; }
+            openingTime = t;
+            if (openingFont != GameLanguage.Font) FormatOpening();
+            float Ease(float start,float duration) => Mathf.SmoothStep(0,1,(t-start)/duration);
+            if (openingShade.enabled)
+            {
+                float pop = Ease(0,.22f), flight = Ease(.68f,.49f);
+                // Resolve the safe-area center in the top dock's coordinates, even after resizing.
+                counter.anchoredPosition = dockPosition;
+                Vector3 center = transform.TransformPoint(((RectTransform)transform).rect.center);
+                Vector2 offset = counter.parent.InverseTransformVector(center-counter.position);
+                float bounce = 8*(Ease(1.09f,.08f)-Ease(1.17f,.14f));
+                counter.anchoredPosition += offset*(1-flight) + Vector2.up*bounce;
+                counter.localScale = dockScale * (Mathf.Lerp(1.55f,1,flight)*(.65f+.41f*pop-.06f*Ease(.22f,.15f)));
+                counterFade.alpha = pop;
+                reminderFade.alpha = Ease(1.15f,.16f);
+                openingShade.color = new Color(1,1,1,1-flight);
+                if (t>=1.31f) openingShade.enabled = false;
+            }
+
+            float show = Ease(1.23f,.24f), fade = Ease(2.88f,.34f);
+            messageFade.gameObject.SetActive(show>0);
+            if (show<=0) return;
+            messageFade.alpha = show*(1-fade);
+            var message = (RectTransform)messageFade.transform;
+            message.anchoredPosition = Vector2.up*(116-28*(1-show)+24*fade);
+            message.localScale = Vector3.one*(.84f+.20f*show-.04f*Ease(1.47f,.18f));
+            for (int i=0; i<glints.Length; i++)
+            {
+                float pulse = Mathf.Sin(Mathf.PI*Ease(1.23f+.05f*(i%4),.72f));
+                glints[i].localScale = Vector3.one*(i%4==0 ? 1.2f+pulse : pulse);
+            }
+        }
+
+        internal void FinishOpening()
+        {
+            if (openingTime >= OpeningDuration) return;
+            openingTime = OpeningDuration;
+            counter.anchoredPosition = dockPosition;
+            counter.localScale = dockScale;
+            counterFade.alpha = 1;
+            reminderFade.alpha = 1;
+            openingShade.enabled = false;
+            messageFade.gameObject.SetActive(false);
         }
 
         public void ConfigureFlockGoal()

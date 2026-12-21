@@ -23,6 +23,30 @@ public static class GameGiftScreens
     static Texture2D frame;
     static string prefix;
     static int passes, issues;
+    static bool panelOnly;
+    // Independent expectations from the LIVE instruction sheet, in display order.
+    static readonly (string catalog, string title, string command, int price)[] Catalog = {
+        ("Blue Lightning", "Banana Slip", "BananaPeel", 1),
+        ("Yellow Lightning", "Sheep Delivery", "StarBoost", 1),
+        ("Red Lightning", "Giant Slap", "Palm", 1),
+        ("Banana Peel", "Sheep Bubble", "BounceBubble", 10),
+        ("Magic Feather", "Summon a Wolf", "NameaSheep", 10),
+        ("Traffic Cone", "Random Sheep Gain", "LightDice", 20),
+        ("Mushroom", "Random Sheep Loss", "DarkDice", 20),
+        ("Energy Capsule", "Clone Catchers", "ShadowClones", 30),
+        ("Energy Drop", "Sweep Sheep Away", "HairDryer", 30),
+        ("Power Chip", "Enter Daytime", "EnterDay", 100),
+        ("Wooden Box", "Enter Night", "EnterNight", 100),
+        ("Scroll", "Sheep Charge", "RobotVacuum", 299),
+        ("Bell", "Bomb Rain", "RocketSupport", 299),
+        ("Health Potion", "Sheep Gain Spin", "HealthPotion", 399),
+        ("Pull Rod", "Sheep Loss Spin", "PullRod", 399),
+        ("Mystery Box", "Train Crash", "ToyTrain", 500),
+        ("Iron Anchor", "Sheep Grabber", "ClawMachine", 500),
+        ("Magic Potion", "Creator Descends", "CreatorDescends", 1000),
+        ("Summoning Horn", "Sheep Disco Party", "WaketheOwner", 3000),
+        ("Rotary Backpack", "Giant Stomp", "GiantStomp", 3000),
+    };
     static T Field<T>(string name)=>(T)typeof(SheepHud).GetField(name,Private).GetValue(model);
     static void Set(string name,object value)=>typeof(SheepHud).GetField(name,Private).SetValue(model,value);
     static object Invoke(string name,params object[] values)=>typeof(SheepHud).GetMethod(name,Private).Invoke(model,values);
@@ -107,12 +131,12 @@ public static class GameGiftScreens
             var gift=Activator.CreateInstance(type);
             type.GetField("DarkClones",Private).SetValue(gift,true);
             var credit=typeof(SheepArena).GetMethod("CreditCloneDelivery",Private);
-            for(int i=0;i<9;i++) credit.Invoke(arena,new object[]{gift,2,head-Vector3.up*.9f});
+            for(int i=0;i<9;i++) credit.Invoke(arena,new object[]{gift,3,head-Vector3.up*.9f});
             if(arena.Round.SheepCount!=before || board.GetComponentsInChildren<RawImage>().Length!=0)
                 throw new Exception("Prey clone credited before handoff");
-            credit.Invoke(arena,new object[]{gift,2,head-Vector3.up*.9f});
+            credit.Invoke(arena,new object[]{gift,3,head-Vector3.up*.9f});
             var icons=board.GetComponentsInChildren<RawImage>();
-            if(icons.Length!=20 || icons.Any(x=>!x.texture || x.uvRect.x!=0) || arena.Round.SheepCount!=before+20)
+            if(icons.Length!=30 || icons.Any(x=>!x.texture || x.uvRect.x!=0) || arena.Round.SheepCount!=before+30)
                 throw new Exception("Prey clone must show one positive icon per credited sheep");
             var icon=icons[0];
             prefix=$"prey-{w}x{h}";
@@ -130,48 +154,72 @@ public static class GameGiftScreens
         finally { Object.DestroyImmediate(host); Object.DestroyImmediate(board); }
     }
 
-    static void CheckWakeRain(int w,int h)
+    static void CheckWakePortal(int w,int h)
     {
-        var board=new GameObject("Toy Dash Canvas",typeof(RectTransform),typeof(Canvas));
-        var host=new GameObject("Wake rain check");
+        var host=new GameObject("Wake portal check");
         host.SetActive(false);
-        var ball=new GameObject("Moving target");
+        var type=typeof(SheepArena);
+        var arena=host.AddComponent<SheepArena>();
+        void Put(string key,object value)=>type.GetField(key,Private).SetValue(arena,value);
+        object Read(string key)=>type.GetField(key,Private).GetValue(arena);
+        var wool=new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/ToyDashSheep/Sheep_Normal.mat"));
         try
         {
-            Size(board.GetComponent<Canvas>(),w,h,1280,720);
-            var arena=host.AddComponent<SheepArena>();
-            var type=typeof(SheepArena);
-            var field=type.GetField("disco",Private);
-            var stage=host.AddComponent(field.FieldType);
-            field.SetValue(arena,stage);
-            type.GetField("view",Private).SetValue(arena,camera);
-            type.GetField("ball",Private).SetValue(arena,ball.transform);
-            ball.transform.position=camera.ViewportToWorldPoint(new Vector3(.5f,.2f,7));
-            var age=field.FieldType.GetField("age",Private);
-            var update=type.GetMethod("UpdateCatchPops",Private);
-            var launch=type.GetMethod("LaunchDiscoSheep",Private);
-            for(int batch=0;batch<7;batch++)
-                launch.Invoke(arena,new object[]{batch*1000/60,(batch+1)*1000/60,1.65f+.15f*batch});
-            var icons=board.GetComponentsInChildren<RawImage>();
-            if(icons.Length!=116 || icons.Any(x=>x.rectTransform.anchorMin.y<=1) ||
-               icons.Min(x=>x.rectTransform.anchorMin.x)>.04f || icons.Max(x=>x.rectTransform.anchorMin.x)<.96f)
-                throw new Exception("Wake rain must span the top edge");
-            age.SetValue(stage,1.6f);
-            update.Invoke(arena,null);
+            Put("view",camera);
+            Put("sheepModel",AssetDatabase.LoadAssetAtPath<GameObject>("Assets/ToyDashSheep/Sheep_Fixed.prefab"));
+            Put("wildModelMaterial",wool);
+            type.GetMethod("BuildShell",Private).Invoke(arena,null);
+            var ball=(Transform)Read("ball");
+            ball.position=camera.ViewportToWorldPoint(new Vector3(.62f,.22f,7));
+            Put("radius",.6f);
+            var stageType=type.GetField("disco",Private).FieldType;
+            var stage=host.AddComponent(stageType);
+            Put("disco",stage);
+            stageType.GetField("arena",Private).SetValue(stage,arena);
+            var waves=(System.Collections.IList)Read("slotWaves");
+            arena.Round.TryStart(0);
+            arena.Round.LabSetSheep(SheepRound.MaxSheep);
+            arena.Round.Tick(8);
+            bool blocked=(bool)type.GetProperty("SettlementBlocked",Private).GetValue(arena);
+            arena.Round.Tick(1,blocked);
+            if (!blocked || arena.Round.SettlementRemaining!=10) throw new Exception("Disco failed to interrupt victory");
+            arena.Round.LabSetSheep(SheepRound.StartingSheep);
+            arena.Round.Force(Polarity.Catch);
+            int start=arena.Round.SheepCount;
+            void Tick(float time,int credited,int streams)
+            {
+                stageType.GetField("age",Private).SetValue(stage,time);
+                stageType.GetMethod("TickRewards",Private).Invoke(stage,null);
+                type.GetMethod("DrawSlotWaves",Private).Invoke(arena,new object[]{0f});
+                if(waves.Count!=streams || arena.Round.SheepCount-start!=credited || arena.Round.CatchGiftScore!=credited)
+                    throw new Exception($"Wake portal at {time}, streams {waves.Count}, sheep {arena.Round.SheepCount-start}, points {arena.Round.CatchGiftScore}");
+            }
+            Tick(.5f,0,0);
+            Tick(1.6f,0,1);
             prefix=$"wake-{w}x{h}";
-            Check(board,"rain",true,icons[16]);
-            var goal=new Vector2(.68f,.28f);
-            ball.transform.position=camera.ViewportToWorldPoint(new Vector3(goal.x,goal.y,7));
-            age.SetValue(stage,2.549f);
-            update.Invoke(arena,null);
-            var last=board.GetComponentsInChildren<RawImage>();
-            if(last.Length!=16 || last.Any(x=>Vector2.Distance(x.rectTransform.anchorMin,goal)>.005f))
-                throw new Exception("Wake rain missed moving ball");
-            age.SetValue(stage,2.6f);
-            update.Invoke(arena,null);
-            if(board.GetComponentsInChildren<RawImage>().Length!=0) throw new Exception("Wake rain did not clear");
+            camera.Render();
+            RenderTexture.active=camera.targetTexture;
+            frame.ReadPixels(new Rect(0,0,w,h),0,0);
+            frame.Apply();
+            RenderTexture.active=null;
+            File.WriteAllBytes(Dir+prefix+"-portal.jpg",frame.EncodeToJPG(92));
+            if(frame.GetPixel(w/2,(int)(h*.734f)).grayscale>.18f)
+                throw new Exception("Missing wake portal core");
+            ball.position=camera.ViewportToWorldPoint(new Vector3(.38f,.28f,7));
+            Tick(1.66f,50,1);
+            Tick(1.66f,50,1);
+            Tick(10.51f,3000,1);
+            Tick(11,3000,0);
+            Tick(18,3000,0);
+            log.WriteLine(prefix+" portal passed, 3000 sheep and points once");
         }
-        finally { Object.DestroyImmediate(host); Object.DestroyImmediate(board); Object.DestroyImmediate(ball); }
+        finally
+        {
+            foreach(var key in new[]{"slotPortal","shellMaterial","shellMesh"})
+                Object.DestroyImmediate((Object)Read(key));
+            Object.DestroyImmediate(wool);
+            Object.DestroyImmediate(host);
+        }
     }
 
     static void RecordSkyGifts(SheepArena arena, GameObject clock, GameObject reminder)
@@ -283,7 +331,7 @@ public static class GameGiftScreens
         Set("score",view.count);
         Set("countFont",font);
         Set("gameplay",game);
-        if (w == 1920)
+        if (panelOnly || w == 1920)
         {
             // The exported test player has no EditorOnly scene placeholder.
             Set("giftPanel", null);
@@ -291,15 +339,50 @@ public static class GameGiftScreens
             var lab = Field<GameObject>("giftPanel");
             lab.SetActive(true);
             Invoke("RefreshGiftLabels");
-            Check(lab, "gift-lab", true);
-            foreach (int slot in new[]{7,8})
+            Check(lab, "gift-lab", !panelOnly || code == "zh-CN" || w == 1920);
+            if (panelOnly)
             {
-                // Dice and wheel gifts share effect titles. Select the actual dice command.
-                var command = (string)Lang.GetMethod("T",Static).Invoke(null,new object[]{ToyGiftQueue.Commands[slot]});
-                var tile = lab.GetComponentsInChildren<Button>().Single(b=>b.name==ToyGiftQueue.Effects[slot] &&
-                    b.GetComponentsInChildren<Text>().Any(t=>t.text==command));
+                int[] panelSlots = SheepHud.LabPanelSlots();
+                var tiles = lab.GetComponentsInChildren<Button>().Where(b => b.transform.Find("Selected")).ToArray();
+                if (tiles.Length != panelSlots.Length) throw new Exception("Panel tile count");
+                if (code == "zh-CN" && w == 1920)
+                {
+                    Invoke("BuildReceiptDocks",view);
+                    for (int i = 0; i < panelSlots.Length; i++)
+                    {
+                        int slot = panelSlots[i];
+                        var tile = tiles[i];
+                        tile.onClick.Invoke();
+                        var price = SheepHud.LabGiftPrice(slot);
+                        if (!tile.interactable || tile.name != ToyGiftQueue.Effects[slot] ||
+                            !price.HasValue || Field<Text>("giftTotal").text != price.Value.ToString() ||
+                            !tile.transform.Find("Selected").GetComponent<Image>().enabled)
+                            throw new Exception("Panel selection " + slot);
+                        Check(lab, "selected-" + ToyGiftQueue.Commands[slot], true);
+                        log.WriteLine($"PANEL selection {slot} {ToyGiftQueue.Commands[slot]} price={price}");
+                    }
+                    var overlay = Field<RawImage>("videoFrame");
+                    if (overlay) Object.DestroyImmediate(overlay.transform.parent.gameObject);
+                }
+                Object.DestroyImmediate(label.gameObject);
+                Object.DestroyImmediate(host);
+                Object.DestroyImmediate(board);
+                return;
+            }
+            var active = SheepHud.LabPanelSlots();
+            var tilesBySlot = lab.GetComponentsInChildren<Button>().Where(b=>b.transform.Find("Selected")).ToArray();
+            if (active.Length != Catalog.Length || tilesBySlot.Length != active.Length) throw new Exception("Active gift count");
+            for (int i=0; i<active.Length; i++)
+            {
+                int slot=active[i];
+                var (catalog, title, command, price)=Catalog[i];
+                var tile=tilesBySlot[i];
+                if (ToyGiftQueue.Commands[slot]!=command || ToyGiftQueue.Effects[slot]!=title || tile.name!=title ||
+                    !tile.GetComponentsInChildren<Text>().Any(t=>t.text==catalog) || SheepHud.LabGiftPrice(slot)!=price)
+                    throw new Exception("Gift binding mismatch for "+catalog);
+                if (slot is not (2 or 3 or 7 or 8 or 9 or 21 or 30 or 31)) continue;
                 tile.onClick.Invoke();
-                if (!tile.interactable || Field<Text>("giftTotal").text!="30" ||
+                if (!tile.interactable || Field<Text>("giftTotal").text!=price.ToString() ||
                     !Field<Text>("giftSummary").text.Contains((string)Lang.GetMethod("T",Static).Invoke(null,new object[]{ToyGiftQueue.Effects[slot]})))
                     throw new Exception("Gift panel selection failed for "+ToyGiftQueue.Commands[slot]);
                 Check(lab,"selected-"+ToyGiftQueue.Commands[slot],code=="zh-CN");
@@ -450,7 +533,16 @@ public static class GameGiftScreens
             Invoke("RefreshGiftRanks",true);
             if(view.rows.Any(r=>!r.Content.gameObject.activeInHierarchy || r.Name.text!="-" || r.CoinIcon.enabled))
                 throw new Exception("Missing empty ranking slots");
+            arena.Round.LabSetSheep(SheepRound.FullBallCount);
+            arena.Round.Tick(8);
             model.ReceiveLiveGift("CalmCell10",1,"Mia",null,"a",paid:true);
+            if (arena.Round.SettlementRemaining != 10) throw new Exception("Instant gift failed to reset victory");
+            Invoke("LateUpdate");
+            if (!(bool)typeof(SheepArena).GetProperty("SettlementBlocked",Private).GetValue(arena))
+                throw new Exception("Waiting gift allowed victory");
+            arena.Round.LabSetSheep(SheepRound.StartingSheep);
+            arena.Round.Force(Polarity.Catch);
+            Invoke("LateUpdate");
             model.ReceiveLiveGift("ToyTrain",2,"Mia",null,"a",paid:true);
             model.ReceiveLiveGift("Toy Train",1,"Mia",null,"a",paid:true);
             model.ReceiveLiveGift("StarBoost",3,"Mia",null,"a",paid:true);
@@ -462,8 +554,8 @@ public static class GameGiftScreens
             model.ReceiveLiveGift("GiantStomp",1,"Mia",null,"a",paid:true);
             model.ReceiveLiveGift("ClawMachine",1,"Mia",null,"a",paid:true);
             Invoke("RefreshGiftRanks",true);
-            const int expectedSpend = 10 + 3*500 + 3*1 + 2*10 + 2*30 + 199 + 2*3000 + 500;
-            if(view.rows[0].Amount!=3553 || view.rows[3].Amount!=4530 ||
+            const int expectedSpend = 10 + 3*500 + 3*1 + 2*10 + 2*20 + 199 + 2*3000 + 500;
+            if(view.rows[0].Amount!=3543 || view.rows[3].Amount!=4520 ||
                 arena.Gifts.TotalCoins!=expectedSpend || arena.Gifts.OverallTopThree().Single().Contribution!=expectedSpend)
                 throw new Exception($"Mixed gift ranks failed: {view.rows[0].Amount}, {view.rows[3].Amount}, {arena.Gifts.TotalCoins}");
             model.ReceiveLiveGift("NameaSheep",3,"Leo",null,"b",paid:true);
@@ -474,7 +566,7 @@ public static class GameGiftScreens
             model.ReceiveLiveGift("GiantStomp",2,"Host",null,"host");
             Invoke("RefreshGiftRanks",true);
             if (!view.rows.Select(r=>r.Id).SequenceEqual(new[]{"a","b","c","a","c","b"}) ||
-                !view.rows.Select(r=>r.Amount).SequenceEqual(new long[]{3553,598,598,4530,61,30}))
+                !view.rows.Select(r=>r.Amount).SequenceEqual(new long[]{3543,598,598,4520,61,30}))
                 throw new Exception("Sheep gift categories, tie order or paid filter failed");
             var topReminder=view.phaseReminder.transform.parent.gameObject;
             var dial=view.clock.gameObject;
@@ -514,7 +606,8 @@ public static class GameGiftScreens
             {
                 var expected = command == "EnterDay" ? Polarity.Catch : Polarity.Chase;
                 var before = arena.Round.Side;
-                arena.Round.Tick(before == expected ? SheepRound.PhaseSeconds - 2 : 10);
+                // The settlement check above already advanced this round's clock.
+                arena.Round.Tick(before == expected ? arena.Round.PhaseRemaining - 2 : 10);
                 int expectedCount=arena.Round.FlockCount;
                 SendPhase(command);
                 if (arena.Round.FlockGiftAge != 0 || arena.Round.FlockCount != expectedCount)
@@ -570,10 +663,10 @@ public static class GameGiftScreens
                 int spin = index == 0 ? ToyGiftQueue.GainSpin : index == 1 ? ToyGiftQueue.LossSpin : 14;
                 Put("Slot",spin);
                 long sign=index==0 ? -1L : 1L;
-                Put("A",sign*(triple?83:150));
-                Put("B",sign*(triple?83:182));
-                Put("C",sign*(triple?83:168));
-                Put("Points",sign*(triple?498:500));
+                Put("A",sign*(triple?80:130));
+                Put("B",sign*(triple?80:190));
+                Put("C",sign*(triple?80:180));
+                Put("Points",sign*(triple?480:500));
                 Put("Age",age-Time.deltaTime);
                 Invoke("QueueReceipt",spin,3,name,"slot"+index);
                 Invoke("BindSlotReceipt",index,machine);
@@ -626,7 +719,7 @@ public static class GameGiftScreens
             {
                 int side=k%2;
                 var hand=hands[k];
-                Invoke("ShowDiceHandBurst",side*10,numbers[side],side==0?"+45":"-45",hand.tenths,hand.key);
+                Invoke("ShowDiceHandBurst",side*10,numbers[side],side==0?"+30":"-30",hand.tenths,hand.key);
                 var burst=Field<RawImage[]>("bonusBursts")[side*2];
                 burst.rectTransform.anchoredPosition=new Vector2(side==0?-195:195,50);
                 burst.material.SetFloat("_Age",.5f);
@@ -710,9 +803,9 @@ public static class GameGiftScreens
             if(current.root.gameObject.activeSelf) throw new Exception("Stale rocket sender");
         }
         Invoke("ClearReceipts");
-        if(code=="zh-CN" && (w==1920 || w==1080 || w==1024))
+        if(w==960 || (code=="zh-CN" && (w==1920 || w==1080 || w==1024)))
         {
-            var stage=new GameObject("Dryer test");
+            var stage=new GameObject("Broom test");
             var arena=stage.AddComponent<SheepArena>();
             var player=new GameObject("Target").AddComponent<Adventure.Player.ThirdPersonMotor>();
             player.transform.position=Vector3.forward*4;
@@ -726,64 +819,71 @@ public static class GameGiftScreens
             Invoke("QueueReceipt",21,2,"Mia","A");
             Invoke("QueueReceipt",21,2,"Luna","B");
             var dryer=Field<SheepHud.Receipt>("dryerReceipt");
+            var broomIcon=Resources.Load<Texture2D>("HunterHUD/g21");
+            string broomName=(string)Lang.GetMethod("T",Static).Invoke(null,new object[]{"Sweep Sheep Away"});
             for(int i=0;i<4;i++)
             {
                 typeof(SheepArena).GetMethod("BuildDryer",Private).Invoke(arena,null);
-                typeof(SheepArena).GetField("dryerAge",Private).SetValue(arena,2f);
+                typeof(SheepArena).GetField("dryerAge",Private).SetValue(arena,.68f);
                 typeof(SheepArena).GetMethod("FrameDryer",Private).Invoke(arena,null);
                 Invoke("AdvanceReceipt",21,1);
                 Invoke("RefreshReceipts",0f);
                 if(!dryer.root.gameObject.activeSelf || dryer.sender.text!=(i<2?"Mia":"Luna") ||
-                   !dryer.gift.text.Contains("×"+(i%2+1)+"/2") || cards.Any(c=>c.root.gameObject.activeSelf))
+                   !dryer.gift.text.Contains(broomName) || !dryer.gift.text.Contains("×"+(i%2+1)+"/2") || cards.Any(c=>c.root.gameObject.activeSelf))
                     throw new Exception("Incorrect dryer sender");
-                Check(dryer.root.gameObject,"dryer"+i,true);
+                if (!broomIcon || !dryer.icon.isActiveAndEnabled || dryer.icon.texture != broomIcon)
+                    throw new Exception("Missing broom receipt icon");
+                Check(dryer.root.gameObject,"broom"+i,i==0 || code=="zh-CN");
                 Object.DestroyImmediate(stage.transform.GetChild(0).gameObject);
                 Invoke("RefreshReceipts",0f);
                 if(dryer.root.gameObject.activeSelf) throw new Exception("Stale dryer sender");
             }
             Invoke("ClearReceipts");
-            game.SetActive(false);
-            var oldPosition=camera.transform.position;
-            var oldRotation=camera.transform.rotation;
-            float oldFov=camera.fieldOfView;
-            camera.fieldOfView=46;
-            void PutArena(string key,object value)=>typeof(SheepArena).GetField(key,Private).SetValue(arena,value);
-            typeof(SheepArena).GetMethod("BuildClaw",Private).Invoke(arena,null);
-            var cabinet=typeof(SheepArena).GetField("cabinet",Private).GetValue(arena);
-            PutArena("usingClaw",true);
-            PutArena("entry",1f);
-            PutArena("clawSeconds",12f);
-            Invoke("BuildClawGoal");
-            if(!(bool)Invoke("PlaceClawGoal",RoundStatus.Playing)) throw new Exception("Missing claw goal");
-            Invoke("QueueReceipt",24,2,"Mia","A");
-            Invoke("QueueReceipt",24,1,viewer,"B");
-            var claw=Field<SheepHud.Receipt>("clawReceipt");
-            for(int i=0;i<3;i++)
+            if (w!=960)
             {
-                var at=new Vector3(i==1?-10:-2.29f,.15f,8);
-                cabinet.GetType().GetMethod("Pose").Invoke(cabinet,new object[]{at,0f,0f,true,false,0f,Vector3.zero,5f,0f});
-                typeof(SheepArena).GetMethod("FrameClaw",Private).Invoke(arena,new object[]{0f});
+                game.SetActive(false);
+                var oldPosition=camera.transform.position;
+                var oldRotation=camera.transform.rotation;
+                float oldFov=camera.fieldOfView;
+                camera.fieldOfView=46;
+                void PutArena(string key,object value)=>typeof(SheepArena).GetField(key,Private).SetValue(arena,value);
+                typeof(SheepArena).GetMethod("BuildClaw",Private).Invoke(arena,null);
+                var cabinet=typeof(SheepArena).GetField("cabinet",Private).GetValue(arena);
+                PutArena("usingClaw",true);
+                PutArena("entry",1f);
+                PutArena("clawSeconds",12f);
+                Invoke("BuildClawGoal");
+                if(!(bool)Invoke("PlaceClawGoal",RoundStatus.Playing)) throw new Exception("Missing claw goal");
+                Invoke("QueueReceipt",24,2,"Mia","A");
+                Invoke("QueueReceipt",24,1,viewer,"B");
+                var claw=Field<SheepHud.Receipt>("clawReceipt");
+                for(int i=0;i<3;i++)
+                {
+                    var at=new Vector3(i==1?-10:-2.29f,.15f,8);
+                    cabinet.GetType().GetMethod("Pose").Invoke(cabinet,new object[]{at,0f,0f,true,false,0f,Vector3.zero,5f,0f});
+                    typeof(SheepArena).GetMethod("FrameClaw",Private).Invoke(arena,new object[]{0f});
+                    typeof(SheepArena).GetMethod("PresentClaw",Private).Invoke(arena,null);
+                    Size(stage.GetComponentInChildren<Canvas>(),w,h,w,h);
+                    Invoke("AdvanceReceipt",24,1);
+                    Invoke("RefreshClawReceipt",true);
+                    if(!claw.root.gameObject.activeInHierarchy || claw.sender.text!=(i<2?"Mia":viewer) ||
+                        (i<2 && !claw.gift.text.Contains($"×{i+1}/2"))) throw new Exception("Incorrect claw sender");
+                    Check(claw.root.gameObject,"claw"+i,true);
+                }
+                PutArena("summary",1.4f);
+                PutArena("clawTotal",550);
+                PutArena("clawBest",125);
                 typeof(SheepArena).GetMethod("PresentClaw",Private).Invoke(arena,null);
-                Size(stage.GetComponentInChildren<Canvas>(),w,h,w,h);
-                Invoke("AdvanceReceipt",24,1);
-                Invoke("RefreshClawReceipt",true);
-                if(!claw.root.gameObject.activeInHierarchy || claw.sender.text!=(i<2?"Mia":viewer) ||
-                    (i<2 && !claw.gift.text.Contains($"×{i+1}/2"))) throw new Exception("Incorrect claw sender");
-                Check(claw.root.gameObject,"claw"+i,true);
+                if((bool)Invoke("PlaceClawGoal",RoundStatus.Playing) || view.count.gameObject.activeInHierarchy)
+                    throw new Exception("Goal overlaps claw summary");
+                Invoke("RefreshClawReceipt",false);
+                // ClawShow draws the result digits directly from its atlas.
+                Check(stage,"clawResult",true,(Graphic)typeof(SheepArena).GetField("clawShow",Private).GetValue(arena));
+                if(claw.root.gameObject.activeSelf) throw new Exception("Stale claw sender");
+                camera.transform.SetPositionAndRotation(oldPosition,oldRotation);
+                camera.fieldOfView=oldFov;
+                game.SetActive(true);
             }
-            PutArena("summary",1.4f);
-            PutArena("clawTotal",550);
-            PutArena("clawBest",125);
-            typeof(SheepArena).GetMethod("PresentClaw",Private).Invoke(arena,null);
-            if((bool)Invoke("PlaceClawGoal",RoundStatus.Playing) || view.count.gameObject.activeInHierarchy)
-                throw new Exception("Goal overlaps claw summary");
-            Invoke("RefreshClawReceipt",false);
-            // ClawShow draws the result digits directly from its atlas.
-            Check(stage,"clawResult",true,(Graphic)typeof(SheepArena).GetField("clawShow",Private).GetValue(arena));
-            if(claw.root.gameObject.activeSelf) throw new Exception("Stale claw sender");
-            camera.transform.SetPositionAndRotation(oldPosition,oldRotation);
-            camera.fieldOfView=oldFov;
-            game.SetActive(true);
             Object.DestroyImmediate(player.gameObject);
             Object.DestroyImmediate(stage);
             Invoke("ClearReceipts");
@@ -883,7 +983,8 @@ public static class GameGiftScreens
             Invoke("ClearReceipts");
             Invoke("QueueReceipt",slot,3,"Mia","single");
             Invoke("DispatchReceipt",slot,1);
-            if(slot is not (2 or 5 or 6 or 11 or 12 or 20 or 27 or 28 or 29)) Invoke("AdvanceReceipt",slot,1);
+            // Creator advances on cinematic start, after dispatch.
+            if(slot is not (2 or 5 or 6 or 11 or 12 or 20 or 27 or 28)) Invoke("AdvanceReceipt",slot,1);
             Invoke("RefreshReceipts",slot==13?9f:0f);
             if (slot == 2) Check(board,"named-wolf",save);
             if (slot is 7 or 8) Check(board,ToyGiftQueue.Commands[slot],save);
@@ -906,8 +1007,8 @@ public static class GameGiftScreens
         void Expect(string name,int target)
         {
             var card=cards.Single(c=>c.root.gameObject.activeSelf && c.sender.text==name);
-            string template=(string)Lang.GetMethod("T",Static).Invoke(null,new object[]{"Special effect at {0} combo"});
-            string expected=code=="zh-CN" ? $"{target}连击有特殊效果" : string.Format(template,target);
+            string template=(string)Lang.GetMethod("T",Static).Invoke(null,new object[]{(name==viewer || name=="Ocean") ? "{0} combo: Bubbles catch sheep" : "Special effect at {0} combo"});
+            string expected=code=="zh-CN" ? ((name==viewer || name=="Ocean") ? $"{target}连击，泡泡直接抓羊" : $"{target}连击有特殊效果") : string.Format(template,target);
             if(!card.nextEffect.gameObject.activeSelf || card.nextTarget!=target || card.nextEffect.text!=expected)
                 throw new Exception("Wrong next combo for "+name+" "+card.nextEffect.text);
         }
@@ -924,7 +1025,7 @@ public static class GameGiftScreens
         Expect("Lee",20);
         if (cards.Single(c=>c.root.gameObject.activeSelf && c.sender.text=="Leo").nextEffect.gameObject.activeSelf)
             throw new Exception("Thunder wolf is the final tier");
-        Expect(viewer,10);
+        Expect(viewer,20);
         Check(board,"next-effect",save);
         Send(11,1,"Max");
         Invoke("RefreshReceipts",0f);
@@ -938,6 +1039,12 @@ public static class GameGiftScreens
         Invoke("ClearReceipts");
         Send(2,30,"Sky");
         Send(3,10,"Ocean");
+        Invoke("RefreshReceipts",0f);
+        Expect("Ocean",20);
+        Send(3,9,"Ocean");
+        Invoke("RefreshReceipts",0f);
+        Expect("Ocean",20);
+        Send(3,1,"Ocean");
         clearStreaks.Invoke(intake,null);
         Send(5,100,"Light");
         Invoke("RefreshReceipts",0f);
@@ -957,6 +1064,8 @@ public static class GameGiftScreens
             Set("struckSecond",3);
             Invoke("DrawSettlement",2.65f,full,true);
             Check(board,full?"victory":"defeat",save);
+            if ((code is "ar" or "he") && Field<Text>("appeal").cachedTextGenerator.lineCount != 1)
+                Warn("countdown", "RTL gift prompt wrapped: " + Field<Text>("appeal").text);
         }
         Object.DestroyImmediate(Field<Material>("countdownInk"));
         Object.DestroyImmediate(Field<AudioClip>("countdownSlam"));
@@ -974,7 +1083,9 @@ public static class GameGiftScreens
             var model=host.AddComponent<SheepArena>();
             var radius=typeof(SheepArena).GetMethod("FlockRadius",BindingFlags.Instance|BindingFlags.NonPublic);
             float R(int n)=>(float)radius.Invoke(model,new object[]{n,3.9f});
-            foreach(int goal in new[]{3000,5000,20000})
+            SheepRound.SetGoal(20000);
+            if (SheepRound.MaxSheep != 5000) throw new Exception("Unreachable saved goal");
+            foreach(int goal in new[]{3000,5000})
             {
                 SheepRound.SetGoal(goal);
                 if(R(-2)!=0 || R(0)!=0 || Mathf.Abs(R(2500)-3.9f*2499/4999)>.0001f ||
@@ -985,6 +1096,18 @@ public static class GameGiftScreens
                 if(round.SettlementRemaining>0) throw new Exception("Early settlement");
                 round.LabSetSheep(goal);
                 if(round.SettlementRemaining<=0) throw new Exception("Missing settlement");
+                round.LabSetSheep(int.MaxValue);
+                if(round.SheepCount!=5000) throw new Exception("Flock cap");
+                round.Tick(8);
+                round.Tick(24,true);
+                if(round.SettlementRemaining!=10) throw new Exception("Gift did not restart victory");
+                round.Tick(9.9f);
+                round.Tick(1,true);
+                round.Tick(9);
+                if(round.SettlementRemaining!=1 || round.IsComplete) throw new Exception("Late gift lost");
+                round.LabSetSheep(4999);
+                if(goal==5000 && round.SettlementRemaining!=0) throw new Exception("Hidden surplus");
+                if(goal==3000 && round.SettlementRemaining!=1) throw new Exception("Lower goal interrupted");
             }
         }
         finally { SheepRound.SetGoal(saved); Object.DestroyImmediate(host); }
@@ -1004,7 +1127,8 @@ public static class GameGiftScreens
                 "5"=>50,"41"=>30,"32"=>25,"311"=>18,"221"=>15,"2111"=>12,
                 _=>faces.Max()-faces.Min()==4 ? 20 : 10
             };
-            int expected=Mathf.Clamp((int)Math.Round(faces.Sum(x=>2+x)*multiplier/10.0, MidpointRounding.AwayFromZero),20,45);
+            int original=Mathf.Clamp((int)Math.Round(faces.Sum(x=>2+x)*multiplier/10.0, MidpointRounding.AwayFromZero),20,45);
+            int expected=(int)Math.Round(original*2.0/3.0, MidpointRounding.AwayFromZero);
             var result=((int,int,int,int,string))award.Invoke(null,faces.Cast<object>().ToArray());
             string hand=multiplier switch
             {
@@ -1013,7 +1137,7 @@ public static class GameGiftScreens
             };
             if(result.Item1!=expected || result.Item2!=multiplier || result.Item5!=hand) throw new Exception("Dice roll "+roll);
         }
-        log.WriteLine("7776 five-dice outcomes passed");
+        log.WriteLine("7776 five-dice outcomes passed at 2/3 payout");
     }
 
     static void CheckSlotScores()
@@ -1021,6 +1145,22 @@ public static class GameGiftScreens
         var roll=typeof(SheepHud).GetMethod("RollSlot",Static);
         var machine=Activator.CreateInstance(roll.GetParameters()[0].ParameterType);
         void Require(bool ok,string label) { if (!ok) throw new Exception(label); }
+        var waveType = typeof(SheepArena).GetNestedType("SlotWave", BindingFlags.NonPublic);
+        var wave = Activator.CreateInstance(waveType);
+        int Pending(int delta, float age)
+        {
+            waveType.GetField("Delta",Private).SetValue(wave,delta);
+            waveType.GetField("Age",Private).SetValue(wave,age);
+            return (int)waveType.GetProperty("Pending",Private).GetValue(wave);
+        }
+        var portal = Resources.Load<Shader>("ToyDash/SlotPortal");
+        Require(portal && portal.isSupported && !ShaderUtil.ShaderHasError(portal),"Slot portal shader");
+        Require(Pending(-500,-.1f)==-500 && Pending(500,-.1f)==500,"No transfer while portal opens");
+        Require(Pending(500,.31f)==500 && Pending(500,.33f) is >0 and <500,"Slot arrival timing");
+        Require(Pending(-10,0f)==-9 && Pending(-10,.45f) is >-10 and <0,"Slot departure timing");
+        Require(Pending(500,2f)==0 && Pending(-500,2f)==0,"Slot flight completion");
+        Require(Pending(500,.5f)+Pending(-500,.5f)>0,"Overlapping slot waves");
+        log.WriteLine("Slot arrival, departure, completion and overlap passed");
         var round = new SheepRound();
         round.TryStart(0);
         Require(SheepRound.PhaseSeconds==180 && round.SheepCount==10 && round.PhaseRemaining==SheepRound.PhaseSeconds && round.Side==Polarity.Catch,"Initial day");
@@ -1052,6 +1192,7 @@ public static class GameGiftScreens
                     roll.Invoke(null,new object[]{machine,round});
                     long a=Value("A"), b=Value("B"), c=Value("C");
                     Require(a*sign>0 && b*sign>0 && c*sign>0,"Spin direction");
+                    Require(a%10==0 && b%10==0 && c%10==0,"Spin faces must be multiples of ten");
                     Require(Value("Points")*sign is >= 300 and <= 500,"Spin sheep range");
                     Require(Value("Points")==(a+b+c)*(a==b && b==c ? 2 : 1),"Spin multiplier");
                 }
@@ -1110,18 +1251,29 @@ public static class GameGiftScreens
         camera.backgroundColor=new Color32(40,80,91,255);
         using var writer=new StreamWriter(Dir+"checks.txt");
         log=writer;
+        panelOnly=Environment.GetCommandLineArgs().Contains("-giftPanelOnly");
+        if (!panelOnly) CheckGiftModels();
+        CheckLayouts();
+    }
+
+    static void CheckGiftModels()
+    {
+        var rain = new GameObject("Airborne bomb rain");
+        try { rain.AddComponent<SheepArena>().LabCheckBombRain(camera); }
+        finally { Object.DestroyImmediate(rain); }
+        log.WriteLine("Bomb rain passed: locked targets, 10 airborne waves within 10 seconds");
         CheckCreator();
         log.WriteLine("Creator portrait, nickname and restoration passed");
-        var dryerStage = new GameObject("Dryer gust");
+        var dryerStage = new GameObject("Broom sweep");
         try { dryerStage.AddComponent<SheepArena>().LabCheckDryer(camera,Dir); }
         finally { Object.DestroyImmediate(dryerStage); }
-        log.WriteLine("Dryer scatter, return, count, resume and empty flock passed");
+        log.WriteLine("Broom contact, outward sweep, return, count, resume and empty flock passed");
         var courier = new GameObject("Courier checks");
         try { courier.AddComponent<SheepArena>().LabCheckCouriers(camera, Dir); }
         finally { Object.DestroyImmediate(courier); }
         log.WriteLine("Courier arrivals and counts passed");
         CheckForestGrowth();
-        log.WriteLine("Fixed linear growth and 3000/5000/20000 goals passed");
+        log.WriteLine("Fixed linear growth and 3000/5000 goals, cap, late gifts and countdown restart passed");
         var probe = new GameObject("Flock intro checks");
         probe.SetActive(false);
         try { probe.AddComponent<SheepHud>().LabCheckFlockIntros(); }
@@ -1182,20 +1334,20 @@ public static class GameGiftScreens
             for (int i = 1; i <= 11; i++)
             {
                 if (i == 6) typeof(SheepRound).GetProperty("Side").SetValue(round, dark ? Polarity.Catch : Polarity.Chase);
-                delivery.Invoke(null, new object[]{round,gift,2});
-                int expected = dark && i < 10 ? 0 : Math.Min(20, 2*i);
+                delivery.Invoke(null, new object[]{round,gift,3});
+                int expected = dark && i < 10 ? 0 : Math.Min(30, 3*i);
                 if (round.SheepCount != initial + expected) throw new Exception("Incorrect clone delivery " + i);
             }
         }
-        log.WriteLine("Shadow clone handoff passed: 10 x 2, dark deferred, switch and duplicate");
+        log.WriteLine("Shadow clone handoff passed: 10 x 3, dark deferred, switch and duplicate");
         var parcelType = typeof(SheepArena).GetNestedType("Parcel", BindingFlags.NonPublic);
         var scoreParcel = typeof(SheepArena).GetMethod("ScoreParcel", Static);
         foreach (int start in new[]{0,-1})
-        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,500),(175,8,500)})
+        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,500),(175,8,8)})
         {
             var test = new SheepRound();
             test.TryStart(start);
-            test.LabSetSheep(SheepRound.MaxSheep-room);
+            test.LabSetSheep(SheepRound.FullBallCount-room);
             int before = test.SheepCount;
             var box = Activator.CreateInstance(parcelType);
             parcelType.GetField("Packed").SetValue(box, packed);
@@ -1206,6 +1358,10 @@ public static class GameGiftScreens
                 throw new Exception($"Parcel settlement failed: {start}, {packed}, {room}");
         }
         log.WriteLine("Parcel scoring passed: both modes, empty/partial/full, overflow and duplicate after switch");
+    }
+
+    static void CheckLayouts()
+    {
         var codes=Resources.Load<TextAsset>("GameLanguages").text.Split('\n')[0].Trim().Split('\t');
         if (Environment.GetEnvironmentVariable("RECORD_SKY_GIFTS")=="1")
             codes=codes.OrderByDescending(code=>code=="zh-CN").ToArray();
@@ -1214,8 +1370,11 @@ public static class GameGiftScreens
             var target=new RenderTexture(w,h,24);
             camera.targetTexture=target;
             frame=new Texture2D(w,h,TextureFormat.RGB24,false);
-            CheckPreyClone(w,h);
-            CheckWakeRain(w,h);
+            if (!panelOnly)
+            {
+                CheckPreyClone(w,h);
+                CheckWakePortal(w,h);
+            }
             foreach(var code in codes)
             {
                 Language("Initialize",code);

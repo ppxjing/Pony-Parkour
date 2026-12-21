@@ -6,7 +6,8 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         // Only one animal can sit on the hat at a time. Extra drops still join the flock.
-        const float BonkHit = .26f, BonkRelease = .48f;
+        // Leave the hat just before the shepherdess starts springing back at +.39s.
+        const float BonkHit = .38f, BonkRelease = BonkHit + .36f;
         float nextBonk;
         bool pendingBonk;
         AudioClip commentBoing;
@@ -33,7 +34,7 @@ namespace ToyDash
             outlineCamera = null;
         }
 
-        // Record only airborne riders, after the wolf pose and renderer have been selected.
+        // Outline only the sheep performing the hat drop.
         void DrawBonkOutline()
         {
             if (!focusingBonk || !view || !isActiveAndEnabled)
@@ -69,8 +70,7 @@ namespace ToyDash
             {
                 if (!drop.Bonk) continue;
                 var s = drop.Animal;
-                if (s.Wolf && s.Wolf.enabled) cmd.DrawRenderer(s.Wolf, wolfMaterial, 0, 0);
-                else if (s.Model && s.Model.enabled) cmd.DrawRenderer(s.Model, bonkInk, 0, 0);
+                if (s.Model && s.Model.enabled) cmd.DrawRenderer(s.Model, bonkInk, 0, 0);
             }
             cmd.Blit(Silhouette, DistanceRow, bonkInk, 1);
             cmd.Blit(DistanceRow, Silhouette, bonkInk, 2);
@@ -188,7 +188,6 @@ namespace ToyDash
             var animal = drop.Animal;
             var root = animal.Agent.transform;
             float height = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);
-            bool night = Round.Side == Polarity.Chase;
             float hitAge = drop.Age - BonkHit;
             float fall = Mathf.Clamp01(drop.Age / BonkHit);
             float squash = Mathf.SmoothStep(0, 1, hitAge / .065f) *
@@ -200,8 +199,8 @@ namespace ToyDash
                 var hat = CanBonk
                     ? shepherdPose.PoseCommentBonk(squash * .24f, sway, height)
                     : player.FootPosition + Vector3.up * height;
-                drop.Launch = hat + Vector3.up * (height * (night ? .095f : .035f));
-                root.position = drop.Launch + Vector3.up * (height * 1.14f * (1 - fall * fall));
+                drop.Launch = hat + Vector3.up * (height * .035f);
+                root.position = drop.Launch + Vector3.up * (height * 1.14f * (1 - fall * fall * fall));
                 DrawBonkTrails(root.position, height, CanBonk ? fall : 1);
             }
             else
@@ -213,19 +212,21 @@ namespace ToyDash
 
             var toCamera = Vector3.ProjectOnPlane(view.transform.position - drop.Launch, Vector3.up);
             var facing = toCamera.sqrMagnitude > .001f ? Quaternion.LookRotation(toCamera) : Quaternion.identity;
-            float roll = drop.Side * (22 * (1 - fall) + 360 * Mathf.SmoothStep(0, 1, flight)) + 17 * sway;
-            animal.Visual.rotation = facing * Quaternion.Euler(0, drop.Side * (night ? 43 : 18), roll);
+            // Show the face through impact, then tumble once clear of the hat.
+            float tumble = Mathf.InverseLerp(.18f, 1, flight);
+            float roll = drop.Side * (6 * (1 - fall) + 360 * Mathf.SmoothStep(0, 1, tumble)) + 6 * sway;
+            float elevation = Mathf.Atan2(view.transform.position.y - root.position.y, toCamera.magnitude);
+            float pitch = -Mathf.Clamp(elevation * Mathf.Rad2Deg, 0, 24);
+            animal.Visual.rotation = facing * Quaternion.Euler(pitch * (1 - flight), drop.Side * 15, roll);
 
-            // Normalize the two very different silhouettes during the gag. Always return
-            // the original role scale before the agent joins the flock.
-            float modelHeight = night ? .42f * NightWolfScale : NormalSheepDepth;
+            float modelHeight = NormalSheepDepth;
             // The camera backs away from a large flock. Keep the gag legible at that distance.
             float depth = view.WorldToViewportPoint(drop.Launch).z;
             float readableHeight = Mathf.Clamp(depth * .30f, height, height * 2.25f);
             float seatScale = readableHeight * (.48f * 1.8f) /
                               Mathf.Max(.001f, modelHeight * Mathf.Abs(root.lossyScale.y));
             float scale = Mathf.SmoothStep(seatScale, animal.VisualSize, flight);
-            float flat = squash * (night ? .18f : .24f);
+            float flat = squash * .13f;
             animal.Visual.localScale = new Vector3(1 + flat, 1 - flat, 1 + flat) * scale;
             // Roll about the belly instead of the hooves.
             animal.Visual.position = root.position + (Vector3.up - animal.Visual.up) *

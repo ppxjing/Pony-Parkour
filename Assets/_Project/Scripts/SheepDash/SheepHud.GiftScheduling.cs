@@ -15,14 +15,20 @@ namespace ToyDash
             (giantGifts.Count > 0 && giantGifts.Peek().Slot == 19) || spectacle.Exists(g => g.Slot == 19);
         internal bool HoldFieldStarts { get; set; }
         internal bool SettlementHudBusy { get; set; }
+        // Wait for queued work without closing the lanes that must dispatch it.
         internal bool SettlementBlocked => Round.SettlementRemaining > 0 &&
-            (SettlementHudBusy || MiniGame || PremiumActive || TrainsBusy ||
-             (Round.SettlementRemaining == SheepRound.SettlementSeconds && FieldBusy));
-        // Only running effects must finish. Queued boxes can wait indefinitely for a valid floor.
-        private bool FieldBusy => Drying || BubbleBatchBusy || flockFlight > 0 ||
-            PalmsBusy || OwnerBusy || trainGifts.Count > 0 || spectacle.Count > 0 || parcels.Count > 0 ||
+            (SettlementHudBusy || MiniGame || PremiumActive || FieldBusy ||
+             pendingParcelGroups > 0 || pendingPillowCombos.Count > 0 || pendingPalms.Count > 0 ||
+             cloneGifts.Count > 0 || blasterGifts.Count > 0 || namingQueue.Count > 0 || namedSheep.Count > 0 ||
+             rideRemaining > 0 || dropRemaining > 0 || (poseSheep && poseSheep.activeSelf) ||
+             actionTime < lastHammerEnd ||
+             bananaRoots.Count > 0 || slotWaves.Count > 0 || Array.Exists(actionWaiting, count => count > 0));
+
+        // Exclusive shows need only the running effects to clear before taking the field.
+        private bool FieldBusy => Time.time < bananaLandingUntil || Drying || BubbleBatchBusy || flockFlight > 0 ||
+            palmStrikes.Count > 0 || OwnerBusy || trainGifts.Count > 0 || spectacle.Count > 0 || parcels.Count > 0 ||
             shieldSeconds > 0 || previewPillows || Array.Exists(pillowStarted, t => t > 0) ||
-            tornadoes.Count > 0 || fallingGifts.Count > 0 || player.BananaAirborne || player.IsSlipping ||
+            tornadoes.Count > 0 || fallingGifts.Count > 0 || (player && (player.BananaAirborne || player.IsSlipping)) ||
             diceRuns.Count > 0 || couriers.Count > 0 || LikeChestPlaying || equippedPrizes[0] || equippedPrizes[1];
 
         internal bool TrainsBusy => trainGifts.Count > 0 || spectacle.Exists(g => g.Slot == 17);
@@ -32,8 +38,8 @@ namespace ToyDash
             if (!view || !player || MiniGame || PremiumActive) return true;
             return slot switch
             {
-                ClawSlot or WakeSlot or 19 => FieldBusy,
-                VacuumSlot => trailRoot || Drying || BubbleBatchBusy || PalmsBusy || DiscoPlaying ||
+                ClawSlot or WakeSlot or 19 or CreatorSlot => FieldBusy,
+                VacuumSlot => trailRoot || Drying || BubbleBatchBusy || palmStrikes.Count > 0 || DiscoPlaying ||
                     OwnerBusy || TrainsBusy,
                 HairDryerSlot => Drying,
                 BubbleSlot => BubbleBatchBusy || DiscoPlaying,
@@ -55,8 +61,8 @@ namespace ToyDash
             {
 
                 BananaSlot when MiniGame => "Waiting for the shepherdess to return",
-                BananaSlot when !player || !TryBananaLanding(out _) => "Waiting for a banana peel landing spot",
-                18 when DiscoPlaying || PalmsBusy || giantGifts.Count >= 4 => "Waiting for the owner to finish",
+                BananaSlot when !player || bananaRoots.Count + PeelsPerGift > PeelCapacity || !TryBananaLanding(out _) => "Waiting for a banana peel landing spot",
+                18 when DiscoPlaying || palmStrikes.Count > 0 || giantGifts.Count >= 4 => "Waiting for the owner to finish",
                 ParcelSlot when pendingParcelGroups >= ParcelCapacityInScene => "Waiting for a delivery spot",
                 9 when cloneGifts.Count >= 30 => "Clones queued",
                 13 when blasterGifts.Count > 0 => "Support queued",
@@ -106,6 +112,12 @@ namespace ToyDash
         private readonly ResourceRequest[] warmup = new ResourceRequest[Commands.Length];
         private readonly float[] reloadAt = new float[Commands.Length];
         private int retryCount;
+        private const int StageCapacity = 12;
+        private const float OrdinaryWindow = 8f, FairWait = 30f, ReservationTimeout = 45f;
+        private readonly float[] waitingSince = new float[Commands.Length];
+        private System.Collections.Generic.LinkedListNode<GiftShow> plannedShow;
+        private float ordinaryUntil, reservedAt, retryReservationAt;
+        private int timedOutSlot = -1;
         private bool leavingExclusive;
         private int reservedExclusive = -1;
         private int counterShow = -1;
@@ -135,7 +147,7 @@ namespace ToyDash
         private bool panelFootPending;
 #endif
 
-        private static bool Premium(int slot) => slot is ClawSlot or WakeSlot or 19;
+        private static bool Premium(int slot) => slot is ClawSlot or WakeSlot or 19 or CreatorSlot;
 
         private bool HudEffectsBusy(bool giftsOnly = false)
         {
@@ -147,47 +159,90 @@ namespace ToyDash
             return false;
         }
 
+        // Age price queues, not individual copies. After one grant, other overdue
+        // queues get a turn even when the same viewer has an enormous batch.
+        private static int FairLane(int slot) => slot switch
+        {
+            WakeSlot => 19, ClawSlot => 17, 16 or CreatorSlot => 15, _ => slot
+        };
+
+        private void MarkServed(int slot) => waitingSince[FairLane(slot)] = 0;
+
         private void ReserveExclusive()
         {
-            if (arena.MiniGame || arena.PremiumActive) return;
-            if (counterShow >= 0 && presentedSlot < 0)
+            float now = Time.time;
+            plannedShow = null;
+            int previous = reservedExclusive;
+            reservedExclusive = -1;
+            if (arena.MiniGame || arena.PremiumActive || presentedSlot >= 0) return;
+            if (leavingExclusive)
             {
-                // Only replace a reservation. Its ticket remains in the original queue.
-                reservedExclusive = Premium(counterShow) ? counterShow : -1;
+                if (counterShow < 0 && HudEffectsBusy(giftsOnly: true) && lastExclusive != VacuumSlot) return;
+                ordinaryUntil = now + OrdinaryWindow;
+                leavingExclusive = false;
+            }
+
+            // Only a staged ticket may close the field. An intake request may
+            // itself be waiting for the current head to free a staging slot.
+            if (counterShow >= 0)
+            {
+                if (!Staged(counterShow)) return;
+                var node = cinematicGifts.Group(counterShow).First;
+                while (node.Value.slot != counterShow) node = node.Next;
+                plannedShow = node;
+                if (Premium(counterShow)) reservedExclusive = counterShow;
+                reservedAt = now;
                 return;
             }
-            // The foot and the last disco landing still have to reach the meter.
-            if (leavingExclusive && Premium(lastExclusive) && HudEffectsBusy()) return;
-            leavingExclusive = false;
+
+            if (previous >= 0 && now - reservedAt >= ReservationTimeout)
+            {
+                // Release the reservation only. Never cancel a show, dequeue its
+                // ticket, or restart an effect that has already been handed off.
+                timedOutSlot = previous;
+                retryReservationAt = now + 1f;
+            }
+            int choice = -1;
+            float bestWait = -1;
+            void Consider(int slot, System.Collections.Generic.LinkedListNode<GiftShow> node)
+            {
+                int lane = FairLane(slot);
+                if (waitingSince[lane] == 0) waitingSince[lane] = Math.Max(.0001f, now);
+                // An active train already owns the track. Let compatible controls
+                // run alongside it until a vacuum handoff is actually possible.
+                if (slot == VacuumSlot && arena.TrainsBusy) return;
+                if (slot == timedOutSlot && now < retryReservationAt) return;
+                if (Premium(slot) || slot == VacuumSlot)
+                {
+                    if (now < ordinaryUntil) return;
+                }
+                else if (arena.ConflictsWithGift(slot) ||
+                    (node.Value.videosOnly == 0 && PushLaneFull(Array.IndexOf(pushSlots, slot)))) return;
+                float age = now - waitingSince[lane];
+                if (choice >= 0 && (age < FairWait || age <= bestWait)) return;
+                bestWait = age;
+                choice = slot;
+                plannedShow = node;
+            }
+
+            // Sorted from highest price to lowest. Only settlement can bypass
+            // the head of a price group, including the shared train/claw FIFO.
+            foreach (var group in cinematicGifts.Groups.Values)
+                Consider(group.First.Value.slot, group.First);
+            if (giftQueue.Pending[VacuumSlot] > 0) Consider(VacuumSlot, null);
 #if UNITY_EDITOR || TOYDASH_GIFT_TEST
-            // Prioritize an explicit preview while keeping field and HUD locks.
-            if (panelFootPending && presentedSlot < 0 && reservedExclusive < 0 &&
-                cinematicGifts.WaitingAtPrice(19) > 0 && cinematicGifts.Group(19).First.Value.slot == 19)
+            if (panelFootPending && choice == 19)
             {
                 panelFootPending = false;
-                reservedExclusive = 19;
                 nextIntroAt = 0;
-                return;
             }
 #endif
-            if (presentedSlot >= 0 || reservedExclusive >= 0) return;
-            bool vacuum = giftQueue.Pending[VacuumSlot] > 0;
-            // Flock intros share the claw's price. Only a real claw can take the reservation.
-            bool claw = Staged(ClawSlot);
-            bool owner = cinematicGifts.WaitingAtPrice(19) > 0;
-            // Rotate under sustained traffic. Both owner gifts share the same FIFO price group.
-            if (lastExclusive == VacuumSlot && claw) reservedExclusive = ClawSlot;
-            else if (owner && (lastExclusive == ClawSlot || lastExclusive == VacuumSlot || (!vacuum && !claw)))
-                reservedExclusive = cinematicGifts.Group(19).First.Value.slot;
-            else if (vacuum)
-            {
-                reservedExclusive = VacuumSlot;
-                retryAt[VacuumSlot] = 0;
-            }
-            else if (claw) reservedExclusive = ClawSlot;
+            if (!Premium(choice) && choice != VacuumSlot) return;
+            reservedExclusive = choice;
+            if (choice != previous) reservedAt = now;
         }
 
-        private int lastExclusive = ClawSlot;
+        private int lastExclusive = -1;
         private void ExclusiveStarted(int slot)
         {
             leavingExclusive = true;
@@ -218,10 +273,12 @@ namespace ToyDash
 
         private string BlockReason(int slot)
         {
-            if (ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts)
+            // Naming has no camera, control or score flight. Its own scene guard
+            // still applies during the creator sequence.
+            if (slot != 2 && ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts)
                 return "Waiting for the premium gift to finish";
             int lane = Array.IndexOf(pushSlots, slot);
-            if (PushLaneFull(lane)) return "Waiting for a push slot";
+            if (ChannelOf(slot) != Channel.Cinema && PushLaneFull(lane)) return "Waiting for a push slot";
             var request = warmup[slot];
             if (request != null)
             {
@@ -238,15 +295,20 @@ namespace ToyDash
                     return "Assets not ready. Retrying soon.";
                 }
             }
+            if (slot == VacuumSlot && reservedExclusive != slot) return "Waiting for the current event to end";
             if (ChannelOf(slot) == Channel.Control || slot == 18)
             {
                 if ((presentedSlot >= 0 && presentedSlot != 17) || (presentedSlot == 17 && slot == VacuumSlot) ||
                     (reservedExclusive >= 0 && reservedExclusive != slot))
                     return "Waiting for the current event to end";
             }
-            if (ChannelOf(slot) == Channel.Cinema && cinematicGifts.WaitingAtPrice(slot) >= 12 &&
-                (slot != counterShow || Staged(slot)))
-                return "Waiting for playback";
+            if (ChannelOf(slot) == Channel.Cinema)
+            {
+                int count = cinematicGifts.WaitingAtPrice(slot);
+                if (count >= StageCapacity && (count > StageCapacity || slot != counterShow || Staged(slot)))
+                    return "Waiting for playback";
+                return null; // Scene conflicts are checked at handoff, never while staging.
+            }
             if (ChannelOf(slot) == Channel.Random && waitingMachines.Count >= 16) return "Waiting for the music box";
             if (slot is 7 or 8 && FreeDiceRow(slot - 7) < 0) return "Waiting for dice";
             return arena.GiftBlock(slot);
@@ -270,7 +332,7 @@ namespace ToyDash
                 retryAt[slot] = Time.unscaledTime + .1f;
                 return false;
             }
-            if (slot == VacuumSlot) ExclusiveStarted(slot);
+            if (slot == VacuumSlot) { MarkServed(slot); ExclusiveStarted(slot); }
             channelUsed[(int)channel]++;
             return true;
         }
@@ -281,20 +343,16 @@ namespace ToyDash
             arena.SampleConcurrency();
 #endif
             counterShow = FindCounterShow();
-            ReserveExclusive();
-            // Reserve the arrival frame too, before the cinema lane has staged its first ticket.
-            bool incoming = reservedExclusive < 0 && presentedSlot < 0 && !arena.MiniGame &&
-                (giftQueue.Pending[ClawSlot] > 0 ||
-                giftQueue.Pending[WakeSlot] > 0 || (giftQueue.Pending[19] > 0 && warmup[19] != null && warmup[19].isDone && warmup[19].asset));
-            arena.HoldFieldStarts = counterShow >= 0 || incoming || arena.PremiumActive || Premium(reservedExclusive) ||
-                Premium(presentedSlot) || (leavingExclusive && Premium(lastExclusive));
             Array.Clear(channelUsed, 0, channelUsed.Length);
-            giftQueue.DispatchViewer(128, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch,
-                bananaBudget: 1, canDispatch: CanDispatchGift,
-                priorityShow: counterShow >= 0 && !Staged(counterShow) ? counterShow : -1);
-#if UNITY_EDITOR || TOYDASH_GIFT_TEST
-            if (panelFootPending) ReserveExclusive();
-#endif
+            int staged = giftQueue.HasCinema ? giftQueue.DispatchViewer(8, Schedule,
+                canDispatch: CanDispatchGift, priorityShow: counterShow >= 0 && !Staged(counterShow) ? counterShow : -1,
+                pass: Pass.Cinema, onIntro: StageIntro) : 0;
+            ReserveExclusive();
+            arena.HoldFieldStarts = arena.PremiumActive || Premium(reservedExclusive) ||
+                Premium(presentedSlot) || (leavingExclusive && Premium(lastExclusive)) ||
+                (counterShow >= 0 && plannedShow != null);
+            giftQueue.DispatchViewer(128 - staged, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch,
+                bananaBudget: 1, canDispatch: CanDispatchGift, pass: Pass.Ordinary);
         }
 
 #if UNITY_EDITOR
@@ -309,7 +367,10 @@ namespace ToyDash
             leavingExclusive = false;
             arena.HoldFieldStarts = false;
             selectedShow = null;
-            lastExclusive = ClawSlot;
+            lastExclusive = timedOutSlot = -1;
+            plannedShow = null;
+            ordinaryUntil = reservedAt = retryReservationAt = 0;
+            Array.Clear(waitingSince, 0, waitingSince.Length);
             reservedExclusive = -1;
             presentedGift = default;
             presentedSlot = -1;

@@ -199,7 +199,6 @@ namespace ToyDash
         private MeshRenderer bubbleWave;
         private MaterialPropertyBlock waveProperties;
         private float waveStart, waveRadius, waveInner;
-        private readonly System.Collections.Generic.HashSet<Sheep> bubbleContacts = new();
         public float ProtectionSeconds { get; private set; }
         public float BubbleFlightSeconds { get; private set; }
         internal bool ManualBubbleFlight => player && player.ManualBubbleFlight;
@@ -479,7 +478,6 @@ namespace ToyDash
             if (waterLight) waterLight.SetActive(false);
             if (bubbleWave) bubbleWave.enabled = false;
             if (reefSchool) reefSchool.SetActive(false);
-            bubbleContacts.Clear();
             if (protectionShell) protectionShell.gameObject.SetActive(false);
             LandBubbleFlock();
             ProtectionSeconds = BubbleFlightSeconds = flockFlight = 0;
@@ -585,29 +583,16 @@ namespace ToyDash
             }
             float diameter = Diameter(BubbleCombo);
             bool protectedByStation = OnStationTop(player.FootPosition);
-            foreach (var sheep in flock)
+            for (int i = flock.Count - 1; !protectedByStation && i >= 0; i--)
             {
-                if (protectedByStation || !CanBubbleHit(sheep))
-                {
-                    bubbleContacts.Remove(sheep);
-                    continue;
-                }
-                Vector3 start = sheep.Agent.transform.position;
-                Vector3 center = start + Vector3.up * .45f;
-                if (Vector3.Distance(capsule.center, center) > diameter * .5f + .3f * sheep.Size)
-                {
-                    bubbleContacts.Remove(sheep);
-                    continue;
-                }
-                if (bubbleContacts.Contains(sheep) || sheep.BubbleBouncing || (bubbleWave && bubbleWave.enabled)) continue;
-                Vector3 direction = BubbleOutward(start, capsule.center);
-                if (!player.TryReceiveSheepImpact(-direction * 7f + Vector3.up * 5f, .2f, .12f, .45f)) continue;
-                bubbleContacts.Add(sheep);
-                BounceSheep(sheep, start, direction);
-                StartBubbleWave(capsule.center, diameter * .5f);
+                var sheep = flock[i];
+                if (!CanBubbleHit(sheep)) continue;
+                Vector3 center = sheep.Agent.transform.position + Vector3.up * .45f;
+                if (Vector3.Distance(capsule.center, center) > diameter * .5f + .3f * sheep.Size) continue;
+                if (!CatchBubbleSheep(sheep)) continue;
                 Vector3 contact = (center - capsule.center).normalized;
                 BurstFilm(center, contact);
-                break;
+                if (!bubbleWave || !bubbleWave.enabled) StartBubbleWave(capsule.center, diameter * .5f);
             }
             protectionShell.position = capsule.center;
             float age = Time.time - bubbleBirth;
@@ -648,7 +633,6 @@ namespace ToyDash
                 EmitPearl(origin + radial * radius, radial * ((WaveRadius - radius) / WaveDuration)
                     + Vector3.up * (i % 5 * .65f), .12f + .055f * (i % 4), WaveDuration);
             }
-            AdvanceBubbleWave();
         }
 
         private void AdvanceBubbleWave()
@@ -659,14 +643,15 @@ namespace ToyDash
             waveRadius = Mathf.Lerp(waveInner, WaveRadius, progress);
             var origin = bubbleWave.transform.position;
             // Sweep the distance travelled this frame, including the last frame at 10 m.
-            foreach (var sheep in flock)
+            for (int i = flock.Count - 1; i >= 0; i--)
             {
-                if (sheep.BubbleBouncing || !CanBubbleHit(sheep)) continue;
+                var sheep = flock[i];
+                if (!CanBubbleHit(sheep)) continue;
                 var pos = sheep.Agent.transform.position;
                 float distance = (pos + Vector3.up * .45f - origin).sqrMagnitude;
                 if (distance < previous * previous || distance > waveRadius * waveRadius) continue;
                 var outward = BubbleOutward(pos, origin);
-                BounceSheep(sheep, pos, outward);
+                if (!CatchBubbleSheep(sheep)) continue;
                 EmitPearl(pos + Vector3.up * .45f, outward * 3f + Vector3.up * 5f, .27f, .38f);
             }
             bubbleWave.transform.localScale = Vector3.one * (2f * (waveRadius + .5f));
@@ -678,7 +663,17 @@ namespace ToyDash
         // Hostile sheep retain Follows until purification.
         private bool CanBubbleHit(Sheep sheep) =>
             !(sheep.Follows && Round.Side == Polarity.Catch) && sheep.Agent && sheep.Agent.isOnNavMesh
+            && !sheep.BubbleBouncing && !sheep.HammerReserved && !sheep.StarReserved
             && !sheep.MagnetPull && sheep.Trap == null;
+
+        private bool CatchBubbleSheep(Sheep sheep)
+        {
+            if (!Round.TryScoreGiftDefeat(1)) return false;
+            driftingFlock.Remove(sheep);
+            SpawnCatchPop(sheep, amountOnly: true);
+            RemoveGiftSheep(sheep);
+            return true;
+        }
 
         private void BounceSheep(Sheep sheep, Vector3 start, Vector3 direction, float height = 2.5f)
         {

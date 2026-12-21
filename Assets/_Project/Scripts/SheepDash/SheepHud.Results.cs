@@ -9,7 +9,15 @@ namespace ToyDash
         private sealed class ResultBoard
         {
             public GameObject Root;
-            public Text Title, Score;
+            public Text Title, Score, Unlock, Outfit;
+
+            public void ShowUnlock(int index)
+            {
+                Unlock.gameObject.SetActive(index > 0);
+                Outfit.gameObject.SetActive(index > 0);
+                if (index > 0)
+                    Outfit.text = GameLanguage.T(index == 1 ? "Scarlet Dress, Silver Tail" : "Wolf Queen of Night");
+            }
         }
         private readonly ResultBoard compactResults = new(), rankedResults = new();
         private Text mvpName;
@@ -51,6 +59,7 @@ namespace ToyDash
             board.Title.text = GameLanguage.T(won ? "VICTORY!" : lost ? "ALL SHEEP LOST!" : "ROUND ENDED");
             board.Score.color = lost ? new Color32(254, 156, 126, 255) : new Color32(255, 245, 216, 255);
             board.Score.text = round.FlockText;
+            board.ShowUnlock(won ? arena.UnlockedOutfit : 0);
 
             if (!ranked) return;
             mvpName.text = leaders[0].Name;
@@ -171,6 +180,10 @@ namespace ToyDash
             }
             summary.Title=title;
             summary.Score=amount;
+            int rewardY=ranked ? -182 : -12;
+            summary.Unlock=Label("Unlock","New outfit unlocked!",0,rewardY+19,580,26,amber);
+            summary.Outfit=Label("Outfit",null,0,rewardY-18,580,32,cream);
+            summary.ShowUnlock(0);
             if(ranked)
             {
                 Label("Supporters","Top supporters",0,148,590,32,amber);

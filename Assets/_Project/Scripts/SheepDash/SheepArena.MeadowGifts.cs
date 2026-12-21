@@ -11,8 +11,9 @@ namespace ToyDash
             public Transform root;
             public Animator animator;
             public float start, nextSpark;
-            public bool incoming, departed;
-            public int row, sheep;
+            public bool incoming, reserved;
+            public int row, track;
+            public float travel, scale;
         }
 
         readonly List<DiceRunner> diceRuns = new();
@@ -26,20 +27,28 @@ namespace ToyDash
         internal bool DiceRunBusy(int side, int track)
         {
             foreach (var run in diceRuns)
-                if (run.incoming == (side==0) && run.row/2 == track) return true;
+                if (run.incoming == (side==0) && run.track == track) return true;
             return false;
         }
 
         internal int QueueDiceRun(int delta,int track=0)
         {
             bool incoming = delta > 0;
-            int count = incoming ? delta : Mathf.Clamp(Round.SheepCount - reservedDepartures, 0, -delta);
-            if (!incoming) reservedDepartures += count;
-            // Bound animation time while preserving the exact total.
-            int runners=Mathf.Min(count,14);
-            for (int i=0; i<runners; i++)
-                diceRuns.Add(new DiceRunner { sheep=count/runners+(i<count%runners ? 1 : 0), start=actionTime+i*DiceStride, row=i%2+track*2, incoming=incoming });
-            return incoming ? count : -count;
+            // Play the full roll. Only sheep available at resolution can be charged.
+            int count = incoming ? Round.PreviewSheepDelta(delta) : -delta;
+            int loss = incoming ? 0 : Mathf.Clamp(Round.SheepCount - reservedDepartures, 0, count);
+            reservedDepartures += loss;
+            // Each trip moves one sheep. Spread large gifts over parallel lanes.
+            int lanes=Mathf.Clamp((count+6)/7,2,6);
+            float stride=lanes==2 ? DiceStride : .075f/lanes;
+            for (int i=0; i<count; i++)
+                diceRuns.Add(new DiceRunner {
+                    start=actionTime+i*stride,
+                    reserved=i<loss,
+                    row=i%lanes+(track-1)*lanes, track=track, incoming=incoming,
+                    travel=lanes==2 ? DiceTravel : .55f, scale=2.6f/(lanes+.6f)
+                });
+            return incoming ? count : -loss;
         }
 
         void EquipDiceRunner(DiceRunner run)
@@ -80,7 +89,7 @@ namespace ToyDash
             if (run.animator)
             {
                 run.animator.speed=1.5f;
-                run.animator.Play(RunState,0,(run.row%2)*.5f);
+                run.animator.Play(RunState,0,(run.row&1)*.5f);
             }
         }
 
@@ -104,7 +113,8 @@ namespace ToyDash
             float depth=Mathf.Max(view.nearClipPlane+.4f,target.z*.65f);
             float height=Vector3.Distance(view.ViewportToWorldPoint(new(.5f,0,depth)),view.ViewportToWorldPoint(new(.5f,1,depth)));
             float width=height*view.aspect;
-            float size=Mathf.Min(.105f*height,.15f*width);
+            bool arrived=false, left=false;
+            float baseSize=Mathf.Min(.105f*height,.15f*width);
             float edge=radius>0 ? Mathf.Min(.19f,Mathf.Abs(view.WorldToViewportPoint(center+cam.right*radius).x-target.x)*.78f) : 0;
             for(int i=diceRuns.Count-1;i>=0;i--)
             {
@@ -112,21 +122,23 @@ namespace ToyDash
                 float age=actionTime-run.start;
                 if(age<0) continue;
                 bool add=run.incoming;
-                float t=Mathf.Clamp01(age/DiceTravel);
-                if(!add && !run.departed)
+                float size=baseSize*run.scale;
+                float t=Mathf.Clamp01(age/run.travel);
+                if(run.reserved)
                 {
-                    run.departed=true;
-                    reservedDepartures-=run.sheep;
-                    if(Round.SheepCount==0) { diceRuns.RemoveAt(i); continue; }
-                    Round.ApplyGiftSheep(-run.sheep);
-                    suppressWolfBurst=true;
-                    SlamFlock(1,center+cam.right*radius*.82f);
+                    run.reserved=false;
+                    reservedDepartures--;
+                    if(Round.TryScoreGiftDefeat(-1))
+                    {
+                        suppressWolfBurst=true;
+                        left=true;
+                    }
                 }
                 if(!run.root) EquipDiceRunner(run);
                 float away=add ? 1-t : t;
                 float x=Mathf.Lerp(target.x+(add ? -edge : edge),add ? -.15f : 1.15f,away);
                 float hop=Mathf.Abs(Mathf.Sin(t*Mathf.PI*4));
-                float y=target.y+size/height*((run.row-1.5f)*.82f*Mathf.Sin(t*Mathf.PI)+.24f*hop);
+                float y=target.y+size/height*((run.row+.5f)*.95f*Mathf.SmoothStep(0,1,away/.25f)+.24f*hop);
                 var pos=view.ViewportToWorldPoint(new(x,y,depth));
                 run.root.SetPositionAndRotation(pos,cam.rotation*Quaternion.Euler(7*Mathf.Sin(t*25),107,0));
                 run.root.localScale=Vector3.one*(size*Mathf.SmoothStep(0,1,away/.13f));
@@ -143,13 +155,15 @@ namespace ToyDash
                 if(t<1) continue;
                 if(add)
                 {
-                    Round.ApplyGiftSheep(run.sheep);
-                    SlamFlock(-1,center-cam.right*radius*.82f);
+                    Round.ApplyGiftSheep(1);
+                    arrived=true;
                 }
                 run.root.gameObject.SetActive(false);
                 idleDiceSheep.Push(run);
                 diceRuns.RemoveAt(i);
             }
+            if(left) SlamFlock(1,center+cam.right*radius*.82f);
+            if(arrived) SlamFlock(-1,center-cam.right*radius*.82f);
         }
 
 #if UNITY_EDITOR
@@ -166,13 +180,15 @@ namespace ToyDash
             var ink=new Material(Resources.Load<Shader>("ToyDash/GiftStar/StarSilk"));
             ink.SetFloat("_Shape",3);
             feedbackBurst.GetComponent<ParticleSystemRenderer>().sharedMaterial=ink;
-            int before=Round.SheepCount;
-            foreach(int delta in new[]{6,-6})
+            foreach(int delta in new[]{6,-6,45,-45,750,-750})
             {
                 float start=actionTime;
+                int initial=Round.SheepCount;
+                int expected=Mathf.Abs(delta);
                 QueueDiceRun(delta);
+                var seen=new HashSet<DiceRunner>();
                 bool compressed=false, rebound=false;
-                for(int tick=0;tick<=125;tick++)
+                for(int tick=0;tick<=125+expected;tick++)
                 {
                     actionTime=start+tick/60f;
                     TickDiceRuns();
@@ -182,17 +198,54 @@ namespace ToyDash
                     ApplyCourierSlam();
                     compressed |= palmSquash.localScale.y<.8f;
                     rebound |= palmSquash.localScale.y>1.05f;
-                    foreach(var run in diceRuns) if(run.animator) run.animator.Update(1f/60);
+                    foreach(var run in diceRuns)
+                    {
+                        if(run.root && run.root.gameObject.activeSelf) seen.Add(run);
+                        if(run.animator) run.animator.Update(1f/60);
+                    }
+                    if(Round.SheepCount!=initial+(delta>0 ? expected-diceRuns.Count : -seen.Count))
+                        throw new System.Exception("Dice settlement out of sync "+delta+" tick "+tick);
+                    if(diceRuns.Count==0 && rebound && tick>52) break;
                     if(tick!=37 && tick!=52) continue;
                     view.Render();
                     RenderTexture.active=rt;
                     frame.ReadPixels(new Rect(0,0,frame.width,frame.height),0,0);
                     frame.Apply();
-                    System.IO.File.WriteAllBytes(folder+(delta>0?"DiceIn":"DiceOut")+tick+".png",frame.EncodeToPNG());
+                    System.IO.File.WriteAllBytes(folder+(delta>0?"DiceIn":"DiceOut")+(expected==6?"":expected+"-")+tick+".png",frame.EncodeToPNG());
                 }
-                if(!compressed || !rebound || diceRuns.Count!=0 || Round.SheepCount!=before+(delta>0 ? 6 : 0))
+                if(!compressed || !rebound || diceRuns.Count!=0 || seen.Count!=expected || reservedDepartures!=0 || Round.SheepCount!=initial+delta)
                     throw new System.Exception("Dice runner count, cleanup or rebound failed "+delta);
             }
+            Round.ApplyGiftSheep(3-Round.SheepCount);
+            if(QueueDiceRun(-6)!=-3 || QueueDiceRun(-6,1)!=0 || diceRuns.Count!=12)
+                throw new System.Exception("Dice loss exceeded available sheep");
+            TickDiceRuns();
+            Round.ApplyGiftSheep(-2);
+            radius=0;
+            ball.gameObject.SetActive(false);
+            playerCapsule=gameObject.AddComponent<CharacterController>();
+            playerCapsule.center=ball.position-transform.position;
+            if(QueueDiceRun(-6,2)!=0) throw new System.Exception("Empty roll charged sheep");
+            var outgoing=new HashSet<DiceRunner>();
+            for(int tick=1;tick<=95;tick++)
+            {
+                actionTime+=1f/60;
+                TickDiceRuns();
+                foreach(var run in diceRuns)
+                    if(run.root && run.root.gameObject.activeSelf) outgoing.Add(run);
+                if(tick==37)
+                {
+                    view.Render();
+                    RenderTexture.active=rt;
+                    frame.ReadPixels(new Rect(0,0,frame.width,frame.height),0,0);
+                    frame.Apply();
+                    System.IO.File.WriteAllBytes(folder+"DiceOutEmpty.png",frame.EncodeToPNG());
+                    Round.ApplyGiftSheep(2);
+                }
+                if(tick==85 && !DiceRunBusy(1,2)) throw new System.Exception("Empty roll ended early");
+            }
+            if(outgoing.Count!=18 || Round.SheepCount!=2 || reservedDepartures!=0 || diceRuns.Count!=0)
+                throw new System.Exception("Dice loss failed to drain");
             DestroyImmediate(ink);
             ClearDiceRuns();
         }

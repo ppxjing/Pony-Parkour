@@ -14,6 +14,8 @@ namespace ToyDash
                 !string.Equals(command, "AudienceLike", System.StringComparison.OrdinalIgnoreCase))
             {
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
+                // Instant effects can finish before the next LateUpdate.
+                if (arena) arena.Round?.InterruptSettlement();
                 int slot = giftQueue.LastAcceptedSlot;
                 QueueFlockComboVideos(slot, count, name);
                 if (paid) LiveMetrics.Current?.Enqueue(slot, count, Time.realtimeSinceStartupAsDouble);
@@ -113,11 +115,11 @@ namespace ToyDash
         // Only active test gifts are shown. Keep legacy slots in live accounting.
         private static readonly (int Slot, string Name)[] panelOrder = {
             (20, "Blue Lightning"), (1, "Yellow Lightning"), (26, "Red Lightning"),
-            (7, null), (8, null),
-            (2, "Energy Capsule"), (3, "Energy Drop"), (9, "Power Chip"), (21, "Wooden Box"),
-            (27, null), (28, null), (13, "Bell"), (22, "Scroll"), (ToyGiftQueue.GainSpin, "Health Potion"),
-            (ToyGiftQueue.LossSpin, "Pull Rod"), (24, "Magic Potion"),
-            (17, "Mystery Box"), (29, null), (19, "Rotary Backpack"), (25, "Summoning Horn")
+            (3, "Banana Peel"), (2, "Magic Feather"), (7, "Traffic Cone"), (8, "Mushroom"),
+            (9, "Energy Capsule"), (21, "Energy Drop"), (27, "Power Chip"), (28, "Wooden Box"),
+            (22, "Scroll"), (13, "Bell"), (ToyGiftQueue.GainSpin, "Health Potion"),
+            (ToyGiftQueue.LossSpin, "Pull Rod"), (17, "Mystery Box"), (24, "Iron Anchor"),
+            (29, "Magic Potion"), (25, "Summoning Horn"), (19, "Rotary Backpack")
         };
 
         public static bool GiftHidden(int slot) => !System.Array.Exists(panelOrder, item => item.Slot == slot);
@@ -170,7 +172,7 @@ namespace ToyDash
             var rounded = GameLanguage.ButtonShape();
             var font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial" }, 30);
 
-            Text Caption(Transform parent, string value, float x, float y, int width, int size, Color color, bool left = false)
+            Text Caption(Transform parent, string value, float x, float y, int width, int size, Color color, bool left = false, bool catalog = false)
             {
                 var text = new GameObject("Caption", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
                 text.transform.SetParent(parent, false);
@@ -184,7 +186,7 @@ namespace ToyDash
                 text.alignment = left ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
                 text.color = color;
                 text.raycastTarget = false;
-                text.text = GameLanguage.T(value);
+                text.text = catalog ? value : GameLanguage.T(value);
                 return text;
             }
 
@@ -239,7 +241,7 @@ namespace ToyDash
                 tile.image.color = ready ? Color.white : Color.gray;
                 tile.interactable = ready;
                 Caption(tile.transform, title, 0, 22, 238, 27, GiftInk);
-                Caption(tile.transform, name, -37, -19, 206, 19, GiftInk);
+                Caption(tile.transform, name, -37, -19, 206, 19, GiftInk, catalog: true);
                 Caption(tile.transform, price.ToString(), 105, -19, 68, 23, GiftMint);
                 if (!ready) continue;
                 tile.onClick.AddListener(() => { selectedGift = index; PreparePanelFoot(); RefreshGiftLabels(); });
@@ -274,27 +276,33 @@ namespace ToyDash
             
             giftTotal = Caption(board, "", 314, -366, 123, 32, GiftInk, true);
             ActionButton("Send gift", 1387, 837, 342).onClick.AddListener(
-                () => PreviewPanelGift(selectedGift, giftMultipliers[selectedMultiplier]));
+                () => PreviewPanelGift(selectedGift, PanelMultiplier(selectedMultiplier)));
             giftPanel.SetActive(false);
         }
+
+        private int PanelMultiplier(int index) =>
+            panelGifts[selectedGift].Slot == ToyGiftQueue.BubbleSlot && index == 2
+                ? SheepArena.MaxBubbleCombo : giftMultipliers[index];
 
         private void RefreshGiftLabels()
         {
             var gift = panelGifts[selectedGift];
             bool bubble = gift.Slot == ToyGiftQueue.BubbleSlot;
-            while (bubble && giftMultipliers[selectedMultiplier] > SheepArena.MaxBubbleCombo)
+            while (bubble && PanelMultiplier(selectedMultiplier) > SheepArena.MaxBubbleCombo)
                 selectedMultiplier--;
             for (int i = 0; i < giftFrames.Length; i++)
                 if (giftFrames[i]) giftFrames[i].enabled = i == selectedGift;
             for (int i = 0; i < multiplierButtons.Length; i++)
             {
                 var b = multiplierButtons[i];
-                b.gameObject.SetActive(!bubble || giftMultipliers[i] <= SheepArena.MaxBubbleCombo);
+                b.gameObject.SetActive(!bubble || PanelMultiplier(i) <= SheepArena.MaxBubbleCombo);
                 bool active = i == selectedMultiplier;
                 b.image.color = active ? GiftMint : new Color32(240, 216, 180, 255);
-                b.GetComponentInChildren<Text>(true).color = active ? Color.white : b.interactable ? GiftInk : Color.grey;
+                var label = b.GetComponentInChildren<Text>(true);
+                label.text = "×" + PanelMultiplier(i);
+                label.color = active ? Color.white : b.interactable ? GiftInk : Color.grey;
             }
-            int count = giftMultipliers[selectedMultiplier];
+            int count = PanelMultiplier(selectedMultiplier);
             giftSummary.text = $"{GameLanguage.T(GiftTitle(gift.Slot))} ×{count}";
             giftTotal.text = gift.Price > 0 ? (gift.Price * count).ToString() : "—";
         }

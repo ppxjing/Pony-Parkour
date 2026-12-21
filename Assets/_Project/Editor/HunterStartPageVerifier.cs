@@ -29,7 +29,8 @@ public static class HunterStartPageVerifier
         var roots = scene.GetRootGameObjects();
         var all = roots.SelectMany(r => r.GetComponentsInChildren<Transform>(true)).ToArray();
         var forest = all.Single(t => t.name == "Forest" && t.gameObject.activeInHierarchy);
-        Require(forest.GetComponent<RawImage>().texture == Resources.Load<Texture2D>("ForestTitle"), "editor forest background");
+        var title = Resources.Load<Texture2D>("ForestTitle");
+        Require(title && forest.GetComponent<RawImage>().texture == title, "editor forest background");
         Require(forest.GetComponentsInChildren<Button>().Length == 3, "editor menu options");
         Require(!roots.Any(r => r.name == "Bed_Grp" && r.activeSelf), "no bedroom props");
         Require(roots.SelectMany(r => r.GetComponentsInChildren<Camera>(true)).Count() == 1, "one menu camera");
@@ -43,6 +44,22 @@ public static class HunterStartPageVerifier
         File.WriteAllText("Logs/HunterMenu/verification.txt", "PASS: forest title, editable canvas prefab, one camera.\n");
         SessionState.SetInt(Key, 1);
         EditorApplication.EnterPlaymode();
+    }
+
+    private static AudioSource VerifyMusic()
+    {
+        var scene = SceneManager.GetActiveScene();
+        string rootName = scene.name == "ToyDash_Playtest" ? "Level Background Music" : "06_Menu Music - same as gameplay";
+        var root = scene.GetRootGameObjects().SingleOrDefault(r => r.name == rootName);
+        var music = root ? root.GetComponent<AudioSource>() : null;
+        Require(music && music.isActiveAndEnabled && music.clip && music.clip.samples > 0,
+            scene.name + " background music clip missing");
+        Require(music.loop && music.playOnAwake && !music.mute, scene.name + " background music settings");
+        // Batch mode may have no audio output, but the serialized clip must still resolve.
+        if (!Application.isBatchMode) Require(music.isPlaying, scene.name + " background music playback");
+        File.AppendAllText("Logs/HunterMenu/verification.txt",
+            $"PASS: {scene.name} music {music.clip.name}, loop, play on awake, playing={music.isPlaying}, sample={music.timeSamples}\n");
+        return music;
     }
 
     private static void Tick()
@@ -63,11 +80,10 @@ public static class HunterStartPageVerifier
                 var controller = UnityEngine.Object.FindFirstObjectByType<HunterStartPageController>();
                 Require(controller && EventSystem.current, "runtime controller and UI event system");
                 Require(UnityEngine.Object.FindFirstObjectByType<GamePauseMenu>() == null, "no legacy top-right Settings button on the menu");
+                VerifyMusic();
                 var menuAudio = controller.GetComponent<HunterMenuAudio>();
                 if (menuAudio && !Application.isBatchMode)
                 {
-                    var music = SceneManager.GetActiveScene().GetRootGameObjects().First(r => r.name == "06_Menu Music - same as gameplay").GetComponent<AudioSource>();
-                    Require(music.clip && music.loop && music.isPlaying, "menu background music playing and looping");
                     menuAudio.PlayBubbleClick();
                     Require(controller.GetComponent<AudioSource>().isPlaying, "bubble click source playback");
                     File.AppendAllText("Logs/HunterMenu/verification.txt", "PASS: background music playing/looping and bubble click AudioSource playback.\n");
@@ -98,12 +114,12 @@ public static class HunterStartPageVerifier
                 Require(panel.gameObject.activeInHierarchy && EventSystem.current,"active settings page");
                 var sliders = panel.GetComponentsInChildren<Slider>();
                 var goal=sliders.Single(s=>s.name=="Goal");
-                Require(goal.value==ToyDash.SheepRound.MaxSheep && goal.minValue==3000 && goal.maxValue==20000,"forest goal");
+                Require(goal.value==ToyDash.SheepRound.MaxSheep && goal.minValue==3000 && goal.maxValue==ToyDash.SheepRound.FullBallCount,"forest goal");
                 Require(panel.GetComponentsInChildren<RawImage>().Any(g=>g.name=="Shepherdess" && g.texture),"costume preview");
+                var music = VerifyMusic();
                 var authoredMusic = sliders.FirstOrDefault(s => s.name == "Music Slider");
                 if (!Application.isBatchMode && authoredMusic)
                 {
-                    var music = SceneManager.GetActiveScene().GetRootGameObjects().First(r => r.name == "06_Menu Music - same as gameplay").GetComponent<AudioSource>();
                     float previous = music.volume; authoredMusic.value = .63f;
                     Require(Mathf.Abs(music.volume - .63f) < .01f, "Music slider drives background AudioSource"); authoredMusic.value = previous;
                     var effects = sliders.First(s => s.name == "Effects Slider"); var source = controller.GetComponent<AudioSource>(); previous = source.volume; effects.value = .57f;
@@ -128,8 +144,21 @@ public static class HunterStartPageVerifier
                     panel.GetComponentsInChildren<Button>().Single(t=>t.name=="Back").onClick.Invoke();
                     return;
                 }
-                panel.GetComponentsInChildren<Button>().Single(t=>t.name=="Next outfit").onClick.Invoke();
-                Require(panel.GetComponentsInChildren<RawImage>().Any(g=>g.name=="Shepherdess" && g.texture.name=="ForestLocked"),"locked preview");
+                var portrait=panel.GetComponentsInChildren<RawImage>().Single(g=>g.name=="Shepherdess");
+                var outfits=new[]{"ForestOutfit0","ForestLocked","ForestLockedWolf"};
+                int first=Array.IndexOf(outfits,portrait.texture.name);
+                Require(first>=0,"saved outfit preview");
+                var nextOutfit=panel.GetComponentsInChildren<Button>().Single(t=>t.name=="Next outfit");
+                // Return to the saved outfit before starting so verification never changes it.
+                for(int i=1;i<=outfits.Length;i++)
+                {
+                    nextOutfit.onClick.Invoke();
+                    int index=(first+i)%outfits.Length;
+                    Require(portrait.texture.name==outfits[index],"outfit preview order");
+                    if(index!=0) Require(portrait.material.GetFloat("_Required")==index &&
+                        portrait.material.GetFloat("_Earned")==Mathf.Clamp(PlayerPrefs.GetInt("forest-outfit-wins"),0,2),
+                        "outfit unlock progress");
+                }
                 SessionState.SetInt(Key,2);
                 next=EditorApplication.timeSinceStartup+3;
                 panel.GetComponentsInChildren<Button>().Single(t=>t.name=="Start game").onClick.Invoke();
@@ -143,9 +172,10 @@ public static class HunterStartPageVerifier
                 var hud=UnityEngine.Object.FindFirstObjectByType<ToyDash.HunterHudView>();
                 if(!hud && EditorApplication.timeSinceStartup<next+30) return;
                 Require(hud && hud.clock.anchoredPosition.x>0 && hud.clock.anchoredPosition.y<0,"upper left dial");
+                if (stage == 2) VerifyMusic();
                 if(Application.isBatchMode && stage==2)
                 {
-                    ToyDash.SheepRound.SetGoal(20000);
+                    ToyDash.SheepRound.SetGoal(ToyDash.SheepRound.FullBallCount);
                     hud.ConfigureFlockGoal();
                     arena.Round.LabSetSheep(5000);
                     SessionState.SetInt(Key,3);

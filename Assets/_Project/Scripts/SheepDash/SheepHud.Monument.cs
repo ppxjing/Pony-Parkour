@@ -8,6 +8,16 @@ namespace ToyDash
     {
         internal Transform Fountain => forestPond;
         internal Camera MonumentView => view;
+        internal bool MonumentHiddenByShow { get; set; }
+
+        internal void RefreshMonumentVisibility()
+        {
+            if (!fountainMonument) return;
+            // PremiumActive covers the creator, claw, giant stomp and wake-up show.
+            bool visible = !(MonumentHiddenByShow || PremiumActive || TrainsBusy || VacuumActive ||
+                parcels.Count > 0 || shieldSeconds > 0);
+            if (fountainMonument.activeSelf != visible) fountainMonument.SetActive(visible);
+        }
     }
 
     public sealed partial class SheepHud
@@ -15,8 +25,6 @@ namespace ToyDash
         RamMonument monument;
         RankRow patron;
         GameObject plaque;
-        Canvas plaqueCanvas;
-        readonly Vector3[] plaqueCorners=new Vector3[4];
         Text giftInvitation;
         Font invitationLocaleFont;
         RawImage invitationCrown;
@@ -29,8 +37,7 @@ namespace ToyDash
             monument.Build();
             arena.RegisterMonument(monument.gameObject);
             plaque=new GameObject("Gift leader",typeof(RectTransform),typeof(Canvas));
-            plaqueCanvas=plaque.GetComponent<Canvas>();
-            plaqueCanvas.renderMode=RenderMode.WorldSpace;
+            plaque.GetComponent<Canvas>().renderMode=RenderMode.WorldSpace;
             var root=(RectTransform)plaque.transform;
             root.SetParent(monument.transform,false);
             // The engraved field is 2.17 m forward of the plinth origin.
@@ -77,34 +84,30 @@ namespace ToyDash
             plaque.SetActive(false);
         }
 
-        bool PlaqueUnderCountdown(Camera cam)
+        bool ShowHidesMonument()
         {
-            if(!phaseReminder || !phaseReminder.isActiveAndEnabled) return false;
-            var switchBanner=phaseReminder.rectTransform;
-            var canvas=phaseReminder.canvas;
-            if(!canvas) return false;
-            var root=canvas.rootCanvas;
-            Camera ui=root.renderMode==RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
-            ((RectTransform)plaque.transform).GetWorldCorners(plaqueCorners);
-            Vector2 min=Vector2.positiveInfinity, max=Vector2.negativeInfinity;
-            foreach(var corner in plaqueCorners)
+            if (activePushes[4].Count > 0 || activePushes[5].Count > 0) return true;
+            int slot = presentedSlot;
+            if (currentVideo != null && !playingEnding && selectedShow != null)
             {
-                var point=cam.WorldToScreenPoint(corner);
-                if(point.z<=0 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    switchBanner,point,ui,out var local)) return false;
-                min=Vector2.Min(min,local);
-                max=Vector2.Max(max,local);
+                var show = selectedShow.Value;
+                // A low-price combo can borrow the large flock intro.
+                slot = show.videosOnly > 0 ? show.sourceSlot : show.slot;
             }
-            return switchBanner.rect.Overlaps(Rect.MinMaxRect(min.x,min.y,max.x,max.y));
+            if (slot < 0) return false;
+            foreach (var gift in panelGifts)
+                if (gift.Slot == slot) return gift.Price >= 500;
+            return false;
         }
 
         void UpdateMonument(Camera cam)
         {
             if(!arena.ForestActive || !cam || !GameLanguage.Font) return;
+            arena.MonumentHiddenByShow = ShowHidesMonument();
             if(!monument) BuildMonument();
+            else arena.RefreshMonumentVisibility();
+            if(!monument.gameObject.activeSelf) return;
             monument.Orient(cam);
-            // Only suppress the world-space lettering while it overlaps the translucent HUD.
-            plaqueCanvas.enabled=!PlaqueUnderCountdown(cam);
             var viewer=arena.Gifts.Leader(2,0,out string id);
             if(plaque.activeSelf && patron.Id==id && patron.Amount==(viewer?.Total??0)
                 && invitationLocaleFont==GameLanguage.Font) return;

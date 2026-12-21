@@ -7,8 +7,8 @@ namespace ToyDash
     {
         // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
-            "Hammer", "Sheep Courier", "Name a Big Wolf", "Bounce Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Shadow Clones", "Tornado",
-            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Toy Train", "Owner Hand", "Giant's Foot", "Banana Peel", "Hair Dryer", "Sheep Charge", "Parcel Trap", "Claw Machine", "Wake the Giant", "Palm", "Enter Day", "Enter Night", "Creator Descends", "Random Sheep Gain", "Random Sheep Loss"
+            "Hammer", "Sheep Delivery", "Summon a Wolf", "Sheep Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Clone Catchers", "Tornado",
+            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Train Crash", "Owner Hand", "Giant Stomp", "Banana Slip", "Sweep Sheep Away", "Sheep Charge", "Parcel Trap", "Sheep Grabber", "Sheep Disco Party", "Giant Slap", "Enter Daytime", "Enter Night", "Creator Descends", "Sheep Gain Spin", "Sheep Loss Spin"
         };
         public static readonly string[] Commands = {
             "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",
@@ -29,11 +29,12 @@ namespace ToyDash
         {
             public Batch Next;
             public int Slot, Remaining, Combo;
+            public int VideoSource = -1;
             public double Arrived;
             public string Name, Avatar, ViewerId;
         }
         internal const int DryerPrice = 30, DryerLoss = DryerPrice;
-        internal const int DicePrice = 30, ClonePrice = 20;
+        internal const int DicePrice = 20, ClonePrice = 30;
         internal const int FlockS = 1, FlockM = 10, FlockIntermediate = 50, FlockL = 100, FlockUnitPrice = 10;
         internal int LastBatchSize { get; private set; }
         private const double StreakSeconds = 2;
@@ -96,7 +97,7 @@ namespace ToyDash
             internal int Count => Groups.Count;
             private static int Price(int slot) => slot switch
             {
-                15 or 16 => FlockL * FlockUnitPrice, 17 => TrainPrice, ClawSlot => ClawPrice, WakeSlot or 19 => OwnerPrice, _ => 0
+                15 or 16 or CreatorSlot => FlockL * FlockUnitPrice, 17 => TrainPrice, ClawSlot => ClawPrice, WakeSlot or 19 => OwnerPrice, _ => 0
             };
             internal int WaitingAtPrice(int slot) =>
                 Groups.TryGetValue(-Price(slot), out var group) ? group.Count : 0;
@@ -184,7 +185,7 @@ namespace ToyDash
             map["巨人的大脚"] = map["主人的大脚"] = 19;
             map["娃娃机"] = ClawSlot;
             map["扫地机器人"] = VacuumSlot;
-            map["电吹风"] = HairDryerSlot;
+            map["扫帚"] = map["掃帚"] = map["Broom"] = map["Hair Dryer"] = map["电吹风"] = HairDryerSlot;
             map["香蕉皮"] = BananaSlot;
             map["SheepSlow"] = HammerSlot;
             map["StarBoost"] = StarSlot;
@@ -240,7 +241,7 @@ namespace ToyDash
             5 or 6 or 7 or 8 or 11 or 12 => Channel.Score,
             StarSlot or 13 => Channel.Boost,
             PalmSlot or BubbleSlot or HairDryerSlot or VacuumSlot => Channel.Control,
-            15 or 16 or 17 or 19 or ClawSlot or WakeSlot => Channel.Cinema,
+            15 or 16 or 17 or 19 or ClawSlot or WakeSlot or CreatorSlot => Channel.Cinema,
             14 or GainSpin or LossSpin => Channel.Random,
             _ => Channel.Scene
         };
@@ -270,7 +271,7 @@ namespace ToyDash
 #endif
             Pending[slot] += count;
             LastAcceptedSlot = slot;
-            int lane = CinematicFile(slot) != null ? WakeSlot : slot == NightSlot ? DaySlot : slot;
+            int lane = ChannelOf(slot) == Channel.Cinema ? WakeSlot : slot == NightSlot ? DaySlot : slot;
             var pending = lanes[lane] ??= new IntakeLane(lane == WakeSlot);
             if (pending.Empty) ready.Enqueue(pending);
             var group = pending.Cinema?.Group(slot);
@@ -281,7 +282,7 @@ namespace ToyDash
             // Bubbles have a size cap.
             int cap = slot == BubbleSlot ? MaxBubbleCombo : int.MaxValue;
             if (!string.IsNullOrWhiteSpace(viewerId) && tail != null &&
-                tail.Slot == slot && tail.ViewerId == viewerId && tail.Name == name &&
+                tail.VideoSource < 0 && tail.Slot == slot && tail.ViewerId == viewerId && tail.Name == name &&
                 tail.Avatar == avatar && tail.Remaining <= cap - count && tail.Combo == combo)
             {
                 tail.Remaining += count;
@@ -294,6 +295,21 @@ namespace ToyDash
             else pending.Append(ticket);
             return true;
         }
+
+        // An intro has a place in the same FIFO as L gifts but no additional score,
+        // receipt or payment. A burst stays in one batch until there is staging space.
+        internal void EnqueueIntros(int slot, int source, int copies, string name)
+        {
+            var pending = lanes[WakeSlot] ??= new IntakeLane(true);
+            if (pending.Empty) ready.Enqueue(pending);
+            pending.Cinema.Group(slot).AddLast(new Batch {
+                Slot = slot, VideoSource = source, Remaining = copies, Name = name, Arrived = Now
+            });
+        }
+
+        internal enum Pass { All, Cinema, Ordinary }
+        internal bool HasPending => ready.Count > 0;
+        internal bool HasCinema => lanes[WakeSlot] != null && !lanes[WakeSlot].Empty;
 
         public int Dispatch(int budget, Action<int> onGift)
         {
@@ -314,7 +330,7 @@ namespace ToyDash
 
         internal int DispatchViewer(int budget, Action<int,string,string,string> onGift, Action<int,string,string> bubble = null,
             Action<int> pillow = null, int bananaBudget = int.MaxValue, Func<int,bool> canDispatch = null,
-            int priorityShow = -1)
+            int priorityShow = -1, Pass pass = Pass.All, Action<int,int,string> onIntro = null)
         {
             int processed = 0, blocked = 0;
             while (processed < budget && ready.Count > 0)
@@ -323,6 +339,12 @@ namespace ToyDash
                 // A full high-price staging buffer must not hide runnable lower-price shows.
                 LinkedListNode<Batch> selected = null;
                 Batch batch = null;
+                if (pass != Pass.All && (pass == Pass.Cinema) != (pending.Cinema != null))
+                {
+                    ready.Enqueue(pending);
+                    if (++blocked >= ready.Count) break;
+                    continue;
+                }
                 if (pending.Cinema == null)
                 {
                     int candidate = pending.Head.Slot;
@@ -341,6 +363,7 @@ namespace ToyDash
                 for (int i = 0; pending.Cinema != null && selected == null && i < pending.Cinema.Groups.Count; i++)
                 {
                     var head = pending.Cinema.Groups.Values[i].First;
+                    if (head.Value.VideoSource >= 0 && onIntro == null) continue;
                     int candidate = head.Value.Slot;
                     if (canDispatch != null && !canDispatch(candidate)) continue;
                     selected = head;
@@ -372,6 +395,12 @@ namespace ToyDash
                 }
                 // Restore the rotation before callbacks, which can enqueue more gifts.
                 if (!pending.Empty) ready.Enqueue(pending);
+                if (batch.VideoSource >= 0)
+                {
+                    processed++;
+                    onIntro(slot, batch.VideoSource, batch.Name);
+                    continue;
+                }
                 Pending[slot] -= count;
                 Counts[slot] += count;
                 processed++;

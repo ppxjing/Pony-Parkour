@@ -84,17 +84,33 @@ public static class GameLanguageScreens
             var previousOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Previous outfit");
             var costume=menu.GetComponentsInChildren<RawImage>().Single(g=>g.name=="Shepherdess");
             var original=costume.texture;
+            void CheckOutfitName(int index)
+            {
+                var labels=costume.transform.parent.GetComponentsInChildren<Text>();
+                string[] keys={"Outfit","Scarlet Dress, Silver Tail","Wolf Queen of Night"};
+                for(int i=0;i<keys.Length;i++)
+                {
+                    string expected=(string)Call("T",keys[i]);
+                    if(labels.Count(t=>t.text==expected)!=(index==i?1:0))
+                        throw new Exception($"{code} incorrect outfit name at index {index}: {expected}");
+                }
+            }
+            CheckOutfitName(0);
             nextOutfit.onClick.Invoke();
+            CheckOutfitName(1);
             if(!costume.texture || costume.texture.name!="ForestLocked" || !costume.material.shader.isSupported)
                 throw new Exception("Missing locked preview");
             Capture(menu,code+"-locked");
             nextOutfit.onClick.Invoke();
+            CheckOutfitName(2);
             if(!costume.texture || costume.texture.name!="ForestLockedWolf" || !costume.material.shader.isSupported)
                 throw new Exception("Missing wolf preview");
             Capture(menu,code+"-wolf");
             previousOutfit.onClick.Invoke();
+            CheckOutfitName(1);
             if(costume.texture.name!="ForestLocked") throw new Exception("Wrong previous outfit");
             previousOutfit.onClick.Invoke();
+            CheckOutfitName(0);
             if(costume.texture!=original) throw new Exception("Outfit preview did not reset");
             controller.OpenControls();
             Capture(menu,code+"-controls");
@@ -111,12 +127,55 @@ public static class GameLanguageScreens
             foreach(var face in view.faces) if(face && !face.texture) face.enabled=false;
             Call("ApplyRoot",board,"ToyDash_Playtest");
             Capture(board,code+"-forest-hud");
-            typeof(ToyDash.HunterHudView).GetMethod("Progress",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(view,new object[]{20000});
-            view.count.text="20000";
-            view.flockTarget.text="/ 20000";
+            var counter=(RectTransform)view.count.transform.parent;
+            var dock=counter.anchoredPosition;
+            var scale=counter.localScale;
+            void Opening(string method,params object[] args) =>
+                typeof(ToyDash.HunterHudView).GetMethod(method,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(view,args);
+            void CheckDock()
+            {
+                if(counter.anchoredPosition!=dock || counter.localScale!=scale ||
+                   counter.GetComponent<CanvasGroup>().alpha!=1)
+                    throw new Exception("Opening displaced the counter: "+code);
+            }
+            Opening("StartOpening");
+            Opening("AdvanceOpening",.45f);
+            if(Vector3.Distance(counter.position,view.transform.position)>.01f)
+                throw new Exception("Counter not centered: "+code);
+            Capture(board,code+"-opening-center");
+            Opening("AdvanceOpening",.49f);
+            if(code=="zh-CN") Capture(board,code+"-opening-flight");
+            Opening("AdvanceOpening",.86f);
+            CheckDock();
+            Capture(board,code+"-opening-goal");
+            var goal=view.transform.Find("Opening goal");
+            var caption=goal.GetComponentInChildren<Text>();
+            if(!caption || !caption.text.Contains(ToyDash.SheepRound.MaxSheep.ToString()) ||
+               caption.cachedTextGenerator.lineCount!=1 || caption.preferredWidth*caption.transform.localScale.x>637)
+                throw new Exception("Opening goal does not fit: "+code);
+            Opening("AdvanceOpening",1.5f);
+            CheckDock();
+            if(goal.gameObject.activeSelf) throw new Exception("Opening did not finish");
+            int configured=ToyDash.SheepRound.MaxSheep;
+            ToyDash.SheepRound.SetGoal(5000);
+            Opening("StartOpening");
+            Opening("AdvanceOpening",1.47f);
+            if(!caption.text.Contains("5000")) throw new Exception("Stale opening goal");
+            Capture(board,code+"-opening-limit");
+            if(caption.cachedTextGenerator.lineCount!=1 ||
+               caption.preferredWidth*caption.transform.localScale.x*goal.localScale.x>663)
+                throw new Exception("Opening overlaps the ranks: "+code);
+            ToyDash.SheepRound.SetGoal(configured);
+            Opening("StartOpening");
+            Opening("AdvanceOpening",.83f);
+            Opening("FinishOpening");
+            CheckDock();
+            typeof(ToyDash.HunterHudView).GetMethod("Progress",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(view,new object[]{5000});
+            view.count.text="5000";
+            view.flockTarget.text="/ 5000";
             Capture(board,code+"-forest-limit");
             view.gameObject.SetActive(false);
-            string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Giant's Foot to remove sheep and prevent victory","Next round"};
+            string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Giant Stomp to remove sheep and prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
             for(int i=0;i<keys.Length;i++)
                 Call("Plate",board.transform,keys[i],0f,145f-i*78,widths[i]*1f,63f,sizes[i],(Color)new Color32(255,234,189,255));
@@ -186,10 +245,17 @@ public static class GameLanguageScreens
             ((Text)summary.GetType().GetField("Title").GetValue(summary)).text=(string)Call("T","All sheep lost!");
             ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="0 / "+ToyDash.SheepRound.MaxSheep;
             Capture(board,code+"-results");
+            void Victory(int outfit)
+            {
+                ((Text)summary.GetType().GetField("Title").GetValue(summary)).text=(string)Call("T","VICTORY!");
+                ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="5000 / 5000";
+                summary.GetType().GetMethod("ShowUnlock").Invoke(summary,new object[]{outfit});
+            }
+            Victory(1);
+            Capture(board,code+"-unlocked");
             summary=type.GetField("rankedResults",members).GetValue(model);
             build.Invoke(model,new object[]{results,summary});
-            ((Text)summary.GetType().GetField("Title").GetValue(summary)).text=(string)Call("T","Victory!");
-            ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="20001 / 20000";
+            Victory(2);
             Capture(board,code+"-ranked");
             Object.DestroyImmediate(host);
 

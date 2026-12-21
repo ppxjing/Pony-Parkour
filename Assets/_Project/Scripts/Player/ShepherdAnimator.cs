@@ -119,13 +119,21 @@ namespace Adventure.Player
             return head.position + Vector3.up * (.18f * height * vertical);
         }
 
+        // Used on a temporary visual without a motor, before baking the shared rider mesh.
+        internal Vector3 SampleChargeSeat()
+        {
+            animator.Play(IdleState, 0, 0);
+            animator.Update(0);
+            PoseFlock(false, 1, hips.position.y);
+            return hips.position;
+        }
+
         // The arena runs after animation sampling. Move only the rig, never the controller.
         internal void PoseFlock(bool impact, float weight, float seatY)
         {
             if (!hips || !animator || !animator.enabled || weight <= 0) return;
             Vector3 right = yawSource.right, forward = yawSource.forward;
-            float height = body.bounds.size.y;
-            float lift = impact ? -.16f * height : seatY - hips.position.y;
+            float lift = impact ? -.16f * body.bounds.size.y : seatY - hips.position.y;
             hips.position += Vector3.up * (lift * weight);
             if (spine) spine.Rotate(right, (impact ? 42 : 13) * weight, Space.World);
             if (head) head.Rotate(right, (impact ? 19 : -10) * weight, Space.World);

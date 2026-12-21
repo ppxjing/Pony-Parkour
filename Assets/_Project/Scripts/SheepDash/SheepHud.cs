@@ -274,6 +274,7 @@ namespace ToyDash
 
             shownCount = null;
             DrawFlockCount(arena.Round);
+            forestView.StartOpening();
             LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
             ApplyNextRoundCredits();
             ReleaseEndingFrame();
@@ -345,6 +346,7 @@ namespace ToyDash
             if (round.Status == RoundStatus.Setup) { BeginRound(0); return; }
             if (currentVideo != null)
             {
+                forestView.FinishOpening();
                 UpdateGiftVideo(round);
                 // Show results on the same frame that the ending overlay closes.
                 if (currentVideo != null || !playingEnding) return;
@@ -387,10 +389,18 @@ namespace ToyDash
                 if (round.Status == RoundStatus.Playing) AdvanceMeter(round);
                 UpdateLikeBox(round.Status == RoundStatus.Playing);
             }
-            if (BeginCinematic(round)) return;
+            if (BeginCinematic(round))
+            {
+                forestView.FinishOpening();
+                return;
+            }
 
             bool paused = round.Status == RoundStatus.Paused;
             bool complete = round.IsComplete;
+            if (complete || arena.ClawActive || round.SettlementRemaining > 0)
+                forestView.FinishOpening();
+            else if (!paused)
+                forestView.AdvanceOpening(Time.deltaTime);
             bool clawGoal = PlaceClawGoal(round.Status);
             gameplay.SetActive(!complete && !arena.ClawActive);
             RefreshClawReceipt(clawGoal);

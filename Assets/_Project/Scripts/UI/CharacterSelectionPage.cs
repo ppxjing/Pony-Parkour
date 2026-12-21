@@ -246,10 +246,43 @@ public sealed class SelectedPlayerCharacter : MonoBehaviour
                 // The standing shoe mesh sits above the padded skinned bounds.
                 float soleInset = targetHeight * bodyScale * .0692f;
                 visual.transform.position -= Vector3.up * (motor.GetComponent<CharacterController>().skinWidth + soleInset);
+                ApplyShepherdOutfit(visual);
             }
         }
 
         foreach (Collider childCollider in visual.GetComponentsInChildren<Collider>(true)) childCollider.enabled = false;
         foreach (Rigidbody childBody in visual.GetComponentsInChildren<Rigidbody>(true)) childBody.isKinematic = true;
+    }
+
+    // Keep the original rig, foot placement, animator and scripted arm poses.
+    private static void ApplyShepherdOutfit(GameObject visual)
+    {
+        string model = HunterOrPrey.HunterSettings.SelectedOutfit switch
+        {
+            1 => "Rowan",
+            2 => "Moonfang",
+            _ => null
+        };
+        if (model == null) return;
+        var prefab = Resources.Load<GameObject>("PlayerCharacterPrefabs/" + model);
+        var source = prefab ? prefab.GetComponentInChildren<SkinnedMeshRenderer>() : null;
+        var body = visual.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (!source || !source.sharedMesh || !source.sharedMaterial || !body)
+        {
+            Debug.LogError("Missing shepherd outfit: " + model);
+            return;
+        }
+        var rig = body.bones;
+        var bindings = source.bones;
+        if (rig.Length != bindings.Length) { Debug.LogError("Invalid outfit rig: " + model); return; }
+        for (int i = 0; i < rig.Length; i++)
+            if (!rig[i] || !bindings[i] || rig[i].name != bindings[i].name)
+            {
+                Debug.LogError("Invalid outfit bone order: " + model);
+                return;
+            }
+        body.sharedMesh = source.sharedMesh;
+        body.sharedMaterials = source.sharedMaterials;
+        body.localBounds = source.localBounds;
     }
 }

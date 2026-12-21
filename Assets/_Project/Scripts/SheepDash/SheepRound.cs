@@ -11,7 +11,7 @@ namespace ToyDash
         public const int FullBallCount = 5000;
         public static int MaxSheep { get; private set; } = FullBallCount;
         public static int TargetScore => MaxSheep;
-        public static void SetGoal(int value) => MaxSheep = System.Math.Clamp(value,3000,20000);
+        public static void SetGoal(int value) => MaxSheep = System.Math.Clamp(value,3000,FullBallCount);
         internal event System.Action<SheepRound> SheepCountChanged;
         public int SheepCount => Score;
         // The ball always reflects the current score.
@@ -21,7 +21,6 @@ namespace ToyDash
         public const int WildSheepCount = 300;
         public const int ChaseSheepCount = 100;
         public int ChaseCapacity { get; private set; } = ChaseSheepCount;
-        internal void AddCommentWolf() => ChaseCapacity++;
         public const decimal WaterGunPoints = 0.1m;
         public const int CannonShotPoints = 10, CannonCapacity = 5, CannonSheepPerHit = 1;
         public int ToyAmmo { get; private set; }
@@ -270,12 +269,19 @@ namespace ToyDash
 
         public float Predict(double rate) => PhaseRemaining;
 
+        internal void InterruptSettlement()
+        {
+            if (Status == RoundStatus.Playing && SettlementRemaining > 0)
+                SettlementRemaining = SettlementSeconds;
+        }
+
         public void Tick(float elapsed, bool holdSettlement = false)
         {
             if (Status != RoundStatus.Playing || elapsed <= 0)
                 return;
 
-            if (!holdSettlement && SettlementRemaining > 0)
+            if (holdSettlement) InterruptSettlement();
+            else if (SettlementRemaining > 0)
             {
                 SettlementRemaining -= elapsed;
                 if (SettlementRemaining <= .00001f)
@@ -331,7 +337,7 @@ namespace ToyDash
         internal bool TryScoreGiftDefeat(int amount) => ChangeSheep(amount);
 
         internal int PreviewSheepDelta(long delta) =>
-            (int)Math.Clamp(delta, -(long)SheepCount, (long)int.MaxValue - SheepCount);
+            (int)Math.Clamp(delta, -(long)SheepCount, (long)FullBallCount - SheepCount);
 
 #if UNITY_EDITOR
         internal void PreviewEnding(bool win) => ChangeSheep((win ? MaxSheep : 0) - SheepCount);
@@ -341,7 +347,6 @@ namespace ToyDash
         {
             if (Status != RoundStatus.Playing) return false;
 
-            // Surplus sheep still protect the countdown. The target controls victory, not capacity.
             int change = PreviewSheepDelta(delta);
             // Repeated hits at the same cap must never extend the countdown.
             if (change == 0) return false;

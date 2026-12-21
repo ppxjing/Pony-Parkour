@@ -137,10 +137,8 @@ namespace ToyDash
         {
             bool wolfPhase = Round.Side == Polarity.Chase;
             foreach (var s in flock) SyncWolf(s);
-            // Airborne comment animals are still outside the playable flock.
-            foreach (var drop in commentDrops) SyncWolf(drop.Animal, drop.Bonk);
 
-            void SyncWolf(Sheep s, bool onHat = false)
+            void SyncWolf(Sheep s)
             {
                 if (!s.Model || !s.Visual) return;
                 bool night = wolfPhase && !s.NightWhite;
@@ -181,14 +179,7 @@ namespace ToyDash
                 float step = Vector3.ProjectOnPlane(pos - s.WolfPosition, Vector3.up).magnitude;
                 s.WolfPosition = pos;
                 wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, Time.deltaTime));
-                // The passenger is intentionally in the shepherdess's sightline.
-                if (onHat)
-                {
-                    wolfPose.SetVector("_StormTarget", Vector4.zero);
-                    wolfPose.SetFloat(BonkRider, 1);
-                }
                 s.Wolf.SetPropertyBlock(wolfPose);
-                if (onHat) wolfPose.Clear();
             }
             if (wolfMaterial)
             {

@@ -216,21 +216,30 @@ static class CommentDropCheck
         for (int f = 0; f < 7; f++) yield return null;
         ToyDashSmoke.Capture("comment-night-flat");
         CheckBall(false);
-        // Force a landing inside SafeDrop's player exclusion zone.
+        object CheckSheep(object drop)
+        {
+            var sheep = drop.GetType().GetField("Animal").GetValue(drop);
+            var type = sheep.GetType();
+            var model = (Renderer)type.GetField("Model").GetValue(sheep);
+            var wolf = (Renderer)type.GetField("Wolf").GetValue(sheep);
+            Require((bool)type.GetField("NightWhite").GetValue(sheep) && !model.forceRenderingOff &&
+                (!wolf || !wolf.enabled), "catchable white sheep");
+            return sheep;
+        }
         var airborne = Field<IList>("commentDrops")[0];
-        var originalWolf = airborne.GetType().GetField("Animal").GetValue(airborne);
-        airborne.GetType().GetField("Ground").SetValue(airborne,
-            Field<Adventure.Player.ThirdPersonMotor>("player").FootPosition);
+        var originalSheep = CheckSheep(airborne);
         for (int f = 0; f < 45 && Pending > 0; f++) yield return null;
-        Require(Pending == 0 && round.ChaseCapacity == capacity + 1 &&
-            Field<IList>("flock").Contains(originalWolf), "same wolf after unsafe landing");
-        Debug.Log("COMMENT original wolf landed once");
+        Require(Pending == 0 && round.ChaseCapacity == capacity &&
+            Field<IList>("flock").Contains(originalSheep), "night sheep landed");
+        CheckSheep(airborne);
+        Debug.Log("COMMENT white sheep landed without adding wolves");
         float nightHit = Field<float>("starsStarted");
         Require(Batch(10), "burst");
         bool nightBonk = false;
         for (int f = 0; f < 210 && Pending > 0; f++)
         {
             Require(Field<IList>("commentDrops").Count <= 8, "airborne budget");
+            foreach (var drop in Field<IList>("commentDrops")) CheckSheep(drop);
             if (!nightBonk && Field<float>("starsStarted") > nightHit && GameObject.Find("Comment stars"))
             {
                 nightBonk = true;
@@ -238,9 +247,9 @@ static class CommentDropCheck
             }
             yield return null;
         }
-        Require(nightBonk && Pending == 0 && round.ChaseCapacity == capacity + 11, "wolf count");
+        Require(nightBonk && Pending == 0 && round.ChaseCapacity == capacity, "unchanged wolf count");
         recording = false;
-        Debug.Log($"COMMENT day={day}+5, night={capacity}+11, pending={Pending}");
+        Debug.Log($"COMMENT day={day}+5, night ADD=11, wolf capacity={capacity}, pending={Pending}");
         Require(hud.ReceiveLiveComment("RUN"), "RUN");
         yield return null;
         Require(round.Darkness == before + 1 && hud.ReceiveLiveComment("CATCH"), "CATCH");

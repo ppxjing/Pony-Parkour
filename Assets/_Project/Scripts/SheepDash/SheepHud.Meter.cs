@@ -22,7 +22,6 @@ namespace ToyDash
                 QueueSlotMachine(name, avatar, viewerId, slot);
                 return;
             }
-            if (slot == ToyGiftQueue.CreatorSlot) { arena.BeginCreator(name, avatar); LiveMetrics.Current?.Instant(slot, 1); return; }
             if (slot is ToyGiftQueue.DaySlot or ToyGiftQueue.NightSlot)
             {
                 var target = slot == ToyGiftQueue.DaySlot ? Polarity.Catch : Polarity.Chase;
@@ -31,9 +30,12 @@ namespace ToyDash
                 round.ApplySkyGift(target);
                 ShowSkyGift(target == Polarity.Catch, same, warning, name, avatar, viewerId);
                 LiveMetrics.Current?.Instant(slot, 1);
+#if UNITY_EDITOR
+                executed[slot]++;
+#endif
                 return;
             }
-            if (ToyGiftQueue.CinematicFile(slot) != null)
+            if (ToyGiftQueue.ChannelOf(slot) == ToyGiftQueue.Channel.Cinema)
             {
                 QueueCinematic(slot, name, avatar);
                 return;
@@ -113,12 +115,6 @@ namespace ToyDash
                 f.Name = f.Avatar = null;
                 f.Label.gameObject.SetActive(false);
             }
-        }
-
-        internal void LandDiscoSheep(Vector3 screen, int points, int sheep)
-        {
-            arena.Round.ApplyGiftSheep(sheep);
-            LandOwnerPoints(screen, -points, null, null);
         }
 
         internal void ShowWeaponPressure(Vector3 screen,decimal points) =>

@@ -45,7 +45,11 @@ namespace ToyDash
                 _ => straight ? (20,"Straight") : (10,"High Card")
             };
             int total=10+a+b+c+d+e;
-            return (Mathf.Clamp((total*tenths+5)/10,20,45),tenths,straight ? 63 : primary,secondary,key);
+            // Scale the original whole-sheep payout after applying its floor and cap.
+            const int basePrice = 30;
+            int baseAward = Mathf.Clamp((total*tenths+5)/10, 20, 45);
+            int points = (baseAward * ToyGiftQueue.DicePrice + basePrice/2) / basePrice;
+            return (points,tenths,straight ? 63 : primary,secondary,key);
         }
 
         private long pendingPurifyComments, pendingRageComments, displayedPurify, displayedRage;

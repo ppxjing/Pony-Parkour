@@ -11,6 +11,7 @@ namespace ToyDash
         {
             public string Name, Avatar;
             public int Applied, BasePoints, JoinFrame;
+            public float Age;
         }
 
         private static readonly int[] pushSlots = { 5, 6, 11, 12, 15, 16 };
@@ -30,7 +31,10 @@ namespace ToyDash
             LiveMetrics.Current?.Started(pushSlots[lane]);
             int visualLane = combo >= ToyGiftQueue.FlockL ? 4 + lane % 2 :
                 combo >= ToyGiftQueue.FlockM ? 2 + lane % 2 : lane;
-            PlayPushGift(visualLane, name, pushSlots[lane]);
+            // The phase-clock HUD deliberately hides the old PK bar. Its inactive
+            // player cannot prepare a clip; the visible flock effect owns the clock.
+            if (pkBar.gameObject.activeInHierarchy)
+                PlayPushGift(visualLane, name, pushSlots[lane]);
             activePushes[lane].Add(new TimedPush {
                 Name = name, Avatar = avatar, JoinFrame = clips[lane % 2].frame
             });
@@ -40,6 +44,12 @@ namespace ToyDash
 
         private void AdvanceTimedPushes(float deltaTime)
         {
+            // Normal gameplay draws the phase clock without calling DrawPkBar.
+            // Advance the decoder and its failure fallback here; otherwise a
+            // prepared clip never starts and its paid pushes block every handoff.
+            for (int side = 0; side < clips.Length; side++)
+                if (clips[side].lane >= 0)
+                    DrawPushGift(side, PkGradient.DividerX(arena.Round), arena.Round);
             foreach (var clip in clips)
                 if (clip.lane >= 0 && !clip.waiting && clip.player.isPrepared)
                     clip.frame = Mathf.Max(clip.frame, (int)clip.player.frame);
@@ -52,7 +62,11 @@ namespace ToyDash
                 for (int i = active.Count - 1; i >= 0; i--)
                 {
                     var gift = active[i];
-                    int total = PushTotal(gift, clip, pushPoints[tier]);
+                    gift.Age += deltaTime;
+                    int total = clip.lane >= 0 ? PushTotal(gift, clip, pushPoints[tier]) :
+                        Mathf.FloorToInt(pushPoints[tier] * Mathf.Clamp01(gift.Age / flockEffectSeconds[tier]));
+                    // A decoder failure may switch to game time after partial credit.
+                    total = Mathf.Max(total, gift.Applied);
                     int delta = (total - gift.Applied) * (lane % 2 == 0 ? -1 : 1);
                     gift.Applied = total;
                     QueuePressure(delta, gift.Name, gift.Avatar);
@@ -117,8 +131,6 @@ namespace ToyDash
 
         private static int PushTotal(TimedPush gift, PushClip clip, int points)
         {
-            // Finish outstanding points if decoding fails or skips the last frame.
-            if (clip.lane < 0) return points;
             var (first,last) = PushWindow[clip.lane];
             if (clip.frame >= last) return points;
             int start = Mathf.Max(first, gift.JoinFrame);

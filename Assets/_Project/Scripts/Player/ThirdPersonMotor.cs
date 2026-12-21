@@ -580,11 +580,21 @@ if (!isActiveAndEnabled) return;
         internal float BlastPhase => blastDuration > 0f
             ? Mathf.Clamp01((Time.time - blastStart) / blastDuration) : 1f;
 
+        internal const float BombLaunchHeight = 4.6f;
+#if UNITY_EDITOR
+        internal void LabSimulateBombLaunch(float elapsed)
+        {
+            controller = GetComponent<CharacterController>();
+            if (!TryReceiveBombBlast(Vector3.right))
+                throw new System.InvalidOperationException("Rain launch probe failed");
+            blastStart -= elapsed;
+            racerImpactCooldownUntil -= elapsed;
+        }
+#endif
         internal bool TryReceiveBombBlast(Vector3 away)
         {
-            const float height = 4.6f;
             float g = Mathf.Abs(gravity);
-            float lift = Mathf.Sqrt(2f * g * height);
+            float lift = Mathf.Sqrt(2f * g * BombLaunchHeight);
             if (!TryReceiveSheepImpact(away * 7.5f + Vector3.up * lift, .38f, .55f)) return false;
             trainSlowUntil = trainFlipDuration = 0f;
             blastStart = Time.time;
@@ -593,6 +603,7 @@ if (!isActiveAndEnabled) return;
         }
 
         internal bool BananaAirborne => bananaSpinDuration > 0f;
+        internal float BananaJumpHeight => SpringShoeJumpHeight;
         internal float BananaFlip => BananaAirborne
             ? Mathf.SmoothStep(0f, 1f, (Time.time - bananaSpinStart) / bananaSpinDuration) : 0f;
         internal float BananaSlowRemaining => Mathf.Max(0f, bananaUntil - Time.time);
@@ -602,7 +613,7 @@ if (!isActiveAndEnabled) return;
         internal void StepOnGiftBanana()
         {
             float acceleration = Mathf.Abs(gravity);
-            float lift = Mathf.Sqrt(2f * acceleration * SpringShoeJumpHeight);
+            float lift = Mathf.Sqrt(2f * acceleration * BananaJumpHeight);
             if (bananaSpinDuration <= 0f) bananaFacing = visuals.rotation;
             bananaSpinStart = Time.time;
             bananaSpinDuration = 2f * lift / acceleration;

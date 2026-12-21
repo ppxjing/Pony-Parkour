@@ -7,8 +7,9 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         private const float DryerStart = .38f, DryerExit = 3.15f, DryerTail = .55f;
-        private readonly Transform[] nozzles = new Transform[2];
-        private readonly LineRenderer[] gustLines = new LineRenderer[8];
+        private readonly Transform[] brooms = new Transform[2];
+        private const float SweepSeconds = .72f, SweepOrigin = .18f, SweepTravel = 1.32f;
+        private readonly float[] sweepOffsets = new float[ShellLimit];
         private Transform dryerModel;
         private AudioSource dryerSound;
         private int dryerLost, displaced, gustStartCount;
@@ -37,11 +38,11 @@ namespace ToyDash
                 gustApplied = false;
             }
             carriedDryerAge = null;
-            dryerModel = GiftRoot("Twin crosswind");
+            dryerModel = GiftRoot("Broom sweep");
             var prefab = Resources.Load<GameObject>("ToyDash/SalonDryer");
             for (int i=0; i<2; i++)
             {
-                var pivot = nozzles[i] = new GameObject("Nozzle pivot").transform;
+                var pivot = brooms[i] = new GameObject("Bristle tip").transform;
                 pivot.SetParent(dryerModel,false);
                 var body = Instantiate(prefab,pivot,false).transform;
                 var outlet = body.Find("Outlet");
@@ -50,24 +51,9 @@ namespace ToyDash
                 body.localScale *= 1f / Vector3.Distance(body.position,outlet.position);
                 body.position += pivot.position-outlet.position;
             }
-            if (!tornadoInk) tornadoInk = new Material(Shader.Find("Sprites/Default") ?? redEye.shader);
-            for (int j=0;j<gustLines.Length;j++)
-            {
-                var line = gustLines[j] = new GameObject("Air current").AddComponent<LineRenderer>();
-                line.transform.SetParent(nozzles[j%2],false);
-                line.sharedMaterial = tornadoInk;
-                line.useWorldSpace = false;
-                line.positionCount = 10;
-                line.startColor = new Color(.83f,.94f,1,.55f);
-                line.endColor = new Color(.98f,1,1,0);
-                line.startWidth = .045f;
-                line.endWidth = .012f;
-                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
             dryerSound = dryerModel.gameObject.AddComponent<AudioSource>();
-            dryerSound.clip = Resources.Load<AudioClip>("ToyDash/GiftAudio/Gust");
+            dryerSound.clip = Resources.Load<AudioClip>("ToyDash/GiftAudio/Sweep");
             dryerSound.volume = .55f * HunterOrPrey.HunterSettings.Effects;
-            if (Application.isPlaying && !gustApplied) dryerSound.Play();
         }
 
         private void ClearDryer(bool keepProgress = false)
@@ -101,7 +87,7 @@ namespace ToyDash
                 if (!resuming) GiftStarted?.Invoke(HairDryerSlot, 1);
             }
             dryerAge += dt;
-            if (!gustApplied && dryerAge >= DryerStart) BlowApart();
+            if (!gustApplied && dryerAge >= DryerStart) SweepFlock();
             if (dryerAge >= DryerExit)
             {
                 ClearDryer();
@@ -127,40 +113,47 @@ namespace ToyDash
             var center = ball && ball.gameObject.activeSelf ? ball.position : player ? player.FootPosition + Vector3.up*size : gustApplied ? gustCenter :
                 view.ViewportToWorldPoint(new Vector3(.5f,.42f,4));
             var forward = Vector3.Cross(DryerRight,Vector3.up);
-            float scale = Mathf.Clamp(size*.52f,.35f,1.04f);
-            float envelope = Ramp(0,DryerStart,dryerAge)*(1-Ramp(1.65f,2.45f,dryerAge));
-            for (int i=0; i<2; i++)
+            float scale = Mathf.Clamp(size*.72f,.42f,1.35f);
+            float enter = Ramp(0,DryerStart,dryerAge);
+            // Three outward strokes with two lifted returns. Only the first triggers SweepFlock.
+            const float cycle = (DryerExit-DryerStart-SweepSeconds)*.5f;
+            float phase = Mathf.Max(0,dryerAge-DryerStart)%cycle;
+            float back = Mathf.Clamp01((phase-SweepSeconds)/(cycle-SweepSeconds));
+            float stroke = Mathf.Clamp01(phase/SweepSeconds)-Mathf.SmoothStep(0,1,back);
+            float lift = Mathf.Sin(Mathf.PI*back);
+            float arc = Mathf.Sin(Mathf.PI*stroke);
+            // The FBX outlet is the tip of the straw. Keep it against the front of the flock.
+            float reach = SweepOrigin + SweepTravel*stroke + .24f*lift;
+            float height = 1.25f*(1-enter) - .08f - .16f*arc + .85f*lift;
+            for (int i=0; i<brooms.Length; i++)
             {
                 var side = DryerRight*(i == 0 ? -1 : 1);
-                var outlet = center - forward*(size*.48f) + side*(size+scale*(.58f+1.4f*(1-envelope)))
-                    + Vector3.up*(size*.54f+scale*(.45f+.1f*Mathf.Sin(dryerAge*8+i)));
-                nozzles[i].SetPositionAndRotation(outlet,Quaternion.LookRotation(center + forward*size - outlet,Vector3.up));
-                nozzles[i].localScale = Vector3.one*(scale*envelope);
-            }
-            for (int j=0;j<gustLines.Length;j++)
-            {
-                var line = gustLines[j];
-                float phase = Mathf.Repeat((dryerAge-.22f)*2.7f+j*.23f,1);
-                line.enabled = dryerAge>.22f && dryerAge<1.54f;
-                if (!line.enabled) continue;
-                for (int k=0;k<line.positionCount;k++)
-                {
-                    float t = phase*.62f+.38f*k/(line.positionCount-1);
-                    float angle = j*2.4f+t*3;
-                    float width = .12f+.6f*t;
-                    line.SetPosition(k,new Vector3(Mathf.Cos(angle)*width,Mathf.Sin(angle)*width,t*(1+size/scale)));
-                }
+                var tip = center + size*(side*reach + Vector3.up*height - forward*(.93f-.53f*stroke));
+                float lean = Mathf.Lerp(-14,46,stroke) + 16*lift;
+                var shaft = Quaternion.AngleAxis(lean,Vector3.Cross(Vector3.down,side))*Vector3.down;
+                brooms[i].SetPositionAndRotation(tip,Quaternion.LookRotation(shaft+forward*.16f,side));
+                brooms[i].localScale = Vector3.one*(scale*enter);
             }
         }
 
-        private void BlowApart()
+        // Each side starts at the centre and sweeps outwards. Cache contact at impact
+        // so orbiting the camera cannot cause an already swept sheep to stop moving.
+        private float ContactTime(int index) =>
+            SweepSeconds*Mathf.Clamp01((Mathf.Abs(sweepOffsets[index])-SweepOrigin)/SweepTravel);
+
+        private void SweepFlock()
         {
             gustApplied = true;
+            if (Application.isPlaying) dryerSound.Play();
             gustRadius = Mathf.Max(.55f,radius);
             gustCenter = ball && ball.gameObject.activeSelf ? ball.position :
                 player ? player.FootPosition + Vector3.up*gustRadius : transform.position;
+            var right = DryerRight;
             for (int i=0;i<ShellLimit;i++)
+            {
                 gustOrigins[i] = i<visibleWool ? wool[i].position : gustCenter + surface[i]*gustRadius;
+                sweepOffsets[i] = Vector3.Dot(gustOrigins[i]-gustCenter,right)/gustRadius;
+            }
 
             int before = gustStartCount = Round.SheepCount;
             if (before == 0) return;
@@ -196,11 +189,12 @@ namespace ToyDash
             {
                 var part = blownAway[i];
                 if (!part) continue;
-                float t = Mathf.Clamp01(age/(1.35f+.09f*(i%6)));
-                float side = (i%2==0 ? -1 : 1)*(.36f+.42f*Mathf.Abs(Mathf.Sin(i*2.4f)));
-                var dir = gustRight*side + forward*(.74f+.24f*Mathf.Cos(i*2.4f));
-                var origin = gustOrigins[(gustStartCount-1-i)%ShellLimit];
-                part.position = origin + follow + dir*((gustRadius+7)*t) + Vector3.up*(t*(4+i%3-2*t));
+                int index = (gustStartCount-1-i)%ShellLimit;
+                float t = Mathf.Clamp01((age-ContactTime(index))/(1.10f+.07f*(i%6)));
+                float side = Mathf.Sign(sweepOffsets[index]);
+                var dir = gustRight*side + forward*(.28f+.12f*Mathf.Cos(i*2.4f));
+                var origin = gustOrigins[index];
+                part.position = origin + follow + dir*((gustRadius+6)*t) + Vector3.up*(t*(2+i%3-3*t));
                 part.rotation = Quaternion.AngleAxis(620*t,Vector3.Cross(Vector3.up,dir));
                 part.localScale = Vector3.one*unitSize*(1-Ramp(.55f,1,t));
             }
@@ -211,13 +205,13 @@ namespace ToyDash
                 var part = wool[i];
                 shellPoses[i] = new Pose(part.localPosition,part.localRotation);
                 float a = i*2.39996f;
-                float side = Mathf.Cos(a);
+                float side = Mathf.Sign(sweepOffsets[i]);
                 // Even the frontmost shell mesh travels away from the camera before rolling back.
-                float depth = gustRadius+1.25f+1.1f*(1+Mathf.Sin(a))+.24f*(i%5);
-                var dir = gustRight*(Mathf.Sign(side)*.38f+.62f*side);
+                float depth = gustRadius+.2f+.32f*(1+Mathf.Sin(a))+.09f*(i%5);
+                var dir = gustRight*side;
                 float spread = gustRadius+1.1f+.21f*(i%8);
-                float flight = Mathf.Clamp01(age/(.63f+.045f*(i%7)));
-                float roll = Ramp(.91f+.06f*(i%6),2.02f+.08f*(i%8),age);
+                float flight = Mathf.Clamp01((age-ContactTime(i))/(.43f+.032f*(i%7)));
+                float roll = Ramp(1.31f+.04f*(i%6),2.02f+.08f*(i%8),age);
                 var landing = center + forward*depth + dir*spread;
                 landing.y = center.y-radius+sheepExtent*.6f;
                 var pos = Vector3.Lerp(gustOrigins[i]+follow,landing,flight*(2-flight))
@@ -256,19 +250,21 @@ namespace ToyDash
                 Round.ApplyGiftSheep(count-Round.SheepCount);
                 LayoutFlockShell(count,2,0,unitSize*.5f);
                 ball.gameObject.SetActive(count>0);
+                if(count==0) transform.position=ball.position;
                 actionWaiting[HairDryerSlot]++;
                 TickHairDryer(DryerStart-.01f);
-                if (Round.SheepCount != count) throw new System.Exception("Early gust");
+                if (!dryerSound.clip || Round.SheepCount != count) throw new System.Exception("Missing brush sound or early sweep");
                 TickHairDryer(.02f);
                 int lost = Mathf.Min(count,DryerLoss);
                 if (dryerLost != lost || Round.SheepCount != count-lost)
-                    throw new System.Exception("Incorrect wind penalty");
+                    throw new System.Exception("Incorrect sweep penalty");
                 LayoutFlockShell(count-lost,2,0,unitSize*.5f);
                 ball.gameObject.SetActive(count>lost);
                 if (count>lost)
                 {
                     var start = wool[0].localPosition;
-                    foreach(float age in new[] { .68f,1.31f,2.15f,3.02f })
+                    bool partialSweep = false;
+                    foreach(float age in new[] { .40f,.52f,.68f,.94f,1.31f,2.15f,3.02f })
                     {
                         RestoreDryerPoses();
                         TickHairDryer(age-dryerAge);
@@ -278,17 +274,44 @@ namespace ToyDash
                             throw new System.Exception("Flock did not scatter");
                         if (age<=1.31f)
                         {
-                            var forward = Vector3.Cross(DryerRight,Vector3.up);
-                            for (int i=0;i<displaced;i++)
-                                if (Vector3.Dot(wool[i].position-gustOrigins[i],forward)<=0)
-                                    throw new System.Exception("Returning sheep launched toward camera");
-                            for (int i=0;i<dryerLost;i++)
-                                if (Vector3.Dot(blownAway[i].position-gustOrigins[(count-1-i)%ShellLimit],forward)<=0)
-                                    throw new System.Exception("Lost sheep launched toward camera");
+                            int moving = 0;
+                            void CheckSweep(Transform sheep,int index)
+                            {
+                                var delta = sheep.position-gustOrigins[index];
+                                if (age-DryerStart<=ContactTime(index))
+                                {
+                                    if (delta.sqrMagnitude>.0001f) throw new System.Exception("Sheep moved before contact");
+                                    return;
+                                }
+                                if (Vector3.Dot(delta,DryerRight)*Mathf.Sign(sweepOffsets[index])<=0)
+                                    throw new System.Exception("Sheep moved against broom");
+                                moving++;
+                            }
+                            for (int i=0;i<displaced;i++) CheckSweep(wool[i],i);
+                            for (int i=0;i<dryerLost;i++) CheckSweep(blownAway[i],(count-1-i)%ShellLimit);
+                            partialSweep |= moving>0 && moving<displaced+dryerLost;
+                            if (age==1.31f && !partialSweep)
+                                throw new System.Exception("Sweep should stagger the flock");
                         }
-                        CaptureDryer(folder+"dryer-gust-"+Mathf.RoundToInt(age*100)+".png");
+                        CaptureDryer(folder+"broom-sweep-"+Mathf.RoundToInt(age*100)+".png");
                     }
                     if (displaced!=0 || wool[0].localPosition!=start) throw new System.Exception("Flock did not reform");
+                }
+                if(count==0)
+                {
+                    TickHairDryer(.35f);
+                    FrameDryer();
+                    CaptureDryer(folder+"broom-empty.png");
+                    foreach(float age in new[]{1.60f,2.08f,2.62f,DryerExit-.01f})
+                    {
+                        var previousTip=brooms[0].position;
+                        TickHairDryer(age-dryerAge);
+                        FrameDryer();
+                        if(!dryerModel || brooms[0].localScale.x<=0 || brooms[1].localScale.x<=0 ||
+                            Vector3.Distance(previousTip,brooms[0].position)<.01f)
+                            throw new System.Exception("Empty sweep stopped early");
+                    }
+                    CaptureDryer(folder+"broom-empty-end.png");
                 }
                 ClearDryer(true);
                 TickHairDryer(DryerExit);

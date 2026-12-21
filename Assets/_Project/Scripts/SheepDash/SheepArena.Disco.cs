@@ -8,6 +8,7 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         private DiscoStage disco;
+        private Vector3 DiscoTarget => ball && ball.gameObject.activeInHierarchy ? ball.position : player.FootPosition;
         internal Vector3 ConcertFeet => player.FootPosition;
         internal float ConcertRadius => Mathf.Clamp(Vector3.Distance(ConcertFeet, DiscoTarget) * 1.55f, 1.25f, 2.5f);
         private ShepherdAnimator dancer;
@@ -68,7 +69,7 @@ namespace ToyDash
             }
             discoHud = FindFirstObjectByType<SheepHud>();
             var dancerWool = WhiteDiscoFlock ? wildModelMaterial : ConstellationWool(wildModelMaterial);
-            disco.Begin(this, sheepModel, dancerWool, discoHud);
+            disco.Begin(this, sheepModel, dancerWool);
             if (WhiteDiscoFlock) RefreshDiscoFlock();
             if (discoHud) discoHud.BindDiscoReceipt(sender);
             FrameConcert();
@@ -359,6 +360,7 @@ namespace ToyDash
             discoHud = null;
             if (!disco) return;
             LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot, interrupted: true);
+            slotWaves.RemoveAll(wave => wave.Concert == disco);
             disco.Restore();
             Destroy(disco.gameObject);
             disco = null;

@@ -111,12 +111,14 @@ namespace ToyDash
         void BeginVacuum()
         {
             LeaveToyStation();
-            vacuumName = vacuumQueue.Dequeue().name;
+            var sender = vacuumQueue.Dequeue();
+            vacuumName = sender.name;
             GiftStarted?.Invoke(ToyGiftQueue.VacuumSlot,1);
             vacuumRoot = new GameObject("Sheep Charge").transform;
             vacuumRoot.SetParent(transform,true);
             var forward = Vector3.ProjectOnPlane(player.GiftFacing*Vector3.forward,Vector3.up).normalized;
             vacuumRoot.SetPositionAndRotation(player.FootPosition,Quaternion.LookRotation(forward));
+            if (orbit) orbit.ChargeHeading = vacuumRoot;
             chargeSpacing = Mathf.Max(.55f, NormalSheepDepth * ForestScale * 1.55f);
             MeasureCharge();
             chargeFrom = chargeTo = ChargeStart;
@@ -130,6 +132,7 @@ namespace ToyDash
             if (!ball) BuildShell();
             for (int i=0;i<ChargeSize;i++)
                 chargers[i] = ShellPart(vacuumRoot);
+            MountChargeRiders(sender.avatar);
             PrepareTrail();
             GiftCue(ToyGiftQueue.VacuumSlot);
         }
@@ -432,6 +435,7 @@ namespace ToyDash
                 Trample();
                 SprayHooves(dt);
             }
+            UpdateChargeLeader();
             int landed = woolLanded;
             for (int i=chargeFlights.Count-1;i>=0;i--)
             {
@@ -752,6 +756,8 @@ namespace ToyDash
             if (!vacuumRoot) return;
 
             chargeFlights.Clear();
+            ClearChargeRiders();
+            if (orbit) orbit.ChargeHeading = null;
             Destroy(vacuumRoot.gameObject);
             vacuumRoot = null;
             Destroy(vacuumLineMaterial);

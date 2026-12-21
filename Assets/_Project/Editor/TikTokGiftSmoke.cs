@@ -88,7 +88,7 @@ internal static class TikTokGiftSmoke
             if (hud.LabAccepted(slot)!=copies || hud.LabDispatched(slot)!=copies || hud.LabDone(slot)!=copies)
                 throw new Exception("Incorrect gift count");
         if (purifyMovies!=phase || darkenMovies!=phase || hud.LabDone(15)!=0 || hud.LabDone(16)!=0 ||
-            r.CatchGiftScore!=copies*40 || r.RunGiftScore!=copies*40 || arena.Gifts.TotalCoins!=copies*20)
+            r.CatchGiftScore!=copies*10 || r.RunGiftScore!=copies*10 || arena.Gifts.TotalCoins!=copies*20)
             throw new Exception("Incorrect videos or settlement");
         RenderFrame("settled-"+phase);
         if (phase++ == 0)
@@ -348,6 +348,9 @@ internal static class TikTokGiftSmoke
             }
             else if (phase == 3 && hud.LabDone(3) == 54)
             {
+                // Two intros and ten impacts per train now run sequentially.
+                // Give this phase its own budget after dice and bubble carryover.
+                deadline = EditorApplication.timeSinceStartup + 75;
                 hud.ReceiveLiveGift("ToyTrain", 2, "Test", null, "t");
                 phase = 4;
             }
@@ -377,8 +380,8 @@ internal static class TikTokGiftSmoke
             return;
         }
         if (hud.LabDone(7) != 12 || hud.LabDone(8) != 3 || hud.LabWaiting != 0 ||
-            hud.LabAccepted(7) != 12 || hud.LabAccepted(8) != 3 || arena.Gifts.TotalCoins != 450) return;
-        Debug.Log("TT SCENE PASS purify=12 darken=3 coins=450 waiting=0");
+            hud.LabAccepted(7) != 12 || hud.LabAccepted(8) != 3 || arena.Gifts.TotalCoins != 300) return;
+        Debug.Log("TT SCENE PASS purify=12 darken=3 coins=300 waiting=0");
         hud.LabRestart();
         hud.ReceiveLiveGift("BounceBubble", 51, "Test", null, "t", paid:true);
         hud.ReceiveLiveGift("HairDryer", 1, "Test", null, "t", paid:true);

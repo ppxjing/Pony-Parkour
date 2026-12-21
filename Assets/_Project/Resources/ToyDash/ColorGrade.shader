@@ -293,10 +293,12 @@ Shader "Hidden/ToyDash/ColorGrade"
                     float mist = smoothstep(9,44,depth)*(.46+.43*low);
                     mist *= 1-step(_ProjectionParams.z*.999,depth);
                     half rim = smoothstep(.18,1.45,dot(edge,edge));
-                    half3 cold = max(0,color.rgb-half3(.016,.025,.127)) * half3(.74,.89,.92);
-                    half3 fog = half3(.098,.183,.222) * (.72+.43*low+.09*drift);
+                    half3 cold = max(0,color.rgb-half3(.006,.012,.092)) * half3(.86,.97,.96);
+                    // Lift terrain and silhouettes without blowing out bright wool or lightning.
+                    cold += .95 * cold * saturate(1-cold);
+                    half3 fog = half3(.16,.28,.35) * (.72+.43*low+.09*drift);
                     cold = lerp(cold,fog,mist*(1-smoothstep(.42,.87,luma)));
-                    cold *= 1-rim*(.41+.16*_Storm.w);
+                    cold *= 1-rim*(.18+.08*_Storm.w);
                     color.rgb = lerp(color.rgb,cold,_ForestNight*(1-.8*_Storm.y));
                 }
                 half warmth = saturate((color.r - color.b) * 2.5);

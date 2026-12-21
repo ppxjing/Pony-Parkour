@@ -83,12 +83,13 @@ namespace ToyDash
                 _ => -1
             };
             if (movieSlot < 0) return;
-            cinematicGifts.Group(movieSlot).AddLast(new GiftShow
-            {
-                slot = movieSlot, name = name, sourceSlot = slot,
-                videosOnly = count / FlockVideoCombo
-            });
+            giftQueue.EnqueueIntros(movieSlot, slot, count / FlockVideoCombo, name);
         }
+
+        private void StageIntro(int slot, int source, string name) =>
+            cinematicGifts.Group(slot).AddLast(new GiftShow {
+                slot = slot, sourceSlot = source, name = name, videosOnly = 1
+            });
 
         private void QueueCinematic(int slot, string name, string avatar)
         {
@@ -153,26 +154,18 @@ namespace ToyDash
 
         private LinkedListNode<GiftShow> NextPlayableShow()
         {
-            // Scan price groups in priority order. Blocked shows retain their place.
-            foreach (var group in cinematicGifts.Groups.Values)
-                for (var node = group.First; node != null; node = node.Next)
-                {
-                    int slot = node.Value.slot;
-                    if (counterShow >= 0 && slot != counterShow) continue;
-                    if (reservedExclusive >= 0 && slot != reservedExclusive) continue;
-                    if (arena.HoldFieldStarts && !Premium(slot) && slot != counterShow) continue;
-                    if (Premium(slot) && (reservedExclusive != slot || HudEffectsBusy(slot == counterShow))) continue;
-                    // Several L gifts may already be queued while the previous pushes are active.
-                    if (node.Value.videosOnly == 0 && PushLaneFull(System.Array.IndexOf(pushSlots, slot))) continue;
-                    if (!arena.ConflictsWithGift(slot)) return node;
-                }
-            return null;
+            var node = plannedShow;
+            if (node == null || node.List == null) return null;
+            int slot = node.Value.slot;
+            if (Premium(slot) && (reservedExclusive != slot || HudEffectsBusy(giftsOnly: true))) return null;
+            if (node.Value.videosOnly == 0 && PushLaneFull(System.Array.IndexOf(pushSlots, slot))) return null;
+            return arena.ConflictsWithGift(slot) ? null : node;
         }
 
         private void PrepareNextVideo(int slot)
         {
             string file = ToyGiftQueue.CinematicFile(slot);
-            if (preparingVideo == file) return;
+            if (file == null || preparingVideo == file) return;
             if (!giftVideo) BuildVideoOverlay();
             videoFrame.gameObject.SetActive(false);
             videoFrame.transform.parent.gameObject.SetActive(true);
@@ -208,6 +201,24 @@ namespace ToyDash
                 }
             }
 
+            if (!isEnding)
+            {
+                var show = selectedShow.Value;
+                MarkServed(show.slot);
+                if (show.slot == ToyGiftQueue.CreatorSlot)
+                {
+                    arena.BeginCreator(show.name, show.avatar);
+                    AdvanceReceipt(show.slot, 1);
+                    cinematicGifts.Remove(selectedShow, show.slot);
+                    selectedShow = null;
+                    ExclusiveStarted(show.slot);
+                    LiveMetrics.Current?.Instant(show.slot, 1);
+#if UNITY_EDITOR
+                    executed[show.slot]++;
+#endif
+                    return false;
+                }
+            }
             if (!giftVideo) BuildVideoOverlay();
             // Keep the blackout hidden until the decoder supplies its first frame.
             videoFrame.gameObject.SetActive(false);

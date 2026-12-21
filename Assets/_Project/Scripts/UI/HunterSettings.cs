@@ -9,6 +9,35 @@ namespace HunterOrPrey
         internal const string EffectsKey = "hunter-menu-effects-volume";
         private const string QualityKey = "hunter-graphics-quality";
 
+        const string OutfitWinsKey = "forest-outfit-wins";
+        const string OutfitKey = "forest-outfit";
+        internal const int LastOutfit = 2;
+        internal static int OutfitWins => Mathf.Clamp(PlayerPrefs.GetInt(OutfitWinsKey), 0, LastOutfit);
+        internal static int SelectedOutfit
+        {
+            get
+            {
+                int saved = PlayerPrefs.GetInt(OutfitKey);
+                return saved >= 0 && saved <= OutfitWins ? saved : 0;
+            }
+        }
+
+        internal static int RecordOutfitWin()
+        {
+            int wins = OutfitWins;
+            if (wins >= LastOutfit) return 0;
+            PlayerPrefs.SetInt(OutfitWinsKey, wins + 1);
+            PlayerPrefs.Save();
+            return wins + 1;
+        }
+
+        internal static void EquipOutfit(int index)
+        {
+            if (index < 0 || index > OutfitWins || index == SelectedOutfit) return;
+            PlayerPrefs.SetInt(OutfitKey, index);
+            PlayerPrefs.Save();
+        }
+
         const string GoalKey = "forest-goal";
         internal static void Goal(int value)
         {

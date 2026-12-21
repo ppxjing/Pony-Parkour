@@ -171,7 +171,7 @@ namespace ToyDash
                 label.gameObject.AddComponent<Outline>().effectColor = Plum;
             }
             likeBoxLabel.rectTransform.SetParent(guideDock, false);
-            Place(likeBoxLabel.rectTransform,-614,-309,335,32);
+            Place(likeBoxLabel.rectTransform,-564,-324,405,32);
             likeBoxLabel.rectTransform.localScale = Vector3.one * .8f;
             Place(meterText.rectTransform,0,-160,480,32);
             Place(commentNotice.rectTransform,0,-208,550,30);
@@ -348,7 +348,7 @@ namespace ToyDash
                 return;
             }
             // Naming, non-cinematic flock boosts and banana drops take effect on dispatch.
-            if (slot is 2 or 5 or 6 or 11 or 12 or ToyGiftQueue.BananaSlot or ToyGiftQueue.DaySlot or ToyGiftQueue.NightSlot or ToyGiftQueue.CreatorSlot)
+            if (slot is 2 or 5 or 6 or 11 or 12 or ToyGiftQueue.BananaSlot or ToyGiftQueue.DaySlot or ToyGiftQueue.NightSlot)
                 AdvanceReceipt(slot, count);
         }
 
@@ -488,7 +488,9 @@ namespace ToyDash
 
             var hint = card.nextEffect;
             card.nextTarget = target;
-            hint.text = string.Format(GameLanguage.T("Special effect at {0} combo"), target);
+            hint.text = string.Format(slot == ToyGiftQueue.BubbleSlot
+                ? GameLanguage.T("{0} combo: Bubbles catch sheep")
+                : GameLanguage.T("Special effect at {0} combo"), target);
             hint.gameObject.SetActive(true);
             LayoutReceipt(card, true);
         }

@@ -82,7 +82,7 @@ namespace ToyDash
         {
             internal readonly List<Transform> Targets = new(PeelsPerGift);
             internal Texture2D Portrait;
-            internal bool IsBanana, Charged;
+            internal bool IsBanana;
         }
 
         private readonly List<GiftPortrait> giftPortraits = new();
@@ -145,12 +145,6 @@ namespace ToyDash
             LabApplied[ToyGiftQueue.BananaSlot] += 1;
 #endif
             bananaLandingUntil = Time.time + PeelFallSeconds + PeelBounceSeconds;
-            while (bananaRoots.Count + PeelsPerGift > PeelCapacity)
-            {
-                var oldest = bananaRoots[0];
-                var owner = giftPortraits.Find(g => g.IsBanana && g.Targets.Contains(oldest));
-                RemovePeel(owner, oldest);
-            }
             for (int i = 0; i < PeelsPerGift; i++) SpawnPeel(gift, target);
         }
 
@@ -373,6 +367,10 @@ namespace ToyDash
             bool landed = false;
             while (root)
             {
+                // A placed trap keeps its lifetime while the player cannot use the field.
+                bool suspended = Round.Status != RoundStatus.Playing || HoldFieldStarts || PremiumActive || MiniGame;
+                if (landed && suspended && Time.time - start >= PeelFallSeconds + PeelBounceSeconds)
+                    start += Time.deltaTime;
                 float age = Time.time - start;
                 if (age >= PeelLifetime)
                 {
@@ -398,17 +396,19 @@ namespace ToyDash
                 var stretch = new Vector3(1 + .18f * squash, 1 - .42f * squash, 1 + .18f * squash);
                 model.localScale = Vector3.Scale(scale, stretch);
                 model.localPosition = Vector3.Scale(pivot, stretch);
-                if (landed && !HoldFieldStarts && !PremiumActive && player.enabled && !player.Swimming && !player.BananaAirborne &&
+                if (landed && !suspended && player.enabled && !player.Swimming && !player.BananaAirborne &&
                     TouchesPeel(player.FootPosition, ground, width * .5f))
                     break;
                 yield return null;
             }
             if (!root) yield break;
             odor.gameObject.SetActive(false);
-            if (!gift.Charged)
+            int before = Round.SheepCount;
+            Round.PenalizeGiftHit(1);
+            if (Round.SheepCount < before && ball && view)
             {
-                gift.Charged = true;
-                Round.PenalizeGiftHit(1);
+                animatedLoss++;
+                SpawnFlockDrops(1, banana: true);
             }
             TriggerBananaSlip();
             float hit = Time.time;

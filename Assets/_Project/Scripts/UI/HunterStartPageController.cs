@@ -105,7 +105,12 @@ namespace HunterOrPrey
                 Back();
         }
 
-        public void StartGame() => Navigate(IsSetup ? gameplayScene : SetupScene);
+        public void StartGame()
+        {
+            if (leaving) return;
+            if (IsSetup) HunterSettings.EquipOutfit(outfitIndex);
+            Navigate(IsSetup ? gameplayScene : SetupScene);
+        }
 
         private void Navigate(string target)
         {

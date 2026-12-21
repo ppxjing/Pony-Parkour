@@ -10,7 +10,7 @@ internal static class TrainGiftPreview
     const string Pending = "ToyDash.TrainPreview";
     static float start = -1;
     static int shot;
-    static readonly float[] Times = { .24f, 1.14f, 2.32f, 3.44f, 9.65f, 10.45f, 11.25f, 14f, 15.9f, 16.4f, 19f };
+    static readonly float[] Times = { .24f, .65f, 1.3f, 1.94f, 5.45f, 5.9f, 6.35f, 7.9f, 8.95f, 9.4f, 12f };
     static TrainGiftPreview() { EditorApplication.update += Tick; }
     [MenuItem("Tools/Toy Dash/Preview Train Crossing")]
     public static void Run()
@@ -93,7 +93,7 @@ internal static class TrainGiftPreview
         float activeSeconds = Time.time - trainStartedAt;
         Debug.Log($"TRAIN END response={response} passes={passes} hits={hits} loss={startingSheep-arena.Round.SheepCount} activeSeconds={activeSeconds:F2} peak={peakTrains}");
         failed |= peakTrains != passes;
-        failed |= activeSeconds < 16.9f || activeSeconds > 18.9f;
+        failed |= activeSeconds < 9.9f || activeSeconds > 11.9f;
         failed |= !sheepAirborne || passes != 10 || hits != 10 || (startingSheep - arena.Round.SheepCount) is < 400 or > 600
             || (!dodging && flightSample != FlightTimes.Length);
         if (response == Response.Delayed) { SessionState.SetBool(Pending, false); EditorApplication.Exit(failed ? 3 : 0); return; }

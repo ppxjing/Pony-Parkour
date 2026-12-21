@@ -1,5 +1,21 @@
 # Toy Dash · AI 交接（2026-12-11）
 
+## 2026-12-21 零羊随机减羊与扫帚
+
+随机减羊按骰子结果播放全部离场动画，只有结算时预留的羊参与扣减。两把扫帚在 3.15 秒内外扫三次，仅首次接触扣羊。Unity 6000.3.23f1 隔离副本 GameGiftScreens.Run 通过 9465 项，0 显示警告。零羊、中途归零及扫帚 3.14 秒截图与报告见 Logs/BroomDice1221。未做真机、直播或导出验证。
+
+## 2026-12-21 炸弹雨跳跃与时长
+
+替代 12 月 20 日离地重置预警的规则。开演后 10 秒内落下 10 波，间隔 0.95 秒，预警 0.74 秒，最后一波在第 9.29 秒引爆。每波锁定一次地面，空中移动不改落点。沿用原命中范围和扣羊规则。
+
+Unity 6000.3.23f1 隔离副本通过持续滞空模拟和 GameGiftScreens.Run，7 种分辨率 × 29 种语言共 9182 项，0 显示警告。测试同步补上造物主开演时的回执推进。证据见 Logs/BombRain1221。未做完整场景物理试玩、真机、直播或导出验证。
+
+## 2026-12-21 礼物调度与面板专项回归
+
+已按更新后的双吹风机、巨人昼夜切换与可配置羊数目标合并。只有候播票能预约，交接会等已开始的场地和计分收尾，结算反击只改变未开始的次序。普通礼物窗口 8 秒，价格组等候 30 秒提升优先级，普通预约 45 秒后短暂释放再重选。详见 Docs/GiftScheduling.md。
+
+Unity 6000.3.23f1 隔离场景通过 RunPanelDrain、RunGiftBurstSuite、GameGiftScreens.Run -giftPanelOnly 和本地模拟签名联调。面板 20 种各 1 份均兑现，共 9729 币。满队 12 份火车共 120 次撞击，娃娃机、大脚、送羊员和吹风机各 1 份。倒计时反击恢复、满场香蕉皮换局通过。六档共接收 14650 份，五分钟混送 3000 份时 825 份生效、2175 份尚待生效，未在 Unity 逐份播完所有压力积压。高负载两档低于 10 FPS，批处理与多个隔离编辑器共用资源。面板显示专项 629 项、0 警告。Rider 路径、搜索索引及视频时间戳提示未阻断验收。未测真机、真实直播、完整人工对局与导出包。待播队列不跨进程。报告及证据位于 E:/Codex/MigratedData/DocumentsCodex/2026-12-21/xian/outputs。
+
 ## 2026-12-21 巨人舞台与昼夜
 
 67 圆台按鞋底高度和模型倍率定位，彩砖走道加宽，镜头和牧羊女站位同步调整。唤醒巨人开演进入白天，大脚出队开演进入黑夜，各重置 300 秒，取消切换预警。Unity 6000.3.23f1 隔离副本编译通过，GiantPhaseCheck 验证夜间预警中唤醒、提前结束演出保留白天、大脚进入黑夜。GameGiftScreens.Run 7 种分辨率 × 29 种语言共 8316 项，0 警告。实拍与记录见 E:/Codex/MigratedData/DocumentsCodex/2026-12-21/1/outputs 和 work/phase.txt、work/checks.txt。编辑器搜索索引和 Rider 插件路径异常未影响验收。未测完整对局、真实直播、真机与导出包。
@@ -345,3 +361,17 @@ DiscoStage 顶部居中球直径 15，36 束八色光按球的旋转投向三圈
 
 ## 2026-12-21 Prey 评论加狼
 工作区 1b80b14 带未提交修改。SheepArena 保留已空降的狼，落地时采样导航网格，无法绑定则原对象等待，不再销毁重排。Unity 6000.3.23f1 隔离工程 CommentDropCheck 通过，强制落点在玩家脚下验证同一对象入群，夜间 100+11，待处理 0，暂停、清场通过。见 Logs/AddWolf-01a2953c/check.log 和 manifest.json。编辑器搜索索引异常未阻断测试。未测真实直播、整局和打包。
+
+## 2026-12-21 牧羊女换装模型检查
+
+工作区 2439a3a5 带未提交修改。Assets/ToyDashShepherd/WolfSkins 下新增 Rowan（第 2 套）、Rowan_NoGlasses 和 Moonfang（第 3 套）预制体，沿用 Shepherd 的 Avatar 和控制器。每份 .asset 包含网格、色板和一个材质。Moonfang 从 445608 减至 74435 个三角面，61026 顶点，16 位索引，调整了披肩法线。保留原菜单锁定状态，未修改运行时选择逻辑。接入时沿用原角色的比例和脚底位置，按相对路径映射骨骼，避免按耳朵和尾部包围盒重新定标。
+
+Unity 6000.3.23f1 独立存档副本 ToyDash_Playtest 中检查预制体和场景牧羊女骨骼绑定，10 个状态各采样 8 帧。推羊、跑动抽查未见大面积穿模。尾巴随髋骨，无独立摆动，Moonfang 近看毛发细节减少。非全流程试玩，未测 WebGL 性能。Logs/WolfSkin21/test.log、push2.log 均有 SKIN PASS。Rider 插件路径和编辑器索引异常未阻断测试。对比图和清单位于 Logs/RigCompare21 的 review.jpg、push.jpg、game.jpg 和 manifest.json。
+
+用户提供的 WolfGrandmother_V2 与 WolfGrandmother_Moonfang 基于 [Arsart](https://sketchfab.com/arsart) 的 [Shepherd](https://github.com/ppxjing/Pony-Parkour/tree/fa3047c1f1cffae5a4e3081d051d86c0ebd75775/Assets/ToyDashShepherd)，原骨骼与动画署名见 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本次从换装模型制作 Unity 单材质预制体，另对 Moonfang 减面。
+
+## 2026-12-21 牧羊女累计胜场解锁
+
+工作区 2439a3a5 带未提交修改。首胜解锁 Rowan 戴眼镜版，累计两胜解锁 Moonfang，默认牧羊女始终可用。两份可用预制体已移到 Assets/_Project/Resources/PlayerCharacterPrefabs，网格仍在 Assets/ToyDashShepherd/WolfSkins。SheepArena 在实际回合从 Playing 进入 Cleared 时记录一次，PlayerPrefs 的 forest-outfit-wins 存到 2 为止，forest-outfit 记录点击开始时选择的已解锁皮肤。浏览锁定项后开局沿用上次装备。仅切换原牧羊女渲染器的网格和材质，校验 65 个骨骼顺序。锁定项用奖杯显示解锁要求，没有新增或修改游戏文字。
+
+Unity 6000.3.23f1 在独立存档副本中验证菜单按钮、结束回合、模拟达标后的实际胜利结算、三次胜利、进入关卡的模型与材质、重启及切回默认皮肤。测试通过直接补足羊数并推进部分结算时间缩短等待。证据见 Logs/WolfSkin21/Logs/OutfitCheck/checks.txt、manifest.json 及 Logs/WolfSkin21/Logs/LanguageScreens。未跑整局自然胜利、独立失败分支和 WebGL 导出。编辑器的 Rider 路径和搜索索引警告未阻断检查。

@@ -2,7 +2,7 @@ namespace ToyDash
 {
     internal static class SheepProtectionBubble
     {
-        internal const int OceanThreshold = 10;
+        internal const int OceanThreshold = 20;
 
         internal static float FlightDuration(int count) => count switch
         {

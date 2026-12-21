@@ -35,15 +35,15 @@ namespace ToyDash
                 // Keep the one-in-three double. Generate valid faces before revealing them.
                 if (Random.Range(0, 3) == 0)
                 {
-                    machine.A = machine.B = machine.C = sign * Random.Range(50, 84);
+                    machine.A = machine.B = machine.C = sign * 10 * Random.Range(5, 9);
                 }
                 else
                 {
-                    int total = Random.Range(300, 501);
-                    int spread = Random.Range(1, 31);
-                    machine.A = sign * (total / 3 - spread);
-                    machine.B = sign * (total / 3 + spread);
-                    machine.C = sign * (total - 2 * (total / 3));
+                    int total = Random.Range(30, 51);
+                    int spread = Random.Range(1, 4);
+                    machine.A = sign * 10 * (total / 3 - spread);
+                    machine.B = sign * 10 * (total / 3 + spread);
+                    machine.C = sign * 10 * (total - 2 * (total / 3));
                 }
                 machine.Points = (machine.A + machine.B + machine.C) * (machine.Triple ? 2 : 1);
                 return;

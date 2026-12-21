@@ -31,7 +31,7 @@ internal static class VacuumPreviewCapture
 
     static int airborne, particles, lastFrame;
     static float requestAt;
-    static bool totalShown, midRestore;
+    static bool totalShown, midRestore, checkedLeader;
     static void Capture(string label)
     {
         var cam = Camera.main;
@@ -90,7 +90,7 @@ internal static class VacuumPreviewCapture
             propsBefore = System.Array.FindAll(Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None),
                 item => item.name.StartsWith("P_tdFF_spruce_",System.StringComparison.OrdinalIgnoreCase) ||
                     item.name=="Tree trunk" || item.name.StartsWith("P_rock_") || item.name.StartsWith("P_Grass_Tall_"));
-            if (!hud.ReceiveLiveGift("RobotVacuum",1,"Orange",null,"charge-test",paid:true))
+            if (!hud.ReceiveLiveGift("RobotVacuum",1,phase == 0 ? "Orange" : "星河 · Luna",null,"charge-test-"+phase,paid:true))
             { Debug.LogError("Charge rejected"); EditorApplication.Exit(2); return; }
             requestAt = Time.realtimeSinceStartup;
             Debug.Log($"Charge queued {side}, waiting={hud.LabWaiting}, status={arena.Round.Status}");
@@ -99,7 +99,7 @@ internal static class VacuumPreviewCapture
             original = Terrain.activeTerrain ? Terrain.activeTerrain.terrainData : null;
             finishedAt = 0;
             airborne = particles = 0;
-            totalShown = midRestore = false;
+            totalShown = midRestore = checkedLeader = false;
             last = origin;
             travelled = elapsed = peak = 0;
             return;
@@ -120,6 +120,25 @@ internal static class VacuumPreviewCapture
             elapsed = arena.DuelAge;
             collected = arena.VacuumCollected;
             float t = arena.DuelAge;
+            if (!checkedLeader && t > 1f)
+            {
+                Capture(side+"Riders");
+                checkedLeader = true;
+                for (int i=0; i<19; i++)
+                    if (!root.transform.GetChild(i).Find("Shepherdess"))
+                    { Debug.LogError("Charge rider missing"); EditorApplication.Exit(2); return; }
+                var colors = new MaterialPropertyBlock();
+                runner.GetComponent<Renderer>().GetPropertyBlock(colors);
+                var tag = GameObject.Find("Charge gain/Charge sender");
+                if (colors.GetVector("_StarBody").z <= 0 || !tag ||
+                    !tag.GetComponentInChildren<UnityEngine.UI.RawImage>().texture ||
+                    tag.GetComponentInChildren<UnityEngine.UI.Text>().text != (phase == 0 ? "Orange" : "星河 · Luna"))
+                {
+                    Debug.LogError($"Charge leader or sender missing: {colors.GetVector("_StarBody")} tag={tag} sender={tag?.GetComponentInChildren<UnityEngine.UI.Text>().text} screen={Camera.main.WorldToViewportPoint(runner.position)}");
+                    EditorApplication.Exit(2);
+                    return;
+                }
+            }
 
             if (!sawIcon && t>.1f)
                 foreach (var image in Object.FindObjectsByType<UnityEngine.UI.RawImage>(FindObjectsSortMode.None))
@@ -150,6 +169,8 @@ internal static class VacuumPreviewCapture
         {
             if (!totalShown && Time.time-finishedAt>.25f)
             {
+                if (GameObject.Find("Charge gain/Charge sender"))
+                { Debug.LogError("Charge sender still visible"); EditorApplication.Exit(2); return; }
                 if (arena.PreviewGain!=arena.VacuumPoints) { Debug.LogError("Incorrect gain"); EditorApplication.Exit(2); return; }
                 Capture(side+"Gain");
                 totalShown = true;

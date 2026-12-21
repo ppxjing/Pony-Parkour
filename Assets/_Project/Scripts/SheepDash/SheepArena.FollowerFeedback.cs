@@ -19,8 +19,6 @@ namespace ToyDash
             public RectTransform SheepIcon;
             public Vector2 SheepIconFrom;
             public Vector2 BurstOffset;
-            public DiscoStage Concert;
-            public float Arrival;
             public float Start;
         }
 
@@ -363,43 +361,6 @@ namespace ToyDash
             outline.effectDistance = new Vector2(2, -2);
         }
 
-        internal const float DiscoFlightTime = 1.05f;
-        private Vector3 DiscoTarget => ball && ball.gameObject.activeInHierarchy ? ball.position : player.FootPosition;
-        internal Vector3 DiscoBallScreen() => view.WorldToScreenPoint(DiscoTarget);
-
-        internal void LaunchDiscoSheep(int first, int end, float arrival)
-        {
-            if (!giftCanvas || !giftCanvas.activeInHierarchy) giftCanvas = GameObject.Find("Toy Dash Canvas");
-            if (!giftCanvas) return;
-            for (int i = first; i < end; i++)
-            {
-                // Seven visits every lane once in both the 16- and 17-sheep batches.
-                float lane = ((i-first)*7 + first) % (end-first);
-                var pop = new CatchPop {
-                    Concert = disco, Arrival = arrival,
-                    Start = arrival - DiscoFlightTime + .14f * Mathf.Repeat(i * .618034f, 1f),
-                    SheepIconFrom = new Vector2((lane + .5f) / (end-first), 1.06f)
-                };
-                AttachSheepIcon(giftCanvas, pop, default, false, end-first);
-            }
-        }
-
-        private float DrawDiscoSheep(CatchPop pop)
-        {
-            if (!disco || disco != pop.Concert) return 1f;
-            float t = Mathf.InverseLerp(pop.Start, pop.Arrival, disco.ShowTime);
-            // Vary the descent between beats without moving either endpoint.
-            float pace = Mathf.Repeat(pop.SheepIconFrom.x * 9.73f + pop.Arrival * 3.1f, 1f) - .5f;
-            float progress = t + pace * 1.15f * t * (1f - t);
-            Vector2 target = view.WorldToViewportPoint(DiscoTarget);
-            Vector2 position = Vector2.Lerp(pop.SheepIconFrom, target, progress * progress);
-            position.y = Mathf.Lerp(pop.SheepIconFrom.y, target.y, progress * (.65f + .35f * progress));
-            pop.SheepIcon.anchorMin = pop.SheepIcon.anchorMax = position;
-            float size = .86f * (1f - Mathf.SmoothStep(0, 1, (t - .88f) / .12f));
-            pop.SheepIcon.localScale = Vector3.one * size;
-            return t;
-        }
-
         internal void FlyGiftSheep(Vector3 screen, bool loss, int count = 1, Vector3? amountOrigin = null)
         {
             if (count <= 0) return;
@@ -465,7 +426,7 @@ namespace ToyDash
             image.uvRect=new Rect(0,0,1,1);
             image.raycastTarget = false;
 
-            if (!pop.Concert) pop.SheepIconFrom = screen.z > 0
+            pop.SheepIconFrom = screen.z > 0
                 ? new Vector2(Mathf.Clamp(screen.x / Screen.width,.03f,.97f), Mathf.Clamp(screen.y / Screen.height,.04f,.94f))
                 : new Vector2(.5f, .35f);
             catchPops.Add(pop);
@@ -518,24 +479,19 @@ namespace ToyDash
             // Fly the sheep to the current count.
             if (pop.SheepIcon)
             {
-                float t;
-                if (pop.Arrival > 0) t = DrawDiscoSheep(pop);
-                else
+                float t = Mathf.Clamp01(age / SheepIconDuration);
+                Vector2 to = CatchCountViewport();
+                float eased = t * t * (3f - 2f * t);
+                Vector2 p = Vector2.Lerp(pop.SheepIconFrom, to, eased);
+                p += Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
+                pop.SheepIcon.anchorMin = pop.SheepIcon.anchorMax = p;
+                if (pop.BurstOffset != Vector2.zero)
                 {
-                    t = Mathf.Clamp01(age / SheepIconDuration);
-                    Vector2 to = CatchCountViewport();
-                    float eased = t * t * (3f - 2f * t);
-                    Vector2 p = Vector2.Lerp(pop.SheepIconFrom, to, eased);
-                    p += Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
-                    pop.SheepIcon.anchorMin = pop.SheepIcon.anchorMax = p;
-                    if (pop.BurstOffset != Vector2.zero)
-                    {
-                        float spread = 1 - Mathf.Pow(1 - Mathf.Clamp01(t * 3), 3);
-                        pop.SheepIcon.anchoredPosition = pop.BurstOffset * (spread * (1 - eased));
-                    }
-                    float scale = 1f + .35f * Mathf.Sin(t * Mathf.PI);
-                    pop.SheepIcon.localScale = age < 0 ? Vector3.zero : Vector3.one * scale;
+                    float spread = 1 - Mathf.Pow(1 - Mathf.Clamp01(t * 3), 3);
+                    pop.SheepIcon.anchoredPosition = pop.BurstOffset * (spread * (1 - eased));
                 }
+                float scale = 1f + .35f * Mathf.Sin(t * Mathf.PI);
+                pop.SheepIcon.localScale = age < 0 ? Vector3.zero : Vector3.one * scale;
                 if (t >= 1f)
                 {
                     var icon = pop.SheepIcon.gameObject;

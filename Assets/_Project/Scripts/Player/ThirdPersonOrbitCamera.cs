@@ -79,6 +79,7 @@ namespace Adventure.Player
         internal bool RocketClickAllowed { get; private set; }
         internal float VacuumFocus { get; set; }
         internal Vector3 FlockFocus { get; set; }
+        internal Transform ChargeHeading { get; set; }
         internal float FlockLift { get; set; }
         public float DistanceOverride { get; set; }
         internal float SpringFocus { get; set; }
@@ -292,6 +293,7 @@ namespace Adventure.Player
             framingPitch = Mathf.Lerp(framingPitch, 13f, FootFinal);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 48f), VacuumFocus);
             Quaternion aim = Quaternion.Euler(framingPitch, yaw, 0);
+            if (ChargeHeading) aim = Quaternion.Euler(8f, ChargeHeading.eulerAngles.y, 0);
             aim = Quaternion.Slerp(aim, StageAim, StageBlend);
             float parcelTurn = 0f;
             if (coveredGift > 0)
