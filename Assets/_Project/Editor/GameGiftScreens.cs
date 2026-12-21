@@ -983,7 +983,7 @@ public static class GameGiftScreens
             Invoke("ClearReceipts");
             Invoke("QueueReceipt",slot,3,"Mia","single");
             Invoke("DispatchReceipt",slot,1);
-            // Creator advances on cinematic start, after dispatch.
+            // Creator advances when the intro hands off to the in-game effect.
             if(slot is not (2 or 5 or 6 or 11 or 12 or 20 or 27 or 28)) Invoke("AdvanceReceipt",slot,1);
             Invoke("RefreshReceipts",slot==13?9f:0f);
             if (slot == 2) Check(board,"named-wolf",save);

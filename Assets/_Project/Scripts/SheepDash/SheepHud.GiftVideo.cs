@@ -201,24 +201,7 @@ namespace ToyDash
                 }
             }
 
-            if (!isEnding)
-            {
-                var show = selectedShow.Value;
-                MarkServed(show.slot);
-                if (show.slot == ToyGiftQueue.CreatorSlot)
-                {
-                    arena.BeginCreator(show.name, show.avatar);
-                    AdvanceReceipt(show.slot, 1);
-                    cinematicGifts.Remove(selectedShow, show.slot);
-                    selectedShow = null;
-                    ExclusiveStarted(show.slot);
-                    LiveMetrics.Current?.Instant(show.slot, 1);
-#if UNITY_EDITOR
-                    executed[show.slot]++;
-#endif
-                    return false;
-                }
-            }
+            if (!isEnding) MarkServed(selectedShow.Value.slot);
             if (!giftVideo) BuildVideoOverlay();
             // Keep the blackout hidden until the decoder supplies its first frame.
             videoFrame.gameObject.SetActive(false);
@@ -371,6 +354,14 @@ namespace ToyDash
             {
                 if (PushLaneFull(lane)) return;
                 StartTimedPush(lane, presentedGift.name, presentedGift.avatar, presentedGift.combo);
+            }
+            else if (slot == ToyGiftQueue.CreatorSlot)
+            {
+                arena.BeginCreator(presentedGift.name, presentedGift.avatar);
+                LiveMetrics.Current?.Instant(slot, 1);
+#if UNITY_EDITOR
+                executed[slot]++;
+#endif
             }
             else if (slot == ToyGiftQueue.WakeSlot)
             {

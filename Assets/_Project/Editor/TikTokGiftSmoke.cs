@@ -38,11 +38,60 @@ internal static class TikTokGiftSmoke
     static readonly string capture = Environment.GetEnvironmentVariable("TOYDASH_SMOKE_FRAMES");
     static readonly bool audience = Environment.GetEnvironmentVariable("TOYDASH_AUDIENCE") == "1";
     static readonly bool flock = Environment.GetEnvironmentVariable("TOYDASH_FLOCK") == "1";
+    static readonly bool creator = Environment.GetEnvironmentVariable("TOYDASH_CREATOR") == "1";
     static int purifyMovies, darkenMovies;
     static bool flockSceneLoaded;
     static double nextFlockReport;
     static string playing;
     static bool captured;
+
+    static void CreatorTick(SheepHud hud, SheepArena arena)
+    {
+        const int slot = 29;
+        string directory = capture ?? "Logs/CreatorSmoke";
+        if (phase == 0)
+        {
+            if (!hud.ReceiveLiveGift("Creator Descends", 1, "CreatorCheck", null))
+                throw new Exception("Creator gift rejected");
+            phase = 1;
+            return;
+        }
+        if (SheepHud.CinematicPlaying)
+        {
+            var player = GameObject.Find("Full screen gift").GetComponent<UnityEngine.Video.VideoPlayer>();
+            if (Path.GetFileName(player.url) != "Creator.mp4" || arena.LabPremium || hud.LabDone(slot) != 0)
+                throw new Exception("Creator intro out of order");
+            if (phase == 1 && player.time >= 4 && player.texture &&
+                player.transform.Find("Blackout/Movie").GetComponent<UnityEngine.UI.RawImage>().isActiveAndEnabled)
+            {
+                Directory.CreateDirectory(directory);
+                canvas = player.GetComponent<Canvas>();
+                RenderFrame("creator-intro", directory);
+                canvas = null;
+                phase = 2;
+            }
+            if (player.time >= 7.8 && phase == 2) phase = 3;
+            return;
+        }
+        if (hud.LabDone(slot) == 0) return;
+        if (phase < 3 || hud.LabDone(slot) != 1 || Time.timeScale <= 0 || AudioListener.pause)
+            throw new Exception("Creator intro skipped or failed to resume gameplay");
+        if (phase == 3)
+        {
+            if (!arena.LabPremium) throw new Exception("Creator effect missing");
+            captureAt = Time.time + 3;
+            phase = 4;
+        }
+        if (phase == 4 && Time.time >= captureAt)
+        {
+            RenderFrame("creator-effect", directory);
+            phase = 5;
+        }
+        if (phase != 5 || !hud.LabShowsIdle) return;
+        Debug.Log("TT CREATOR PASS: intro, effect once, resumed");
+        EditorApplication.update -= Tick;
+        EditorApplication.Exit(0);
+    }
 
     static void FlockTick(SheepHud hud, SheepArena arena)
     {
@@ -267,6 +316,12 @@ internal static class TikTokGiftSmoke
         if (flock)
         {
             try { FlockTick(hud, arena); }
+            catch (Exception e) { Debug.LogException(e); EditorApplication.update -= Tick; EditorApplication.Exit(1); }
+            return;
+        }
+        if (creator)
+        {
+            try { CreatorTick(hud, arena); }
             catch (Exception e) { Debug.LogException(e); EditorApplication.update -= Tick; EditorApplication.Exit(1); }
             return;
         }

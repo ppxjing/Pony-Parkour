@@ -78,6 +78,7 @@ namespace ToyDash
             19 => "OwnerFoot.mp4",
             ToyGiftQueue.ClawSlot => "ClawMachine.mp4",
             ToyGiftQueue.WakeSlot => "WakeOwner.mp4",
+            CreatorSlot => "Creator.mp4",
             _ => null
         };
 

@@ -10,8 +10,10 @@ internal static class SheepGiftChecks
         Console.WriteLine("PASS " + label);
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        CheckCinematics();
+        if (Array.IndexOf(args, "--cinematics-only") >= 0) return;
         Test(SheepRound.WildSheepCount == 300 && SheepRound.ChaseSheepCount == 100, "300 catch sheep, 100 chase sheep");
         var bubbleQueue = new ToyGiftQueue();
         Test(bubbleQueue.Enqueue("safety_bubble", 1, "First", null) &&
@@ -27,9 +29,14 @@ internal static class SheepGiftChecks
         Test(batches == 2, "both bubble batches dispatched");
         Test(SheepProtectionBubble.FlightDuration(9) == 4 && SheepProtectionBubble.FlightDuration(49) == 10 &&
              SheepProtectionBubble.FlightDuration(50) == 10, "bubble tier boundaries");
+    }
+
+    private static void CheckCinematics()
+    {
         var shows = new ToyGiftQueue();
         foreach (var (command, file) in new[]{("Purify Flock L","PurifyL.mp4"), ("Darken L","DarkenL.mp4"),
-                ("Blacken Flock L","DarkenL.mp4"), ("Owner Foot","OwnerFoot.mp4"), ("WakeOwner","WakeOwner.mp4")})
+                ("Blacken Flock L","DarkenL.mp4"), ("Owner Foot","OwnerFoot.mp4"), ("WakeOwner","WakeOwner.mp4"),
+                ("Creator Descends","Creator.mp4"), ("造物主降临","Creator.mp4")})
         {
             Test(shows.Enqueue(command, 1) && shows.Dispatch(1, null) == 1 &&
                 ToyGiftQueue.CinematicFile(shows.LastAcceptedSlot) == file &&
