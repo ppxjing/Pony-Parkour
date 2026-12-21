@@ -9,11 +9,19 @@ namespace HunterOrPrey
         internal const string EffectsKey = "hunter-menu-effects-volume";
         private const string QualityKey = "hunter-graphics-quality";
 
+        const string GoalKey = "forest-goal";
+        internal static void Goal(int value)
+        {
+            ToyDash.SheepRound.SetGoal(value);
+            PlayerPrefs.SetInt(GoalKey,ToyDash.SheepRound.MaxSheep);
+            PlayerPrefs.Save();
+        }
         internal static float Music => Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, .65f));
         internal static float Effects => Mathf.Clamp01(PlayerPrefs.GetFloat(EffectsKey, .8f));
 
         internal static void Apply()
         {
+            ToyDash.SheepRound.SetGoal(PlayerPrefs.GetInt(GoalKey,ToyDash.SheepRound.FullBallCount));
             AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterKey, .8f));
             // Platform builds can omit quality levels, so match the saved preset by name.
             string preset = PlayerPrefs.GetString(QualityKey, "");

@@ -47,8 +47,6 @@ def validate(rows):
     for source in (PROJECT / "Scripts").rglob("*.cs"):
         text = source.read_text(encoding="utf-8-sig")
         refs.update(re.findall(r'GameLanguage\.T\("([^"]+)"', text))
-        if source.name == "SheepHud.Intro.cs":
-            refs.update(re.findall(r',\d,"([^"]+)"\)', text.split("};")[0]))
         if source.name == "ToyGiftQueue.cs":
             refs.update(re.findall(r'"([^"]+)"', text.split("string[] Effects = {")[1].split("}")[0]))
     for prefab in [PROJECT / "HunterStartPage/Prefabs/HunterStartPageUI.prefab",

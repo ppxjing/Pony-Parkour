@@ -230,7 +230,7 @@ namespace ToyDash
             {
                 // A centered shot can still land before a runner clears the blast.
                 float pace=player.ArenaSpeedScale*CannonDodgeRadius/ToyDuration*(nearby ? .78f : .44f);
-                agent.speed=pace*(introStation ? .42f : ActionGiftSpeed(sheep));
+                agent.speed=pace*ActionGiftSpeed(sheep);
             }
             else
             {

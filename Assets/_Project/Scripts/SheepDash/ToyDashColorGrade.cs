@@ -197,7 +197,7 @@ namespace ToyDash
             if (material) material.SetFloat("_Vacuum",0);
             if (material) material.SetVector("_Storm",arena.StormLight);
             if (sky) sky.SetVector("_Storm",arena.StormLight);
-            var round = arena.IntroRound ?? arena.Round;
+            var round = arena.Round;
             bool playing = round.Status != RoundStatus.Setup;
             float side = round.Side == Polarity.Chase ? 1 : 0;
             float target = !playing ? 0 : arena.DiscoPlaying ? 1 : round.NightProgress;

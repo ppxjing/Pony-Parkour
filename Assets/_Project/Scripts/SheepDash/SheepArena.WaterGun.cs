@@ -29,8 +29,7 @@ namespace ToyDash
             movementSpread = Mathf.MoveTowards(movementSpread, moving,
                 dt * (moving > movementSpread ? 16f : 8f));
             // Sustained fire keeps the full bloom between shots. Release to steady the gun.
-            if (waterTriggerFrame == Time.frameCount-1 && Mouse.current?.leftButton.isPressed == true &&
-                (!introPractice || introWaterHit < 0)) return;
+            if (waterTriggerFrame == Time.frameCount-1 && Mouse.current?.leftButton.isPressed == true) return;
             float recovery = Mathf.Clamp(Time.time - lastWaterShot - .09f, 0f, dt);
             shotSpread = Mathf.MoveTowards(shotSpread, 0f, recovery * 10f);
         }
@@ -81,7 +80,7 @@ namespace ToyDash
                 waterHit = WaterSound(true);
             }
             // Only the right arm and fingers have curves. Keep the locomotion on the other bones.
-            bool aiming = (Round.Status == RoundStatus.Playing || introHolding) && view && orbit;
+            bool aiming = (Round.Status == RoundStatus.Playing) && view && orbit;
             player.SetWaterAim(aiming);
             if (orbit) orbit.WaterAim = aiming;
             sprayerPose.SampleAnimation(sprayerRig.gameObject,0);
@@ -202,10 +201,10 @@ namespace ToyDash
             visual.SetParent(transform,true);
             if (target.Animator) target.Animator.enabled = false;
             RemoveGiftSheep(target);
-            var round=IntroRound ?? Round;
+            var round=Round;
             round.ClearDarkSheep(1);
             round.AwardWaterGunHit();
-            if (introPractice) introWaterHit=Time.time;
+
             ShowWeaponPressure(screen,SheepRound.WaterGunPoints);
             feedbackAudio.PlayOneShot(waterHit,.58f,2);
             StartCoroutine(FlipWaterSheep(visual,target.Model,jet.direction));
@@ -268,7 +267,7 @@ namespace ToyDash
         private void DrawWaterSight()
         {
             if (Event.current.type!=EventType.Repaint || !view || !sprayer || !sprayer.gameObject.activeSelf ||
-                (Round.Status!=RoundStatus.Playing && !introPractice)) return;
+                (Round.Status!=RoundStatus.Playing)) return;
             Color saved=GUI.color;
             var center=new Vector2(Screen.width,Screen.height)*.5f;
             float scale=Mathf.Clamp(Screen.height/900f,.85f,2.5f);

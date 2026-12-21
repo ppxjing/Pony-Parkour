@@ -83,9 +83,7 @@ namespace Adventure.Player
         public float DistanceOverride { get; set; }
         internal float SpringFocus { get; set; }
         internal float MagnetFocus { get; set; }
-        internal float WindFocus { get; set; }
-        private float windYaw, windYawOffset, parcelYawOffset;
-        internal bool WindAlongDepth { get; set; }
+        private float parcelYawOffset;
         internal float PillowFocus { get; set; }
         internal float ParcelFocus { get; set; }
         internal Vector3 ParcelOffset { get; set; }
@@ -157,7 +155,7 @@ namespace Adventure.Player
         internal Vector3 StageCenter { get; set; }
         internal Quaternion StageAim { get; set; } = Quaternion.identity;
         private float FollowDistance => Mathf.Lerp(DistanceOverride > 0f ? DistanceOverride : distance, 3f, ShoulderBlend) * (1f - .55f * SpringFocus)
-            + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + WindFocus * 1.5f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
+            + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
         private void Awake()
         {
@@ -244,7 +242,7 @@ namespace Adventure.Player
                 return;
             }
             // Special camera sequences retain their own framing and collision rules.
-            float special = Mathf.Max(Mathf.Max(TrainFocus,WindFocus),Mathf.Max(ParcelFocus,PillowFocus));
+            float special = Mathf.Max(TrainFocus,Mathf.Max(ParcelFocus,PillowFocus));
             special = Mathf.Max(special, Mathf.Max(FootFocus,Mathf.Max(FootWide,FootFinal)));
             special = Mathf.Max(special, Mathf.Max(SpringFocus,MagnetFocus));
             float shoulder = WaterAim && !RocketView && !inputBlocked && StageBlend == 0 ? 1f-Mathf.Clamp01(special*4f) : 0f;
@@ -272,12 +270,12 @@ namespace Adventure.Player
             }
             if (waterKick > 0 || waterLift > 0) UpdateWaterKick(Time.deltaTime);
             // Keep the pivot close to the shepherdess when a gust moves her away from the box.
-            float parcelWeight = Mathf.Clamp01(ParcelFocus * 1.8f) * (1f - .75f * Mathf.Max(TrainFocus, WindFocus));
+            float parcelWeight = Mathf.Clamp01(ParcelFocus * 1.8f) * (1f - .75f * TrainFocus);
             var followPoint = target.position + FlockFocus + ParcelOffset * parcelWeight
                 + Vector3.up * (FootFocus * .75f + FootWide * .85f + FootFinal * 3.2f);
             UpdateGiftCeiling();
             // Leave headroom for sheep clearing the crown after the field camera recenters.
-            var fieldTarget = FieldPivot(followPoint) + Vector3.up * (WindFocus * 1.14f);
+            var fieldTarget = FieldPivot(followPoint);
             var focus = Vector3.Lerp(fieldTarget, StageCenter, StageBlend);
             var follow = Vector3.Lerp(pivot, focus, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
             // Track strafing directly. Keep a little vertical damping over uneven ground.
@@ -293,12 +291,7 @@ namespace Adventure.Player
             framingPitch = Mathf.Lerp(framingPitch, 54f, FootWide);
             framingPitch = Mathf.Lerp(framingPitch, 13f, FootFinal);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 48f), VacuumFocus);
-            // Limit only the automatic turn. Mouse yaw remains immediate.
-            if (WindFocus <= 0) windYaw = Mathf.Round(yaw / 180f) * 180f;
-            float windTurn = Mathf.Clamp(Mathf.DeltaAngle(yaw, windYaw), -35f, 35f);
-            windYawOffset = Mathf.MoveTowards(windYawOffset, windTurn * WindFocus, 70f * Time.deltaTime);
-            float windPitch = Mathf.Lerp(WindAlongDepth ? 38f : 24f, 46f, TrainFocus);
-            Quaternion aim = Quaternion.Euler(Mathf.Lerp(framingPitch, windPitch, WindFocus), yaw + windYawOffset, 0);
+            Quaternion aim = Quaternion.Euler(framingPitch, yaw, 0);
             aim = Quaternion.Slerp(aim, StageAim, StageBlend);
             float parcelTurn = 0f;
             if (coveredGift > 0)
@@ -329,32 +322,6 @@ namespace Adventure.Player
             StageBlend = 1;
             DistanceOverride = currentDistance = distance;
             transform.SetPositionAndRotation(focus - aim * Vector3.forward * distance, aim);
-        }
-
-        private float introLift;
-        private bool introApproach;
-        internal bool IntroApproach
-        {
-            get => introApproach;
-            set
-            {
-                introApproach = value;
-                if (!value) introLift = 0f;
-            }
-        }
-        internal void FaceIntroPoint(Vector3 point, bool seated, bool immediate)
-        {
-            if(!target) return;
-            var delta=point-(seated ? transform.position : FieldPivot(target.position));
-            if(delta.sqrMagnitude<.001f) return;
-            var angles=Quaternion.LookRotation(delta).eulerAngles;
-            float weight=immediate ? 1 : 1-Mathf.Exp(-7*Time.unscaledDeltaTime);
-            yaw=Mathf.LerpAngle(yaw,angles.y,weight);
-            // The elevated box is above the player. Keep the following camera off the floor.
-            float lower=seated ? minPitch : Mathf.Max(minPitch,3f);
-            pitch=Mathf.Lerp(pitch,Mathf.Clamp(Mathf.DeltaAngle(0,angles.x),lower,maxPitch),weight);
-            if(seated) transform.rotation=Quaternion.Euler(pitch,yaw,0);
-            else SnapToTarget();
         }
 
         internal void ResumeAfterCreator()
@@ -442,7 +409,7 @@ namespace Adventure.Player
         private void UpdateGiftCeiling()
         {
             bool framingGift = FieldView || FootFocus > 0 || PillowFocus > 0 || MagnetFocus > 0 || SpringFocus > 0;
-            if (!framingGift || StageBlend > 0 || IntroApproach || !HasGiftSubject())
+            if (!framingGift || StageBlend > 0 || !HasGiftSubject())
             {
                 coveredGift = 0;
                 return;
@@ -453,7 +420,7 @@ namespace Adventure.Player
                 (room < range ? 9f : 3f) * Time.deltaTime);
         }
         private bool FieldView => FootFocus <= .01f && StageBlend <= .01f &&
-            (TrainFocus > 0 || WindFocus > 0 || ParcelFocus > 0);
+            (TrainFocus > 0 || ParcelFocus > 0);
 
         // The default orbit target sits above the capsule. A ray to that point can
         // clear a stack of boxes while the player is still hidden behind the stack.
@@ -461,7 +428,7 @@ namespace Adventure.Player
         {
             if ((!FieldView && coveredGift <= 0) || !HasGiftSubject()) return original;
             var center = giftSubject.bounds.center;
-            float weight = Mathf.Max(TrainFocus, WindFocus);
+            float weight = TrainFocus;
             return Vector3.Lerp(original, center, Mathf.Max(coveredGift, weight * 3f));
         }
 
@@ -636,7 +603,7 @@ namespace Adventure.Player
         internal void ProtectFlockView(Vector3 center, float radius)
         {
             if (RoomView) { clearancePitch = 0; return; }
-            if (!isActiveAndEnabled || inputBlocked || IntroApproach || RocketView || WaterAim ||
+            if (!isActiveAndEnabled || inputBlocked || RocketView || WaterAim ||
                 StageBlend > 0 || FieldView || FootFocus > 0 || FootWide > 0 || FootFinal > 0 ||
                 SpringFocus > 0 || PillowFocus > 0 || MagnetFocus > 0 || !HasGiftSubject())
             {
@@ -695,7 +662,7 @@ namespace Adventure.Player
             bool throughProps = RoomView;
             if (snap) clearancePitch = 0;
             // A forward focus or a lagging pivot can cross a thin wall before the orbit cast starts.
-            if (!throughProps && !inputBlocked && !IntroApproach && StageBlend == 0 && !FieldView && FootFocus == 0 &&
+            if (!throughProps && !inputBlocked && StageBlend == 0 && !FieldView && FootFocus == 0 &&
                 !WaterAim && SpringFocus == 0 && MagnetFocus == 0 && PillowFocus == 0 && HasGiftSubject())
             {
                 Vector3 origin = giftSubject.bounds.center;
@@ -717,36 +684,6 @@ namespace Adventure.Player
             }
             // Keep collision correction out of the smoothed follow pivot. Probe a
             // gradual descent first, then refine the lowest clear height at the rim.
-            if (IntroApproach && (introLift > 0f || safeDistance < 2.5f))
-            {
-                float lift = Mathf.MoveTowards(introLift, 0f, 3f * Time.deltaTime);
-                float room = lift > 0f ? ClearCameraDistance(backward, lift) : safeDistance;
-                float wanted = Mathf.Min(2.8f, FollowDistance);
-                if (room < wanted)
-                {
-                    float high = Mathf.Max(lift, introLift);
-                    float available = ClearCameraDistance(backward, high);
-                    while (available < wanted && high < 2.7f)
-                    {
-                        high = Mathf.Min(high + .45f, 2.7f);
-                        available = ClearCameraDistance(backward, high);
-                    }
-                    if (available >= wanted)
-                    {
-                        while (high - lift > .01f)
-                        {
-                            float mid = (lift + high) * .5f;
-                            float clearance = ClearCameraDistance(backward, mid);
-                            if (clearance < wanted) lift = mid;
-                            else { high = mid; available = clearance; }
-                        }
-                        lift = high;
-                        room = available;
-                    }
-                }
-                introLift = lift;
-                safeDistance = room;
-            }
             // A long volley can put a crate between the orbit and the landing point.
             // Preserve the player's yaw. Test each steeper sightline before pulling in.
             if (FootFocus > .01f && coveredGift == 0)
@@ -795,9 +732,7 @@ namespace Adventure.Player
             currentDistance = snap || safeDistance < currentDistance ? safeDistance : Mathf.Lerp(currentDistance, safeDistance, 1f - Mathf.Exp(-distanceSharpness * Time.deltaTime));
             if (throughProps) FitRoomOrbit(ref pose, ref backward, snap);
             else groundLift = 0f;
-            Vector3 cameraOffset = backward * currentDistance + Vector3.up * introLift;
-            if (introLift > 0f && currentDistance > .01f)
-                pose = Quaternion.LookRotation(-cameraOffset);
+            Vector3 cameraOffset = backward * currentDistance;
             if (ShoulderBlend > 0)
             {
                 // Retract the shoulder before crossing a wall, ease it back when clear.

@@ -77,8 +77,11 @@ namespace ToyDash
             board.SetParent(root, false);
             Place(board, 0, 0, 1672, 941);
             board.localScale = Vector3.one * .765f;
-            var texture = RoundTexture(background);
-            Place(Artwork(board, texture, "Panel").rectTransform, x, y, texture.width, texture.height);
+
+            var surface=Artwork(board,Texture2D.whiteTexture,"Panel");
+            surface.color=new Color32(5,28,26,242);
+            Place(surface.rectTransform,x,y,660,400);
+            HunterOrPrey.HunterStartPageController.Frame(board,660,400,y);
             return board;
         }
 
@@ -88,8 +91,10 @@ namespace ToyDash
             button.transform.SetParent(board, false);
             button.image.color = Color.clear;
             Place(button.image.rectTransform, x, y, face.width, face.height);
-            var art = Artwork(button.transform, face, "Face");
+            var art = Artwork(button.transform,Texture2D.whiteTexture,"Face");
+            art.color=new Color32(52,87,69,84);
             Place(art.rectTransform, 0, 0, face.width, face.height);
+            HunterOrPrey.HunterStartPageController.MetalRule(button.transform,0,-face.height*.5f,face.width-22);
             button.targetGraphic = art;
             var colors = ColorBlock.defaultColorBlock;
             colors.highlightedColor = colors.selectedColor = Color.white;
@@ -108,12 +113,18 @@ namespace ToyDash
             MenuButton(confirm, cancel, RoundTexture("Cancel_face"), -149, -110.5f);
             MenuButton(confirm, end, RoundTexture("End_face"), 149, -110.5f);
             {
-                var gold=new Color32(255,211,12,255);
-                var cream=new Color32(251,227,194,255);
-                GameLanguage.Plate(confirm,"End this round?",0,131,380,49,42,gold);
-                GameLanguage.Plate(confirm,"This round will count as not cleared.",0,18,494,96,36,cream);
-                GameLanguage.Plate(cancel.transform,"Cancel",0,4,226,42,32,gold);
-                GameLanguage.Plate(end.transform,"End Round",0,4,226,42,32,cream);
+                void Caption(Transform parent,string key,float y,float width,float height,int size,Color ink)
+                {
+                    var label=GameLanguage.Plate(parent,key,0,y,width,height,size,Color.clear);
+                    label.color=ink;
+                    label.fontStyle=FontStyle.Normal;
+                }
+                Color gold=new Color32(241,202,123,255);
+                Color cream=new Color32(255,246,218,255);
+                Caption(confirm,"End this round?",133,540,65,42,gold);
+                Caption(confirm,"This round will count as not cleared.",20,590,96,34,cream);
+                Caption(cancel.transform,"Cancel",0,252,56,32,cream);
+                Caption(end.transform,"End Round",0,252,56,32,cream);
             }
         }
 
@@ -237,12 +248,11 @@ namespace ToyDash
             DisposePushGifts();
             ReleaseRankAvatars();
             if (countFont) Destroy(countFont);
-            ReleaseCallSlices();
-            if (callFont) Destroy(callFont);
+
             StopGiftVideo();
             ReleaseEndingFrame();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
-            if (progressSprite) Destroy(progressSprite);
+
             DestroyCabinet();
             DestroyDiceRenderer();
             if (arena)
@@ -259,8 +269,6 @@ namespace ToyDash
 
         private void BeginRound(int balance)
         {
-            bool fromIntro = introRoot != null;
-            if (fromIntro) CloseIntroOverlay();
             if (!arena.StartRound(balance))
                 return;
 
@@ -279,7 +287,7 @@ namespace ToyDash
             if (patron!=null) { patron.Id=null; patron.Url=null; patron.Amount=0; plaque.SetActive(false); }
             ReleaseRankAvatars();
             RefreshGiftRanks(true);
-            if (fromIntro) arena.RestoreIntroCamera();
+
         }
 
         [SerializeField] private HunterOrPrey.HunterStartPageController settingsPrefab;
@@ -329,7 +337,7 @@ namespace ToyDash
             if ((LiveHitchAnalytics.Recording || LiveMetrics.Current != null) && arena && arena.Round != null)
                 LiveHitchAnalytics.Snapshot(giftQueue.Pending, arena.FlockCount, arena.Round, currentVideo != null, arena.MiniGame);
             FitGameplayViewport();
-            if (introRoot) { TickIntro(); return; }
+
             SheepRound round = arena.Round;
             // All Start methods (including the arena and camera) have run by the first Update.
             if (round.Status == RoundStatus.Setup) { BeginRound(0); return; }

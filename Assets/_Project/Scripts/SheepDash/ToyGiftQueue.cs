@@ -32,6 +32,7 @@ namespace ToyDash
             public double Arrived;
             public string Name, Avatar, ViewerId;
         }
+        internal const int DryerPrice = 30, DryerLoss = DryerPrice;
         internal const int DicePrice = 10;
         internal const int FlockS = 1, FlockM = 10, FlockIntermediate = 50, FlockL = 100, FlockUnitPrice = 10;
         internal int LastBatchSize { get; private set; }

@@ -85,7 +85,7 @@ namespace ToyDash
             (ToyGiftQueue.DicePrice, 7, GiftCategory.AddSheep),
             (ToyGiftQueue.DicePrice, 8, GiftCategory.RemoveSheep),
             (30, 9, GiftCategory.AddSheep),
-            (30, ToyGiftQueue.HairDryerSlot, GiftCategory.RemoveSheep),
+            (ToyGiftQueue.DryerPrice, ToyGiftQueue.HairDryerSlot, GiftCategory.RemoveSheep),
             (ToyGiftQueue.RainPrice, 13, GiftCategory.RemoveSheep),
             (199, 14, GiftCategory.OverallOnly),
             (ToyGiftQueue.SpinPrice, ToyGiftQueue.GainSpin, GiftCategory.AddSheep),
@@ -215,7 +215,10 @@ namespace ToyDash
                 return b;
             }
             Caption(board, "HUNTER OR PREY   /   GIFT LAB", -433, 420, 720, 34, GiftInk, true);
-            ActionButton("×", 1602, 50, 76).onClick.AddListener(() => ShowGiftPanel(false));
+            var closeLab=Control("Close gift lab",1590,53,104,92);
+            closeLab.image.color=Color.clear;
+            HunterOrPrey.HunterStartPageController.CornerIcon(closeLab,false);
+            closeLab.onClick.AddListener(() => ShowGiftPanel(false));
             // Display order is independent of keyboard and gameplay slots.
             (string Name, int Price)[] pending = { ("Beacon", 2999) };
             int cells = panelOrder.Length + pending.Length;

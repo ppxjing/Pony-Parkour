@@ -74,34 +74,6 @@ namespace ToyDash
             {
                 var cells=rows[i].Split('\t');
                 string key=cells[0], value=cells[selected];
-                // Only static round goals can be formatted at load time. Rewards depend on the current flock.
-                if(key=="{0} of our {1} sheep got loose!")
-                    value=string.Format(value,SheepRound.TargetScore,SheepRound.MaxSheep);
-                else if(key=="Bring all {0} sheep home!" || key=="Countdown stops below {0} sheep" ||
-                        key=="Find all {0} sheep and you can clock out.")
-                    value=string.Format(value,SheepRound.MaxSheep);
-                bool cannon=key=="{0} cannon shots! A shot that hits adds {1} Purify points. Each wolf hit adds {2} sheep to your flock.";
-                if(cannon || key=="Left-click to fire your water gun! Each wolf you hit adds {0} Purify point.")
-                {
-                    value=cannon ? string.Format(value,SheepRound.CannonCapacity,SheepRound.CannonShotPoints,SheepRound.CannonSheepPerHit)
-                        : string.Format(value,SheepRound.WaterGunPoints);
-                    // Legacy Text wraps the pre-shaped RTL string left to right.
-                    // Keep the instruction above the reward instead of reversing the two sentences.
-                    if (codes[selected] is "ar" or "he")
-                    {
-                        var sentences=value.Split(new[]{" !"},StringSplitOptions.None);
-                        Array.Reverse(sentences);
-                        value="!"+string.Join("\n!",sentences);
-                        value=value.Replace("\n!.","\n.");
-                    }
-                    else if (cannon && (codes[selected] is "zh-CN" or "zh-TW"))
-                        value=value.Replace("。","。\n");
-                    else if (!cannon && (codes[selected] is "zh-CN" or "zh-TW" or "ja" or "en"))
-                    {
-                        int end=value.IndexOfAny(new[]{'!', '\uFF01'});
-                        if (end>=0) value=value.Insert(end+1,"\n").Replace("\n ","\n");
-                    }
-                }
                 words.Add(key,value);
             }
             string primary = codes[selected] switch {
@@ -115,7 +87,9 @@ namespace ToyDash
         internal static string T(string key)
         {
             if(string.IsNullOrEmpty(key)) return key;
-            return words.TryGetValue(key,out var value) ? value : key;
+            if(!words.TryGetValue(key,out var value)) return key;
+            return key=="Bring all {0} sheep home!" || key=="Countdown stops below {0} sheep"
+                ? string.Format(value,SheepRound.MaxSheep) : value;
         }
 
         static void Apply(Scene scene,LoadSceneMode mode)
@@ -129,6 +103,7 @@ namespace ToyDash
 
         static void ApplyRoot(GameObject root,string sceneName)
         {
+            if(sceneName==HunterOrPrey.HunterStartPageController.SetupScene) sceneName="HunterStartPage";
             foreach(var canvas in root.GetComponentsInChildren<Canvas>(true))
             {
                 if(sceneName=="HunterStartPage" && canvas.isRootCanvas && canvas.GetComponentInChildren<HunterOrPrey.HunterStartPageController>(true)) Menu(canvas);
@@ -157,7 +132,7 @@ namespace ToyDash
                 {
                     if(!t) return;
                     if(key.StartsWith("WASD:")) t.text=$"WASD · {T("Move")}    |    {T("Mouse")} · {T("Look around")}\nSpace · {T("Jump")}\n{T("Bring all {0} sheep home!")}";
-                    else if(key=="Comment add") t.text=T("Comment add").Replace("add","<color=#006F55>add</color>");
+                    else if(key=="Comment add") t.text=T("Comment add").Replace("add","<color=#76EFCB>add</color>");
                     else if(key=="QUIT GAME?") t.text=T("Quit game")+"?";
                     else if(key=="Set Up Next Round") t.text=T("Next round");
                     else t.text=T(key);
@@ -167,18 +142,14 @@ namespace ToyDash
                 refresh.Add((t,Translate));
                 if(key.StartsWith("WASD:"))
                 {
-                    t.rectTransform.sizeDelta=new Vector2(450,74);
-                    t.rectTransform.anchoredPosition+=new Vector2(-10,-4);
-                    t.resizeTextMaxSize=18;
+                    t.rectTransform.sizeDelta=new Vector2(914,258);
+
+                    t.resizeTextMaxSize=34;
                     t.lineSpacing=.90f;
                 }
                 if(codes[selected]=="my" && key is ("Comment add" or "to add sheep or wolves")) t.resizeTextMaxSize=34;
                 if(key=="Sound Effects") t.rectTransform.sizeDelta-=new Vector2(12,0);
-                if(key=="CAUGHT")
-                {
-                    t.resizeTextMaxSize=Mathf.Min(38,t.resizeTextMaxSize);
-                    t.rectTransform.sizeDelta=new Vector2(t.rectTransform.sizeDelta.x,53);
-                }
+
             }
         }
 
@@ -246,64 +217,36 @@ namespace ToyDash
             Initialize(code);
             foreach(var t in UnityEngine.Object.FindObjectsByType<Text>(FindObjectsInactive.Include,FindObjectsSortMode.None))
                 if(t.font==old) Fit(t);
+            refresh.RemoveAll(binding=>!binding.label);
             foreach(var binding in refresh) binding.update();
             if(old && Application.isPlaying) UnityEngine.Object.Destroy(old);
         }
 
-        // A line icon avoids relying on emoji support in the active language font.
-        static Sprite globe;
-        static Sprite GlobeIcon()
-        {
-            if(globe) return globe;
-            const int size=96;
-            var texture=new Texture2D(size,size,TextureFormat.RGBA32,false);
-            for(int y=0;y<size;y++)
-            for(int x=0;x<size;x++)
-            {
-                float dx=x+.5f-size/2, dy=y+.5f-size/2;
-                float radius=Mathf.Sqrt(dx*dx+dy*dy);
-                float meridian=Mathf.Abs(Mathf.Sqrt(4*dx*dx+dy*dy)-43);
-                float grid=Mathf.Max(3.5f-Mathf.Abs(dy),6-meridian);
-                float edge=Mathf.Max(4-Mathf.Abs(radius-43),Mathf.Min(43-radius,grid));
-                texture.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(edge+.5f)));
-            }
-            texture.Apply(false,true);
-            globe=Sprite.Create(texture,new Rect(0,0,size,size),Vector2.one*.5f);
-            return globe;
-        }
-
         static void Menu(Canvas canvas)
         {
-            var cream=new Color32(253,233,198,255);
-            foreach(var b in canvas.GetComponentsInChildren<Button>(true))
-            {
-                switch(b.name)
-                {
-                    case "Start_button":
-                        Plate(b.transform,"Start game",-28,-36,366,106,68,new Color32(255,212,83,255)).transform.parent.localRotation=Quaternion.Euler(0,0,5);
-                        break;
-                    case "Settings_button": Plate(b.transform,"Settings",0,7,400,72,52,cream); break;
-                    case "Quit_button": Plate(b.transform,"Quit",0,7,302,72,52,new Color32(145,222,219,255)); break;
-                }
-            }
+            var pine=new Color32(41,77,65,255);
+            var selectedTint=new Color32(119,94,45,255);
             var controller=canvas.GetComponentInChildren<HunterOrPrey.HunterStartPageController>(true);
+            controller.StyleForest();
             var layout=controller.SettingsLayout;
             var panel=new GameObject("Languages",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
             panel.transform.SetParent(canvas.transform,false);
             panel.rectTransform.anchorMin=Vector2.zero;
             panel.rectTransform.anchorMax=Vector2.one;
             panel.rectTransform.offsetMin=panel.rectTransform.offsetMax=Vector2.zero;
-            panel.color=new Color32(8,27,38,238);
+            panel.color=new Color32(5,28,26,255);
             panel.gameObject.SetActive(false);
             const int toggle=-2;
             void Option(Transform parent,string title,float x,float y,int index)
             {
-                var label=Plate(parent,"",x,y,index==toggle?192:268,index==toggle?44:64,index==toggle?24:32,index==selected?new Color32(255,211,77,255):cream);
+                var label=Plate(parent,"",x,y,index==toggle?292:268,index==toggle?56:64,index==toggle?30:32,index==toggle?Color.clear:index==selected?selectedTint:pine);
                 label.text=title;
+                label.color=new Color32(255,246,218,255);
+                label.fontStyle=FontStyle.Normal;
                 var face=label.transform.parent.GetComponent<Image>();
                 refresh.Add((label,()=>{
                     Fit(label);
-                    face.color=index==selected?new Color32(255,211,77,255):cream;
+                    face.color=index==toggle?Color.clear:index==selected?selectedTint:pine;
                     if(index==toggle) label.text=names[selected]+"   ▾";
                 }));
                 face.raycastTarget=true;
@@ -324,18 +267,20 @@ namespace ToyDash
             }
             controller.LanguagePanel=panel.gameObject;
             var language=(RectTransform)layout.Find("Language_label");
-            var icon=new GameObject("Globe",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
-            icon.transform.SetParent(language,false);
-            icon.sprite=GlobeIcon();
-            icon.color=language.GetComponent<Text>().color;
-            icon.raycastTarget=false;
-            icon.rectTransform.sizeDelta=new Vector2(40,40);
-            icon.rectTransform.anchoredPosition=new Vector2(-110,0);
-            float rowY=layout.GetComponent<RectTransform>().rect.height*.5f+language.anchoredPosition.y-language.rect.height*.5f;
-            Option(layout,names[selected]+"   ▾",106,rowY,toggle);
+            Option(layout,names[selected]+"   ▾",language.anchoredPosition.x+350,language.anchoredPosition.y,toggle);
             panel.transform.SetAsLastSibling();
             for(int i=0;i<codes.Length;i++) Option(panel.transform,names[i],(i%5-2)*284,205-i/5*82,i);
-            Option(panel.transform,"×",568,-205,-1);
+            foreach(bool back in new[]{true,false})
+            {
+                Option(panel.transform,"",back?-659:659,351,-1);
+                var corner=panel.transform.GetChild(panel.transform.childCount-1);
+                corner.name=back?"Back":"Close languages";
+                HunterOrPrey.HunterStartPageController.CornerIcon(corner.GetComponent<Button>(),back);
+            }
+            var title=Plate(panel.transform,"Language",0,351,600,76,44,Color.clear);
+            title.color=new Color32(245,211,137,255);
+            HunterOrPrey.HunterStartPageController.MetalRule(panel.transform,0,284,1400);
+            HunterOrPrey.HunterStartPageController.MetalRule(panel.transform,0,-284,1400);
         }
     }
 }

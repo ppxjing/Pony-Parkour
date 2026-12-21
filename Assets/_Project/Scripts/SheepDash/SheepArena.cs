@@ -292,6 +292,8 @@ namespace ToyDash
             roomMusic.Play();
         }
 
+        SleepingQuilt quilt;
+
         private void Start()
         {
             quilt = SleepingQuilt.Install(player, Round, this);
@@ -314,7 +316,9 @@ namespace ToyDash
             var immunityShader = Resources.Load<Shader>("ToyDash/PreyImmunity");
             for (int i = 0; i < ponyRenderers.Length; i++)
             {
-                originalMaterials[i] = ponyRenderers[i].sharedMaterials;
+                var body=ponyRenderers[i];
+                var slots=body.sharedMaterials;
+                originalMaterials[i] = slots;
                 immunityMaterials[i] = System.Array.ConvertAll(originalMaterials[i],
                     source => MakeImmunityMaterial(source, immunityShader));
             }
@@ -443,12 +447,7 @@ namespace ToyDash
             if (Round.Status != RoundStatus.Paused) RestoreCatchVisuals();
             if (Round.Status != RoundStatus.Playing)
             {
-                if (Round.Status != RoundStatus.Paused && IntroRound == null) HideWaterGun();
-                if (IntroRound != null) TickIntroWater();
-                if (introStation)
-                {
-                    if (toySeated) MoveCannonPracticeSheep();
-                }
+                if (Round.Status != RoundStatus.Paused) HideWaterGun();
                 if (Round.Status != RoundStatus.Paused) StopFlockPose();
                 return;
             }

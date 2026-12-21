@@ -36,7 +36,7 @@ namespace ToyDash
         private LineRenderer rope;
         private Transform ropeHand;
         internal RectTransform CatchCountTarget { get; set; }
-        private Texture2D catchPortraits;
+        private Texture2D catchPortraits, forestSheep;
         private RawImage contactFlash;
         private Text damageLabel;
         private Texture2D catchRing, hitRays;
@@ -50,7 +50,7 @@ namespace ToyDash
             get
             {
                 if (!contactFlash || !contactFlash.gameObject.activeSelf || RocketViewActive ||
-                    usingClaw || vacuumRoot || (IntroRound ?? Round).Status != RoundStatus.Playing) return Vector4.zero;
+                    usingClaw || vacuumRoot || (Round).Status != RoundStatus.Playing) return Vector4.zero;
                 float age = (Time.time - flashStart) / (flashDamage > 0 ? .42f : .32f);
                 return age >= 1 ? Vector4.zero : new Vector4(contactSide.x, contactSide.y, age, contactStrength);
             }
@@ -309,7 +309,7 @@ namespace ToyDash
 
         private void UpdateFollowerFeedback()
         {
-            var activeRound = IntroRound ?? Round;
+            var activeRound = Round;
             bool active = activeRound.Status == RoundStatus.Playing && (activeRound.Side == Polarity.Catch || DiscoEncore);
 
             UpdateCatchPops();
@@ -463,9 +463,9 @@ namespace ToyDash
             pop.SheepIcon.anchoredPosition = Vector2.zero;
             pop.SheepIcon.sizeDelta = Vector2.one * Mathf.Min(pop.TrainHit ? 58f : 44f, Mathf.Max(14f, 200f / Mathf.Sqrt(count)));
             var image = sheepIcon.GetComponent<RawImage>();
-            if (!catchPortraits) catchPortraits = Resources.Load<Texture2D>("HunterHUD/PK/ModeSheep");
-            image.texture = catchPortraits;
-            image.uvRect = new Rect(0, 0, .5f, 1); // Gains and losses both depict the white sheep in the flock.
+            if (!forestSheep) forestSheep=Resources.Load<Texture2D>("ForestSheep");
+            image.texture=forestSheep;
+            image.uvRect=new Rect(0,0,1,1);
             image.raycastTarget = false;
 
             if (!pop.Concert) pop.SheepIconFrom = screen.z > 0

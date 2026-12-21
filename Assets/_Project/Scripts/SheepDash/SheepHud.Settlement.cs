@@ -34,16 +34,16 @@ namespace ToyDash
                 text.resizeTextForBestFit = false;
                 text.fontStyle = FontStyle.Bold;
                 var edge = text.gameObject.AddComponent<Outline>();
-                edge.effectColor = new Color32(34, 9, 33, 255);
+                edge.effectColor = new Color32(4, 26, 26, 255);
                 edge.effectDistance = new Vector2(stroke, -stroke);
                 return text;
             }
-            digit = Type("10", 200, 11);
+            digit = Type("10", 140, 2);
             digit.alignByGeometry = true;
             digit.gameObject.name = "Countdown digit";
             digit.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -13);
-            verdict = Type("", 36, 5);
-            appeal = Type("", 30, 4);
+            verdict = Type("", 36, 2);
+            appeal = Type("", 30, 2);
             appeal.rectTransform.sizeDelta = new Vector2(1000, 90);
             verdict.font = appeal.font = countFont;
             GameLanguage.Fit(verdict);
@@ -134,7 +134,7 @@ namespace ToyDash
             digit.color = Color.Lerp(Color.white, verdict.color, 1 - punch);
             digit.rectTransform.localScale = scale * zoom * new Vector3(1 + .16f * squash, 1 - .23f * squash, 1);
             digit.rectTransform.anchoredPosition = scale * new Vector2(
-                12 * punch * Mathf.Sin(110 * after), 600 * (1 - fall * fall) - 15 * squash);
+                0, 12 * (1 - fall));
             verdict.rectTransform.anchoredPosition = scale * new Vector2(0, 174);
             appeal.rectTransform.anchoredPosition = scale * new Vector2(0, -229);
             verdict.rectTransform.localScale = appeal.rectTransform.localScale = Vector3.one * (.5f * scale);

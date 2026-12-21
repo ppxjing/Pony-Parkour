@@ -25,18 +25,14 @@ Shader "ToyDash/Settlement"
        float edge=smoothstep(.38,1.28,length(i.uv));
        float t=max(0,_Beat.x-.13);
        float impact=step(.13,_Beat.x)*exp(-8*t);
-       float3 hot=lerp(float3(1,.09,.035),float3(1,.62,.035),_Beat.z);
-       float3 baseColor=lerp(float3(.085,.018,.09),float3(.023,.012,.04),edge);
+       float3 hot=lerp(float3(1,.09,.035),float3(1,.84,.45),_Beat.z);
+       float3 baseColor=lerp(float3(.02,.12,.105),float3(.01,.06,.05),edge);
        float radius=.396+.043*impact;
        float d=abs(r-radius);
        float tick=step(.76,frac(a*60+.38))*step(d,.019);
-       float segment=step(.035,frac(a*10+.0175))*step(d,.009);
+       float segment=step(.035,frac(a*10+.0175))*step(d,.004);
        float dial=max(tick,segment)*lerp(.16,1,step(a,_Beat.y));
-       float wave=abs(r-(.31+2.6*t));
-       float shock=impact*(1-smoothstep(.005,.055,wave));
-       float hash=frac(sin(floor(a*180)*57.13)*43758.545);
-       float rays=step(.74,hash)*smoothstep(.55+hash*.21,1.32,r)*(.1+impact*.88);
-       float flare=saturate(shock+rays+dial+.22*impact*exp(-8*d));
+       float flare=saturate(dial+.12*impact*exp(-8*d));
        float shade=.15+edge*(.58+.12*_Beat.w)+impact*.1;
        float3 col=lerp(baseColor,hot,saturate(flare+.13*edge*_Beat.w));
        // Tapered bands keep the two captions legible over the live score and gifts.

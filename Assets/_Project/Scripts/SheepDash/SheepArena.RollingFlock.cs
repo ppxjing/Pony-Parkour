@@ -8,7 +8,7 @@ namespace ToyDash
     {
         // Preserve the wool density of the five-height ball (480 * 6² / 5²).
         public const int ShellLimit = 691;
-        const float MaxRadiusInHeights = 3f;
+        const float MaxRadiusInHeights = 3f * 1.3f;
         const float CameraMaxRadiusInHeights = 2.5f;
         [SerializeField, Range(.5f, 2f)] float flockSizeMultiplier = 1f;
         [SerializeField, Range(-.3f, 2f)] float flockGap;
@@ -25,14 +25,8 @@ namespace ToyDash
         float FlockRadius(int count, float maximum)
         {
             if (count <= 0) return 0;
-            // Surplus protects the countdown. Leave up to 10% extra room for it.
-            if (count > SheepRound.MaxSheep)
-            {
-                float extra = count - SheepRound.MaxSheep;
-                return maximum * (1f + .1f * extra / (1250f + extra));
-            }
-            float fraction = Mathf.InverseLerp(1, SheepRound.MaxSheep, count);
-            return Mathf.Lerp(unitSize*.5f, maximum, Mathf.Pow(fraction,.42f));
+            float fraction = Mathf.InverseLerp(1, SheepRound.FullBallCount, count);
+            return Mathf.Lerp(unitSize*.5f, maximum, fraction);
         }
         readonly Vector3[] surface = new Vector3[ShellLimit];
         readonly Quaternion[] inversePose = new Quaternion[ShellLimit];
@@ -67,7 +61,7 @@ namespace ToyDash
 
         void ResetRollingFlock()
         {
-            foreach(var b in airborne) if (b.Part) b.Part.gameObject.SetActive(false);
+            RestoreDryerPoses();
             for (int i=0;i<burst.Length;i++)
             {
                 if (burst[i].Part) burst[i].Part.gameObject.SetActive(false);
@@ -323,7 +317,7 @@ namespace ToyDash
 
         float LayoutFlockShell(int count,float maxRadius,float oldRadius,float initial)
         {
-            int density = Mathf.Clamp(Mathf.CeilToInt(SheepRound.MaxSheep*baseRadius*baseRadius/(maxRadius*maxRadius)),1,ShellLimit);
+            int density = Mathf.Clamp(Mathf.CeilToInt(SheepRound.FullBallCount*baseRadius*baseRadius/(maxRadius*maxRadius)),1,ShellLimit);
             int wanted = Mathf.Min(count, density);
             bool layoutChanged = oldRadius != radius || visibleWool != wanted;
             while (visibleWool>wanted) wool[--visibleWool].gameObject.SetActive(false);
@@ -382,6 +376,7 @@ namespace ToyDash
         void UpdateRollingFlock()
         {
             if (Round.Status == RoundStatus.Paused) return;
+            RestoreDryerPoses();
             if (!shepherdPose) shepherdPose = player.GetComponentInChildren<Adventure.Player.ShepherdAnimator>();
             if (shepherdPose) shepherdPose.PushingFlock = Round.Status == RoundStatus.Playing && Round.FlockCount > 0 && !MiniGame;
             if (Round.Status != RoundStatus.Playing)
@@ -409,10 +404,11 @@ namespace ToyDash
             if (count <= 0) baseRadius = 0;
             else baseRadius = lastCount <= 0 ? target : Mathf.MoveTowards(baseRadius,target,dt*height*2);
             radius = count <= 0 ? 0 : initial + (baseRadius-initial)*flockSizeMultiplier;
-            // Keep following surplus growth without tracking the short squash animation.
-            float cameraRadius = count <= 0 ? 0 : initial + (height * CameraMaxRadiusInHeights-initial)
-                * ((baseRadius-initial) / Mathf.Max(.001f,maxRadius-initial)) * flockSizeMultiplier;
-            float largeBall = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(height, 2.6f*height, radius));
+            // Retain the old framing curve independently of the linear shell and chosen win target.
+            float zoomFraction=Mathf.Pow(Mathf.InverseLerp(1,SheepRound.FullBallCount,count),.42f);
+            float cameraRadius=count<=0 ? 0 : initial+(height*CameraMaxRadiusInHeights-initial)*zoomFraction*flockSizeMultiplier;
+            float originalRadius=initial+(maxRadius/1.3f-initial)*zoomFraction*flockSizeMultiplier;
+            float largeBall=Mathf.SmoothStep(0,1,Mathf.InverseLerp(height,2.6f*height,originalRadius));
             if (orbit) orbit.FlockLift = MiniGame || RocketViewActive ? 0f : largeBall;
             if (orbit && !MiniGame && !RocketViewActive)
             {
@@ -583,7 +579,6 @@ namespace ToyDash
                         woolNova.GetComponent<EchoAuraOwner>().paint.SetFloat("_Phase", phase);
                     }
                 }
-                ApplyDryerImpact();
                 ApplyCourierSlam();
                 if (trainBallAge < trainBallDuration + .38f)
                 {
@@ -618,7 +613,7 @@ namespace ToyDash
             if (vacuumRoot && vacuumSeconds<=0) DrawReturningWool();
             TickBurst(dt);
             FrameDryer();
-            TickAirborneSheep(dt);
+            DrawDryerFlock();
             // Leave room above a leaping wolf for its crown and sponsor.
             if (namedSheep.Count > 0 && !MiniGame && !RocketViewActive)
                 {

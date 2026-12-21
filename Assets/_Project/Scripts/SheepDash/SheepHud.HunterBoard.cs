@@ -132,6 +132,7 @@ namespace ToyDash
             item.anchoredPosition += new Vector2((.5f-x)*1280,(.5f-y)*720);
         }
 
+        HunterHudView forestView;
         private void BuildHunterBoard()
         {
             var v = Instantiate(Resources.Load<HunterHudView>("HunterHUD/HunterGameplayHUD"),gameplay.transform,false);
@@ -142,6 +143,7 @@ namespace ToyDash
             board.sizeDelta=Vector2.zero;
             board.SetAsFirstSibling();
             score.transform.parent.gameObject.SetActive(false);
+            forestView=v;
             v.ConfigureFlockGoal();
             score=v.count;
             countFont=Font.CreateDynamicFontFromOSFont(
@@ -269,7 +271,7 @@ namespace ToyDash
                 pos.x += center.x < .5f ? 158 : -128;
                 pos.y -= unit * .16f;
             }
-            if (size.x > size.y) pos = new Vector2(size.x*.5f, size.y*.25f);
+            if (size.x > size.y) pos = new Vector2(size.x*.5f, size.y*.12f);
             root.anchoredPosition = new Vector2(Mathf.Clamp(pos.x, 176, size.x - 146),
                 Mathf.Clamp(pos.y, 34, size.y - 34));
             root.gameObject.SetActive(true);

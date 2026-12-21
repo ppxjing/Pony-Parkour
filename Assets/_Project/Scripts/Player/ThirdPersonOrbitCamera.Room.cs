@@ -36,7 +36,7 @@ namespace Adventure.Player
         static readonly int Flock = Shader.PropertyToID("_Flock");
         internal Vector4 VisibleFlock { get; set; }
 
-        bool OrdinaryFollow => !inputBlocked && !IntroApproach && !RocketView && !WaterAim &&
+        bool OrdinaryFollow => !inputBlocked && !RocketView && !WaterAim &&
             ShoulderBlend == 0 && StageBlend == 0 && !FieldView && FootFocus == 0 && FootWide == 0 &&
             FootFinal == 0 && SpringFocus == 0 && PillowFocus == 0 && MagnetFocus == 0 &&
             coveredGift == 0 && giftCorrection == Vector2.zero && !FootPortrait;

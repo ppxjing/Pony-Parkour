@@ -122,7 +122,7 @@ public static class GameGiftScreens
             typeof(SheepArena).GetMethod("FlyGiftSheep",Private).Invoke(arena,
                 new object[]{origin,true,1,head,false});
             var loss=board.GetComponentsInChildren<RawImage>().Single();
-            if(loss.texture!=icon.texture || loss.uvRect!=new Rect(0,0,.5f,1) ||
+            if(loss.texture!=icon.texture || loss.texture!=Resources.Load<Texture2D>("ForestSheep") || loss.uvRect!=new Rect(0,0,1,1) ||
                 board.GetComponentsInChildren<Text>().Single().text!="-1")
                 throw new Exception("A lost sheep must use the white portrait and a negative amount");
             Check(board,"white-loss",true,loss);
@@ -368,12 +368,27 @@ public static class GameGiftScreens
         foreach(var side in new[]{Polarity.Catch,Polarity.Chase})
         {
             phase.Force(side);
-            if(side==Polarity.Chase) phase.Tick(298);
+            float start=side==Polarity.Catch?180f:0f;
+            for(int i=0;i<4;i++)
+            {
+                Invoke("DrawPhaseClock",phase);
+                float expectedAngle=start-i*45f;
+                if((view.phaseName.rectTransform.anchoredPosition.x<0)!=(side==Polarity.Catch))
+                    throw new Exception("Phase label on wrong half");
+                if(save && i==2 && w==1920) Check(view.clock.gameObject,"midpoint-"+side,true);
+                if(Mathf.Abs(Mathf.DeltaAngle(view.clockHand.localEulerAngles.z,expectedAngle))>.01f)
+                    throw new Exception($"Clock sweep {side} step {i}");
+                phase.Tick(SheepRound.PhaseSeconds/4f);
+            }
+            if(phase.Side==side || phase.PhaseRemaining!=SheepRound.PhaseSeconds)
+                throw new Exception("Clock did not change phase after three minutes");
+            phase.Force(side);
+            if(side==Polarity.Chase) phase.Tick(SheepRound.PhaseSeconds-2);
             Invoke("DrawPhaseClock",phase);
             Check(view.clock.gameObject,"clock-"+side,save);
             var strip=view.phaseReminder.transform.parent;
             var reminder=Field<Text>("phaseReminder");
-            if(strip.GetComponent<Graphic>() || (phase.SwitchRemaining>0)!=reminder.text.Contains("<size="))
+            if(strip.GetComponent<Graphic>() || (phase.SwitchRemaining>0)!=(reminder.text.Contains("<size=") && !reminder.text.Contains("<size=78>")))
                 throw new Exception("Incorrect phase reminder styling "+prefix);
             Check(strip.gameObject,"transition-"+side,false);
         }
@@ -521,6 +536,9 @@ public static class GameGiftScreens
                 if (arena.Round.Side != expected || arena.Round.PhaseRemaining != SheepRound.PhaseSeconds || arena.Round.SwitchRemaining != 0)
                     throw new Exception("Phase gift failed " + command);
                 Invoke("DrawPhaseClock", arena.Round);
+                float startAngle=expected==Polarity.Catch?180f:0f;
+                if(Mathf.Abs(Mathf.DeltaAngle(view.clockHand.localEulerAngles.z,startAngle))>.01f)
+                    throw new Exception("Clock did not reset for "+command);
                 Check(clock, "gift-" + command, save);
             }
             clock.SetActive(false);
@@ -931,6 +949,32 @@ public static class GameGiftScreens
         Object.DestroyImmediate(board);
     }
 
+    static void CheckForestGrowth()
+    {
+        var host=new GameObject("Growth test");
+        host.SetActive(false);
+        int saved=SheepRound.MaxSheep;
+        try
+        {
+            var model=host.AddComponent<SheepArena>();
+            var radius=typeof(SheepArena).GetMethod("FlockRadius",BindingFlags.Instance|BindingFlags.NonPublic);
+            float R(int n)=>(float)radius.Invoke(model,new object[]{n,3.9f});
+            foreach(int goal in new[]{3000,5000,20000})
+            {
+                SheepRound.SetGoal(goal);
+                if(R(-2)!=0 || R(0)!=0 || Mathf.Abs(R(2500)-3.9f*2499/4999)>.0001f ||
+                    R(5000)!=3.9f || R(20000)!=R(5000)) throw new Exception("Ball growth changed with goal");
+                var round=new SheepRound();
+                round.TryStart(0);
+                round.LabSetSheep(goal-1);
+                if(round.SettlementRemaining>0) throw new Exception("Early settlement");
+                round.LabSetSheep(goal);
+                if(round.SettlementRemaining<=0) throw new Exception("Missing settlement");
+            }
+        }
+        finally { SheepRound.SetGoal(saved); Object.DestroyImmediate(host); }
+    }
+
     static void CheckDiceScores()
     {
         var award=typeof(SheepHud).GetMethod("DiceAward",Static);
@@ -959,20 +1003,20 @@ public static class GameGiftScreens
         void Require(bool ok,string label) { if (!ok) throw new Exception(label); }
         var round = new SheepRound();
         round.TryStart(0);
-        Require(round.SheepCount==10 && round.PhaseRemaining==300 && round.Side==Polarity.Catch,"Initial day");
-        round.Tick(297);
+        Require(SheepRound.PhaseSeconds==180 && round.SheepCount==10 && round.PhaseRemaining==SheepRound.PhaseSeconds && round.Side==Polarity.Catch,"Initial day");
+        round.Tick(SheepRound.PhaseSeconds-SheepRound.WarningSeconds);
         Require(round.SwitchRemaining==3 && !round.TryCatch(),"Natural warning");
         round.Tick(3);
-        Require(round.PhaseRemaining==300 && round.Side==Polarity.Chase && round.SheepCount==10,"Natural night");
+        Require(round.PhaseRemaining==SheepRound.PhaseSeconds && round.Side==Polarity.Chase && round.SheepCount==10,"Natural night");
         Require(round.TryTakeHit() && round.TryTakeHit() && round.SheepCount==8,"Independent attacks");
-        round.Tick(300);
+        round.Tick(SheepRound.PhaseSeconds);
         Require(round.Side==Polarity.Catch && round.Status==RoundStatus.Playing,"No defeat");
         foreach (var side in new[]{Polarity.Catch,Polarity.Chase})
         {
             round.Force(side);
             round.Push(100000,0);
             round.Tick(12);
-            Require(round.Side==side && round.PhaseRemaining==288,"No PK override");
+            Require(round.Side==side && round.PhaseRemaining==SheepRound.PhaseSeconds-12,"No PK override");
             roll.Invoke(null,new object[]{machine,round});
             long points=(long)machine.GetType().GetField("Points",Private).GetValue(machine);
             Require(points==(side==Polarity.Catch?6000:-6000),"Full slot");
@@ -990,17 +1034,17 @@ public static class GameGiftScreens
                     Require(a*sign>0 && b*sign>0 && c*sign>0,"Spin direction");
                     Require(Value("Points")==(a+b+c)*(a==b && b==c ? 2 : 1),"Spin multiplier");
                 }
-                Require(round.Side==side && round.PhaseRemaining==288,"Spin changed phase");
+                Require(round.Side==side && round.PhaseRemaining==SheepRound.PhaseSeconds-12,"Spin changed phase");
             }
             kind.SetValue(machine,14);
             round.ReversePhase();
             round.Tick(1);
             Require(round.SwitchRemaining==2 && !round.TryTakeHit() && !round.TryCatch(),"Frozen");
             round.ReversePhase();
-            Require(round.Side==side && round.PhaseRemaining==288,"Counter slot");
+            Require(round.Side==side && round.PhaseRemaining==SheepRound.PhaseSeconds-12,"Counter slot");
             round.ReversePhase();
             round.Tick(3);
-            Require(round.Side!=side && round.PhaseRemaining==300 && round.SheepCount==8,"Slot flip");
+            Require(round.Side!=side && round.PhaseRemaining==SheepRound.PhaseSeconds && round.SheepCount==8,"Slot flip");
         }
         round.LabSetSheep(SheepRound.MaxSheep);
         round.Tick(4);
@@ -1047,14 +1091,16 @@ public static class GameGiftScreens
         log=writer;
         CheckCreator();
         log.WriteLine("Creator portrait, nickname and restoration passed");
-        var dryerStage = new GameObject("Dryer strikes");
+        var dryerStage = new GameObject("Dryer gust");
         try { dryerStage.AddComponent<SheepArena>().LabCheckDryer(camera,Dir); }
         finally { Object.DestroyImmediate(dryerStage); }
-        log.WriteLine("Dryer contacts, count, resume and empty flock passed");
+        log.WriteLine("Dryer scatter, return, count, resume and empty flock passed");
         var courier = new GameObject("Courier checks");
         try { courier.AddComponent<SheepArena>().LabCheckCouriers(camera, Dir); }
         finally { Object.DestroyImmediate(courier); }
         log.WriteLine("Courier arrivals and counts passed");
+        CheckForestGrowth();
+        log.WriteLine("Fixed linear growth and 3000/5000/20000 goals passed");
         var probe = new GameObject("Flock intro checks");
         probe.SetActive(false);
         try { probe.AddComponent<SheepHud>().LabCheckFlockIntros(); }

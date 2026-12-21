@@ -138,7 +138,6 @@ namespace ToyDash
             foreach (var sheep in flock)
             {
                 sheep.NextPathUpdate=0;
-                if (introStation && sheep.Agent.enabled) sheep.Agent.enabled=false;
             }
             if (toyView) toyView.gameObject.SetActive(false);
             toyCircle.enabled = false;
@@ -208,7 +207,7 @@ namespace ToyDash
             toyBeaconInk.SetFloat("_Brightness",Mathf.Lerp(.56f,1.45f,Mathf.InverseLerp(3,14,offset.magnitude)));
         }
 
-        private SheepRound StationRound => IntroRound ?? Round;
+        private SheepRound StationRound => Round;
 
         private void TickToyStation()
         {
@@ -273,7 +272,6 @@ namespace ToyDash
 
             // Share the blaster's first-person pose, input, FOV and renderer restoration.
             BeginRocketView(toyBase.position);
-            if(entering && introStation) FaceIntroFlock();
             toyEntry = Mathf.Min(1, toyEntry + Time.deltaTime * 4);
             PoseToyView();
             var eye = view.transform.position;
@@ -295,7 +293,7 @@ namespace ToyDash
             float fade = toyImpact != null && toyImpact.Root.gameObject.activeSelf
                 ? Mathf.SmoothStep(0,1,(toyImpact.Age-.15f)/.16f) : 1;
             ShowLandingGuide(toyCircle, hit.point, hit.normal, new Color(.07f,.93f,1f), ready ? fade : 0);
-            if (!ready || (introStation && StationRound.ToyAmmo<SheepRound.CannonCapacity)) return;
+            if (!ready) return;
             if (!orbit.RocketClickAllowed || mouse == null || !mouse.leftButton.wasPressedThisFrame || !StationRound.UseToyShot()) return;
             toyStart = eye + rotation * new Vector3(0,-.24f,.84f);
             toyEnd = toyAim;
@@ -359,7 +357,6 @@ namespace ToyDash
 
         private void DrawToyStation()
         {
-            if (IntroRound!=null && !introStation) return;
             if (Event.current.type != EventType.Repaint || !toyBase || !view ||
                 StationRound.Status != RoundStatus.Playing || Time.timeScale <= 0 ||
                 usingClaw || vacuumRoot || disco || (!toySeated && RocketViewActive)) return;

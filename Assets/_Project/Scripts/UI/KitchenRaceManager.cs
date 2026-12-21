@@ -771,7 +771,7 @@ public sealed class GamePauseMenu : MonoBehaviour
     private static void CreateForGameplayScene(Scene scene, LoadSceneMode mode)
     {
         // The Hunter menu owns its authored Settings button; never add the legacy race HUD here.
-        if (scene.name == "MainMenuScene" || scene.name == "StartScene" || scene.name == "HunterStartPage" || scene.name == "ToyDash_Playtest") return;
+        if (scene.name == "MainMenuScene" || scene.name == "StartScene" || scene.name == "HunterStartPage" || scene.name == HunterOrPrey.HunterStartPageController.SetupScene || scene.name == "ToyDash_Playtest") return;
         if (FindFirstObjectByType<GamePauseMenu>() != null) return;
         new GameObject("Game Pause Menu").AddComponent<GamePauseMenu>().Build();
     }

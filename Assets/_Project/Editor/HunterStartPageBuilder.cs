@@ -16,6 +16,29 @@ using Object = UnityEngine.Object;
 public static class HunterStartPageBuilder
 {
     public const string ScenePath = "Assets/_Project/Scenes/HunterStartPage.unity";
+    const string SetupPath = "Assets/_Project/Scenes/" + HunterStartPageController.SetupScene + ".unity";
+
+    public static void CreateSetupScene()
+    {
+        if (File.Exists(SetupPath)) throw new InvalidOperationException("Setup scene already exists");
+        var scene = EditorSceneManager.OpenScene(ScenePath);
+        foreach(var root in scene.GetRootGameObjects())
+            if (!root.GetComponent<Camera>() && !root.GetComponent<Canvas>() &&
+                !root.GetComponent<EventSystem>() && !root.GetComponent<AudioSource>())
+                Object.DestroyImmediate(root);
+        var canvas = scene.GetRootGameObjects().Single(r => r.GetComponent<Canvas>());
+        canvas.name = "Round settings";
+        var forest=canvas.transform.Find("Forest").GetComponent<RawImage>();
+        forest.uvRect = new Rect(.35f,.22f,.44f,.44f);
+        forest.transform.Find("Forest actions").gameObject.SetActive(false);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(forest);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(forest.transform.Find("Forest actions").gameObject);
+        if(!EditorSceneManager.SaveScene(scene,SetupPath,true)) throw new IOException(SetupPath);
+        var scenes=EditorBuildSettings.scenes.Where(s=>s.path!=SetupPath).ToList();
+        scenes.Insert(1,new EditorBuildSettingsScene(SetupPath,true));
+        EditorBuildSettings.scenes=scenes.ToArray();
+    }
+
     private const string Dir = "Assets/_Project/HunterStartPage";
     private const string UiDir = Dir + "/UI";
     private const string Source = "D:/tiktok/Hunter or Prey/Cover_PSD_Package";
@@ -132,8 +155,9 @@ public static class HunterStartPageBuilder
         BuildUi(scene, cam, layout);
         new GameObject("05_EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         EditorSceneManager.SaveScene(scene, ScenePath);
-        var existing = EditorBuildSettings.scenes.Where(s => s.path != ScenePath && s.path != "Assets/_Project/Scenes/ToyDash_Playtest.unity").ToList();
+        var existing = EditorBuildSettings.scenes.Where(s => s.path != ScenePath && s.path != SetupPath && s.path != "Assets/_Project/Scenes/ToyDash_Playtest.unity").ToList();
         existing.Insert(0, new EditorBuildSettingsScene("Assets/_Project/Scenes/ToyDash_Playtest.unity", true));
+        existing.Insert(0, new EditorBuildSettingsScene(SetupPath, true));
         existing.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
         EditorBuildSettings.scenes = existing.ToArray();
         AssetDatabase.SaveAssets();
@@ -183,6 +207,49 @@ public static class HunterStartPageBuilder
         var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
         Label("Text", image.transform, label, Vector2.zero, size, 27); UnityEventTools.AddPersistentListener(button.onClick, action); return button;
     }
+    // Bake the dry-brush mask and the four-point light together, keeping one movable highlight.
+    public static void BakeForestSelection()
+    {
+        const int width=932, height=192;
+        var ink=new Texture2D(width,height,TextureFormat.RGBA32,false);
+        for(int y=0;y<height;y++)
+        for(int x=0;x<width;x++)
+        {
+            float dy=Mathf.Abs(y-96), dx=Mathf.Abs(x-66);
+            float grain=Mathf.PerlinNoise(x*.007f,y*.48f);
+            float end=Mathf.Abs(x-503f)/408f;
+            float edge=1-(dy+grain*7+10*end*end)/82f;
+            float brush=Mathf.Clamp01(edge*12)*Mathf.Clamp01((1-end+.42f*(grain-.6f)-.17f*Mathf.Pow(end,6))*10);
+            float radius=Mathf.Sqrt(dx*dx+dy*dy);
+            float glow=.88f*Mathf.Exp(-radius/18);
+            float ray=Mathf.Exp(-Mathf.Min(dx,dy)*.58f)*Mathf.Clamp01(1-radius/66);
+            float core=Mathf.Clamp01(1-(dx*dy+radius*.5f)/42);
+            float light=Mathf.Clamp01(glow+ray+core);
+            var color=Color.Lerp(new Color(.82f,.64f,.21f,brush*(.22f+.2f*grain)),new Color(1,.73f,.24f,1),light);
+            ink.SetPixel(x,y,Color.Lerp(color,new Color(1,1,.87f,1),Mathf.Clamp01(core*2+ray*.7f)));
+        }
+        const string art="Assets/_Project/Resources/ForestStroke.png";
+        File.WriteAllBytes(art,ink.EncodeToPNG());
+        Object.DestroyImmediate(ink);
+        AssetDatabase.ImportAsset(art,ImportAssetOptions.ForceSynchronousImport);
+        var importer=(TextureImporter)AssetImporter.GetAtPath(art);
+        importer.npotScale=TextureImporterNPOTScale.None;
+        importer.alphaIsTransparency=true;
+        importer.mipmapEnabled=false;
+        importer.textureCompression=TextureImporterCompression.Uncompressed;
+        importer.SaveAndReimport();
+    }
+
+    public static void UpdateForestMenu()
+    {
+        BakeForestSelection();
+        using var scope=new PrefabUtility.EditPrefabContentsScope(Dir+"/Prefabs/HunterStartPageUI.prefab");
+        var root=scope.prefabContentsRoot;
+        var cover=root.transform.Find("Forest");
+        if(cover) Object.DestroyImmediate(cover.gameObject);
+        root.GetComponent<HunterStartPageController>().BuildForestCover();
+    }
+
     private static void BuildUi(Scene scene, Camera cam, CoverLayout layout)
     {
         var root = new GameObject("04_Start Page UI - editable Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(HunterStartPageController));
@@ -192,19 +259,7 @@ public static class HunterStartPageBuilder
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         var controller = root.GetComponent<HunterStartPageController>();
-        var left = new GameObject("Cover Artwork - original 4K layout at 50 percent", typeof(RectTransform)); left.transform.SetParent(root.transform, false);
-        var lr = (RectTransform)left.transform; lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = lr.offsetMax = Vector2.zero;
-        foreach (var item in layout.layers_bottom_to_top)
-        {
-            string path = UiDir + "/" + Path.GetFileName(item.file);
-            var image = Image(item.name, left.transform, AssetDatabase.LoadAssetAtPath<Sprite>(path), new Vector2(item.x * .5f, -item.y * .5f), new Vector2(item.width * .5f, item.height * .5f));
-            if (!item.name.EndsWith("_button")) continue;
-            image.raycastTarget = true; var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
-            var colors = button.colors; colors.highlightedColor = new Color(1, .95f, .84f); colors.pressedColor = new Color(.82f, .78f, .71f); button.colors = colors;
-            if (item.name == "Start_button") UnityEventTools.AddPersistentListener(button.onClick, controller.StartGame);
-            else if (item.name == "Settings_button") UnityEventTools.AddPersistentListener(button.onClick, controller.OpenSettings);
-            else if (item.name == "Quit_button") UnityEventTools.AddPersistentListener(button.onClick, controller.OpenQuitConfirmation);
-        }
+        controller.BuildForestCover();
         var settings = Image("Settings Panel", root.transform, null, new Vector2(660, -220), new Vector2(600, 640)); settings.color = new Color(.97f, .94f, .87f, .97f); settings.raycastTarget = true;
         Label("Title", settings.transform, "SETTINGS", new Vector2(40, -25), new Vector2(520, 65), 40);
         Label("Volume label", settings.transform, "VOLUME", new Vector2(40, -128), new Vector2(520, 50), 28);

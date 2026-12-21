@@ -71,7 +71,7 @@ namespace ToyDash
         private void JoinFollowerChain(Sheep sheep)
         {
             sheep.Follows = true;
-            SetFollowerOutfit(sheep, (IntroRound ?? Round).Side == Polarity.Catch);
+            SetFollowerOutfit(sheep, (Round).Side == Polarity.Catch);
             sheep.CatchTime = Time.time;
             sheep.CatchOrder = ++nextCatchOrder;
             sheep.NextPathUpdate = 0f;

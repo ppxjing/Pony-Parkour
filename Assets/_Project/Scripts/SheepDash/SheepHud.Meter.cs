@@ -121,30 +121,8 @@ namespace ToyDash
             LandOwnerPoints(screen, -points, null, null);
         }
 
-        private PushFlight practiceFlight;
-
-        internal void ShowWeaponPressure(Vector3 screen,decimal points)
-        {
-            var template=flights[0,ButtonFlights+DicePerSide];
-            if (template==null) return;
-            if (!introRoot) { FlySheepPoints(screen,-points,null,null,true); return; }
-            // The gameplay board is hidden during the call.
-            practiceFlight ??= new PushFlight { Label=Instantiate(template.Label,introRoot,false) };
-            practiceFlight.Delta=0;
-            BeginSheepFlight(practiceFlight,screen,-points,null,null,true);
-        }
-
-        private void DrawPracticeFlight()
-        {
-            if (practiceFlight==null || practiceFlight.Delta==0) return;
-            practiceFlight.Age+=Time.deltaTime;
-            if (practiceFlight.Age<FlightTime) DrawFlight(practiceFlight,0);
-            else
-            {
-                practiceFlight.Delta=0;
-                practiceFlight.Label.gameObject.SetActive(false);
-            }
-        }
+        internal void ShowWeaponPressure(Vector3 screen,decimal points) =>
+            FlySheepPoints(screen,-points,null,null,true);
 
         private void LandOwnerPoints(Vector3 screen, int delta, string sender, string avatar) =>
             FlySheepPoints(screen,delta,sender,avatar,false);

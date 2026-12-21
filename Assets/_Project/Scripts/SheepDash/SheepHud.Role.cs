@@ -83,6 +83,7 @@ namespace ToyDash
                 else countJumpStart = float.NegativeInfinity;
                 shownCount = round.SheepCount;
                 score.text = round.SheepCount.ToString();
+                if(forestView) forestView.Progress(round.SheepCount);
             }
             float t = Mathf.Clamp01((Time.time - countJumpStart) / .3f);
             float jump = t < 1f ? Mathf.Sin(Mathf.PI * t) : 0f;

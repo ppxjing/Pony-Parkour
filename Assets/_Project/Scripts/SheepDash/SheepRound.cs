@@ -8,8 +8,10 @@ namespace ToyDash
     public sealed partial class SheepRound
     {
         public const int StartingSheep = 10;
-        public const int MaxSheep = 5000;
-        public const int TargetScore = MaxSheep;
+        public const int FullBallCount = 5000;
+        public static int MaxSheep { get; private set; } = FullBallCount;
+        public static int TargetScore => MaxSheep;
+        public static void SetGoal(int value) => MaxSheep = System.Math.Clamp(value,3000,20000);
         internal event System.Action<SheepRound> SheepCountChanged;
         public int SheepCount => Score;
         // The ball always reflects the current score.
@@ -95,7 +97,7 @@ namespace ToyDash
         public decimal RunLead => RunTotal - CatchTotal;
         public decimal Darkness => StartingBalanceLimit + Math.Clamp(RunLead, -StartingBalanceLimit, StartingBalanceLimit);
         public const int PointerLimit = 6000;
-        public const int PhaseSeconds = 300;
+        public const int PhaseSeconds = 180;
         private double remaining;
         private double resumeTime;
         public float PhaseRemaining => (float)remaining;

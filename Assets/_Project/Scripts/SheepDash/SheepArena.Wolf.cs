@@ -134,7 +134,7 @@ namespace ToyDash
 
         void SyncWolves()
         {
-            bool wolfPhase = IntroRound != null ? angry : Round.Side == Polarity.Chase;
+            bool wolfPhase = Round.Side == Polarity.Chase;
             foreach (var s in flock) SyncWolf(s);
             // Airborne comment animals are still outside the playable flock.
             foreach (var drop in commentDrops) SyncWolf(drop.Animal, drop.Bonk > 0);
@@ -187,7 +187,7 @@ namespace ToyDash
             }
             if (wolfMaterial)
             {
-                float flash = wolfPhase && IntroRound == null && Round.RenewalSide == Polarity.Chase
+                float flash = wolfPhase && Round.RenewalSide == Polarity.Chase
                     ? 1f - Mathf.SmoothStep(0f,1f,Round.FlockGiftAge / SkyChargeSeconds) : 0f;
                 wolfMaterial.SetFloat("_SkyEyeFlash", flash);
             }

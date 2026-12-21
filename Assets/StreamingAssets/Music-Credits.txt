@@ -2,3 +2,8 @@
 Source: https://www.scottbuckley.com.au/library/simulacra/
 License: https://creativecommons.org/licenses/by/4.0/
 In prey mode the music loops and playback speed and pitch vary during gameplay.
+
+"Fiddles McGinty" by Kevin MacLeod (https://incompetech.com/)
+Source: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Fiddles%20McGinty.mp3
+License: Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/)
+The original track loops in the main menu, round settings and daytime forest.

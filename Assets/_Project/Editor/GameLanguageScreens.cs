@@ -68,14 +68,34 @@ public static class GameLanguageScreens
             controller.ClosePanels();
             Call("ApplyRoot",menu,"HunterStartPage");
             Capture(menu,code+"-menu");
+            controller.OpenQuitConfirmation();
+            Capture(menu,code+"-exit");
+            controller.ClosePanels();
             controller.OpenSettings();
             menu.GetComponentsInChildren<Button>().Single(b=>b.GetComponentInChildren<Text>()?.text.EndsWith("▾")==true).onClick.Invoke();
             if(!menu.transform.Find("Languages").gameObject.activeSelf) throw new Exception("Language picker did not open");
             Capture(menu,code+"-languages");
             menu.transform.Find("Languages").gameObject.SetActive(false);
-            typeof(HunterOrPrey.HunterStartPageController).GetMethod("BuildDiagnosticLabel",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(controller,null);
             controller.OpenSettings();
+            if(menu.transform.Find("Forest/Forest actions").gameObject.activeSelf)
+                throw new Exception("Setup must hide title actions");
             Capture(menu,code+"-settings");
+            var nextOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Next outfit");
+            var previousOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Previous outfit");
+            var costume=menu.GetComponentsInChildren<RawImage>().Single(g=>g.name=="Shepherdess");
+            var original=costume.texture;
+            nextOutfit.onClick.Invoke();
+            if(!costume.texture || costume.texture.name!="ForestLocked" || !costume.material.shader.isSupported)
+                throw new Exception("Missing locked preview");
+            Capture(menu,code+"-locked");
+            nextOutfit.onClick.Invoke();
+            if(!costume.texture || costume.texture.name!="ForestLockedWolf" || !costume.material.shader.isSupported)
+                throw new Exception("Missing wolf preview");
+            Capture(menu,code+"-wolf");
+            previousOutfit.onClick.Invoke();
+            if(costume.texture.name!="ForestLocked") throw new Exception("Wrong previous outfit");
+            previousOutfit.onClick.Invoke();
+            if(costume.texture!=original) throw new Exception("Outfit preview did not reset");
             controller.OpenControls();
             Capture(menu,code+"-controls");
             Object.DestroyImmediate(menu);
@@ -91,6 +111,10 @@ public static class GameLanguageScreens
             foreach(var face in view.faces) if(face && !face.texture) face.enabled=false;
             Call("ApplyRoot",board,"ToyDash_Playtest");
             Capture(board,code+"-forest-hud");
+            typeof(ToyDash.HunterHudView).GetMethod("Progress",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(view,new object[]{20000});
+            view.count.text="20000";
+            view.flockTarget.text="/ 20000";
+            Capture(board,code+"-forest-limit");
             view.gameObject.SetActive(false);
             string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Giant's Foot to remove sheep and prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
@@ -103,32 +127,6 @@ public static class GameLanguageScreens
             var model=host.AddComponent<ToyDash.SheepHud>();
             const BindingFlags members=BindingFlags.NonPublic|BindingFlags.Instance;
             var type=model.GetType();
-            type.GetField("callFont",members).SetValue(model,font);
-            type.GetField("introRoot",members).SetValue(model,board.transform);
-            type.GetMethod("BuildPracticePrompts",members).Invoke(model,null);
-            var draw=type.GetMethod("DrawPracticePrompts",members);
-            foreach(float time in new[]{32f,11f,17f})
-            {
-                draw.Invoke(model,new object[]{time,false});
-                var labels=board.GetComponentsInChildren<Text>();
-                if(!labels.Any(l=>l.text=="WASD") || labels.Any(l=>l.text=="Shift") || !labels.Any(l=>l.text==(string)Call("T","Move")))
-                    throw new Exception("Missing practice key at "+time);
-            }
-            Capture(board,code+"-intro-catch");
-            draw.Invoke(model,new object[]{35.5f,false});
-            Capture(board,code+"-water-practice");
-            draw.Invoke(model,new object[]{35f,false});
-            var caption=(Text)type.GetMethod("Caption",members).Invoke(model,new object[]{
-                board.transform,"Left-click to fire your water gun! Each wolf you hit adds {0} Purify point.",0f,-9f,638,29,Color.white,false});
-            Capture(board,code+"-water-gun");
-            caption.text=(string)Call("T","{0} cannon shots! A shot that hits adds {1} Purify points. Each wolf hit adds {2} sheep to your flock.");
-            Capture(board,code+"-cannon");
-            caption.text=(string)Call("T","When this bar reaches the mark, the sheep turn into wolves and chase you!");
-            Capture(board,code+"-wolf");
-            Object.DestroyImmediate(caption.gameObject);
-            Object.DestroyImmediate(((RectTransform)type.GetField("hintBar",members).GetValue(model)).gameObject);
-            foreach(var sprite in (System.Collections.Generic.List<Sprite>)type.GetField("callSlices",members).GetValue(model))
-                Object.DestroyImmediate(sprite);
             var template=host.AddComponent<Text>();
             template.font=font;
             type.GetField("result",members).SetValue(model,template);
@@ -138,8 +136,22 @@ public static class GameLanguageScreens
             var build=type.GetMethod("BuildRoundPanel",members);
             build.Invoke(model,new object[]{panel,null});
             ((Text)type.GetField("pauseScore",members).GetValue(model)).text="0 / "+ToyDash.SheepRound.MaxSheep;
-            ((RectTransform)type.GetField("pauseProgress",members).GetValue(model)).sizeDelta=new Vector2(216,16);
+            ((RectTransform)type.GetField("pauseProgress",members).GetValue(model)).sizeDelta=new Vector2(216,5);
             Capture(board,code+"-pause");
+            panel.SetActive(false);
+            var confirmation=new GameObject("Confirmation",typeof(RectTransform),typeof(Image));
+            confirmation.transform.SetParent(board.transform,false);
+            foreach(var id in new[]{"Cancel","End Round"})
+            {
+                var option=new GameObject(id,typeof(RectTransform),typeof(Image),typeof(Button));
+                option.transform.SetParent(confirmation.transform,false);
+                option.GetComponent<Button>().targetGraphic=option.GetComponent<Image>();
+            }
+            type.GetField("endConfirmation",members).SetValue(model,confirmation);
+            type.GetMethod("BuildEndConfirmation",members).Invoke(model,null);
+            Capture(board,code+"-end-round");
+            confirmation.SetActive(false);
+            panel.SetActive(true);
             var prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/HunterStartPage/Prefabs/HunterStartPageUI.prefab").GetComponent<HunterOrPrey.HunterStartPageController>();
             type.GetField("settingsPrefab",members).SetValue(model,prefab);
             panel.GetComponentsInChildren<Button>().Single(b=>b.GetComponentInChildren<Text>()?.text==(string)Call("T","Settings")).onClick.Invoke();
@@ -148,7 +160,6 @@ public static class GameLanguageScreens
             settingsCanvas.renderMode=RenderMode.ScreenSpaceCamera;
             settingsCanvas.worldCamera=camera;
             settingsCanvas.planeDistance=2;
-            typeof(HunterOrPrey.HunterStartPageController).GetMethod("BuildDiagnosticLabel",members).Invoke(overlay,null);
             Capture(overlay.gameObject,code+"-pause-settings");
             int next=(Array.IndexOf(codes,code)+1)%codes.Length;
             var picker=overlay.transform.Find("Languages");
@@ -175,6 +186,11 @@ public static class GameLanguageScreens
             ((Text)summary.GetType().GetField("Title").GetValue(summary)).text=(string)Call("T","All sheep lost!");
             ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="0 / "+ToyDash.SheepRound.MaxSheep;
             Capture(board,code+"-results");
+            summary=type.GetField("rankedResults",members).GetValue(model);
+            build.Invoke(model,new object[]{results,summary});
+            ((Text)summary.GetType().GetField("Title").GetValue(summary)).text=(string)Call("T","Victory!");
+            ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="20001 / 20000";
+            Capture(board,code+"-ranked");
             Object.DestroyImmediate(host);
 
             Object.DestroyImmediate(board);

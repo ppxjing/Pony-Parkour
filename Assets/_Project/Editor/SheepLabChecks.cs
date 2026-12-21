@@ -206,14 +206,14 @@ internal static class SheepLabChecks
         Check(r.TryStart(0) && r.Side==Polarity.Catch && r.SheepCount==10 && r.FlockCount==10,"白天十羊开局");
         r.Push(100000,40);
         Check(r.RunGiftScore==100000 && r.CatchGiftScore==40 && r.SwitchRemaining==0,"贡献保留，普通推力不改变昼夜");
-        r.Tick(297);
+        r.Tick(SheepRound.PhaseSeconds-SheepRound.WarningSeconds);
         Check(r.SwitchRemaining==3 && !r.TryCatch(),"自然变身暂停拾取");
         r.SetPaused(true);
         r.Tick(30);
         Check(r.SwitchRemaining==3,"暂停冻结时钟");
         r.SetPaused(false);
         r.Tick(3);
-        Check(r.Side==Polarity.Chase && r.PhaseRemaining==300 && !r.Enraged && !r.King,"黑夜无狂暴和羊王");
+        Check(r.Side==Polarity.Chase && r.PhaseRemaining==SheepRound.PhaseSeconds && !r.Enraged && !r.King,"黑夜无狂暴和羊王");
         Check(r.TryTakeHit() && r.TryTakeHit() && r.SheepCount==8 && r.SettlementRemaining==0,"独立攻击各扣一分");
         for (int i=2;i<8;i++) Check(r.TryTakeHit(),"同波各狼独立攻击");
         Check(!r.TryTakeHit() && r.SheepCount==2,"同波围攻最多八次");
@@ -228,12 +228,12 @@ internal static class SheepLabChecks
         r.Tick(2.99f);
         Check(!r.TryTakeHit() && r.SwitchRemaining>0,"反转缓冲暂停攻击");
         r.ReversePhase();
-        Check(r.Side==Polarity.Chase && r.PhaseRemaining==240 && r.SwitchFeedback>0,"反转取消还原剩余时间");
+        Check(r.Side==Polarity.Chase && r.PhaseRemaining==SheepRound.PhaseSeconds-60 && r.SwitchFeedback>0,"反转取消还原剩余时间");
         r.ReversePhase();
         r.Tick(3);
         Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==1,"变身保留羊数");
-        r.Tick(600);
-        Check(r.Side==Polarity.Catch && r.PhaseRemaining==300,"完整昼夜周期");
+        r.Tick(2*SheepRound.PhaseSeconds);
+        Check(r.Side==Polarity.Catch && r.PhaseRemaining==SheepRound.PhaseSeconds,"完整昼夜周期");
         r.LabSetSheep(SheepRound.MaxSheep-1);
         Check(r.TryCatch() && r.SettlementRemaining==10,"达标开始倒计时");
         r.Tick(3);
@@ -247,7 +247,7 @@ internal static class SheepLabChecks
         Check(r.Side==Polarity.Chase && r.SettlementRemaining==7,"胜利期间昼夜正常切换");
         r.Tick(7);
         Check(r.Status==RoundStatus.Cleared && r.Wins==1 && !r.TryTakeHit(),"胜利只结算一次");
-        Check(r.TryStart(0) && r.SheepCount==10 && r.FlockCount==10 && r.PhaseRemaining==300 && r.Side==Polarity.Catch,"重开清空所有倒计时");
+        Check(r.TryStart(0) && r.SheepCount==10 && r.FlockCount==10 && r.PhaseRemaining==SheepRound.PhaseSeconds && r.Side==Polarity.Catch,"重开清空所有倒计时");
         foreach (var (slot, command, legacy) in new[] {
             (2, "NameaSheep", "NamedSheep"), (7, "LightDice", "HunterDice"),
             (8, "DarkDice", "PreyDice"), (19, "GiantStomp", "OwnerFoot"),

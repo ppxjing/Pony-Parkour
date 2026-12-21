@@ -5,8 +5,8 @@ using UnityEngine.UI;
 
 namespace HunterOrPrey
 {
-    // Only actions live here. All visuals and layout are serialized in the scene/prefab.
-    public sealed class HunterStartPageController : MonoBehaviour
+    // The forest partial supplies the menu artwork and the pre-round options.
+    public sealed partial class HunterStartPageController : MonoBehaviour
     {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -40,11 +40,17 @@ namespace HunterOrPrey
         [SerializeField] private Text qualityValue;
         [SerializeField] private GameObject controlsPanel;
         [SerializeField, Min(0)] private float clickExitDelay = .16f;
+        public const string SetupScene = "HunterRoundSettings";
+        private bool IsSetup => !pausedHud && gameObject.scene.name == SetupScene;
         private bool leaving;
+
+        private void Start()
+        {
+            if (IsSetup) OpenSettings();
+        }
 
         internal Transform SettingsLayout => qualityValue.transform.parent;
         internal GameObject LanguagePanel { get; set; }
-        private Text diagnostics;
         private ToyDash.SheepHud pausedHud;
 
         internal void ConfigurePause(ToyDash.SheepHud hud)
@@ -66,7 +72,7 @@ namespace HunterOrPrey
         {
             if(LanguagePanel && LanguagePanel.activeSelf) LanguagePanel.SetActive(false);
             else if(controlsPanel.activeSelf) CloseControls();
-            else if(quitConfirmation.activeSelf) OpenSettings();
+            else if(quitConfirmation.activeSelf && returnToSettings) OpenSettings();
             else ClosePanels();
         }
 
@@ -77,7 +83,6 @@ namespace HunterOrPrey
             Cursor.visible = true;
             HidePanels();
             if (!pausedHud) HunterSettings.Apply();
-            BuildDiagnosticLabel();
             if (volumeSlider) volumeSlider.SetValueWithoutNotify(AudioListener.volume);
             if (qualityDropdown) qualityDropdown.SetValueWithoutNotify(QualitySettings.GetQualityLevel());
             float music = HunterSettings.Music;
@@ -89,34 +94,9 @@ namespace HunterOrPrey
             UpdateSettingsLabels(music, effects);
         }
 
-        private void BuildDiagnosticLabel()
-        {
-            if (settingsPanel && musicPercent)
-            {
-                var label = Instantiate(musicPercent, settingsPanel.transform);
-                diagnostics=label;
-                label.name = "Live performance diagnostics";
-                var rect = label.rectTransform;
-                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 0);
-                rect.anchoredPosition = new Vector2(0, 16);
-                rect.sizeDelta = new Vector2(520, 58);
-                label.alignment = TextAnchor.MiddleCenter;
-                label.fontSize = 24;
-                label.color = Color.white;
-                label.gameObject.AddComponent<Outline>().effectColor = Color.black;
-                label.raycastTarget = true;
-                ToyDash.GameLanguage.Fit(label);
-
-                label.gameObject.AddComponent<Button>().onClick.AddListener(() => { LiveHitchAnalytics.ToggleSharing(); RefreshLabels(); });
-                RefreshLabels();
-            }
-        }
-
         internal void RefreshLabels()
         {
             UpdateSettingsLabels(HunterSettings.Music,HunterSettings.Effects);
-            if(diagnostics) diagnostics.text=ToyDash.GameLanguage.T("Live diagnostics")+" · "+
-                ToyDash.GameLanguage.T(LiveHitchAnalytics.Share ? "Share with Unity" : "Off");
         }
 
         private void Update()
@@ -125,23 +105,51 @@ namespace HunterOrPrey
                 Back();
         }
 
-        public void StartGame()
+        public void StartGame() => Navigate(IsSetup ? gameplayScene : SetupScene);
+
+        private void Navigate(string target)
         {
             if (leaving) return;
-            if (Application.CanStreamedLevelBeLoaded(gameplayScene)) StartCoroutine(LoadAfterClick());
-            else Debug.LogError("Add gameplay scene to Build Settings: " + gameplayScene, this);
+            if (Application.CanStreamedLevelBeLoaded(target)) StartCoroutine(LoadAfterClick(target));
+            else Debug.LogError("Missing scene in Build Settings: " + target, this);
         }
-        private IEnumerator LoadAfterClick()
+
+        private IEnumerator LoadAfterClick(string target)
         {
             leaving = true;
             yield return new WaitForSecondsRealtime(clickExitDelay);
-            SceneManager.LoadScene(gameplayScene);
+            SceneManager.LoadScene(target);
         }
-        public void OpenSettings() { HidePanels(); if (settingsPanel) settingsPanel.SetActive(true); }
-        public void OpenQuitConfirmation() { HidePanels(); if (quitConfirmation) quitConfirmation.SetActive(true); }
+
+        public void OpenSettings()
+        {
+            if(Application.isPlaying && !pausedHud && !IsSetup)
+            {
+                Navigate(SetupScene);
+                return;
+            }
+            HidePanels();
+            if(forestActions) forestActions.gameObject.SetActive(false);
+            if(settingsPanel) settingsPanel.SetActive(true);
+        }
+        public void OpenQuitConfirmation()
+        {
+            returnToSettings=settingsPanel.activeSelf;
+            HidePanels();
+            if(forestActions) forestActions.gameObject.SetActive(false);
+            if(quitConfirmation) quitConfirmation.SetActive(true);
+        }
         public void ClosePanels()
         {
+            if(IsSetup && Application.isPlaying)
+            {
+                if(quitConfirmation.activeSelf || controlsPanel.activeSelf) OpenSettings();
+                else Navigate("HunterStartPage");
+                return;
+            }
+            if(pausedHud && quitConfirmation.activeSelf && returnToSettings) { OpenSettings(); return; }
             HidePanels();
+            if(forestActions) forestActions.gameObject.SetActive(true);
             if(pausedHud) gameObject.SetActive(false);
         }
         private void HidePanels()
