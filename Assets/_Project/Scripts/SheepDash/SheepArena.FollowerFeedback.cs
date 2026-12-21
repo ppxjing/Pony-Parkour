@@ -19,7 +19,6 @@ namespace ToyDash
             public RectTransform SheepIcon;
             public Vector2 SheepIconFrom;
             public Vector2 BurstOffset;
-            public bool TrainHit;
             public DiscoStage Concert;
             public float Arrival;
             public float Start;
@@ -99,8 +98,7 @@ namespace ToyDash
                 contactFlash.texture = hitRays;
                 damageLabel.text = "-" + damage;
                 damageLabel.fontSize = damage > 1 ? 54 : 42;
-                FlyGiftSheep(view.WorldToScreenPoint(HitCenter), loss: true,
-                    count: damage, trainHit: trainHit);
+                if (!trainHit) FlyGiftSheep(view.WorldToScreenPoint(HitCenter), loss: true, count: damage);
             }
             else
             {
@@ -402,8 +400,7 @@ namespace ToyDash
             return t;
         }
 
-        internal void FlyGiftSheep(Vector3 screen, bool loss, int count = 1, Vector3? amountOrigin = null,
-            bool trainHit = false)
+        internal void FlyGiftSheep(Vector3 screen, bool loss, int count = 1, Vector3? amountOrigin = null)
         {
             if (count <= 0) return;
             if (!giftCanvas || !giftCanvas.activeInHierarchy) giftCanvas = GameObject.Find("Toy Dash Canvas");
@@ -411,17 +408,17 @@ namespace ToyDash
             if (!canvas) return;
             for (int i = 0; i < count; i++)
             {
-                var pop = new CatchPop { Start = Time.time + .12f * i / count, TrainHit = trainHit };
+                var pop = new CatchPop { Start = Time.time + .12f * i / count };
                 if (i == 0 && amountOrigin.HasValue)
                 {
                     pop.Head = amountOrigin.Value;
                     AttachCatchAmount(canvas, pop, loss ? -count : count);
                 }
-                if (count > 6 || trainHit)
+                if (count > 6)
                 {
                     // A bounded spiral keeps large payouts on screen and the damage label clear.
                     float angle = i * 2.399963f;
-                    float radius = (trainHit ? 84f : 28f) + Mathf.Min(226f, 34f * Mathf.Sqrt(count)) * Mathf.Sqrt((i + .5f) / count);
+                    float radius = 28f + Mathf.Min(226f, 34f * Mathf.Sqrt(count)) * Mathf.Sqrt((i + .5f) / count);
                     pop.BurstOffset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * .72f) * radius;
                 }
                 else if (count > 1)
@@ -461,7 +458,7 @@ namespace ToyDash
             sheepIcon.transform.SetAsLastSibling();
             pop.SheepIcon = (RectTransform)sheepIcon.transform;
             pop.SheepIcon.anchoredPosition = Vector2.zero;
-            pop.SheepIcon.sizeDelta = Vector2.one * Mathf.Min(pop.TrainHit ? 58f : 44f, Mathf.Max(14f, 200f / Mathf.Sqrt(count)));
+            pop.SheepIcon.sizeDelta = Vector2.one * Mathf.Min(44f, Mathf.Max(14f, 200f / Mathf.Sqrt(count)));
             var image = sheepIcon.GetComponent<RawImage>();
             if (!forestSheep) forestSheep=Resources.Load<Texture2D>("ForestSheep");
             image.texture=forestSheep;
@@ -529,16 +526,14 @@ namespace ToyDash
                     Vector2 to = CatchCountViewport();
                     float eased = t * t * (3f - 2f * t);
                     Vector2 p = Vector2.Lerp(pop.SheepIconFrom, to, eased);
-                    if (!pop.TrainHit) p += Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
+                    p += Vector2.up * (.12f * Mathf.Sin(t * Mathf.PI));
                     pop.SheepIcon.anchorMin = pop.SheepIcon.anchorMax = p;
                     if (pop.BurstOffset != Vector2.zero)
                     {
                         float spread = 1 - Mathf.Pow(1 - Mathf.Clamp01(t * 3), 3);
                         pop.SheepIcon.anchoredPosition = pop.BurstOffset * (spread * (1 - eased));
                     }
-                    float scale = pop.TrainHit
-                        ? Mathf.SmoothStep(0, 1.12f, t / .13f) * (1f - Mathf.SmoothStep(0, 1, (t - .72f) / .28f))
-                        : 1f + .35f * Mathf.Sin(t * Mathf.PI);
+                    float scale = 1f + .35f * Mathf.Sin(t * Mathf.PI);
                     pop.SheepIcon.localScale = age < 0 ? Vector3.zero : Vector3.one * scale;
                 }
                 if (t >= 1f)

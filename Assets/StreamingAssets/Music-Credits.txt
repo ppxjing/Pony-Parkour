@@ -7,3 +7,7 @@ In prey mode the music loops and playback speed and pitch vary during gameplay.
 Source: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Fiddles%20McGinty.mp3
 License: Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/)
 The original track loops in the main menu, round settings and daytime forest.
+
+Wolf bite sound effect
+"Monster Bite" by LucasDuff (CC0)
+https://freesound.org/people/LucasDuff/sounds/467701/

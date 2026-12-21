@@ -10,16 +10,25 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         bool creatorActive;
+        GameObject fountainMonument;
+
+        internal void RegisterMonument(GameObject root)
+        {
+            fountainMonument = root;
+            root.SetActive(!creatorActive);
+        }
+
         float creatorTime;
         int creatorVersion;
         Texture2D creatorFace;
         string creatorName;
-        readonly List<(Transform body, Vector3 position, Vector3 scale)> creatorBodies = new();
+        readonly List<(Transform body, Vector3 position, Vector3 scale, Vector3 site)> creatorBodies = new();
 
         internal void BeginCreator(string viewer, string url)
         {
             EndCreator();
             creatorActive = true;
+            if (fountainMonument) fountainMonument.SetActive(false);
             if (Round.Side == Polarity.Chase)
             {
                 // Drop existing chase paths before moving the player to the platform.
@@ -67,6 +76,25 @@ namespace ToyDash
             foreach (var renderer in maskedCabinet)
                 if (renderer) renderer.forceRenderingOff=false;
             maskedCabinet.Clear();
+            foreach (var animal in creatorGroup)
+            {
+                if (!animal.Agent || !animal.Agent.isActiveAndEnabled) continue;
+                var agent = animal.Agent;
+                if (!agent.isOnNavMesh) continue;
+                if (completed)
+                {
+                    var site = animal.CreatorSite;
+                    agent.Warp(site);
+                    agent.ResetPath();
+                    animal.PreviousPosition = agent.transform.position;
+                    var outward = Vector3.ProjectOnPlane(site - rainCenter, Vector3.up);
+                    animal.CreatorRun = outward.sqrMagnitude > .01f ? outward.normalized :
+                        Quaternion.Euler(0, 360 * animal.PathPhase, 0) * Vector3.forward;
+                    animal.CreatorRunUntil = actionTime + 1.15f;
+                }
+                SetParcelFrozen(animal, false);
+            }
+            creatorGroup.Clear();
             creatorLift.Clear();
             if (Application.isPlaying) ClearCreatorRain();
             if (filmCanvas) DisposeCourierObject(filmCanvas.gameObject);
@@ -84,6 +112,7 @@ namespace ToyDash
             }
             creatorCanvas = null;
             creatorActive = false;
+            if (fountainMonument) fountainMonument.SetActive(true);
             creatorVersion++;
             if (creatorFace) Destroy(creatorFace);
             creatorFace = null;
@@ -254,7 +283,16 @@ namespace ToyDash
         float CreatorSize => Mathf.Min(view.pixelWidth * .285f, view.pixelHeight * .19f);
 
         // A lightweight airborne pose hands off to a regular agent on contact.
-        private sealed partial class Sheep { public bool FromCreator; }
+        private sealed partial class Sheep
+        {
+            public bool FromCreator;
+            public Vector3 CreatorSite, CreatorRun;
+            public float CreatorRunUntil;
+        }
+
+        readonly HashSet<Sheep> creatorGroup = new();
+        Vector3 rainCenter;
+        float rainRadius;
         int CountRainVisitors()
         {
             if (!hasVisitors) return 0;
@@ -310,7 +348,9 @@ namespace ToyDash
             }
             animal.Agent.transform.rotation=body.rotation;
             animal.FromCreator=true;
-            animal.NextPathUpdate=Time.time + .18f * animal.PathPhase;
+            animal.CreatorSite = ground;
+            creatorGroup.Add(animal);
+            SetParcelFrozen(animal, true);
             flock.Add(animal);
             hasVisitors=true;
             rainLanded++;
@@ -361,7 +401,13 @@ namespace ToyDash
                 if (!animal.Visual || !animal.Visual.gameObject.activeInHierarchy || animal.Follows ||
                     animal.Trap!=null || animal.MagnetPull || animal.BubbleBouncing ||
                     animal.Visual.position.y>RainFloor+.8f) continue;
-                if (index++%3==1) creatorLift.Add(animal);
+                if (animal == king || animal.JumpDuration > 0 || animal.RestingOutside) continue;
+                if (index++%3==1)
+                {
+                    creatorLift.Add(animal);
+                    creatorGroup.Add(animal);
+                    animal.CreatorSite = animal.Visual.position;
+                }
             }
             rainLanded=0;
             rainPrepared=0;
@@ -395,36 +441,43 @@ namespace ToyDash
                 }
                 if (!rainWool) { rainGoal=0; return; }
             }
-            if (!sheepPrefab) return;
-            var nav=new NavMeshQueryFilter {agentTypeID=sheepPrefab.agentTypeID,areaMask=sheepPrefab.areaMask};
-            // A staggered grid gives each shower its own landing spots, including the floor below the platform.
-            int width=Mathf.CeilToInt(roomBounds.size.x);
-            int rows=Mathf.CeilToInt(roomBounds.size.z);
-            for (int z=0;z<rows;z++)
-            for (int x=0;x<width;x++)
+            // Keep both the lifted animals and new arrivals in the camera dive.
+            int count = Mathf.Max(1, rainGoal + creatorLift.Count);
+            rainRadius = Mathf.Clamp(Mathf.Sqrt(count) * (rainNight ? .39f : .29f), 3f, 8f);
+            rainCenter = creatorLanding + Vector3.forward * Mathf.Max(10f, rainRadius + 4f);
+            rainCenter.y = RainFloor;
+            var nav = sheepPrefab ? new NavMeshQueryFilter {agentTypeID=sheepPrefab.agentTypeID,areaMask=sheepPrefab.areaMask} : default;
+            if (sheepPrefab && NavMesh.SamplePosition(rainCenter, out var center, rainRadius, nav)
+                && Mathf.Abs(center.position.y - RainFloor) < .45f) rainCenter = center.position;
+
+            // Golden-angle order spreads consecutive impacts throughout the disc.
+            for (int pass = 1; pass <= 4 && rainSites.Count < count; pass *= 2)
             {
-                var point=new Vector3(roomBounds.min.x+x+.25f+.45f*(z%2),RainFloor,roomBounds.min.z+z+.5f);
-                if (!NavMesh.SamplePosition(point,out var hit,.45f,nav) || hit.position.y>RainFloor+.45f) continue;
-                if (Physics.Raycast(hit.position+Vector3.up*.45f,Vector3.up,11,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
-                rainSites.Add(hit.position);
+                rainSites.Clear();
+                for (int i = 0; i < count * pass && rainSites.Count < count; i++)
+                {
+                    float r = rainRadius * Mathf.Sqrt((i + .5f) / (count * pass));
+                    float a = i * 2.399963f;
+                    var point = rainCenter + new Vector3(Mathf.Cos(a)*r, 0, Mathf.Sin(a)*r);
+                    if (sheepPrefab)
+                    {
+                        if (!NavMesh.SamplePosition(point,out var hit,.12f,nav) || Mathf.Abs(hit.position.y-RainFloor)>.45f ||
+                            (hit.position-rainCenter).sqrMagnitude > rainRadius*rainRadius ||
+                            Physics.Raycast(hit.position+Vector3.up*.45f,Vector3.up,11,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                        point = hit.position;
+                    }
+                    rainSites.Add(point);
+                }
             }
-            if (rainSites.Count==0) rainSites.AddRange(groundSpawnSites);
-            var rng=new System.Random(187);
+            if (rainSites.Count == 0) { rainGoal = 0; return; }
+            var rng = new System.Random(187);
             for (int i=rainSites.Count-1;i>0;i--)
             {
                 int j=rng.Next(i+1);
                 (rainSites[i],rainSites[j])=(rainSites[j],rainSites[i]);
             }
-            // Interleave landings on the open floor in the tracking shot with distant ones.
-            int slot=0;
-            for (int i=0;i<rainSites.Count && slot<rainGoal && slot<rainSites.Count;i++)
-            {
-                Vector3 local=rainSites[i]-creatorLanding;
-                if (local.z<4 || local.z>15 || local.x< -4 || local.x>9) continue;
-                if (i<slot) continue;
-                (rainSites[i],rainSites[slot])=(rainSites[slot],rainSites[i]);
-                slot+=rainNight ? 2 : 3;
-            }
+            int slot = rainGoal;
+            foreach (var animal in creatorLift) animal.CreatorSite = rainSites[slot++ % rainSites.Count];
         }
 
         Mesh landingRing;
@@ -456,8 +509,7 @@ namespace ToyDash
             while (creatorRain.Count-rainStart<desired)
             {
                 int i=creatorRain.Count-rainStart;
-                var point=rainSites.Count>0 ? rainSites[i%rainSites.Count] :
-                    new Vector3(-10+21*Mathf.Repeat(i*.618034f,1),RainFloor,6+13*Mathf.Repeat(i*.17321f,1));
+                var point=rainSites[i%rainSites.Count];
                 var obj=new GameObject("Creator rain",typeof(MeshFilter),typeof(MeshRenderer));
                 obj.transform.SetParent(transform,false);
                 var mesh=rainNight ? wolfMesh : rainWool;
@@ -487,7 +539,7 @@ namespace ToyDash
                 if (!drop.body) continue;
                 if (Application.isPlaying && age>=.9f)
                 {
-                    LandCreatorAnimal(i,drop.body,drop.floor);
+                    LandCreatorAnimal(i,drop.body,rainSites[(i-rainStart)%rainSites.Count]);
                     continue;
                 }
                 if (age<0) continue;
@@ -566,12 +618,6 @@ namespace ToyDash
                 EndCreator(creatorTime >= 9.2f);
                 return;
             }
-            if (creatorTime>7.9f && creatorLift.Count>0)
-            {
-                foreach (var animal in creatorLift)
-                    animal.NextPathUpdate = Time.time + .2f * animal.PathPhase;
-                creatorLift.Clear();
-            }
             if (creatorStaged)
             {
                 FrameCreator();
@@ -593,7 +639,7 @@ namespace ToyDash
             {
                 var body = animal.Visual;
                 if (body && body.gameObject.activeInHierarchy)
-                    creatorBodies.Add((body, body.localPosition, body.localScale));
+                    creatorBodies.Add((body, body.localPosition, body.localScale, animal.CreatorSite));
             }
             float size = CreatorSize;
             float depth = 12.5f;
@@ -625,6 +671,7 @@ namespace ToyDash
                     centerY + size*(.74f*Mathf.Sin(spiral)+.7f), depth + i % 6));
                 var ground = body.position;
                 var flight = Vector3.Lerp(Vector3.Lerp(ground, sky, rise), ring, gather);
+                ground = creatorBodies[i].site;
                 var rain = ground + Vector3.up * 13;
                 body.position = Vector3.Lerp(Vector3.Lerp(flight, rain, scatter), ground, fall * fall);
                 float depthPerModel = Round.Side == Polarity.Chase ? .72f : NormalSheepDepth;
@@ -730,6 +777,16 @@ namespace ToyDash
 #if UNITY_EDITOR
         public float CreatorShotTime => creatorActive ? creatorTime : -1;
         public int CreatorLanded => rainLanded;
+        public void CheckCreatorCluster()
+        {
+            foreach (var animal in creatorGroup)
+            {
+                if (!animal.Visual || (creatorTime < 8.1f && creatorLift.Contains(animal))) continue;
+                var delta = Vector3.ProjectOnPlane(animal.Visual.position - rainCenter, Vector3.up);
+                if (delta.magnitude > rainRadius + .1f || (animal.Visual.position - animal.CreatorSite).sqrMagnitude > .04f)
+                    throw new System.Exception($"Creator drift at {creatorTime}: {animal.Visual.position} expected {animal.CreatorSite}, radius {rainRadius}");
+            }
+        }
         public void LabQueueCreatorWolf() => QueueNamedSheep("creator-check", "WolfCheck");
         public bool LabCreatorPursuit => flock.Exists(s => s.Pursuing || s.CloseAttacker);
         public bool LabCreatorWolfIdle => namedSheep.Count == 1 && namedSheep[0].Strike == 0 &&
@@ -799,6 +856,9 @@ namespace ToyDash
                     flock.Add(new Sheep { Visual=body, Model=model });
                 }
                 var start = flock[0].Visual.position;
+                var guardian = new GameObject("Monument visibility check");
+                guardian.transform.SetParent(transform, false);
+                RegisterMonument(guardian);
                 foreach (var side in new[]{Polarity.Catch,Polarity.Chase})
                 {
                     if (player) camera.transform.SetPositionAndRotation(new Vector3(1,5.8f,.65f),Quaternion.Euler(23,0,0));
@@ -826,6 +886,8 @@ namespace ToyDash
                         RestoreCreator();
                         creatorTime = time;
                         PoseCreator();
+                        if (guardian.activeSelf == creatorActive)
+                            throw new System.Exception("Incorrect monument visibility at " + time);
                         Canvas.ForceUpdateCanvases();
                         camera.Render();
                         if (time==4 && ((player && !filmMaterial.shader.isSupported) || !skyMaterial.shader.isSupported || !leftWing.texture || !sunSeal.texture || !mosaic.texture || creatorLabel.cachedTextGenerator.characterCountVisible==0))

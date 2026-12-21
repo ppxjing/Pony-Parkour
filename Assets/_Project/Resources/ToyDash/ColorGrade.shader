@@ -31,7 +31,7 @@ Shader "Hidden/ToyDash/ColorGrade"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float4x4 _SeaCamera;
             float2 _SeaFrustum;
-            float _DeepSea;
+            float _DeepSea, _ForestNight;
             float4 _WorldFlip;
             float4 _Renewal;
 
@@ -111,36 +111,74 @@ Shader "Hidden/ToyDash/ColorGrade"
                 return lerp(scene,result,fade);
             }
 
-            // Gift target: a warm sunburst or a violet star front, independent of the role-change flash.
+            // The front follows the terrain. A combo sends another front without rewinding the sky.
+            float4 _WaveOrigin;
+            float GroundPulse(float radius, float age)
+            {
+                float delta = radius - 15 * max(0,age-.105);
+                float rim = exp2(-abs(delta)*5) + .42*exp2(-abs(delta+1.12)*9);
+                return (rim + .36*exp2(-delta*delta*.34))*smoothstep(.08,.18,age)*(1-smoothstep(.6,1.21,age));
+            }
+
             half3 Renewal(half3 scene, float2 uv)
             {
-                float t = _Renewal.x;
-                float night = _Renewal.y;
-                float2 p = uv - float2(.11,.91);
-                p.x *= abs(_MainTex_TexelSize.z / _MainTex_TexelSize.w);
-                float radius = length(p);
-                float wave = radius - t * 2.8;
-                float band = exp2(-wave*wave*12);
-                float rim = exp2(-abs(wave)*39);
-                // Keep the shepherdess and the route ahead clear of the brightest part of the sweep.
-                float outer = smoothstep(.13,.55,length((uv-float2(.5,.43))*float2(1.5,1)));
-                float fade = smoothstep(0,.105,t)*(1-smoothstep(.53,1,t))*(.17+.83*outer);
-                float angle = atan2(p.y,p.x+.0001) + .14*t;
-                float rays = .5+.24*sin(18*angle)+.16*sin(37*angle)+.1*sin(79*angle);
-                float2 grid = p*9 + float2(t*.55,-t*1.4);
+                #if UNITY_UV_STARTS_AT_TOP
+                    if (_MainTex_TexelSize.y < 0) uv.y = 1-uv.y;
+                #endif
+                float t = _Renewal.x, night = _Renewal.y;
+                float aspect = abs(_MainTex_TexelSize.z/_MainTex_TexelSize.w);
+                float2 scale = float2(aspect,1);
+                float fade = smoothstep(0,.085,t)*(1-smoothstep(.54,1,t));
+                float edge = smoothstep(.11,.52,length((uv-float2(.5,.43))*float2(1.38,1)));
+                half3 tint = lerp(half3(1,.51,.055),half3(.45,.15,1),night);
+                half3 core = lerp(half3(1,.96,.57),half3(.86,.68,1),night);
+                half3 col = scene * (1-(.18+.82*edge)*lerp(half3(.06,.19,.42),half3(.71,.76,.36),night));
+
+                // Rise beside the central countdown, with a brief overshoot on impact.
+                float lift = smoothstep(.015,.22,t);
+                float impact = exp2(-abs(t-.19)*14);
+                float2 p = (uv-float2(lerp(.20,.218,smoothstep(.65,1.55,aspect)),.665+.107*lift+.036*t))*scale;
+                float size = min(.142,.145*aspect)*(.42+.58*lift+.13*impact);
+                float r = length(p)/size;
+                float a = atan2(p.y,p.x+.00001);
+                float spokes = .5+.5*cos(14*a+3*t);
+                float shafts = .5+.24*sin(18*a+t)+.16*sin(37*a-3*t)+.1*sin(79*a+t);
+                float corona = exp2(-abs(r-1)*3) + .55*exp2(-abs(r-1.16)*46);
+                float teeth = (1-smoothstep(1.21,1.26,r+.39*(1-spokes)))*smoothstep(1.045,1.08,r);
+                col += tint*(corona*.69 + teeth*(1-night) + shafts*shafts*exp2(-r*.31)*edge*(1.42-.83*night+impact));
+                float2 q = p/size;
+                half3 sun = lerp(half3(1,.53,.035),half3(1,1,.77),saturate(.64+.54*q.y));
+                half3 moon = lerp(half3(.28,.043,.46),half3(1,.18,.26),saturate(.64-.62*q.y-.38*q.x));
+                float pits = min(length(q+float2(.4,.27))-.18,min(length(q-float2(.41,.27))-.22,length(q-float2(.21,-.45))-.095));
+                moon *= .79+.21*smoothstep(-.05,.02,pits);
+                moon += half3(.77,.21,.32)*smoothstep(.84,.99,length(q-float2(.16,.16)));
+                half3 orb = lerp(sun,moon,night);
+                orb = lerp(orb,core,smoothstep(.927,.968,r));
+                col = lerp(col,orb,(1-smoothstep(.99,1.018,r))*lift);
+                if (night > .5)
+                {
+                    float flash = exp2(-abs(t-.21)*34)+.64*exp2(-abs(t-.35)*45);
+                    col += core*flash*(Fork(uv-float2(.68,0),7)+Fork(float2(.24-uv.x,uv.y),13))*.75;
+                }
+
+                float2 grid = uv*scale*7 + float2(.55*t,-1.8*t);
+                grid.x += .36*sin(grid.y*2.1);
                 float2 cell = floor(grid);
                 float seed = Seed(cell);
                 float2 d = abs(frac(grid)-.2-.6*float2(seed,Seed(cell+7)));
-                float stars = exp2(-min(d.x,d.y)*72-length(d)*9)*smoothstep(.28,.82,seed);
-                float sparkle = (.32+.68*band)*stars*(2.6+1.9*sin(seed*53+t*14))*outer;
-                half3 tint = lerp(half3(1,.61,.12),half3(.40,.29,1),night);
-                half3 core = lerp(half3(1,.96,.61),half3(.65,.92,1),night);
-                float fan = rays*rays*exp2(-radius*1.35);
-                float glow = .36*band + fan*lerp(1.12,.52,night);
-                half3 base = scene * (1-fade*lerp(half3(.02,.12,.24),half3(.32,.29,.04),night));
-                return base + fade*(tint*glow*(1-.65*saturate(scene)) + core*(sparkle+.48*rim));
+                float star = exp2(-min(d.x,d.y)*64-length(d)*8)*smoothstep(.39,.86,seed);
+                col += core*star*(2.1+1.6*sin(seed*53+t*14))*edge*smoothstep(.8,1.4,r);
+                if (_WaveOrigin.w > 0)
+                {
+                    float depth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
+                    float3 ray = mul((float3x3)_SeaCamera,float3((uv*2-1)*_SeaFrustum,-1));
+                    float3 offset = _SeaCamera._m03_m13_m23 + ray*depth - _WaveOrigin.xyz;
+                    float front = GroundPulse(length(offset.xz),_Renewal.z);
+                    float ground = (1-smoothstep(.23,1.48,abs(offset.y)))*(1-step(_ProjectionParams.z*.999,depth));
+                    return lerp(scene,col,fade) + ground*front*(tint*.76+core*front*.59);
+                }
+                return lerp(scene,col,fade);
             }
-
             half3 Underwater(half3 scene, float2 uv)
             {
                 #if UNITY_UV_STARTS_AT_TOP
@@ -240,6 +278,27 @@ Shader "Hidden/ToyDash/ColorGrade"
                     color.rgb *= 1-_Storm.z*half3(.52,.47,.32)*(.57+.43*rim)*(1-.6*warm);
                     color.rgb += _Storm.y*half3(.38,.55,.82)*(.09+luma);
                 }
+                UNITY_BRANCH if (_ForestNight > 0)
+                {
+                    float2 uv = input.uv;
+                    #if UNITY_UV_STARTS_AT_TOP
+                        if (_MainTex_TexelSize.y < 0) uv.y = 1-uv.y;
+                    #endif
+                    float depth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
+                    float3 ray = mul((float3x3)_SeaCamera, float3((uv*2-1)*_SeaFrustum,-1));
+                    float3 world = _SeaCamera._m03_m13_m23 + ray * depth;
+                    float drift = sin(world.x*.32 + world.z*.17 + _Time.y*.43)
+                                + sin(world.z*.51 - world.x*.12 - _Time.y*.26);
+                    float low = 1-smoothstep(.3,5,world.y+drift*.72);
+                    float mist = smoothstep(9,44,depth)*(.46+.43*low);
+                    mist *= 1-step(_ProjectionParams.z*.999,depth);
+                    half rim = smoothstep(.18,1.45,dot(edge,edge));
+                    half3 cold = max(0,color.rgb-half3(.016,.025,.127)) * half3(.74,.89,.92);
+                    half3 fog = half3(.098,.183,.222) * (.72+.43*low+.09*drift);
+                    cold = lerp(cold,fog,mist*(1-smoothstep(.42,.87,luma)));
+                    cold *= 1-rim*(.41+.16*_Storm.w);
+                    color.rgb = lerp(color.rgb,cold,_ForestNight*(1-.8*_Storm.y));
+                }
                 half warmth = saturate((color.r - color.b) * 2.5);
                 half3 moonlight = color.rgb * half3(.39, .5, .83) + half3(.02, .025, .09);
                 color.rgb = lerp(color.rgb, moonlight, _Midnight * (1 - warmth * .86));
@@ -258,7 +317,7 @@ Shader "Hidden/ToyDash/ColorGrade"
                     color.rgb = ContactLight(color.rgb, edge, _SheepContact);
                 UNITY_BRANCH if (_WorldFlip.x < 1.55 && _Mirror<=0)
                     color.rgb = WorldChange(color.rgb,input.uv);
-                UNITY_BRANCH if (_Renewal.x > 0 && _Renewal.x < 1 && _Mirror<=0)
+                UNITY_BRANCH if ((_Renewal.w > 0 || (_Renewal.x > 0 && _Renewal.x < 1)) && _Mirror<=0)
                     color.rgb = Renewal(color.rgb,input.uv);
                 UNITY_BRANCH if (_Mirror<=0) return color;
                 half2 p = input.uv - half2(.5,.48);

@@ -108,6 +108,20 @@ namespace Adventure.Player
         internal float RocketKick { get; set; }
         internal float ArenaSpeedScale => ArenaControls ? .7f : 1f;
         public float MoveSpeed => moveSpeed * ArenaSpeedScale;
+        internal float ArenaRunSpeed => MoveSpeed * CurrentSpeedMultiplier();
+
+        private float CurrentSpeedMultiplier()
+        {
+            float speedMultiplier = ArenaControls || IsSprinting ? sprintSpeedMultiplier : 1f;
+            if (bubbleFlight && !ArenaControls && !IsSprinting) speedMultiplier = 1.25f;
+            if (RocketEquipped) speedMultiplier *= .9f;
+            if (!bubbleFlight && !RocketEquipped) speedMultiplier *= FlockPace * ArenaTravelMultiplier;
+            if (PillowPressed) speedMultiplier *= .22f;
+            if (StarBoostActive) speedMultiplier *= 3f;
+            if (Time.time < bananaUntil) speedMultiplier *= .5f;
+            return speedMultiplier;
+        }
+
         internal float FlockPace = 1f;
         public float SprintSpeed => MoveSpeed * sprintSpeedMultiplier;
         /// <summary>Where the sprint trail is emitted, relative to Visuals (per-game override).</summary>
@@ -271,13 +285,7 @@ private float verticalVelocity, lastGrounded = float.NegativeInfinity, jumpReque
             Vector2 stick = movementLocked ? Vector2.zero : Vector2.ClampMagnitude(TutorialMove ?? input.Move, 1f);
             Vector3 forward = bubbleFlight ? cameraTransform.forward : Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
             Vector3 right = bubbleFlight ? cameraTransform.right : Vector3.Cross(Vector3.up, forward);
-            float speedMultiplier = ArenaControls || IsSprinting ? sprintSpeedMultiplier : 1f;
-            if (bubbleFlight && !ArenaControls && !IsSprinting) speedMultiplier = 1.25f;
-            if (RocketEquipped) speedMultiplier *= .9f;
-            if (!bubbleFlight && !RocketEquipped) speedMultiplier *= FlockPace * ArenaTravelMultiplier;
-            if (PillowPressed) speedMultiplier *= .22f;
-            if (StarBoostActive) speedMultiplier *= 3f;
-            if (Time.time < bananaUntil) speedMultiplier *= .5f;
+            float speedMultiplier = CurrentSpeedMultiplier();
             Vector3 desired = (forward * stick.y + right * stick.x) * (MoveSpeed * speedMultiplier);
             Vector3 planarDesired = Vector3.ProjectOnPlane(desired, Vector3.up);
             horizontalVelocity = ArenaControls ? planarDesired :

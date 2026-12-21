@@ -19,6 +19,9 @@ namespace ToyDash
 
         private void OnDisable()
         {
+            RestoreBallBonk();
+            if (shepherdPose) shepherdPose.ResetBonkShape();
+            FocusComment(false);
             EndCreator();
             ClearCreatorRain();
             EndStorm();
@@ -48,6 +51,7 @@ namespace ToyDash
             if (disco || Round.Status != RoundStatus.Playing) return;
             if (!view) view = Camera.main;
             if (!view) return;
+            Round.EnterPhase(Polarity.Catch);
             ResetKing();
             LeaveToyStation();
             var origin = player.FootPosition;
@@ -73,16 +77,46 @@ namespace ToyDash
         }
 
         private float concertDepth;
+        private Terrain concertTerrain;
+        private readonly System.Collections.Generic.List<Renderer> concertTrees = new();
+
+        private void ClearConcertView(Transform stage)
+        {
+            var terrain = Terrain.activeTerrain;
+            if (terrain && terrain.drawTreesAndFoliage)
+            {
+                concertTerrain = terrain;
+                terrain.drawTreesAndFoliage = false;
+            }
+            // Standalone spruces also have child LODs. Leave their colliders alone.
+            foreach (var item in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                var p = stage.InverseTransformPoint(item.position);
+                if (p.z > 8 || p.z < -concertDepth - 8 || Mathf.Abs(p.x) > 44 || !IsForestSpruce(item.name)) continue;
+                foreach (var mesh in item.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (mesh.forceRenderingOff) continue;
+                    mesh.forceRenderingOff = true;
+                    concertTrees.Add(mesh);
+                }
+            }
+        }
         private Vector3 PositionConcert(Transform stage, Vector3 origin)
         {
             // Choose an open aisle once. Neither the towers nor the camera follow the player into furniture.
-            concertDepth = Mathf.Max(40f, 68f / view.aspect);
+            concertDepth = Mathf.Max(45f, 68f / view.aspect);
+            const float runway = DiscoStage.DanceMark;
             if (ForestActive)
             {
                 float scale = GiftModelScale * Mathf.Min(.54f, 19f / concertDepth);
+                // Keep even the back of the mirror ball (z=9, radius 7.5 plus tiles)
+                // on the camera side of the enlarged fountain monument.
+                const float monumentClearance = 6f, stageRear = 17f;
+                var stageCenter = forestPond.position + Vector3.back * (monumentClearance + stageRear * scale);
                 stage.localScale = Vector3.one * scale;
-                stage.SetPositionAndRotation(forestPond.position + Vector3.forward * (7.8f * scale - 3f), Quaternion.identity);
-                return forestPond.position + Vector3.back * 3f + Vector3.up * .03f;
+                stage.SetPositionAndRotation(stageCenter, Quaternion.identity);
+                ClearConcertView(stage);
+                return stageCenter + Vector3.back * (runway * scale) + Vector3.up * .03f;
             }
             var center = roomBounds.center;
             center.y = roomFloorY ?? origin.y;
@@ -103,7 +137,6 @@ namespace ToyDash
             float radius = bounds.extents.x;
             float height = bounds.size.y;
             // Keep the shepherdess in front of the landing effects, on the center runway.
-            const float runway = 7.8f;
             Vector3 danceSpot = playerStart;
             for (int size=0;size<5;size++)
             {
@@ -292,6 +325,11 @@ namespace ToyDash
 
         private void ReleaseConcertCamera()
         {
+            if (concertTerrain) concertTerrain.drawTreesAndFoliage = true;
+            concertTerrain = null;
+            foreach (var mesh in concertTrees)
+                if (mesh) mesh.forceRenderingOff = false;
+            concertTrees.Clear();
             if (discoHud) discoHud.PositionDiscoReceipt(default);
             if (!orbit || orbit.StageBlend <= 0) return;
             orbit.DistanceOverride = previousDistance;

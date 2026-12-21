@@ -151,13 +151,12 @@ namespace ToyDash
 
         public void LabCheckGiftBudgets()
         {
-            for (int roll=ToyGiftQueue.RainPrice-ToyGiftQueue.SkillSpread; roll<=ToyGiftQueue.RainPrice+ToyGiftQueue.SkillSpread; roll++)
-            {
-                int damage=0;
-                for (int i=0;i<RainWaves;i++)
-                    damage+=ToyGiftQueue.Share(BombRainBudget(roll),i,RainWaves);
-                if (damage!=System.Math.Ceiling(roll*.5)) throw new InvalidOperationException("Bomb rain damage mismatch");
-            }
+            var rain = new SheepRound();
+            rain.TryStart(0);
+            rain.ApplyGiftSheep(400 - rain.SheepCount);
+            for (int i = 0; i < RainWaves; i++)
+                rain.PenalizeGiftHit(BombWaveDamage(i));
+            if (rain.SheepCount != 101) throw new InvalidOperationException("Bomb rain must remove 299 sheep");
             foreach (var (price,steps) in new[]{(299,10),(500,10),(20,6),(3000,20),(3000,60)})
             {
                 int spread = steps==10 ? 50 : 0;
@@ -168,8 +167,11 @@ namespace ToyDash
                     if(sum!=total) throw new InvalidOperationException("Gift split mismatch");
                 }
             }
-            if(VacuumReward(0)!=0 || VacuumReward(1)!=249 || VacuumReward(51)!=299 || VacuumReward(150)!=349)
-                throw new InvalidOperationException("Vacuum reward mismatch");
+            var charge = new SheepRound();
+            charge.TryStart(0);
+            int start = charge.SheepCount;
+            if (AwardCharge(charge)!=299 || AwardCharge(charge)!=299 || charge.SheepCount!=start+598)
+                throw new InvalidOperationException("Each charge must award exactly 299 sheep");
         }
 
         public void LabCheckPeelContact()
@@ -202,7 +204,7 @@ namespace ToyDash
             var empty = new Sheep { DamageLeft = ToyGiftQueue.WolfPrice };
             for (int i = 1; i <= BitesPerWolf; i++)
             {
-                if (!TryWolfBite(empty, test, 0) || test.SheepCount != 0 || empty.DamageLeft != 20-(i*20+2)/3)
+                if (!TryWolfBite(empty, test, 0) || test.SheepCount != 0 || empty.DamageLeft != 10-(i*10+2)/3)
                     throw new InvalidOperationException("Empty flock bite");
                 empty.Recoil = 0;
             }
@@ -211,7 +213,7 @@ namespace ToyDash
             {
                 test.LabSetDarkness(i < 1 ? 0 : SheepRound.MeterMax);
                 if (TryWolfBite(wolf, test, 4) || !TryWolfBite(wolf, test, 0) ||
-                    TryWolfBite(wolf, test, 0) || test.SheepCount != 50 - ((i+1)*40+2)/3)
+                    TryWolfBite(wolf, test, 0) || test.SheepCount != 50 - ((i+1)*20+2)/3)
                     throw new InvalidOperationException("Named wolf contact or recovery");
                 wolf.Recoil = 0;
             }
@@ -226,14 +228,14 @@ namespace ToyDash
                 if (!TryWolfBite(upgraded,test,0) || upgraded.LastBite != expected)
                     throw new InvalidOperationException("Wolf upgrade damage");
             }
-            VerifyBite(7);
+            VerifyBite(4);
             upgraded.NamedCount += 9;
             upgraded.DamageLeft += 9*ToyGiftQueue.WolfPrice;
-            VerifyBite(49);
+            VerifyBite(24);
             upgraded.NamedCount += 10;
             upgraded.DamageLeft += 10*ToyGiftQueue.WolfPrice;
-            foreach(int expected in new[]{86,86,86,86}) VerifyBite(expected);
-            if (upgraded.DamageLeft != 0 || test.SheepCount != 100)
+            foreach(int expected in new[]{43,43,43,43}) VerifyBite(expected);
+            if (upgraded.DamageLeft != 0 || test.SheepCount != 300)
                 throw new InvalidOperationException("Wolf upgrade double charge");
             upgraded.NamedCount = 50;
             if (upgraded.WolfTier != 2) throw new InvalidOperationException("Unexpected fourth tier");
@@ -360,6 +362,19 @@ namespace ToyDash
         public bool LabTrainSheepAirborne => flock.Exists(s => s.BubbleBouncing &&
             s.JumpLift.y > 3f && s.Agent.transform.position.y > s.JumpStart.y + 2f);
         public int LabTrainPasses => spectacle.Find(g => g.Slot == 17)?.NextPass ?? 0;
+        public int LabRunningTrains
+        {
+            get
+            {
+                var gift = spectacle.Find(g => g.Slot == 17);
+                if (gift == null) return 0;
+                int count = 0;
+                foreach (var train in gift.Trains)
+                    if (train != null && train.Engine.gameObject.activeInHierarchy &&
+                        train.Lane.gameObject.activeInHierarchy) count++;
+                return count;
+            }
+        }
         private Vector3 dodgeHeading;
         private int dodgePass;
         public void LabDodgeTrain(bool dodge)
@@ -371,7 +386,7 @@ namespace ToyDash
                 player.TutorialMove = null;
                 return;
             }
-            var train = gift.Trains[(gift.NextPass - 1) % gift.Trains.Length];
+            var train = gift.Trains[gift.NextPass - 1];
             if (dodgePass != gift.NextPass)
             {
                 dodgePass = gift.NextPass;

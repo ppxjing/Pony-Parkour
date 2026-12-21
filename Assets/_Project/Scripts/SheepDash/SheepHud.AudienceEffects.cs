@@ -16,8 +16,8 @@ namespace ToyDash
         Text commentNotice;
         Font diceSenderFont;
 
-        // Zero-based faces score 10,14,18,22,26,30. Round once per hand.
-        static (int points,int tenths,int gold,int cyan) DiceAward(int a,int b,int c,int d,int e)
+        // Each die scores its face plus one. Apply the hand bonus before the gift limits.
+        static (int points,int tenths,int gold,int cyan,string key) DiceAward(int a,int b,int c,int d,int e)
         {
             System.Span<int> counts = stackalloc int[6];
             counts.Clear();
@@ -36,13 +36,16 @@ namespace ToyDash
                 else secondary=1<<face;
             }
             bool straight=highest==0 && (counts[0]==0 || counts[5]==0);
-            int tenths=highest switch
+            var (tenths,key)=highest switch
             {
-                5 => 50, 4 => 30, 3 => secondary!=0 ? 25 : 18,
-                2 => secondary!=0 ? 15 : 12, _ => straight ? 20 : 10
+                5 => (50,"Five of a Kind"),
+                4 => (30,"Four of a Kind"),
+                3 => secondary!=0 ? (25,"Full House") : (18,"Three of a Kind"),
+                2 => secondary!=0 ? (15,"Two Pair") : (12,"One Pair"),
+                _ => straight ? (20,"Straight") : (10,"High Card")
             };
-            int total=50+4*(a+b+c+d+e);
-            return ((total*tenths+5)/10,tenths,straight ? 63 : primary,secondary);
+            int total=10+a+b+c+d+e;
+            return (Mathf.Clamp((total*tenths+5)/10,20,45),tenths,straight ? 63 : primary,secondary,key);
         }
 
         private long pendingPurifyComments, pendingRageComments, displayedPurify, displayedRage;
@@ -227,6 +230,8 @@ namespace ToyDash
             arena.GiftCue(slot);
         }
 
+        const float DiceResultHold = 1.25f, DiceResultFade = .52f;
+
         void TickDiceHand(int first,float dt)
         {
             int middle=first+DiceMiddle, side=first/DiceColumns, row=first%DiceColumns/DicePerGift;
@@ -235,7 +240,8 @@ namespace ToyDash
             {
                 ref var motion=ref diceThrows[i];
                 motion.landing=DiceLanding(i);
-                motion.age+=dt;
+                // Keep releases distinct even when a frame stalls.
+                motion.age+=motion.resolved ? dt : Mathf.Min(dt,ReleaseInterval*.5f);
                 if(motion.age<motion.duration+motion.delay) landed=false;
             }
             if(!landed) return;
@@ -259,16 +265,8 @@ namespace ToyDash
                 int delta=arena.QueueDiceRun(side==0 ? points : -points,row);
                 var flight=flights[side,ButtonFlights+row];
                 string amount=delta.ToString("+0;-0;0",System.Globalization.CultureInfo.InvariantCulture);
-                if(bonus) ShowDiceHandBurst(first,flight.Label,amount,hand.tenths);
-                else
-                {
-                    flight.PopupOrigin=diceThrows[middle].landing+Vector2.up*57;
-                    flight.Label.transform.SetAsLastSibling();
-                    StartFlight(flight,delta,gift.name,gift.avatar,true);
-                    flight.Label.text=amount;
-                    flight.Label.gameObject.SetActive(delta!=0);
-                    DrawFlight(flight,side);
-                }
+                ShowDiceHandBurst(first,flight.Label,amount,hand.tenths,hand.key);
+                for(int j=first;j<first+DicePerGift;j++) diceGroups[j].transform.SetAsLastSibling();
                 LiveMetrics.Current?.Done(gift.slot,points:delta);
 #if UNITY_EDITOR
                 executed[gift.slot]++;
@@ -277,15 +275,15 @@ namespace ToyDash
             float age=diceThrows[first].scoreAge+dt;
             bool winner=diceThrows[first].bonus;
             ref var lead=ref diceThrows[first];
-            if(!arena.DiceRunBusy(side,row)) lead.finishedAge+=dt;
-            float fadeAge=Mathf.Min(age-(winner ? 1.65f : 1f),lead.finishedAge-.5f);
-            float exit=Mathf.SmoothStep(0,1,fadeAge/.28f);
-            if(winner) AnimateDiceHandBurst(first,age,exit);
+            lead.finishedAge=arena.DiceRunBusy(side,row) ? 0 : lead.finishedAge+dt;
+            float fadeAge=Mathf.Min(age-(winner ? 1.65f : 1f),lead.finishedAge-DiceResultHold);
+            float exit=Mathf.SmoothStep(0,1,fadeAge/DiceResultFade);
+            AnimateDiceHandBurst(first,age,exit);
             for(int i=first;i<first+DicePerGift;i++)
             {
                 diceThrows[i].scoreAge=age;
                 diceThrows[i].exit=exit;
-                if(fadeAge<.28f) continue;
+                if(fadeAge<DiceResultFade) continue;
                 diceThrows[i]=default;
                 diceRolls[i]=default;
                 diceGroups[i].gameObject.SetActive(false);

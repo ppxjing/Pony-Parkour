@@ -33,7 +33,7 @@ namespace ToyDash
             return slot switch
             {
                 ClawSlot or WakeSlot or 19 => FieldBusy,
-                VacuumSlot => Drying || BubbleBatchBusy || PalmsBusy || DiscoPlaying ||
+                VacuumSlot => trailRoot || Drying || BubbleBatchBusy || PalmsBusy || DiscoPlaying ||
                     OwnerBusy || TrainsBusy,
                 HairDryerSlot => Drying,
                 BubbleSlot => BubbleBatchBusy || DiscoPlaying,

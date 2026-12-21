@@ -221,15 +221,20 @@ namespace ToyDash
             }
             else
             {
-                float swing = Mathf.Clamp01((age - .27f) / .18f);
+                // Pull up and away as the glove appears, then accelerate into contact.
+                const float swingStart = .27f;
+                float windup = Mathf.SmoothStep(0f, 1f, (age - .08f) / (swingStart - .08f));
+                float swing = Mathf.InverseLerp(swingStart, PalmContact, age);
                 swing *= swing;
+                float height = Mathf.Lerp(1.25f + .65f * windup, .18f, swing);
+                float reach = Mathf.Lerp(1.05f + .50f * windup, .42f, swing);
+                float tilt = Mathf.Lerp(-45f + 30f * windup, -90f, swing);
                 float size = hand.Size = Mathf.Max(.35f * GiftModelScale, radius * 1.15f);
                 var target = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
                 root.localScale = Vector3.one * (size * Mathf.SmoothStep(0, 1, age / .16f));
-                root.position = target + Vector3.up * (size * Mathf.Lerp(1.65f, .18f, swing))
-                    - hand.Direction * (size * Mathf.Lerp(1.35f, .42f, swing));
+                root.position = target + (Vector3.up * height - hand.Direction * reach) * size;
                 root.rotation = Quaternion.LookRotation(Vector3.Cross(hand.Direction, Vector3.up))
-                    * Quaternion.Euler(0, 0, Mathf.Lerp(-30, -90, swing));
+                    * Quaternion.Euler(0, 0, tilt);
                 hand.Flash.position = target - view.transform.forward * (size * .5f);
             }
             hand.Flash.gameObject.SetActive(t >= -.205f && t < .49f);

@@ -63,15 +63,19 @@ namespace ToyDash
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Bounds body = playerCapsule.bounds;
             float size = Mathf.Min(body.size.y * .5f, .5f * GiftModelScale);
+            float prizeSize = size * 1.8f;
             if (view)
             {
                 // Leave room above the open lid for the prize and its particles.
                 float depth = Mathf.Max(view.nearClipPlane, Vector3.Dot(body.center - view.transform.position, view.transform.forward));
                 float visibleHeight = 2f * (view.orthographic ? view.orthographicSize :
                     depth * Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad));
-                size = Mathf.Min(size, visibleHeight * Mathf.Min(.205f, view.aspect * .24f));
+                // Keep the reveal readable as the camera pulls back with the flock.
+                float shortSide = visibleHeight * Mathf.Min(1f, view.aspect);
+                size = Mathf.Clamp(size, shortSide * .065f, shortSide * .10f);
+                prizeSize = Mathf.Max(size * 1.8f, shortSide * .14f);
             }
-            Vector3 anchor = player.FootPosition + right * (body.extents.x + size * .83f)
+            Vector3 anchor = player.FootPosition + right * (body.extents.x + Mathf.Max(size * .83f, prizeSize * .65f))
                 + forward * (size * .45f) + Vector3.up * (size * .12f);
             float fall = Mathf.Clamp01(chestAge / .64f);
             likeChest.localScale = Vector3.one * size;
@@ -80,14 +84,14 @@ namespace ToyDash
             if (likeSparklePlane && view) likeSparklePlane.rotation = view.transform.rotation;
             if (!revealedPrize) return;
 
-            Vector3 showcase = anchor + Vector3.up * (size * Mathf.SmoothStep(.55f, 1.45f, (chestAge - .85f) / .38f));
+            Vector3 showcase = anchor + Vector3.up * (Mathf.SmoothStep(size * .55f, size + prizeSize * .65f, (chestAge - .85f) / .38f));
             float travel = Mathf.SmoothStep(0f, 1f, (chestAge - 2f) / .48f);
-            Vector3 destination = body.center + Vector3.up * (body.extents.y + size * .16f);
+            Vector3 destination = body.center + Vector3.up * (body.extents.y + prizeSize * .35f);
             revealedPrize.position = Vector3.Lerp(showcase, destination, travel)
                 + Vector3.up * (size * .42f * Mathf.Sin(travel * Mathf.PI));
             float turn = 32f * Mathf.Sin(chestAge * 4f);
             revealedPrize.rotation = Quaternion.LookRotation(forward) * Quaternion.Euler(0, turn, 0);
-            revealedPrize.localScale = Vector3.one * size * Mathf.Lerp(.52f, 1f, Mathf.Clamp01((chestAge - .85f) / .25f))
+            revealedPrize.localScale = Vector3.one * Mathf.Lerp(size * .52f, prizeSize, Mathf.Clamp01((chestAge - .85f) / .25f))
                 * Mathf.Lerp(1f, .7f, travel);
         }
 

@@ -1,0 +1,4 @@
+Tung Sahur Game 3D model (Roblox) by Alex CGW
+https://sketchfab.com/3d-models/4cb52341b3bb4a59bd951e4e6b0ae0e6
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Converted to Unity mesh with swing poses and adapted for flock impacts.

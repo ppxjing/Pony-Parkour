@@ -84,7 +84,7 @@ namespace ToyDash
             (ToyGiftQueue.WolfPrice, 2, GiftCategory.RemoveSheep),
             (ToyGiftQueue.DicePrice, 7, GiftCategory.AddSheep),
             (ToyGiftQueue.DicePrice, 8, GiftCategory.RemoveSheep),
-            (30, 9, GiftCategory.AddSheep),
+            (ToyGiftQueue.ClonePrice, 9, GiftCategory.AddSheep),
             (ToyGiftQueue.DryerPrice, ToyGiftQueue.HairDryerSlot, GiftCategory.RemoveSheep),
             (ToyGiftQueue.RainPrice, 13, GiftCategory.RemoveSheep),
             (199, 14, GiftCategory.OverallOnly),

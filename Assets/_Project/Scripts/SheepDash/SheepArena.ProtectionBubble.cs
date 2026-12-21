@@ -278,14 +278,19 @@ namespace ToyDash
             return ground;
         }
 
-        void PlaceLambFilm(Transform film, Vector3 position, float diameter, float arc)
+        void PlaceLambFilm(Transform film, Vector3 position, float arc)
         {
             if (!view) { film.position = position; return; }
             var point = view.WorldToViewportPoint(position);
-            float depth = Mathf.Max(point.z, view.nearClipPlane + diameter);
+            float depth = Mathf.Max(point.z, view.nearClipPlane * 2);
             float span = view.orthographic ? 2 * view.orthographicSize :
                 2 * depth * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f);
-            float pad = Mathf.Min(.22f, .55f * diameter / span);
+            // Limit the widest squash in close cameras and portrait views.
+            float limit = span * Mathf.Min(.48f, .72f * view.aspect);
+            float extent = Mathf.Max(film.localScale.x, film.localScale.y);
+            if (extent > limit) film.localScale *= limit / extent;
+            float diameter = Mathf.Min(extent, limit);
+            float pad = Mathf.Min(.24f, .52f * diameter / span);
             float edge = Mathf.Min(.36f, .04f + pad / view.aspect);
             // Release framing near impact so the endpoint stays on the moving flock.
             float release = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.55f, 1, arc));
@@ -319,6 +324,9 @@ namespace ToyDash
             if (lambBatch == 0 || !shellMesh) return;
             var forward = Vector3.ProjectOnPlane(player.RocketVisuals.forward, Vector3.up).normalized;
             var right = Vector3.Cross(Vector3.up, forward);
+            var away = view ? Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized : forward;
+            if (away.sqrMagnitude < .01f) away = forward;
+            var across = Vector3.Cross(Vector3.up, away);
             var target = radius > 0 ? ball.position : player.FootPosition + forward * unitSize + Vector3.up * unitSize * .5f;
             float size = Mathf.Max(unitSize * 1.45f, playerCapsule.bounds.size.y * .39f, radius * .38f);
             BubbleRain(age, target, size);
@@ -352,25 +360,34 @@ namespace ToyDash
                     film.GetComponent<MeshRenderer>().SetPropertyBlock(properties);
                 }
                 float d = size * (last ? 1.65f : i == 0 ? 1.45f : .92f + .065f * (i % 3));
+                bool giant = last || i == 0;
                 float side = i % 2 == 0 ? -1 : 1;
                 float hop = Mathf.Clamp01((t - .84f) / .58f);
                 float arc = Mathf.Clamp01((t - 1.68f) / (last ? 1.02f : .74f));
                 float yScale = 1 - .38f * Mathf.Clamp01(1 - Mathf.Abs(t - .78f) / .09f)
                     - .63f * Mathf.Clamp01(1 - Mathf.Abs(t - 1.55f) / .14f)
                     + .22f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(arc * 4));
-                float width = d / Mathf.Sqrt(yScale);
-                film.localScale = new Vector3(width, d * yScale, width);
-                float lane = 1.05f + .58f * (i / 2) + .58f * (1 - hop);
-                var ground = target + right * (side * (radius + lane * size)) + forward * size * (1 - hop);
+                // Keep the incoming bubbles huge until the final dive, then fit the flock.
+                float approach = Mathf.Clamp01(t / 1.68f);
+                float scale = Mathf.Lerp(giant ? 3.8f : 1.9f, 1, Mathf.SmoothStep(0, 1, arc));
+                float incomingDiameter = d * scale;
+                float width = incomingDiameter / Mathf.Sqrt(yScale);
+                film.localScale = new Vector3(width, incomingDiameter * yScale, width);
+                // Enter beside the top-center gift banner, then converge on the flock.
+                float remaining = 1 - approach;
+                float lane = (giant ? 3.4f + 9 * remaining * remaining : 1.3f + .65f * (i / 2)) + 4 * remaining;
+                var ground = target + across * (side * (radius + lane * size))
+                    + away * size * (2 + 22 * remaining);
                 ground = LambBounceBase(ground, player.FootPosition.y, size);
                 float fall = Mathf.Clamp01(t / .72f);
-                var start = ground + Vector3.up * (d * yScale * .5f + size * (3.6f * (1 - fall * fall) + 4 * hop * (1 - hop)));
+                var start = ground + Vector3.up * (incomingDiameter * yScale * .5f +
+                    size * (7 * (1 - fall * fall) + (giant ? 4.5f : 2.6f) * 4 * hop * (1 - hop)));
                 var normal = last ? Vector3.up : (Vector3.up + right * side).normalized;
                 var contact = target + normal * radius;
                 var position = Vector3.Lerp(start, contact, arc) +
                     Vector3.up * (4 * arc * (1 - arc) * (size * (last ? 3.2f : 1.8f) + radius * .48f));
-                PlaceLambFilm(film, position, d, arc);
-                bubbleLambs[i].rotation = Quaternion.LookRotation(-forward) *
+                PlaceLambFilm(film, position, arc);
+                bubbleLambs[i].rotation = Quaternion.LookRotation(-away) *
                     Quaternion.Euler(0, side * 24, side * (35 * Mathf.Sin(5 * t) + 720 * arc));
                 int stage = arc >= 1 ? 4 : t >= 1.68f ? 3 : t >= 1.42f ? 2 : t >= .72f ? 1 : 0;
                 film.gameObject.SetActive(stage < 4);
@@ -388,10 +405,10 @@ namespace ToyDash
                         var point = view.WorldToViewportPoint(film.position);
                         float span = view.orthographic ? 2 * view.orthographicSize :
                             2 * point.z / view.projectionMatrix.m11;
-                        float diameter = film.localScale.x / Mathf.Max(.001f, span);
-                        float badge = Mathf.Clamp(diameter * .38f, .064f, .115f);
+                        float viewportDiameter = film.localScale.x / Mathf.Max(.001f, span);
+                        float badge = Mathf.Clamp(viewportDiameter * .38f, .064f, .115f);
                         float margin = .015f + badge * .5f / view.aspect;
-                        point.x = Mathf.Clamp(point.x + diameter * .33f / view.aspect,
+                        point.x = Mathf.Clamp(point.x + viewportDiameter * .33f / view.aspect,
                             Mathf.Max(margin, .32f), 1 - margin);
                         point.y = Mathf.Clamp(point.y - film.localScale.y * .29f / span, .1f, .71f);
                         float depth = point.z;

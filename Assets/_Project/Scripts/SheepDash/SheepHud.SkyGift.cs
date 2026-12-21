@@ -120,11 +120,12 @@ namespace ToyDash
             skyName.color=Color.white;
             skyCount=BoardLabel(skyCard,"",177,0,62,40,23);
             for (int i=0;i<skyBits.Length;i++) skyBits[i]=Art(skyLayer,skyStar,0,0,24,24,Color.white);
-            skyCard.SetAsLastSibling();
             skyRipple=Group(skyLayer,"Clock pulse",0,0,0,0).gameObject.AddComponent<RawImage>();
             skyRipple.texture=PkArt("Ring");
             skyRipple.raycastTarget=false;
             skyFlight=Art(skyLayer,sunArt,0,0,68,68,Color.white);
+            // Let the flying token emerge from behind the sender and localized action.
+            skyCard.SetAsLastSibling();
             for (int i=0;i<skyPieces.Length;i++)
             {
                 var piece=skyPieces[i]=Art(skyLayer,moonArt,0,0,32,32,Color.white);

@@ -55,6 +55,7 @@ Shader "ToyDash/NightWolfCoat"
             #pragma fragment frag
             #pragma multi_compile_instancing
             sampler2D _MainTex;
+            #include "Bonk.cginc"
             float _RushGlow, _SkyEyeFlash;
             float4 _StormTarget;
             struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; half sponsor : TEXCOORD3; half element : TEXCOORD4; };
@@ -124,7 +125,7 @@ Shader "ToyDash/NightWolfCoat"
                 }
                 half red = (1-smoothstep(.8,4.5,dot(q,q))) * _SkyEyeFlash;
                 c = lerp(c, half3(1.6,.005,.015),red);
-                return half4(c,1);
+                return half4(c + BonkLight(i.ray,i.pos.xy,n.z),1);
             }
             ENDCG
         }

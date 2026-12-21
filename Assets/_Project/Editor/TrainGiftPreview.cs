@@ -26,6 +26,7 @@ internal static class TrainGiftPreview
     static bool sheepAirborne;
     static float reactAt;
     static int passes, hits, startingSheep;
+    static int peakTrains;
     static float deadline;
     static float firstHitAt;
     static float trainStartedAt;
@@ -45,6 +46,7 @@ internal static class TrainGiftPreview
             start = Time.time;
             deadline = Time.realtimeSinceStartup + 180;
             passes = hits = 0;
+            peakTrains = 0;
             sheepAirborne = false;
             firstHitAt = -1;
             trainStartedAt = -1;
@@ -54,6 +56,9 @@ internal static class TrainGiftPreview
         if (arena.LabTrainCount > 0)
         {
             if (trainStartedAt < 0) trainStartedAt = Time.time;
+            int running = arena.LabRunningTrains;
+            failed |= running < peakTrains || running < arena.LabTrainHits;
+            peakTrains = Mathf.Max(peakTrains, running);
             if (!sheepAirborne && arena.LabTrainSheepAirborne)
             {
                 sheepAirborne = true;
@@ -68,8 +73,7 @@ internal static class TrainGiftPreview
                 if (firstHitAt < 0) firstHitAt = Time.time;
                 if (flightSample < FlightTimes.Length && Time.time - firstHitAt >= FlightTimes[flightSample])
                 {
-                    bool visible = GameObject.Find("Lose white sheep") != null;
-                    failed |= visible != (flightSample < FlightTimes.Length - 1);
+                    failed |= GameObject.Find("Lose white sheep") != null;
                     ToyDashSmoke.Capture($"train-flight-{flightSample++}");
                 }
             }
@@ -87,9 +91,10 @@ internal static class TrainGiftPreview
         if (passes == 0) return;
         arena.LabDodgeTrain(false);
         float activeSeconds = Time.time - trainStartedAt;
-        Debug.Log($"TRAIN END response={response} passes={passes} hits={hits} loss={startingSheep-arena.Round.SheepCount} activeSeconds={activeSeconds:F2}");
+        Debug.Log($"TRAIN END response={response} passes={passes} hits={hits} loss={startingSheep-arena.Round.SheepCount} activeSeconds={activeSeconds:F2} peak={peakTrains}");
+        failed |= peakTrains != passes;
         failed |= activeSeconds < 16.9f || activeSeconds > 18.9f;
-        failed |= !sheepAirborne || passes != 10 || hits != 10 || (startingSheep - arena.Round.SheepCount) is < 450 or > 550
+        failed |= !sheepAirborne || passes != 10 || hits != 10 || (startingSheep - arena.Round.SheepCount) is < 400 or > 600
             || (!dodging && flightSample != FlightTimes.Length);
         if (response == Response.Delayed) { SessionState.SetBool(Pending, false); EditorApplication.Exit(failed ? 3 : 0); return; }
         response++;

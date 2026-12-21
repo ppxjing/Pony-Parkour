@@ -377,8 +377,8 @@ internal static class TikTokGiftSmoke
             return;
         }
         if (hud.LabDone(7) != 12 || hud.LabDone(8) != 3 || hud.LabWaiting != 0 ||
-            hud.LabAccepted(7) != 12 || hud.LabAccepted(8) != 3 || arena.Gifts.TotalCoins != 150) return;
-        Debug.Log("TT SCENE PASS purify=12 darken=3 coins=150 waiting=0");
+            hud.LabAccepted(7) != 12 || hud.LabAccepted(8) != 3 || arena.Gifts.TotalCoins != 450) return;
+        Debug.Log("TT SCENE PASS purify=12 darken=3 coins=450 waiting=0");
         hud.LabRestart();
         hud.ReceiveLiveGift("BounceBubble", 51, "Test", null, "t", paid:true);
         hud.ReceiveLiveGift("HairDryer", 1, "Test", null, "t", paid:true);

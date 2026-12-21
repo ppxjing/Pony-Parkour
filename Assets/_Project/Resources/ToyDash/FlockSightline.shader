@@ -27,12 +27,13 @@ Shader "ToyDash/FlockSightline"
         half _Glossiness, _Metallic;
         #include "GiftStar/StarGradient.cginc"
         #include "Sightline.cginc"
+        #include "Bonk.cginc"
         float4 _StarBody;
-        struct Input { float2 uv_MainTex; float3 worldPos; float4 screenPos; };
+        struct Input { float2 uv_MainTex; float3 worldPos; float4 screenPos; float3 worldNormal; };
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
-            ClipSightline(IN.worldPos, IN.screenPos, _RoomProp);
+            if (_Shepherd.w > 0 || _RoomProp > .5) ClipSightline(IN.worldPos, IN.screenPos, _RoomProp);
             o.Albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
             if (_StarBody.z > 0)
             {
@@ -50,6 +51,9 @@ Shader "ToyDash/FlockSightline"
                 o.Metallic = metal.r;
                 o.Smoothness = metal.a;
             #endif
+            float3 ray = IN.worldPos - _WorldSpaceCameraPos;
+            o.Emission += BonkLight(ray, IN.screenPos.xy * _ScreenParams.xy / IN.screenPos.w,
+                dot(normalize(ray),normalize(IN.worldNormal)));
             o.Alpha = 1;
         }
         ENDCG

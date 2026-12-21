@@ -14,14 +14,14 @@ namespace ToyDash
         readonly AudioSource[] voices = new AudioSource[4];
         readonly int[] ranks = new int[4];
         readonly float[] levels = new float[4];
-        readonly AudioSource theme, hit;
+        readonly AudioSource theme, hit, rainBlast;
         float effects;
         internal float Music { get; private set; }
         internal readonly AudioClip Stomp, Unbox, Grip, Miss, Net;
         AudioSource room;
         float baseline, duck = 1;
         int themeRank;
-        bool paused;
+        bool paused, pendingCreator;
 
         static AudioClip Load(string id)
         {
@@ -42,6 +42,10 @@ namespace ToyDash
             hit=host.AddComponent<AudioSource>();
             hit.playOnAwake=false;
             hit.priority=64;
+            rainBlast=host.AddComponent<AudioSource>();
+            rainBlast.playOnAwake=false;
+            rainBlast.priority=72;
+            rainBlast.clip=Resources.Load<AudioClip>("ToyDash/VacuumBoom");
             theme=host.AddComponent<AudioSource>();
             theme.playOnAwake=false;
             theme.priority=48;
@@ -62,11 +66,20 @@ namespace ToyDash
             hit.Play();
         }
 
+        // All ten bombs land together. Reserve one voice for the whole wave.
+        internal void PlayRainBlast(AudioClip fallback)
+        {
+            if (paused || effects<=0) return;
+            if (!rainBlast.clip) rainBlast.clip=fallback;
+            if (rainBlast.clip) rainBlast.Play();
+        }
+
         internal void ApplySettings()
         {
             baseline=Music=HunterOrPrey.HunterSettings.Music;
             effects=HunterOrPrey.HunterSettings.Effects;
             hit.volume=.62f*effects;
+            rainBlast.volume=.58f*effects;
             theme.volume=.48f*Music;
             if(room) room.volume=baseline*duck*(1f-FootHush);
         }
@@ -80,7 +93,14 @@ namespace ToyDash
         internal void Cue(int slot, bool stage)
         {
             var clip=clips[slot];
-            if (!clip || paused) return;
+            if (!clip) return;
+            // The gift panel closes in Update, before LateUpdate resumes the mix.
+            // Keep this one-shot theme request until the first unpaused audio tick.
+            if (paused)
+            {
+                if (slot == ToyGiftQueue.CreatorSlot && !stage && Music > 0) pendingCreator = true;
+                return;
+            }
             int rank=slot switch {
                 ToyGiftQueue.CreatorSlot => 5, 19 or 24 => 4, 17 or 23 => 3, 13 or 14 => 2, _ => 0
             };
@@ -115,16 +135,22 @@ namespace ToyDash
         }
 
         internal float FootHush;
-        internal void Tick(bool hold, bool stage, float dt)
+        internal void Tick(bool hold, bool stage, float dt, bool sahurDrums = false)
         {
             if (paused!=hold)
             {
                 paused=hold;
                 foreach(var v in voices) { if (hold) v.Pause(); else v.UnPause(); }
                 if (hold) hit.Pause(); else hit.UnPause();
+                if (hold) rainBlast.Pause(); else rainBlast.UnPause();
                 if (hold) theme.Pause(); else theme.UnPause();
             }
             if (hold) return;
+            if (pendingCreator)
+            {
+                pendingCreator = false;
+                Cue(ToyGiftQueue.CreatorSlot, stage);
+            }
             if (stage) theme.Stop();
             int active=0;
             foreach(var v in voices) if (v.isPlaying) active++;
@@ -132,6 +158,9 @@ namespace ToyDash
             for (int i=0;i<voices.Length;i++)
                 voices[i].volume=levels[i]*headroom*effects;
             float target=stage ? .08f : theme.isPlaying ? .26f : active>=3 ? .65f : 1;
+            // Leave the original drum transients clear even during a busy gift queue.
+            if (sahurDrums) target=Mathf.Min(target,.16f);
+            theme.volume=Mathf.MoveTowards(theme.volume,(sahurDrums ? .10f : .48f)*Music,dt*3);
             duck=Mathf.MoveTowards(duck,target,dt*(target<duck ? 10 : 2));
             if (room) room.volume=baseline*duck*(1f-FootHush);
         }
@@ -139,9 +168,10 @@ namespace ToyDash
         internal void Reset()
         {
             hit.Stop();
+            rainBlast.Stop();
             foreach(var v in voices) v.Stop();
             theme.Stop();
-            paused=false;
+            paused=pendingCreator=false;
             FootHush=0;
             duck=1;
             if (room) room.volume=baseline;

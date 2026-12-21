@@ -234,8 +234,9 @@ namespace ToyDash
                     var f = flights[side,j];
                     if (f.Delta == 0 || f.LaunchFrame == Time.frameCount) continue;
                     f.Age += Time.deltaTime;
-                    if (j>=ButtonFlights && j<ButtonFlights+DicePerSide && arena &&
-                        arena.DiceRunBusy(side,j-ButtonFlights))
+                    if (j>=ButtonFlights && j<ButtonFlights+DicePerSide &&
+                        diceThrows[side*DiceColumns+(j-ButtonFlights)*DicePerGift] is
+                            { resolved: true, finishedAge: < DiceResultHold })
                         f.Age = Mathf.Min(f.Age,PopTime);
                     if (!f.SheepOrigin.HasValue && !f.PopupOrigin.HasValue && f.Age < PressLead) continue;
                     if (f.Age < FlightTime)
