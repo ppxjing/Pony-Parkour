@@ -88,9 +88,12 @@ namespace ToyDash
             if (count < 1 || string.IsNullOrWhiteSpace(instruction)) return false;
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
             instruction = instruction.Trim();
-            if (instruction.Equals("ADD", ignoreCase) ||
+            static bool IsAddSheep(string command) =>
+                string.Equals(command, "ADD", System.StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(command, "AddSheep", System.StringComparison.OrdinalIgnoreCase);
+            if (IsAddSheep(instruction) ||
                 ((instruction.Equals("AudienceComment", ignoreCase) || instruction.Equals("web_comment", ignoreCase)) &&
-                 string.Equals(text?.Trim(), "ADD", ignoreCase)))
+                 IsAddSheep(text?.Trim())))
             {
                 if (!arena || !arena.QueueCommentAnimals(count)) return false;
                 if (live) LiveMetrics.Current?.Comment(0, count, viewer);

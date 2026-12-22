@@ -837,9 +837,8 @@ namespace ToyDash
                     wildModelMaterial=coat;
                     Round.ApplyGiftSheep(32);
                     BuildShell();
-                    float maximum=MaxRadiusInHeights*SelectedPlayerCharacter.ShepherdHeight*PlayerBodyScale*(BallScale/IslandScale);
-                    radius=baseRadius=FlockRadius(Round.SheepCount,maximum);
-                    LayoutFlockShell(Round.SheepCount,maximum,0,unitSize*.5f);
+                    radius=baseRadius=FlockRadius(Round.SheepCount);
+                    LayoutFlockShell(Round.SheepCount,0);
                 }
                 for (int i=0;i<300;i++)
                 {

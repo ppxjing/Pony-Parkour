@@ -71,8 +71,6 @@ namespace ToyDash
 
         internal void Build()
         {
-            // Scale the entire monument once about the fountain, including its world-space plaque.
-            transform.localScale=Vector3.one*1.8f;
             gold=Resources.Load<Material>("RamMonumentGold");
             AddSculpture("RegentPlinth",PlaqueHeight,0);
             AddSculpture("Regent",8.52f,9);
@@ -113,6 +111,12 @@ namespace ToyDash
         {
             var dir=Vector3.ProjectOnPlane(transform.position-cam.transform.position,Vector3.up);
             if(dir.sqrMagnitude>.001f) transform.rotation=Quaternion.LookRotation(dir);
+            // Keep the crown within the upper part of a level view. Scale the plaque
+            // and effects with the statue, leaving the fountain itself untouched.
+            float halfHeight=dir.magnitude*Tan(cam.fieldOfView*.5f*Deg2Rad);
+            float eyeHeight=cam.transform.position.y-transform.position.y;
+            float scale=Clamp((Clamp(eyeHeight,0,3)+.65f*halfHeight)/12.2f,.28f,1.8f);
+            transform.localScale=Vector3.one*scale;
             AnimateLight(Time.time,Clamp01(1-(Time.time-flare)/1.3f));
         }
 

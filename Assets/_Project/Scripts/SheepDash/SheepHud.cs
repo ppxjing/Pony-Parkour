@@ -7,6 +7,7 @@ namespace ToyDash
     public sealed partial class SheepHud : MonoBehaviour
     {
         [SerializeField] private SheepArena arena;
+        internal SheepRound PausedRound => arena ? arena.Round : null;
         [SerializeField] private GameObject gameplay, pause, endConfirmation, results;
 #if UNITY_EDITOR || TOYDASH_GIFT_TEST
         [SerializeField] private GameObject giftPanel;
@@ -28,6 +29,7 @@ namespace ToyDash
 
         private void Awake()
         {
+            RestoreReplay();
 #if UNITY_EDITOR || TOYDASH_GIFT_TEST
             BuildGiftPanel();
 #endif
@@ -334,8 +336,6 @@ namespace ToyDash
             LiveMetrics.Current?.Round(arena.Round, Time.realtimeSinceStartupAsDouble);
         }
 
-        public void NextRound() => BeginRound(0, true);
-
         private void Update()
         {
             if ((LiveHitchAnalytics.Recording || LiveMetrics.Current != null) && arena && arena.Round != null)
@@ -344,7 +344,7 @@ namespace ToyDash
 
             SheepRound round = arena.Round;
             // All Start methods (including the arena and camera) have run by the first Update.
-            if (round.Status == RoundStatus.Setup) { BeginRound(0); return; }
+            if (round.Status == RoundStatus.Setup) { BeginRound(0, replayFromSetup); return; }
             if (currentVideo != null)
             {
                 forestView.FinishOpening();

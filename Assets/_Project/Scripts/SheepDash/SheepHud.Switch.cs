@@ -49,7 +49,9 @@ namespace ToyDash
             clockView.SetDialSide(day);
             phaseName.color=day ? new Color32(255,245,212,255) : new Color32(205,229,255,255);
             phaseName.text=GameLanguage.T(day ? "Day" : "Night");
-            DrawPhaseReminder(round,day);
+            bool running=!round.DayClockStopped;
+            phaseTime.enabled=phaseReminder.enabled=running;
+            if(running) DrawPhaseReminder(round,day);
             float elapsed=1f-round.PhaseRemaining/SheepRound.PhaseSeconds;
             // Clockwise: dawn at six, dusk at twelve. The round also drives gift resets.
             hand.localRotation=Quaternion.Euler(0,0,(day?180f:0f)-180f*elapsed);

@@ -118,7 +118,7 @@ namespace ToyDash
             }
             // A counter accepted before expiry gets time to finish even in the final second.
             appeal.text = available
-                ? (full ? GameLanguage.T("Send Giant Stomp to remove sheep and prevent victory") : GameLanguage.T("Send Sheep Disco Party to add sheep and avoid defeat"))
+                ? (full ? GameLanguage.T("Send Random Sheep Loss to prevent victory") : GameLanguage.T("Send Sheep Disco Party to add sheep and avoid defeat"))
                 : (full ? FullCountdownRule : GameLanguage.T("Catch one sheep to stop the countdown"));
             float age = seconds - remaining;
             float after = Mathf.Max(0, age - Landing);

@@ -6,6 +6,50 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
+        private sealed class Replay
+        {
+            public ToyGiftQueue Gifts;
+            public System.Collections.Generic.Queue<(string Id, string Name, string Avatar, GiftCategory Category, long Coins)> Credits;
+            public int Likes;
+            public long Boxes;
+            public int Outfit;
+        }
+
+        private static Replay pendingReplay;
+        private bool replayFromSetup;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void CancelReplay() => pendingReplay = null;
+
+        internal static int SetupOutfit => pendingReplay?.Outfit ?? HunterOrPrey.HunterSettings.SelectedOutfit;
+
+        public void NextRound()
+        {
+            if (!arena.Round.IsComplete) return;
+            int unlocked = arena.Round.Status == RoundStatus.Cleared ? arena.UnlockedOutfit : 0;
+
+            // Keep the pending gifts across setup without retaining the old HUD.
+            giftQueue.Dispatched = null;
+            pendingReplay = new Replay
+            {
+                Gifts = giftQueue, Credits = nextRoundCredits,
+                Likes = likeRemainder, Boxes = pendingLikeBoxes,
+                Outfit = unlocked > 0 ? unlocked : HunterOrPrey.HunterSettings.SelectedOutfit
+            };
+            SceneManager.LoadScene(HunterOrPrey.HunterStartPageController.SetupScene);
+        }
+
+        private void RestoreReplay()
+        {
+            if (pendingReplay == null) return;
+            giftQueue = pendingReplay.Gifts;
+            nextRoundCredits = pendingReplay.Credits;
+            likeRemainder = pendingReplay.Likes;
+            pendingLikeBoxes = pendingReplay.Boxes;
+            replayFromSetup = true;
+            pendingReplay = null;
+        }
+
         private sealed class ResultBoard
         {
             public GameObject Root;
@@ -16,7 +60,7 @@ namespace ToyDash
                 Unlock.gameObject.SetActive(index > 0);
                 Outfit.gameObject.SetActive(index > 0);
                 if (index > 0)
-                    Outfit.text = GameLanguage.T(index == 1 ? "Scarlet Dress, Silver Tail" : "Wolf Queen of Night");
+                    Outfit.text = GameLanguage.T(index == 1 ? "Scarlet Dress, Silver Tail" : index == 2 ? "Wolf Queen of Night" : "Christmas Noelle");
             }
         }
         private readonly ResultBoard compactResults = new(), rankedResults = new();

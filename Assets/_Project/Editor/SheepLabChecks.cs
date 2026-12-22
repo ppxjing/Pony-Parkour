@@ -220,7 +220,7 @@ internal static class SheepLabChecks
         if (arena.LabPeels != 30 || hud.LabWaiting != 1) throw new Exception("Old peels evicted");
         arena.SetPaused(true);
         arena.EndRound();
-        hud.NextRound();
+        hud.StartRound(); // Test queue retention on the same arena.
         if (arena.LabPeels != 30 || hud.LabWaiting != 1) throw new Exception("Peel carry failed");
         while (hud.LabDone(20) < 11)
         {
@@ -299,7 +299,7 @@ internal static class SheepLabChecks
         while (true)
         {
             double elapsed = Time.realtimeSinceStartupAsDouble - start;
-            if (arena.Round.IsComplete && !SheepHud.CinematicPlaying) hud.NextRound();
+            if (arena.Round.IsComplete && !SheepHud.CinematicPlaying) hud.StartRound();
             int target = mode == 3 ? 1000 : Math.Min(rate * seconds, (int)(elapsed * rate));
             for (int budget = 256; sent < target && budget-- > 0;)
             {
@@ -820,7 +820,7 @@ internal static class SheepLabChecks
         long previousCoins = a.Gifts.TotalCoins;
         Require(h.ReceiveLiveGift("StarBoost",3,"A",null,"a",paid:true) &&
             a.Gifts.TotalCoins == previousCoins,"结算页收礼不改变本局贡献");
-        h.NextRound();
+        h.StartRound(); // Keep this arena alive for the ledger assertions below.
         Require(a.Gifts.TotalCoins == 3 && a.Gifts.OverallTopThree().Length == 1 &&
             a.Gifts.OverallTopThree()[0].Contribution == 3,
             "星星连送带入新局并直接上榜");

@@ -161,7 +161,7 @@ public static class DayCycleSmoke
             if(f==50 && a.Round.SheepCount!=1900-SheepRound.WolvesPerWave) { Finish(6); return; }
             if(f==51)
             {
-                if(a.LabNightWhites!=SheepArena.NightWhiteCount) { Finish(21); return; }
+                if(a.LabNightWhites!=a.NightWhiteCount) { Finish(21); return; }
                 a.LabTouchFlock(1, nightWhite:true);
             }
             if(f==52 && a.Round.SheepCount!=1901-SheepRound.WolvesPerWave) { Finish(22); return; }

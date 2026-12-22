@@ -28,6 +28,9 @@ namespace ToyDash
             return id == null ? null : viewers[id];
         }
 
+        internal string KnownAvatar(string id) =>
+            !string.IsNullOrWhiteSpace(id) && viewers.TryGetValue(id, out var viewer) ? viewer.Avatar : null;
+
         internal void Credit(string id, string name, string avatar, GiftCategory category, long coins)
         {
             if (coins <= 0) return;

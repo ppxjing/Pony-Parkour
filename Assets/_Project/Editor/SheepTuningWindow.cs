@@ -100,6 +100,8 @@ public sealed class SheepTuningWindow : EditorWindow
                 if (GUILayout.Button("应用到场景")) ApplyPreview();
         }
         scroll = EditorGUILayout.BeginScrollView(scroll);
+        if (EditorApplication.isPlaying && arena.Round?.Status == RoundStatus.Playing)
+            SheepLabWindow.DrawFlockSlider(arena);
         for (int i=0; i<controls.Length; i++)
         {
             var c = controls[i];

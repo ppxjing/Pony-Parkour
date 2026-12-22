@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Networking;
 using static ToyDash.ToyGiftQueue;
 
 namespace ToyDash
@@ -15,11 +14,11 @@ namespace ToyDash
             public readonly Transform[] Forearms=new Transform[2];
             public bool Released;
             public float Start, Side;
-            public string Url;
-            public Texture2D Face;
+            public string Url, Sender;
+            public Texture Face;
         }
 
-        readonly LinkedList<string> courierQueue = new();
+        readonly LinkedList<(string url, string sender)> courierQueue = new();
         readonly List<Courier> couriers = new();
         GameObject[] courierModels;
         float nextCourier;
@@ -41,10 +40,10 @@ namespace ToyDash
             return part.transform;
         }
 
-        Courier NewCourier(string url)
+        Courier NewCourier((string url, string sender) gift)
         {
             courierSide = courierSide == 0 ? (Random.value < .5f ? -1 : 1) : -courierSide;
-            var c = new Courier { Start = actionTime, Side = courierSide, Url = url,
+            var c = new Courier { Start = actionTime, Side = courierSide, Url = gift.url, Sender = gift.sender,
                 Body = new GameObject("Sheep Courier").transform, Lamb = new GameObject("Parcel Lamb").transform };
             c.Body.SetParent(transform,false);
             c.Lamb.SetParent(transform,false);
@@ -84,18 +83,14 @@ namespace ToyDash
             sheep.localRotation=Quaternion.Euler(0,c.Side*74,0);
             sheep.GetComponent<Renderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             couriers.Add(c);
-            if(System.Uri.TryCreate(url,System.UriKind.Absolute,out var uri) && uri.Scheme=="https")
-                StartCoroutine(FetchCourierFace(c));
+            RequestViewerPhoto(c.Url, texture =>
+            {
+                if (!couriers.Contains(c)) return;
+                if (c.Face) Destroy(c.Face);
+                c.Face = Instantiate(texture);
+            });
+            if (!c.Face) c.Face = ViewerInitial(c.Sender);
             return c;
-        }
-
-        System.Collections.IEnumerator FetchCourierFace(Courier c)
-        {
-            using var request = UnityWebRequestTexture.GetTexture(c.Url,true);
-            request.timeout = 5;
-            yield return request.SendWebRequest();
-            if(couriers.Contains(c) && request.result==UnityWebRequest.Result.Success)
-                c.Face=DownloadHandlerTexture.GetContent(request);
         }
 
         void DrawCourierFaces()
@@ -130,7 +125,7 @@ namespace ToyDash
             wildModelMaterial=UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/ToyDashSheep/Sheep_Normal.mat");
             BuildShell();
             radius=baseRadius=.82f;
-            LayoutFlockShell(62,4,0,unitSize*.5f);
+            LayoutFlockShell(62,0);
             courierSide=-1;
             QueueActionGift(StarSlot);
             QueueActionGift(StarSlot);
@@ -215,7 +210,7 @@ namespace ToyDash
             while(couriers.Count>0)
             {
                 var c=couriers[^1];
-                if(!reset) { courierQueue.AddFirst(c.Url); actionWaiting[StarSlot]++; }
+                if(!reset) { courierQueue.AddFirst((c.Url,c.Sender)); actionWaiting[StarSlot]++; }
                 RemoveCourier(c);
             }
         }

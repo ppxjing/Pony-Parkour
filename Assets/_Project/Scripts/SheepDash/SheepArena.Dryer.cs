@@ -113,7 +113,7 @@ namespace ToyDash
             var center = ball && ball.gameObject.activeSelf ? ball.position : player ? player.FootPosition + Vector3.up*size : gustApplied ? gustCenter :
                 view.ViewportToWorldPoint(new Vector3(.5f,.42f,4));
             var forward = Vector3.Cross(DryerRight,Vector3.up);
-            float scale = Mathf.Clamp(size*.72f,.42f,1.35f);
+            float scale = Mathf.Clamp(size*.72f,.42f,1.35f * Mathf.Max(1f, 2f * size / GiftReferenceDiameter));
             float enter = Ramp(0,DryerStart,dryerAge);
             // Three outward strokes with two lifted returns. Only the first triggers SweepFlock.
             const float cycle = (DryerExit-DryerStart-SweepSeconds)*.5f;
@@ -237,7 +237,7 @@ namespace ToyDash
             wildModelMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/ToyDashSheep/Sheep_Normal.mat");
             BuildShell();
             radius = baseRadius = .82f;
-            LayoutFlockShell(40,4,0,unitSize*.5f);
+            LayoutFlockShell(40,0);
             var light = gameObject.AddComponent<Light>();
             light.type = LightType.Directional;
             light.transform.rotation = Quaternion.Euler(35,-30,0);
@@ -248,7 +248,7 @@ namespace ToyDash
             foreach (int count in new[] { DryerLoss+40, 3, 0 })
             {
                 Round.ApplyGiftSheep(count-Round.SheepCount);
-                LayoutFlockShell(count,2,0,unitSize*.5f);
+                LayoutFlockShell(count,0);
                 ball.gameObject.SetActive(count>0);
                 if(count==0) transform.position=ball.position;
                 actionWaiting[HairDryerSlot]++;
@@ -258,7 +258,7 @@ namespace ToyDash
                 int lost = Mathf.Min(count,DryerLoss);
                 if (dryerLost != lost || Round.SheepCount != count-lost)
                     throw new System.Exception("Incorrect sweep penalty");
-                LayoutFlockShell(count-lost,2,0,unitSize*.5f);
+                LayoutFlockShell(count-lost,0);
                 ball.gameObject.SetActive(count>lost);
                 if (count>lost)
                 {

@@ -54,10 +54,10 @@ namespace ToyDash
         internal bool IsActionGift(int slot) => slot is HammerSlot or StarSlot or PillowSlot or TornadoSlot or HairDryerSlot;
         internal long ActionGiftDone(int slot) => actionDone[slot];
 
-        internal bool QueueActionGift(int slot, string avatar = null)
+        internal bool QueueActionGift(int slot, string avatar = null, string sender = null)
         {
             if (!IsActionGift(slot)) return false;
-            if (slot == StarSlot) courierQueue.AddLast(avatar);
+            if (slot == StarSlot) courierQueue.AddLast((avatar, sender));
             actionWaiting[slot]++;
             return true;
         }
@@ -74,7 +74,7 @@ namespace ToyDash
             if (resetCounts)
             {
                 LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot, int.MaxValue, interrupted: true);
-                foreach (var peel in bananaRoots) if (peel) Destroy(peel.gameObject);
+                foreach (var peel in bananaRoots.Keys) if (peel) Destroy(peel.gameObject);
                 bananaRoots.Clear();
                 ClearBananaPortraits();
                 bananaLandingUntil = 0;
@@ -231,10 +231,11 @@ namespace ToyDash
                 float windup = Mathf.SmoothStep(0f, 1f, (age - .08f) / (swingStart - .08f));
                 float swing = Mathf.InverseLerp(swingStart, PalmContact, age);
                 swing *= swing;
-                float height = Mathf.Lerp(1.25f + .65f * windup, .18f, swing);
-                float reach = Mathf.Lerp(1.05f + .50f * windup, .42f, swing);
-                float tilt = Mathf.Lerp(-45f + 30f * windup, -90f, swing);
-                float size = hand.Size = Mathf.Max(.35f * GiftModelScale, radius * 1.15f);
+                float wide = Mathf.InverseLerp(1f, 2f, WorldGiftScale);
+                float height = Mathf.Lerp(1.25f + .65f * windup - wide * 1.4f, .18f, swing);
+                float reach = Mathf.Lerp(1.05f + .50f * windup + wide * 1.35f, .42f, swing);
+                float tilt = Mathf.Lerp(-45f + 30f * windup - wide * 34f, -90f, swing);
+                float size = hand.Size = Mathf.Max(.35f * GiftModelScale, radius * Mathf.Lerp(.48f, .27f, wide));
                 var target = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
                 root.localScale = Vector3.one * (size * Mathf.SmoothStep(0, 1, age / .16f));
                 root.position = target + (Vector3.up * height - hand.Direction * reach) * size;

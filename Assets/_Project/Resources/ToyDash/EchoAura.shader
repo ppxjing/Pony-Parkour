@@ -1,6 +1,6 @@
 Shader "ToyDash/EchoAura"
 {
-    Properties { _Wave("Wave",Float)=0 _Phase("Phase",Float)=0 }
+    Properties { _Wave("Wave",Float)=0 _Phase("Phase",Float)=0 _Intensity("Intensity",Float)=1 }
     SubShader
     {
         Tags { "DisableBatching"="True" "Queue"="Transparent+8" "RenderType"="Transparent" }
@@ -12,7 +12,7 @@ Shader "ToyDash/EchoAura"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            float _Wave, _Phase;
+            float _Wave, _Phase, _Intensity;
             struct V { float4 pos:SV_POSITION; float2 p:TEXCOORD0; };
             V vert(appdata_base v)
             {
@@ -57,7 +57,7 @@ Shader "ToyDash/EchoAura"
                     float2 q=abs(float2(x-.71,p.y-.53-.12*beat));
                     col+=float3(.68,1,1)*exp(-min(q.x*110+q.y*12,q.x*17+q.y*110))*2;
                 }
-                return float4(col*(_Wave>.5 ? 1 : .52)*saturate((1-max(abs(p.x),abs(p.y)))*12),0);
+                return float4(col*(_Wave>.5 ? _Intensity : .52)*saturate((1-max(abs(p.x),abs(p.y)))*12),0);
             }
             ENDCG
         }

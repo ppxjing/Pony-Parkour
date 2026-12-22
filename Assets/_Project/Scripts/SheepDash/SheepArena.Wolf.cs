@@ -1,5 +1,6 @@
 using System.IO;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace ToyDash
 {
@@ -12,6 +13,72 @@ namespace ToyDash
             public bool StoleSheep;
             public Vector3 WolfPosition;
             public float WolfTime, WolfImpact, WolfIdleTime, WolfRunWeight;
+        }
+
+        void SyncIslandNavigation(Sheep sheep, bool wolf)
+        {
+            var agent = sheep.Agent;
+            int type = wolf ? IslandWolfType : sheepPrefab.agentTypeID;
+            if (agent.agentTypeID == type || !agent.isOnNavMesh || agent.isOnOffMeshLink ||
+                sheep.JumpDuration > 0 || sheep.Trap != null || sheep.MagnetPull) return;
+
+            // A wolf can be inside a tree or the fountain at dawn. Rebind on the nearest
+            // legal sheep polygon before enabling the agent so it cannot be left stranded.
+            var filter = new NavMeshQueryFilter { agentTypeID = type, areaMask = agent.areaMask };
+            var point = agent.nextPosition;
+            if (!wolf)
+            {
+                // The old bake includes isolated polygons inside capsule footprints.
+                // Move the query outside those footprints before sampling it.
+                int count = Physics.OverlapSphereNonAlloc(point, WildRadius, flockOverlaps,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                {
+                    if (!(flockOverlaps[i] is CapsuleCollider obstacle) || !IsIslandProp(obstacle.transform)) continue;
+                    var bounds = obstacle.bounds;
+                    var away = Vector3.ProjectOnPlane(point - bounds.center, Vector3.up);
+                    float clearance = bounds.extents.x + WildRadius;
+                    if (away.sqrMagnitude >= clearance * clearance) continue;
+                    var direction = away.sqrMagnitude > .001f ? away.normalized : Quaternion.Euler(0, sheep.PathPhase * 360, 0) * Vector3.forward;
+                    point += direction * clearance - away;
+                }
+            }
+            if (!NavMesh.SamplePosition(point, out var hit, 3f, filter)) return;
+            bool stopped = agent.isStopped;
+            agent.enabled = false;
+            agent.agentTypeID = type;
+            agent.transform.position = sheep.PreviousPosition = hit.position;
+            agent.enabled = true;
+            agent.isStopped = stopped;
+            sheep.NextPathUpdate = 0;
+        }
+
+        bool IsIslandProp(Transform t) => t == forestPond || (forestGrove && t.IsChildOf(forestGrove));
+
+        bool StandingOnScenery(Vector3 feet)
+        {
+            if (!player.IsGrounded) return false;
+            int count = Physics.RaycastNonAlloc(feet + Vector3.up * .2f, Vector3.down, floorHits,
+                .45f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var t = floorHits[i].collider.transform;
+                if (IsIslandProp(t)) return true;
+            }
+            return false;
+        }
+
+        bool WolfContactClear(Vector3 from, Vector3 to)
+        {
+            Vector3 delta = to - from;
+            int count = Physics.RaycastNonAlloc(from, delta.normalized, floorHits, delta.magnitude,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var t = floorHits[i].collider.transform;
+                if (t.IsChildOf(arenaFloor) || t.IsChildOf(islandShore)) return false;
+            }
+            return count < floorHits.Length;
         }
 
         Mesh wolfMesh;

@@ -35,6 +35,7 @@ namespace ToyDash
         const int ClawMinimum = 400, ClawMaximum = 600;
         int clawRoundTarget;
         int pendingClawSheep;
+        int clawGainFrame = -1;
         int credits, clawTotal, clawCombo, clawGain;
         bool usingClaw, closed, oldProjection;
         float cycle, oldFov, clawSeconds, entry, summary;
@@ -386,8 +387,6 @@ namespace ToyDash
         void FinishGrabSelection()
         {
             PackPrizes();
-            if (clawPrizes.Count > 0)
-                FlyGiftSheep(view.WorldToScreenPoint(aimPoint + Vector3.up), false, clawGain);
             clawCombo=clawPrizes.Count==0 ? 0 : clawCombo+1;
             clawBest=Mathf.Max(clawBest,clawGain);
             clawStreak=Mathf.Max(clawStreak,clawCombo);
@@ -472,8 +471,13 @@ namespace ToyDash
             closed=true;
             feedbackAudio.PlayOneShot(clawPrizes.Count==0 ? feedbackAudio.Miss : Golden ? clawJackpot : feedbackAudio.Grip,.45f);
             if(clawPrizes.Count>0)
+            {
+                // Gold can credit sheep over many frames. Celebrate the completed grab once.
+                clawGainFrame = Time.frameCount;
+                FlyGiftSheep(view.WorldToScreenPoint(aimPoint + Vector3.up), false, clawGain);
                 EmitActionBurst(aimPoint+Vector3.up,Golden ? Color.yellow : new Color(1,.12f,.46f),
                     Golden ? 18 : 9,Vector3.up,.076f,.32f);
+            }
         }
         void FrameClaw(float reveal)
         {

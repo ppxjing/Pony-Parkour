@@ -20,7 +20,7 @@ namespace ToyDash
                 wolf.Recoil = wolf.Strike = wolf.WolfImpact = 0;
                 wolf.PursuitTime = -.8f;
             }
-            float orbit = reach+1.42f;
+            float orbit = reach + 1.42f * WorldGiftScale + Mathf.Max(0f, radius - reach);
             float distance;
             if (wolf.Recoil > 0)
             {
@@ -44,7 +44,7 @@ namespace ToyDash
                 if (dive >= .95f) { speed = 0; pitch = 17; }
             }
             var dir = new Vector3(Mathf.Sin(wolf.FireAngle),0,Mathf.Cos(wolf.FireAngle));
-            root.position = Vector3.MoveTowards(root.position,target+dir*distance,dt*18);
+            root.position = Vector3.MoveTowards(root.position,target+dir*distance,dt*18*WorldGiftScale);
             if (wolf.Recoil <= 0 && wolf.PursuitTime >= 1.34f)
                 ResolveWolfContact(wolf,root.position,target,dir,reach,1.5f * WolfModelScale,hasBall);
             return true;
@@ -108,11 +108,11 @@ namespace ToyDash
             float retreat = Mathf.InverseLerp(WolfRetreat*.82f,0,wolf.Recoil);
             float lunge = recovering ? 1-Mathf.SmoothStep(0,1,retreat) : rush*rush;
             var right = Vector3.Cross(Vector3.up,forward).normalized;
-            var center = target + forward*(reach+2.1f);
+            var center = target + forward*(reach + 2.1f * WorldGiftScale);
             if (descending) center += Vector3.up*(4.2f*(1-Mathf.SmoothStep(0,1,wolf.StormAge/.82f)));
             var from = king ? (forward + right*wolf.Flank*.76f).normalized : right*(attacker==0 ? -1 : 1);
             float size = (king ? 2 : 1.28f) * WolfModelScale;
-            float flankReach = reach - .72f*WolfModelScale*(hasBall ? 1.32f : 1.04f);
+            float flankReach = reach - .72f*WolfModelScale*(hasBall ? 1.32f * WorldGiftScale : 1.04f);
             float biteRange = king ? reach : flankReach;
             var impact = recovering ? wolf.Launch : target + from*biteRange;
             speed = king ? 11 : 0;
@@ -123,7 +123,7 @@ namespace ToyDash
                 : Vector3.MoveTowards(root.position,center,dt*13);
             for (int i=0;i<2;i++)
             {
-                var flank = target + right*((i==0 ? -1 : 1)*(flankReach+1.85f))
+                var flank = target + right*((i==0 ? -1 : 1)*(flankReach + 1.85f * WorldGiftScale))
                     + forward*1.75f + Vector3.up*(.69f+.22f*Mathf.Sin(wolf.StormAge*6+i*3));
                 wolf.StormPositions[i] = i == attacker ? Vector3.Lerp(flank,impact,lunge) : flank;
             }

@@ -20,6 +20,9 @@ namespace ToyDash
 
         private void OnDisable()
         {
+            Camera.onPreCull -= FrameWorldGifts;
+            Camera.onPostRender -= RestoreWorldGifts;
+            RestoreWorldGifts(view);
             RestoreBallBonk();
             if (shepherdPose) shepherdPose.ResetBonkShape();
             FocusComment(false);
@@ -108,7 +111,8 @@ namespace ToyDash
             const float runway = DiscoStage.DanceMark;
             if (ForestActive)
             {
-                float scale = GiftModelScale * Mathf.Min(.54f, 19f / concertDepth);
+                // Lock the set and its camera together before the first reward arrives.
+                float scale = GiftModelScale * Mathf.Min(.54f, 19f / concertDepth) * WorldGiftScale;
                 // Keep even the back of the mirror ball (z=9, radius 7.5 plus tiles)
                 // on the camera side of the enlarged fountain monument.
                 const float monumentClearance = 6f, stageRear = 17f;

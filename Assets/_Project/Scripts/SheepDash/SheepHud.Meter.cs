@@ -60,7 +60,7 @@ namespace ToyDash
                 StartTimedPush(lane, name, avatar, giftQueue.DispatchCombo);
                 return;
             }
-            if (arena.QueueActionGift(slot, avatar) || arena.QueueSpectacleGift(slot, name, avatar)) return;
+            if (arena.QueueActionGift(slot, avatar, name) || arena.QueueSpectacleGift(slot, name, avatar)) return;
             if (slot == 14)
             {
                 arena.Round.ReversePhase();

@@ -247,8 +247,10 @@ namespace ToyDash
                     root.transform.SetParent(transform, false);
                     root.transform.localScale = Vector3.one * (3.22f * WolfModelScale);
                     float flank = namedSheep.Count % 2 == 0 ? -1 : 1;
-                    root.transform.position = player.FootPosition + ViewForward() * 6f
-                        + Vector3.Cross(Vector3.up, ViewForward()) * (flank * 1.9f);
+                    var forward = ViewForward();
+                    var side = Vector3.Cross(Vector3.up, forward) * flank;
+                    var entry = forward * 6f + side * 1.9f;
+                    root.transform.position = player.FootPosition + GiftFlankOffset(player.FootPosition, entry, side, 1.4f + 3.5f * (WorldGiftScale - 1f));
                     root.GetComponent<MeshFilter>().sharedMesh = wolfMesh;
                     wolf = new Sheep { Visual = root.transform, Wolf = root.GetComponent<MeshRenderer>(), Pursuing = true, Flank = flank };
                     wolf.Wolf.sharedMaterial = wolfMaterial;
@@ -310,8 +312,10 @@ namespace ToyDash
             var side = Vector3.Cross(Vector3.up, forward).normalized * wolf.Flank;
             var offset = Vector3.ProjectOnPlane(tr.position - target, Vector3.up);
             var outward = offset.sqrMagnitude > .001f ? offset.normalized : side;
-            float reach = (hasBall ? 1.32f * size + Mathf.Sqrt(Mathf.Max(0, radius*radius -
-                Mathf.Pow(ball.position.y - feet.y - .5f, 2))) : 1.04f * size + playerCapsule.bounds.extents.x);
+            float strideScale = WorldGiftScale;
+            // Match the scaled muzzle to the shell at the wolf's head height.
+            float reach = (hasBall ? 1.32f * size * strideScale + Mathf.Sqrt(Mathf.Max(0, radius*radius -
+                Mathf.Pow(ball.position.y - feet.y - .5f * strideScale, 2))) : 1.04f * size + playerCapsule.bounds.extents.x);
             bool fire = wolf.WolfTier == 1;
             var previous = tr.position;
             float speed = 0, pitch = 0, squash = 0;
@@ -343,7 +347,7 @@ namespace ToyDash
                 // Pause on contact, then spring back along a curved path to a clear flank.
                 float u = Mathf.InverseLerp(.19f, 1, t);
                 var away = (wolf.ExitDirection + forward * .62f + side * .3f).normalized;
-                tr.position = wolf.Launch + away * (2.18f * u * (2-u))
+                tr.position = wolf.Launch + away * (2.18f * strideScale * u * (2-u))
                     + Vector3.up * (.46f * 4*u*(1-u)) + forward * (.65f * Mathf.Sin(u*Mathf.PI));
                 pitch = 19 * (1 - Mathf.SmoothStep(0,1,u*3)) - 14 * Mathf.Sin(2 * Mathf.PI * u);
                 if (wolf.DamageLeft == 0)
@@ -357,15 +361,18 @@ namespace ToyDash
                 wolf.PursuitTime += dt;
                 if (wolf.Strike <= 0)
                 {
-                    var staging = target + (side + forward * 1.04f).normalized * (reach + 1.4f);
-                    speed = Mathf.Max(9f, 10f * player.ArenaSpeedScale) + wolf.PursuitTime * 9;
+                    float flankBlend = Mathf.InverseLerp(1f, 3f, strideScale);
+                    var approach = (side + forward * Mathf.Lerp(1.04f, .16f, flankBlend)).normalized;
+                    var staging = target + GiftFlankOffset(target, approach * (reach + 1.4f * strideScale),
+                        side, .6f + 6f * flankBlend);
+                    speed = (Mathf.Max(9f, 10f * player.ArenaSpeedScale) + wolf.PursuitTime * 9) * strideScale;
                     tr.position = Vector3.MoveTowards(tr.position, staging, speed*dt);
                     if ((tr.position-staging).sqrMagnitude < .16f || wolf.PursuitTime > 1.2f)
                     {
                         wolf.Strike = WolfWindup + WolfLeap;
                         wolf.Launch = tr.position;
                         // Turn inward as the wolf jumps so the bite reads in profile.
-                        wolf.ExitDirection = (side + forward * .34f).normalized;
+                        wolf.ExitDirection = (side + forward * Mathf.Lerp(.34f, -.28f, flankBlend)).normalized;
                         wolf.Aim = target + wolf.ExitDirection * reach;
                     }
                 }
@@ -433,7 +440,7 @@ namespace ToyDash
             wolf.Flank *= -1;
             LastDamage = wolf.LastBite;
             if (hasBall && LastDamage > 0) SpawnFlockDrops(Mathf.Min(burst.Length,Mathf.Min(LastDamage, visibleBefore)));
-            var hit = origin - wolf.ExitDirection * (1.39f * size) + Vector3.up * .34f;
+            var hit = origin - wolf.ExitDirection * (1.39f * size * WorldGiftScale) + Vector3.up * (.34f * WorldGiftScale);
             ShowWolfBite(hit, sponsored: true);
             EmitActionBurst(hit, wolf.WolfTier == 2 ? new Color(.32f,.8f,1) : new Color(1,.66f,.16f),
                 10 + 8*wolf.WolfTier, Vector3.up, .13f, .29f);

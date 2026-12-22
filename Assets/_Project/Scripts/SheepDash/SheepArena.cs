@@ -15,6 +15,9 @@ namespace ToyDash
         [SerializeField] private Transform spawnPoint;
         [SerializeField] private Transform arenaFloor;
         [SerializeField] private Transform forestPond;
+        public const int IslandWolfType = 1735102201;
+        private NavMeshDataInstance wolfNavigation;
+        private int PursuitType => wolfNavigation.valid ? IslandWolfType : sheepPrefab.agentTypeID;
         [SerializeField] private Transform forestGrove;
         internal bool ForestActive => forestPond != null;
         internal Bounds PastureBounds => roomBounds;
@@ -22,6 +25,7 @@ namespace ToyDash
         [SerializeField, Range(14f, 34f)] private float grazingRadius = 20f;
         internal Transform IslandShore => islandShore;
         [SerializeField] private float fleeNoticeDistance = 6f;
+        private float AlertDistance => fleeNoticeDistance * Round.AlertScale;
         [SerializeField] private float contactPadding = 0.20f;
         private const int MaxFollowers = 50;
         [Header("Animated sheep (Assets/ToyDashSheep)")]
@@ -43,7 +47,7 @@ namespace ToyDash
             public bool ParcelFrozen, ParcelUpdatePosition, ParcelUpdateRotation;
             public float BeforeFreezeSpeed;
             public bool Shaking, Follows, MustSeparate, BubbleBouncing;
-            public bool RestingOutside, NightWhite;
+            public bool RestingOutside, NightWhite, NaturalNightWhite;
             public bool SkyMoving;
             public bool SkyHop;
             public bool SkyCharger;
@@ -90,6 +94,7 @@ namespace ToyDash
             public Vector3 LastFleePosition;
             public float FleeStallTime;
             public bool WasFleeing;
+            public Vector3 StraightRun;
             public float RestUntil;
             public bool Roaming, Teasing;
             public Renderer[] Eyes;
@@ -207,6 +212,12 @@ namespace ToyDash
         private void Awake()
         {
             HunterOrPrey.HunterSettings.Apply();
+            if (islandShore)
+            {
+                var data = Resources.Load<NavMeshData>("IslandWolfNavigation");
+                if (data) wolfNavigation = NavMesh.AddNavMeshData(data);
+                else Debug.LogError("Missing IslandWolfNavigation. Run IslandWolfBake.Run.");
+            }
 #if UNITY_EDITOR
             // Hot reload loses the audio mix and HUD caches without rerunning Awake.
             // Keep them alive until this play session ends or the arena is unloaded.
@@ -230,6 +241,21 @@ namespace ToyDash
             player.ScaleMovement(BaseArenaScale);
             cameraBaseDistance *= ArenaScale;
             playerCapsule = player.GetComponent<CharacterController>();
+            if (islandShore && forestGrove)
+            {
+                // Layer exclusions survive controller disable/enable during teleports.
+                // TagManager reserves slot 9. An open editor can still have the old,
+                // unnamed slot cached until restart, so don't depend on name lookup.
+                const int scenery = 9;
+                int airWall = LayerMask.NameToLayer("AirWall");
+                foreach (var prop in forestGrove.GetComponentsInChildren<Collider>(true))
+                {
+                    if (prop.isTrigger || prop.gameObject.layer == airWall || prop.transform.IsChildOf(islandShore)) continue;
+                    prop.gameObject.layer = scenery;
+                }
+                playerCapsule.excludeLayers |= 1 << scenery;
+                flockCollisionMask &= ~(1 << scenery);
+            }
             movementInput = player.GetComponent<PlayerInputReader>();
             orbit = player.transform.root.GetComponentInChildren<ThirdPersonOrbitCamera>(true);
             if (orbit != null)
@@ -281,21 +307,56 @@ namespace ToyDash
         }
 
         private AudioSource roomMusic;
-        private AudioClip hunterMusic, preyMusic;
-        private int hunterSample, preySample;
+        private readonly List<AudioClip> nightTracks = new List<AudioClip>();
+        private readonly List<AudioClip> dayTracks = new List<AudioClip>();
+        private readonly List<AudioClip> remainingTracks = new List<AudioClip>();
+        private readonly System.Random musicRandom = new System.Random();
+        private static string lastDayOpening, lastNightOpening;
+        private List<AudioClip> activeTracks;
         private float roomPitch;
 
         private void SelectRoomMusic(bool prey)
         {
-            var next = prey && preyMusic ? preyMusic : hunterMusic;
-            if (!next || roomMusic.clip == next) return;
+            var tracks = prey && nightTracks.Count > 0 ? nightTracks : dayTracks;
+            if (tracks.Count == 0) return;
+            bool opening = activeTracks != tracks;
+            if (!opening && (roomMusic.isPlaying || AudioListener.pause)) return;
+            activeTracks = tracks;
+            bool night = tracks == nightTracks;
+            string lastOpening = night ? lastNightOpening : lastDayOpening;
+            string exclude = null;
+            if (opening || remainingTracks.Count == 0)
+            {
+                remainingTracks.Clear();
+                remainingTracks.AddRange(tracks);
+                exclude = opening ? lastOpening : roomMusic.clip.name;
+            }
 
-            // Resume each track across repeated role changes.
-            if (roomMusic.clip == hunterMusic) hunterSample = roomMusic.timeSamples;
-            else if (roomMusic.clip == preyMusic) preySample = roomMusic.timeSamples;
-            roomMusic.clip = next;
-            roomMusic.timeSamples = next == preyMusic ? preySample : hunterSample;
+            // Skip one index for this draw only, keeping the track available later.
+            int skip = remainingTracks.Count > 1 && exclude != null
+                ? remainingTracks.FindIndex(track => track.name == exclude) : -1;
+            int index = musicRandom.Next(remainingTracks.Count - (skip >= 0 ? 1 : 0));
+            if (skip >= 0 && index >= skip) index++;
+            if (opening)
+            {
+                if (night) lastNightOpening = remainingTracks[index].name;
+                else lastDayOpening = remainingTracks[index].name;
+            }
+            roomMusic.loop = false;
+            roomMusic.clip = remainingTracks[index];
+            remainingTracks.RemoveAt(index);
+            roomMusic.timeSamples = 0;
             roomMusic.Play();
+        }
+
+        private void LoadTracks(List<AudioClip> tracks, params string[] names)
+        {
+            foreach (string name in names)
+            {
+                var track = Resources.Load<AudioClip>("Audio/BGM/" + name);
+                if (track) tracks.Add(track);
+                else Debug.LogWarning("Missing BGM: " + name, this);
+            }
         }
 
         SleepingQuilt quilt;
@@ -307,10 +368,9 @@ namespace ToyDash
             if (roomMusic)
             {
                 roomPitch = roomMusic.pitch;
-                hunterMusic = roomMusic.clip;
-                preyMusic = Resources.Load<AudioClip>("Audio/BGM/Simulacra");
-                if (preyMusic) preyMusic.LoadAudioData();
-                else Debug.LogWarning("Missing Simulacra BGM. Keeping the room music.", this);
+                if (roomMusic.clip) dayTracks.Add(roomMusic.clip);
+                LoadTracks(dayTracks, "SkyeCuillin", "AchaidhCheide", "FolkRound", "MasteroftheFeast");
+                LoadTracks(nightTracks, "Simulacra", "FiveArmies", "TheEscalation", "ClashDefiant");
             }
             feedbackAudio.Bind(roomMusic);
             // The selected player model (the shepherdess here) is swapped in on sceneLoaded, which runs
@@ -357,8 +417,10 @@ namespace ToyDash
 
         public bool StartRound(int startingBalance)
         {
-            if (!Round.TryStart(startingBalance))
+            if (!Round.TryStart(startingBalance, HunterOrPrey.HunterSettings.Difficulty))
                 return false;
+            Round.SetTimedNight(HunterOrPrey.HunterSettings.TimedNight);
+            activeTracks = null;
             UnlockedOutfit = 0;
 
             foreach (Sheep sheep in flock)
@@ -517,8 +579,22 @@ namespace ToyDash
             int visitors = CountRainVisitors();
             int whites = 0;
             if (hunting)
+            {
+                int natural = 0;
                 foreach (var animal in flock)
-                    if (animal.NightWhite) whites++;
+                {
+                    if (!animal.NightWhite) continue;
+                    whites++;
+                    if (animal.NaturalNightWhite) natural++;
+                }
+                // A paused difficulty change can lower the target during this night.
+                if (natural > NightWhiteCount)
+                {
+                    int before = flock.Count;
+                    TrimFlock(before - (natural - NightWhiteCount), false, nightOnly: true);
+                    whites -= before - flock.Count;
+                }
+            }
             int nightLimit = Round.ChaseCapacity + visitors + whites;
             if (hunting && flock.Count > nightLimit)
                 TrimChaseFlock(nightLimit);
@@ -530,15 +606,18 @@ namespace ToyDash
                     TrimFlock(DayPopulation + visitors, followersOnly: false, wildOnly: true);
                 if (WildCount <= DayPopulation + visitors) previousDayPopulation = DayPopulation;
             }
-            if (islandShore) UpdateGrazing(player.FootPosition, LocalGrazing);
+            if (islandShore) UpdateGrazing(player.FootPosition, LocalGrazing, hunting, whites);
             int needed = hunting ? nightLimit - flock.Count : DayPopulation + visitors - WildCount;
             for (int i = 0; i < Mathf.Min(needed, 8); i++)
                 SpawnSheep();
             if (hunting)
                 for (int i = 0; i < Mathf.Min(NightWhiteCount - whites, 4); i++)
-                    TrySpawnSheep(player.FootPosition, ViewForward(), (spawnSector++ % 4) * 90f, true);
+                    SpawnSheep(true);
 
             TickCommentDrops();
+            if (wolfNavigation.valid)
+                foreach (var animal in flock)
+                    SyncIslandNavigation(animal, hunting && !animal.NightWhite);
             FocusComment(commentDrops.Exists(d => d.Bonk) && CanBonk);
             TickHairDryer(Time.deltaTime);
 
@@ -598,6 +677,8 @@ namespace ToyDash
             {
                 Sheep sheep = flock[i];
                 bool wolf = chasing && !sheep.NightWhite;
+                Vector3 previousRun = sheep.StraightRun;
+                sheep.StraightRun = Vector3.zero;
                 bool canCatch = catchPhase || (sheep.NightWhite && !disco);
                 if (sheep.RestingOutside && !sheep.ParcelFrozen)
                 {
@@ -673,7 +754,7 @@ namespace ToyDash
                     : !follows && !sheep.MustSeparate;
                 eligible &= !creatorActive;
                 bool touching = !vacuumRoot && eligible && (IsTouching(sheep, sheepPosition, feet, capsuleHeight, capsuleRadius) ||
-                    TouchesBall(sheepPosition, canCatch));
+                    TouchesBall(sheepPosition, canCatch, wolfBite: wolf && !canCatch));
                 bool magnetCatch = !vacuumRoot && eligible && !touching && !wolf && Time.time < magnetUntil &&
                     IsInMagnetRange(sheepPosition, sheep.Size);
                 if (touching || magnetCatch)
@@ -737,6 +818,18 @@ namespace ToyDash
                     sheep.PreviousPosition = sheepPosition;
                     continue;
                 }
+                Vector3 danger = feet;
+                bool dodgeBall = canCatch && !wolf && !follows && HasContactBall &&
+                    TryBallThreat(sheepPosition, feet, out danger);
+                if (!dodgeBall && canCatch && !follows && !creatorActive && !fleeTrain && !toySeated && !vacuumRoot &&
+                    sheep != king && sheep.JumpDuration <= 0 && sheep.Agent.isOnNavMesh &&
+                    !sheep.Agent.isOnOffMeshLink && !sheep.Agent.isStopped &&
+                    RunStraightWhenClose(sheep, offset, previousRun))
+                {
+                    AnimateSheep(sheep, false, feet);
+                    sheep.PreviousPosition = sheepPosition;
+                    continue;
+                }
                 bool skyMove = chasing && !creatorActive && !disco && !fleeTrain && !toySeated && !vacuumRoot &&
                     sheep != king && !follows && !sheep.MustSeparate && sheep.JumpDuration <= 0 &&
                     Round.FlockGiftAge < SkyChargeSeconds && sheep.SkyCharger &&
@@ -750,7 +843,7 @@ namespace ToyDash
                         ? (sheep.CloseAttacker ? .08f : offset.sqrMagnitude < 100f ? .15f : .25f)
                         : follows ? .12f : .25f;
                     if (sheep.FromCreator && !follows && !sheep.Pursuing && !sheep.Boosted &&
-                        offset.sqrMagnitude > 144f && offset.sqrMagnitude > fleeNoticeDistance * fleeNoticeDistance)
+                        !dodgeBall && offset.sqrMagnitude > 144f && offset.sqrMagnitude > AlertDistance * AlertDistance)
                         interval = .5f;
                     float now = Time.time;
                     float remaining = 1f - Mathf.Repeat(now / interval - sheep.PathPhase, 1f);
@@ -763,7 +856,7 @@ namespace ToyDash
                         UpdateEscapeRoute(sheep, sheepPosition, feet,
                             new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask });
                     }
-                    else UpdateSheepPath(sheep, sheepPosition, feet, followTarget, wolf, leaderPadding);
+                    else UpdateSheepPath(sheep, sheepPosition, danger, followTarget, wolf, leaderPadding, dodgeBall);
                 }
 
                 AnimateSheep(sheep, wolf, feet);
@@ -956,7 +1049,8 @@ namespace ToyDash
 
             for (int i = 0; i < count; i++)
             {
-                if (spacingActive[i] && spacingOffsets[i].sqrMagnitude > .000001f && (!night || flock[i].Pursuing))
+                if (spacingActive[i] && flock[i].StraightRun == Vector3.zero &&
+                    spacingOffsets[i].sqrMagnitude > .000001f && (!night || flock[i].Pursuing))
                     flock[i].Agent.Move(Vector3.ClampMagnitude(spacingOffsets[i], night ? .55f * Time.deltaTime : .2f));
             }
         }
@@ -965,13 +1059,14 @@ namespace ToyDash
 
         private void TrimChaseFlock(int limit) => TrimFlock(limit, followersOnly: false);
 
-        private void TrimFlock(int limit, bool followersOnly, bool wildOnly = false)
+        private void TrimFlock(int limit, bool followersOnly, bool wildOnly = false, bool nightOnly = false)
         {
             // Retain nearby sheep and active gifts. Retry protected sheep after the effect ends.
             var feet = player.FootPosition;
             foreach (var sheep in flock)
             {
-                if (sheep.NightWhite || (wildOnly && !CanGraze(sheep))) continue;
+                if (sheep.NightWhite != nightOnly || (wildOnly && !CanGraze(sheep))) continue;
+                if (nightOnly && (!sheep.NaturalNightWhite || !CanGraze(sheep) || sheep.ParcelFrozen)) continue;
                 if (sheep.Boosted || (!followersOnly && sheep.FromCreator) || (followersOnly && !sheep.Follows))
                     continue;
                 if (sheep == king || sheep.Trap != null || sheep.HammerReserved ||
@@ -1153,7 +1248,7 @@ namespace ToyDash
             return x*x + z*z;
         }
 
-        private bool LocalGrazing => islandShore && Round.Side == Polarity.Catch &&
+        private bool LocalGrazing => islandShore && (Round.Side == Polarity.Catch || ForestActive) &&
             Round.SwitchRemaining <= 0 && !usingClaw && !disco && !creatorActive &&
             !ParcelFreezesFlock && !vacuumRoot && !RocketViewActive && flockFlight <= 0;
 
@@ -1167,22 +1262,27 @@ namespace ToyDash
         private int grazingCount;
         private float nextGrazingCheck;
         private int previousDayPopulation;
-        private bool FillNearby => grazingCount < NearbyTarget;
-        private void UpdateGrazing(Vector3 feet, bool local)
+        private int grazingTarget;
+        private bool FillNearby => grazingCount < grazingTarget;
+        private void UpdateGrazing(Vector3 feet, bool local, bool night, int whites)
         {
             grazingCount = 0;
-            if (!local || WildCount >= DayPopulation) openingGrazing = false;
+            // Scale the nearby white flock with the field density. Wolves never graze.
+            grazingTarget = night ? Mathf.Max(1, Mathf.RoundToInt((float)NearbyTarget * NightWhiteCount / DayPopulation)) : NearbyTarget;
+            bool full = night ? whites >= NightWhiteCount : WildCount >= DayPopulation;
+            if (night || !local || full) openingGrazing = false;
             bool refill = local && actionTime >= nextGrazingCheck;
             if (refill) nextGrazingCheck = actionTime + .14f;
             float r2 = grazingRadius * grazingRadius;
             int moved = 0;
             foreach (var s in flock)
             {
-                if (!local && !s.RestingOutside) continue;
+                bool graze = local && (!night || s.NightWhite);
+                if (!graze && !s.RestingOutside) continue;
                 var agent = s.Agent;
                 var p = agent.transform.position;
                 float d = DistanceOnGround(feet, p);
-                bool outside = local && d > r2 && !s.ParcelFrozen && CanGraze(s);
+                bool outside = graze && d > r2 && !s.ParcelFrozen && CanGraze(s);
                 if (outside != s.RestingOutside)
                 {
                     s.RestingOutside = outside;
@@ -1202,17 +1302,17 @@ namespace ToyDash
                         ApplySheepAppearance(s, false, false);
                     }
                 }
-                if (d <= r2 && !s.Follows && !s.FromCreator) grazingCount++;
+                if (graze && d <= r2 && !s.Follows && !s.FromCreator) grazingCount++;
             }
-            if (!refill || WildCount < DayPopulation) return;
+            if (!refill || !full) return;
             // A gift can gather the full island population at the pond. Gradually
             // return the off-camera surplus to the wider island after the show.
-            if (grazingCount > NearbyTarget + 12)
+            if (grazingCount > grazingTarget + 12)
             {
                 foreach (var s in flock)
                 {
                     var p = s.Agent.transform.position;
-                    if (s.RestingOutside || !CanGraze(s) || DistanceOnGround(p, feet) < r2 * .35f ||
+                    if ((night && !s.NightWhite) || s.RestingOutside || !CanGraze(s) || DistanceOnGround(p, feet) < r2 * .35f ||
                         !IsHiddenSpawn(p)) continue;
                     if (!TryChooseRoomSpawn(feet, false, out var far) || DistanceOnGround(far, feet) <= r2) break;
                     if (!s.Agent.Warp(far)) continue;
@@ -1269,15 +1369,16 @@ namespace ToyDash
         }
 #endif
 
-        private void SpawnSheep()
+        private void SpawnSheep(bool nightWhite = false)
         {
-            if (LocalGrazing && FillNearby && TryLocalSite(player.FootPosition, false, out var point))
+            if (LocalGrazing && (nightWhite || Round.Side == Polarity.Catch) && FillNearby &&
+                TryLocalSite(player.FootPosition, false, out var point))
             {
-                CreateSheep(point);
+                CreateSheep(point, nightWhite: nightWhite).NaturalNightWhite = nightWhite;
                 grazingCount++;
                 return;
             }
-            TrySpawnSheep(player.FootPosition, ViewForward(), (spawnSector++ % 4) * 90f);
+            TrySpawnSheep(player.FootPosition, ViewForward(), (spawnSector++ % 4) * 90f, nightWhite);
         }
 
         private void CacheRoomSpawnSites(NavMeshQueryFilter filter)
@@ -1410,7 +1511,7 @@ namespace ToyDash
 
         private void PlanPursuit(Vector3 feet)
         {
-            var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
+            var filter = new NavMeshQueryFilter { agentTypeID = PursuitType, areaMask = sheepPrefab.areaMask };
             Vector3 forward = ViewForward();
             Vector2 input = movementInput ? movementInput.Move : Vector2.zero;
             bool steering = input.sqrMagnitude > .04f;
@@ -1453,6 +1554,7 @@ namespace ToyDash
         private void SelectAttackers(Vector3 feet)
         {
             nextAttackSelection = actionTime + .12f;
+            int closeLimit = Round.CloseWolfLimit;
             if (preyClonePositions.Count == 0) PlanPursuit(feet);
             int count = 0;
             foreach (var sheep in flock)
@@ -1495,14 +1597,14 @@ namespace ToyDash
             }
             // Straight-line distance alone favors sheep on the wrong floor. Test only
             // the nearest candidates, retaining jumpers as fallback on isolated platforms.
-            if (preyClonePositions.Count == 0 && count > MaxCloseAttackers)
+            if (preyClonePositions.Count == 0 && count > closeLimit)
             {
-                var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
+                var filter = new NavMeshQueryFilter { agentTypeID = PursuitType, areaMask = sheepPrefab.areaMask };
                 if (NavMesh.SamplePosition(feet, out var goal, 2f, filter))
                 {
                     pursuitPath ??= new NavMeshPath();
                     int reachable = 0;
-                    for (int i = 0; i < Mathf.Min(count, 12) && reachable < MaxCloseAttackers; i++)
+                    for (int i = 0; i < Mathf.Min(count, 12) && reachable < closeLimit; i++)
                     {
                         var sheep = attackers[i];
                         var agent = sheep.Agent;
@@ -1522,7 +1624,7 @@ namespace ToyDash
             {
                 int rank = System.Array.IndexOf(attackers, sheep, 0, Mathf.Min(count, PackLimit));
                 bool active = rank >= 0;
-                bool close = active && rank < MaxCloseAttackers;
+                bool close = active && rank < closeLimit;
                 if (close != sheep.CloseAttacker || active != sheep.Pursuing)
                 {
                     sheep.NextPathUpdate = 0;
@@ -1556,7 +1658,7 @@ namespace ToyDash
             }
             if (OnStationTop(spawnPosition) || (!openingGrazing && !IsHiddenSpawn(spawnPosition)))
                 return false;
-            CreateSheep(spawnPosition, nightWhite: nightWhite);
+            CreateSheep(spawnPosition, nightWhite: nightWhite).NaturalNightWhite = nightWhite;
             return true;
         }
 
@@ -1725,12 +1827,15 @@ namespace ToyDash
             float quiltOffset = QuiltOffset(sheep, sheepAtContact);
             sheepAtContact.y += quiltOffset;
             float separation = Mathf.Lerp(previous.y, current.y, t) - quiltOffset;
-            if (separation > sheep.Agent.height * sheep.Size + .06f || separation + height < .05f)
+            bool islandBite = wolfNavigation.valid && !sheep.NightWhite && Round.Side == Polarity.Chase && !DiscoEncore;
+            if (separation + height < .05f || (separation > sheep.Agent.height * sheep.Size + .06f &&
+                !(islandBite && StandingOnScenery(feet))))
                 return false;
             Vector3 feetAtContact = Vector3.Lerp(previousPlayerFeet, feet, t);
             float contactY = Mathf.Clamp(sheepAtContact.y + .35f, feetAtContact.y + .05f,
                 feetAtContact.y + height - .05f);
             Vector3 origin = new Vector3(feetAtContact.x, contactY, feetAtContact.z);
+            if (islandBite) return WolfContactClear(origin, sheepAtContact + Vector3.up * .35f);
             return !Physics.Linecast(origin, sheepAtContact + Vector3.up * .35f, out RaycastHit obstruction,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                 obstruction.collider.transform.IsChildOf(player.transform);
@@ -1777,7 +1882,7 @@ namespace ToyDash
             agent.speed = 0;
         }
 
-        private void UpdateSheepPath(Sheep sheep, Vector3 position, Vector3 feet, Vector3 leader, bool chasing, float leaderPadding)
+        private void UpdateSheepPath(Sheep sheep, Vector3 position, Vector3 feet, Vector3 leader, bool chasing, float leaderPadding, bool dodgeBall = false)
         {
             NavMeshAgent agent = sheep.Agent;
             if (!agent.isOnNavMesh || agent.isOnOffMeshLink || sheep.JumpDuration > 0f)
@@ -1838,7 +1943,7 @@ namespace ToyDash
             if (chasing) feet = CloneLure(position, feet);
             Vector3 target = following ? leader : feet;
             bool near = Vector3.ProjectOnPlane(position - feet, Vector3.up).sqrMagnitude <=
-                fleeNoticeDistance * fleeNoticeDistance;
+                AlertDistance * AlertDistance;
             if (chasing || following || near)
             {
                 sheep.Roaming = sheep.Teasing = false;
@@ -1862,15 +1967,20 @@ namespace ToyDash
             if (chasing && sheep != king && sheep.CloseAttacker && preyClonePositions.Count == 0)
                 DirectFront(sheep, position, feet, filter, ref baseSpeed, ref target);
             float speed = baseSpeed * ActionGiftSpeed(sheep) * (sheep.Boosted && !following ? .65f : 1f);
-            agent.speed = chasing ? Mathf.Min(speed, player.ArenaRunSpeed) : speed;
+            if (chasing)
+            {
+                speed = Mathf.Min(speed, player.ArenaRunSpeed);
+                if (sheep != king) speed *= Round.PursuitScale;
+            }
+            else if (!following && near) speed *= Round.FleeScale;
+            agent.speed = speed;
             agent.autoBraking = !chasing;
             agent.stoppingDistance = following ? .78f + leaderPadding + FollowerPadding(sheep) : .05f;
 
             if (!following && !chasing)
             {
-                if (sheep.Boosted || (!TryStartDodgeJump(sheep, position, feet, filter) &&
-                    !TryStartRoamingJump(sheep, position, feet)))
-                    UpdateEscapeRoute(sheep, position, feet, filter);
+                if (sheep.Boosted || !TryStartRoamingJump(sheep, position, feet))
+                    UpdateEscapeRoute(sheep, position, feet, filter, dodgeBall);
                 return;
             }
 
@@ -2048,7 +2158,7 @@ namespace ToyDash
 
             float crowding = SheepCrowding(sheep, position, out Vector3 spread);
             bool crowded = crowding >= .2f && spread.sqrMagnitude >= .01f;
-            float gap = away.magnitude - fleeNoticeDistance;
+            float gap = away.magnitude - AlertDistance;
             bool tease = !crowded && gap > 2f && gap < 7f && Random.value < .25f;
             Vector3 direction = crowded ? spread.normalized :
                 Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.up) * Vector3.forward;
@@ -2062,7 +2172,7 @@ namespace ToyDash
                 Vector3 target = position + step;
                 if (!NavMesh.SamplePosition(target, out NavMeshHit hit, .5f, filter) ||
                     Vector3.ProjectOnPlane(away + (hit.position - position), Vector3.up).sqrMagnitude <=
-                        fleeNoticeDistance * fleeNoticeDistance ||
+                        AlertDistance * AlertDistance ||
                     NavMesh.Raycast(position, hit.position, out _, filter) ||
                     SheepCrowding(sheep, hit.position, out _) > Mathf.Max(.2f, crowding - .1f) ||
                     !agent.SetDestination(hit.position))
@@ -2075,11 +2185,37 @@ namespace ToyDash
             sheep.RestUntil = Time.time + Random.Range(.3f, .8f);
         }
 
-        private void UpdateEscapeRoute(Sheep sheep, Vector3 position, Vector3 feet, NavMeshQueryFilter filter)
+        private bool RunStraightWhenClose(Sheep sheep, Vector3 offset, Vector3 previousRun)
+        {
+            if (Mathf.Abs(offset.y) > .8f) return false;
+            offset.y = 0f;
+            // Keep the heading through small changes in distance at the edge of the catch approach.
+            bool entering = previousRun == Vector3.zero;
+            float range = entering ? 3f : 3.5f;
+            if (offset.sqrMagnitude > range * range || offset.sqrMagnitude < .0001f) return false;
+
+            var agent = sheep.Agent;
+            if (entering)
+            {
+                agent.ResetPath();
+                sheep.Roaming = sheep.Teasing = sheep.WasFleeing = false;
+                sheep.FleeStallTime = 0f;
+            }
+            sheep.StraightRun = entering ? offset.normalized : previousRun;
+            sheep.NextPathUpdate = Time.time;
+            float speed = SheepRunSpeed * WhiteSheepSpeedScale * Round.FleeScale *
+                ActionGiftSpeed(sheep) * (sheep.Boosted ? .65f : 1f);
+            // Override local avoidance and stop before a wall instead of sliding along it.
+            Vector3 ahead = agent.nextPosition + sheep.StraightRun * (speed * Time.deltaTime + .1f);
+            agent.velocity = agent.Raycast(ahead, out _) ? Vector3.zero : sheep.StraightRun * speed;
+            return true;
+        }
+
+        private void UpdateEscapeRoute(Sheep sheep, Vector3 position, Vector3 feet, NavMeshQueryFilter filter, bool dodgeBall = false)
         {
             NavMeshAgent agent = sheep.Agent;
             Vector3 away = Vector3.ProjectOnPlane(position - feet, Vector3.up);
-            bool threatened = away.sqrMagnitude <= fleeNoticeDistance * fleeNoticeDistance;
+            bool threatened = away.sqrMagnitude <= AlertDistance * AlertDistance;
             if (!threatened)
             {
                 if (sheep.WasFleeing && agent.hasPath)
@@ -2094,6 +2230,13 @@ namespace ToyDash
             sheep.WasFleeing = true;
             sheep.LastFleePosition = position;
             Vector3 escape = away.sqrMagnitude < .0001f ? -ViewForward() : away.normalized;
+            // Favor the nearer side of the rolling path while keeping both exits available.
+            Vector3 lateral = Vector3.zero;
+            if (dodgeBall && Vector3.Dot(escape, flockTravel) > .5f)
+            {
+                lateral = Vector3.Cross(Vector3.up, flockTravel);
+                if (Vector3.Dot(lateral, escape) < 0f) lateral = -lateral;
+            }
             bool stalled = sheep.FleeStallTime >= .5f;
             Vector3 best = position;
             float bestScore = float.NegativeInfinity;
@@ -2109,6 +2252,8 @@ namespace ToyDash
 
                 float score = distance + 2f * Mathf.Min(boundary.distance, 1.5f) +
                     .7f * Vector3.Dot(direction, escape) - 1.5f * SheepCrowding(sheep, candidate, out _);
+                float side = Vector3.Dot(direction, lateral);
+                score += Mathf.Abs(side) + .25f * side;
                 if (score <= bestScore)
                     continue;
                 bestScore = score;
@@ -2217,45 +2362,18 @@ namespace ToyDash
             return (start + step * closest).sqrMagnitude >= clearance * clearance;
         }
 
-        private bool TryStartDodgeJump(Sheep sheep, Vector3 start, Vector3 feet, NavMeshQueryFilter filter)
-        {
-            Vector3 away = Vector3.ProjectOnPlane(start - feet, Vector3.up);
-            if (jumpChecksRemaining <= 0 || Time.time < sheep.NextJumpCheck ||
-                away.sqrMagnitude > 9f || Mathf.Abs(start.y - feet.y) > .8f)
-                return false;
-
-            jumpChecksRemaining--;
-            sheep.NextJumpCheck = Time.time + .65f;
-            Vector3 forward = away.sqrMagnitude > .01f ? away.normalized : -ViewForward();
-            Vector3 lift = Vector3.up * .7f;
-            foreach (float angle in CornerEscapeAngles)
-            {
-                Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * forward;
-                Vector3 probe = start + direction * 2.6f;
-                if (!NavMesh.SamplePosition(probe, out NavMeshHit hit, .65f, filter) ||
-                    Mathf.Abs(hit.position.y - start.y) > .55f ||
-                    (hit.position - feet).sqrMagnitude < away.sqrMagnitude + 1f ||
-                    !HasLandingSpace(sheep, hit.position) || !JumpArcIsClear(start, hit.position, lift))
-                    continue;
-
-                BeginSheepJump(sheep, start, hit.position, direction, .56f / WhiteSheepSpeedScale, lift);
-                sheep.NextJumpCheck = Time.time + 1.35f;
-                return true;
-            }
-
-            return false;
-        }
-
         private bool TryStartRoamingJump(Sheep sheep, Vector3 start, Vector3 playerFeet)
         {
-            if (jumpChecksRemaining <= 0 || Time.time < sheep.NextJumpCheck)
+            if (jumpChecksRemaining <= 0 || Time.time < sheep.NextJumpCheck ||
+                (Mathf.Abs(start.y - playerFeet.y) <= .8f &&
+                 Vector3.ProjectOnPlane(start - playerFeet, Vector3.up).sqrMagnitude <= 9f))
                 return false;
 
             sheep.NextJumpCheck = Time.time + Random.Range(1.25f, 2.25f);
             jumpChecksRemaining--;
             Vector3 landing = start;
             float bestScore = float.NegativeInfinity;
-            bool fleeing = (start - playerFeet).sqrMagnitude < fleeNoticeDistance * fleeNoticeDistance;
+            bool fleeing = (start - playerFeet).sqrMagnitude < AlertDistance * AlertDistance;
             foreach (Vector3 site in upperSpawnSites)
             {
                 Vector3 offset = site - start;
@@ -2712,6 +2830,10 @@ namespace ToyDash
 
         private void OnDestroy()
         {
+            foreach (var photo in viewerPhotos.Values)
+                if (photo.Texture) Destroy(photo.Texture);
+            viewerPhotos.Clear();
+            if (wolfNavigation.valid) wolfNavigation.Remove();
             ReleaseBonkOutline();
             if (bonkInk) Destroy(bonkInk);
             if (diceCoat) DisposeCourierObject(diceCoat);

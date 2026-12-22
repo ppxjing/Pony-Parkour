@@ -525,7 +525,7 @@ namespace ToyDash
                     lambFilmPrefab = prefab.transform;
                     CreateBubbleEffects();
                 }
-                bubblePortrait = CreateGiftPortrait(gift.Avatar);
+                bubblePortrait = CreateGiftPortrait(gift.Avatar, gift.Name);
                 TickLambFilms(0);
                 if (gift.Count >= SheepProtectionBubble.OceanThreshold)
                 {
@@ -675,9 +675,9 @@ namespace ToyDash
             return true;
         }
 
-        private void BounceSheep(Sheep sheep, Vector3 start, Vector3 direction, float height = 2.5f)
+        private void BounceSheep(Sheep sheep, Vector3 start, Vector3 direction, float height = 2.5f, float distance = 4f)
         {
-            Vector3 end = start + direction * 4f;
+            Vector3 end = start + direction * distance;
             if (sheep.Agent.Raycast(end, out var edge)) end = edge.position;
             BeginSheepJump(sheep, start, end, direction, .75f, Vector3.up * height, true);
             sheep.BubbleBouncing = true;

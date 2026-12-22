@@ -2,21 +2,47 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.Networking;
 
 namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        private readonly List<Transform> bananaRoots = new();
+        private readonly Dictionary<Transform, Transform> bananaRoots = new();
         private const float PeelFallSeconds = .45f, PeelBounceSeconds = .32f;
         private float bananaLandingUntil;
+
+        static readonly int[] PeelLanes = { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 };
+        static readonly int[] LargeFlockPeelLanes = { 65, -65, 90, -90, 35, -35, 0, 120, -120, 150, -150, 180 };
 
         private bool TryBananaLanding(out Vector3 ground)
         {
             Vector3 feet = player.FootPosition;
             Vector3 forward = ViewForward();
-            Vector3 target = feet + forward * 4f;
+            float margin = PeelClearance;
+            bool blocked = !ClearOfFlock(feet + forward * 4f, margin);
+            // Prefer visible flanks when the ball covers the original centre lane.
+            foreach (int angle in blocked ? LargeFlockPeelLanes : PeelLanes)
+            {
+                var offset = GiftOffset(feet, Quaternion.Euler(0, angle, 0) * forward * 4f, margin + .75f);
+                if (TryPeelLane(feet, offset, margin, out ground)) return true;
+            }
+            ground = default;
+            return false;
+        }
+
+        float PeelClearance => playerCapsule.bounds.size.x * 2.5f * WorldGiftScale + .65f;
+
+        bool SafePeelPoint(Vector3 point, float margin)
+        {
+            if (!ClearOfFlock(point, margin)) return false;
+            // Test the projected contact footprint too, without moving the warning after launch.
+            return WorldGiftScale <= 1f || ClearOfFlock(point - player.PlanarVelocity * PeelFallSeconds, margin);
+        }
+
+        private bool TryPeelLane(Vector3 feet, Vector3 offset, float margin, out Vector3 ground)
+        {
+            Vector3 forward = offset.normalized;
+            Vector3 target = feet + offset;
             // A ray starting off the baked surface can report a hit at the player's feet.
             if (NavMesh.SamplePosition(feet, out var source, 1.5f, NavMesh.AllAreas) &&
                 NavMesh.Raycast(source.position, target, out var edge, NavMesh.AllAreas) &&
@@ -30,7 +56,7 @@ namespace ToyDash
             // Over a gap, shorten the throw until there is solid ground.
             for (int i = 0; i < 4; i++)
                 if (TryGroundBelow(Vector3.Lerp(target, feet, i * .25f), out ground) &&
-                    BananaInView(ground))
+                    SafePeelPoint(ground, margin) && BananaInView(ground))
                     return true;
             ground = default;
             return false;
@@ -47,10 +73,11 @@ namespace ToyDash
         private Vector3 SpreadBananaLanding(Vector3 target, float width)
         {
             if (bananaRoots.Count == 0) return target;
+            width *= WorldGiftScale;
             Vector3 forward = ViewForward();
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             // Fill the centre first, then alternate sides in camera space.
-            // Include falling peels by comparing their horizontal positions only.
+            // Each anchor reserves its landing spot while the peel is still in flight.
             for (int i = 0; i < 35; i++)
             {
                 int column = i % 5;
@@ -58,7 +85,7 @@ namespace ToyDash
                 Vector3 point = target + width * (right * (.30f * side) +
                     forward * (.42f * (i / 5) + .10f * (column % 2)));
                 bool occupied = false;
-                foreach (var peel in bananaRoots)
+                foreach (var peel in bananaRoots.Keys)
                 {
                     if (!peel) continue;
                     Vector3 delta = peel.position - point;
@@ -70,7 +97,7 @@ namespace ToyDash
                 if (occupied) continue;
                 if (i == 0) return target;
                 if (TryGroundBelow(point, out var floor) && Mathf.Abs(floor.y - target.y) < .3f &&
-                    BananaInView(floor))
+                    SafePeelPoint(floor, PeelClearance) && BananaInView(floor))
                     return floor;
             }
             return target;
@@ -81,7 +108,7 @@ namespace ToyDash
         private sealed class GiftPortrait
         {
             internal readonly List<Transform> Targets = new(PeelsPerGift);
-            internal Texture2D Portrait;
+            internal Texture Portrait;
             internal bool IsBanana;
         }
 
@@ -92,15 +119,6 @@ namespace ToyDash
             foreach (var gift in giftPortraits)
                 if (gift.Portrait) Destroy(gift.Portrait);
             giftPortraits.Clear();
-        }
-
-        private IEnumerator LoadGiftPortrait(GiftPortrait gift, string url)
-        {
-            using var request = UnityWebRequestTexture.GetTexture(url, true);
-            request.timeout = 10;
-            yield return request.SendWebRequest();
-            if (giftPortraits.Contains(gift) && request.result == UnityWebRequest.Result.Success)
-                gift.Portrait = DownloadHandlerTexture.GetContent(request);
         }
 
         private void DrawGiftPortraits()
@@ -126,12 +144,17 @@ namespace ToyDash
             }
         }
 
-        private GiftPortrait CreateGiftPortrait(string avatar)
+        private GiftPortrait CreateGiftPortrait(string avatar, string sender = null)
         {
             var gift = new GiftPortrait();
             giftPortraits.Add(gift);
-            if (System.Uri.TryCreate(avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
-                StartCoroutine(LoadGiftPortrait(gift, avatar));
+            RequestViewerPhoto(avatar, texture =>
+            {
+                if (!giftPortraits.Contains(gift)) return;
+                if (gift.Portrait) Destroy(gift.Portrait);
+                gift.Portrait = Instantiate(texture);
+            });
+            if (!gift.Portrait) gift.Portrait = ViewerInitial(sender);
             return gift;
         }
 
@@ -151,7 +174,6 @@ namespace ToyDash
         private void SpawnPeel(GiftPortrait gift, Vector3 target)
         {
             var root = new GameObject("Banana Peel").transform;
-            root.SetParent(transform, true);
             var model = Instantiate(Resources.Load<GameObject>("ToyDash/BananaPeel"), root);
             foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
             var renderer = model.GetComponentInChildren<Renderer>();
@@ -159,7 +181,11 @@ namespace ToyDash
             target = SpreadBananaLanding(target, width);
             model.transform.localScale *= width / Mathf.Max(.01f, renderer.bounds.size.x, renderer.bounds.size.z);
             model.transform.position += root.position - new Vector3(renderer.bounds.center.x, renderer.bounds.min.y, renderer.bounds.center.z);
-            bananaRoots.Add(root);
+            var anchor = new GameObject("Peel landing").transform;
+            anchor.SetParent(transform, true);
+            anchor.position = target;
+            root.SetParent(anchor, true);
+            bananaRoots.Add(anchor, root);
             gift.Targets.Add(root);
             StartCoroutine(TrackBanana(gift, root, model.transform, target, width));
         }
@@ -348,7 +374,18 @@ namespace ToyDash
             Vector3 scale = model.localScale;
             Vector3 pivot = model.localPosition;
             var warning = new GameObject("Landing marker").transform;
-            warning.SetParent(root, false);
+            warning.SetParent(root.parent, false);
+            warning.localScale = Vector3.one * WorldGiftScale;
+            var launch = ground + Vector3.up * 3f;
+            if (view)
+            {
+                // Sample the camera once so turning after release cannot drag the throw.
+                var screen = view.WorldToViewportPoint(ground);
+                float lane = gift.Targets.Count - 2f;
+                float x = Mathf.Clamp(screen.x, .26f, .74f) + lane * .11f;
+                float depth = Mathf.Max(view.nearClipPlane + width, screen.z * .70f);
+                launch = view.ViewportToWorldPoint(new Vector3(x, .71f + .05f * (1f - Mathf.Abs(lane)), depth));
+            }
             for (int i = 0; i < 20; i++)
             {
                 var dash = PeelLine(warning, 2, .045f, .045f);
@@ -380,7 +417,8 @@ namespace ToyDash
                 float fall = Mathf.Clamp01(age / PeelFallSeconds);
                 if (!landed)
                 {
-                    root.position = ground + Vector3.up * (3f * (1f - fall * fall));
+                    root.position = Vector3.Lerp(launch, ground, fall) +
+                        Vector3.up * ((launch.y - ground.y) * fall * (1f - fall));
                     warning.position = ground + Vector3.up * .045f;
                     warning.rotation = Quaternion.Euler(90, fall * 50, 0);
                     if (fall >= 1f)
@@ -434,10 +472,11 @@ namespace ToyDash
                 if (gift.Portrait) Destroy(gift.Portrait);
                 LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot);
             }
-            bananaRoots.Remove(root);
             if (!root) return;
-            root.gameObject.SetActive(false);
-            Destroy(root.gameObject);
+            var anchor = root.parent;
+            bananaRoots.Remove(anchor);
+            anchor.gameObject.SetActive(false);
+            Destroy(anchor.gameObject);
         }
 
         private IEnumerator AnimateBananaReaction(Transform effect)

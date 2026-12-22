@@ -114,7 +114,7 @@ public static class HunterStartPageVerifier
                 Require(panel.gameObject.activeInHierarchy && EventSystem.current,"active settings page");
                 var sliders = panel.GetComponentsInChildren<Slider>();
                 var goal=sliders.Single(s=>s.name=="Goal");
-                Require(goal.value==ToyDash.SheepRound.MaxSheep && goal.minValue==3000 && goal.maxValue==ToyDash.SheepRound.FullBallCount,"forest goal");
+                Require(goal.value==ToyDash.SheepRound.MaxSheep && goal.minValue==3000 && goal.maxValue==20000,"forest goal");
                 Require(panel.GetComponentsInChildren<RawImage>().Any(g=>g.name=="Shepherdess" && g.texture),"costume preview");
                 var music = VerifyMusic();
                 var authoredMusic = sliders.FirstOrDefault(s => s.name == "Music Slider");
@@ -145,7 +145,7 @@ public static class HunterStartPageVerifier
                     return;
                 }
                 var portrait=panel.GetComponentsInChildren<RawImage>().Single(g=>g.name=="Shepherdess");
-                var outfits=new[]{"ForestOutfit0","ForestLocked","ForestLockedWolf"};
+                var outfits=new[]{"ForestOutfit0","ForestLocked","ForestLockedWolf","ForestNoelle"};
                 int first=Array.IndexOf(outfits,portrait.texture.name);
                 Require(first>=0,"saved outfit preview");
                 var nextOutfit=panel.GetComponentsInChildren<Button>().Single(t=>t.name=="Next outfit");
@@ -155,8 +155,8 @@ public static class HunterStartPageVerifier
                     nextOutfit.onClick.Invoke();
                     int index=(first+i)%outfits.Length;
                     Require(portrait.texture.name==outfits[index],"outfit preview order");
-                    if(index!=0) Require(portrait.material.GetFloat("_Required")==index &&
-                        portrait.material.GetFloat("_Earned")==Mathf.Clamp(PlayerPrefs.GetInt("forest-outfit-wins"),0,2),
+                    if(index!=0) Require(portrait.material.GetFloat("_Required")== (index==3?5:index) &&
+                        portrait.material.GetFloat("_Earned")==Mathf.Clamp(PlayerPrefs.GetInt("forest-outfit-wins"),0,5),
                         "outfit unlock progress");
                 }
                 SessionState.SetInt(Key,2);
@@ -175,7 +175,7 @@ public static class HunterStartPageVerifier
                 if (stage == 2) VerifyMusic();
                 if(Application.isBatchMode && stage==2)
                 {
-                    ToyDash.SheepRound.SetGoal(ToyDash.SheepRound.FullBallCount);
+                    ToyDash.SheepRound.SetGoal(ToyDash.SheepRound.DefaultGoal);
                     hud.ConfigureFlockGoal();
                     arena.Round.LabSetSheep(5000);
                     SessionState.SetInt(Key,3);

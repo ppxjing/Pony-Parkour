@@ -23,7 +23,7 @@ namespace ToyDash
                 color=g.color;
             }
         }
-        private int previousLikes = -1;
+        private int previousLikes = -1, previousTarget = -1;
         private readonly Texture2D[] stickers = new Texture2D[47];
 
         [System.Serializable]
@@ -505,9 +505,10 @@ namespace ToyDash
 
         private void RefreshHunterBoard(SheepRound round)
         {
-            if(previousLikes!=likeRemainder)
+            if(previousLikes!=likeRemainder || previousTarget!=LikesPerBox)
             {
                 previousLikes = likeRemainder;
+                previousTarget = LikesPerBox;
                 likes.text = $"{likeRemainder} / {LikesPerBox}";
                 likeFill.localScale = new Vector3((float)likeRemainder / LikesPerBox, 1, 1);
             }

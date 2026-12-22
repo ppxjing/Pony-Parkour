@@ -2,16 +2,18 @@ using System;
 
 namespace ToyDash
 {
+    public enum GameDifficulty { Easy, Normal, Hard }
     public enum Polarity { Catch = 1, Chase = -1 }
     public enum RoundStatus { Setup, Playing, Paused, Cleared, Ended, Failed }
 
     public sealed partial class SheepRound
     {
         public const int StartingSheep = 10;
-        public const int FullBallCount = 5000;
-        public static int MaxSheep { get; private set; } = FullBallCount;
+        public const int MinGoal = 3000, DefaultGoal = 5000, MaxGoal = 20000;
+        public static int MaxSheep { get; private set; } = DefaultGoal;
+        public const int FlockLimit = int.MaxValue;
         public static int TargetScore => MaxSheep;
-        public static void SetGoal(int value) => MaxSheep = System.Math.Clamp(value,3000,FullBallCount);
+        public static void SetGoal(int value) => MaxSheep = System.Math.Clamp(value,MinGoal,MaxGoal);
         internal event System.Action<SheepRound> SheepCountChanged;
         public int SheepCount => Score;
         // The ball always reflects the current score.
@@ -44,11 +46,24 @@ namespace ToyDash
         private const float BiteWindow = .5f;
         private int waveHits;
         private double firstBite;
-        internal bool WolfBitesOpen => waveHits == 0 || chaseTime - firstBite >= WolfWaveInterval ||
+        internal bool WolfBitesOpen => waveHits == 0 || chaseTime - firstBite >= WaveInterval ||
             (waveHits < WolvesPerWave && chaseTime - firstBite < BiteWindow);
         private double chaseTime;
+        // Count contacts once per wave, regardless of how many wolves reach the player.
+        private const double RepeatWaveSeconds = 6, RecoverySeconds = 10;
+        private int wolfRelief;
+        private double lastHitWave, nextRecovery;
+        internal int CloseWolfLimit => WolvesPerWave - 2 * wolfRelief;
+
+        private void ResetWolfRelief()
+        {
+            wolfRelief = 0;
+            lastHitWave = double.NegativeInfinity;
+        }
+
         private void ResetChasePopulation()
         {
+            ResetWolfRelief();
             chaseTime=0;
             waveHits = 0;
             respawns.Clear();
@@ -99,6 +114,14 @@ namespace ToyDash
         public const int PhaseSeconds = 180;
         private double remaining;
         private double resumeTime;
+        public bool TimedNight { get; private set; } = true;
+        // A gift starts a forced transition and stores the previous clock in resumeTime.
+        public bool DayClockStopped => !TimedNight && Side==Polarity.Catch && resumeTime==0;
+        public void SetTimedNight(bool enabled)
+        {
+            TimedNight = enabled;
+            if (DayClockStopped) ResetPhaseClock();
+        }
         public float PhaseRemaining => (float)remaining;
         // Presentation follows the warning. Gameplay continues to use Side until the clock expires.
         public float NightProgress
@@ -192,22 +215,33 @@ namespace ToyDash
 
         private void AdvancePhase(float dt)
         {
+            if (DayClockStopped) return;
             remaining -= dt;
             while (remaining <= 0)
             {
                 double carry = -remaining;
                 SetPhase(Side == Polarity.Catch ? Polarity.Chase : Polarity.Catch);
+                if (DayClockStopped) return;
                 remaining -= carry;
             }
             SwitchRemaining = remaining <= WarningSeconds ? (float)remaining : 0;
         }
 
-        public bool TryStart(int startingBalance)
+        public GameDifficulty Difficulty { get; private set; } = GameDifficulty.Hard;
+        internal float FleeScale => Difficulty switch { GameDifficulty.Easy => .7f, GameDifficulty.Normal => .85f, _ => 1f };
+        internal float AlertScale => Difficulty switch { GameDifficulty.Easy => .5f, GameDifficulty.Normal => .75f, _ => 1f };
+        internal float PursuitScale => (Difficulty switch { GameDifficulty.Easy => .8f, GameDifficulty.Normal => .9f, _ => 1f })
+            * (1f - .05f * wolfRelief);
+        internal float WaveInterval => Difficulty switch { GameDifficulty.Easy => 2.5f, GameDifficulty.Normal => 2f, _ => WolfWaveInterval };
+
+        public bool TryStart(int startingBalance, GameDifficulty difficulty = GameDifficulty.Hard)
         {
             if (Status == RoundStatus.Playing || Status == RoundStatus.Paused ||
                 startingBalance < -StartingBalanceLimit || startingBalance > StartingBalanceLimit)
                 return false;
 
+            Difficulty = difficulty;
+            TimedNight = difficulty != GameDifficulty.Easy;
             Score = StartingSheep;
             FlockGiftAge = float.PositiveInfinity;
 
@@ -297,6 +331,11 @@ namespace ToyDash
             if (Side==Polarity.Chase)
             {
                 chaseTime+=elapsed;
+                while (wolfRelief > 0 && chaseTime >= nextRecovery)
+                {
+                    wolfRelief--;
+                    nextRecovery += RecoverySeconds;
+                }
                 while (respawns.Count>0 && respawns.Peek().time<=chaseTime)
                     ChaseCapacity+=respawns.Dequeue().count;
             }
@@ -337,7 +376,7 @@ namespace ToyDash
         internal bool TryScoreGiftDefeat(int amount) => ChangeSheep(amount);
 
         internal int PreviewSheepDelta(long delta) =>
-            (int)Math.Clamp(delta, -(long)SheepCount, (long)FullBallCount - SheepCount);
+            (int)Math.Clamp(delta, -(long)SheepCount, (long)FlockLimit - SheepCount);
 
 #if UNITY_EDITOR
         internal void PreviewEnding(bool win) => ChangeSheep((win ? MaxSheep : 0) - SheepCount);
@@ -348,7 +387,7 @@ namespace ToyDash
             if (Status != RoundStatus.Playing) return false;
 
             int change = PreviewSheepDelta(delta);
-            // Repeated hits at the same cap must never extend the countdown.
+            // Keep surplus sheep without extending an active countdown.
             if (change == 0) return false;
             Score += change;
 
@@ -367,9 +406,13 @@ namespace ToyDash
             // An empty-handed hit still consumes a bite in this wave.
             if (SheepCount > 0) ChangeSheep(-(long)damage);
             // Start a wave on actual contact. A missed chase never consumes a window.
-            if (waveHits == 0 || chaseTime - firstBite >= WolfWaveInterval)
+            if (waveHits == 0 || chaseTime - firstBite >= WaveInterval)
             {
                 firstBite = chaseTime;
+                if (chaseTime - lastHitWave <= RepeatWaveSeconds)
+                    wolfRelief = Math.Min(2, wolfRelief + 1);
+                lastHitWave = chaseTime;
+                nextRecovery = chaseTime + RecoverySeconds;
                 waveHits = 0;
             }
             waveHits++;
@@ -377,6 +420,13 @@ namespace ToyDash
             Combo++;
             ComboRemaining = ComboWindowSeconds;
             return true;
+        }
+
+        internal void ChangeDifficulty(GameDifficulty value)
+        {
+            if (Status != RoundStatus.Paused || Difficulty == value) return;
+            Difficulty = value;
+            ResetWolfRelief();
         }
 
         public void SetPaused(bool paused)

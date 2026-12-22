@@ -75,6 +75,7 @@ namespace HunterOrPrey
 
         private void Awake()
         {
+            if (!pausedHud && gameObject.scene.name == "HunterStartPage") ToyDash.SheepHud.CancelReplay();
             if (!pausedHud) Time.timeScale = 1;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;

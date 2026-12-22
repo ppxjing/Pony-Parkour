@@ -7,16 +7,23 @@ namespace ToyDash
 {
     public sealed partial class SheepHud
     {
-        private readonly ToyGiftQueue giftQueue = new ToyGiftQueue();
+        private ToyGiftQueue giftQueue = new ToyGiftQueue();
         public bool ReceiveLiveGift(string command,int count,string name,string avatar,string viewerId = null, bool paid = false)
         {
             if (!string.Equals(command, "web_like", System.StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(command, "AudienceLike", System.StringComparison.OrdinalIgnoreCase))
             {
+                // LIVE may omit the URL on a later gift. Only reuse the same account's
+                // current-round photo, never match viewers by display name.
+                if (paid && arena && string.IsNullOrWhiteSpace(avatar) &&
+                    arena.Round?.Status is RoundStatus.Playing or RoundStatus.Paused)
+                    avatar = arena.Gifts.KnownAvatar(viewerId);
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
                 // Instant effects can finish before the next LateUpdate.
                 if (arena) arena.Round?.InterruptSettlement();
                 int slot = giftQueue.LastAcceptedSlot;
+                if (paid && arena && (slot is ToyGiftQueue.StarSlot or ToyGiftQueue.BubbleSlot or ToyGiftQueue.VacuumSlot))
+                    arena.RequestViewerPhoto(avatar);
                 QueueFlockComboVideos(slot, count, name);
                 if (paid) LiveMetrics.Current?.Enqueue(slot, count, Time.realtimeSinceStartupAsDouble, viewerId);
                 LiveHitchAnalytics.Mark("gift_queued", paid ? "viewer" : "host", ToyGiftQueue.Commands[slot], count);
@@ -27,12 +34,17 @@ namespace ToyDash
                 return true;
             }
             if (count <= 0) return false;
+            AccumulateLikes(count);
+            return true;
+        }
+
+        private static int LikesPerBox => HunterOrPrey.HunterSettings.LikesPerBox;
+        private void AccumulateLikes(int count)
+        {
             long total = (long)likeRemainder + count;
             pendingLikeBoxes += total / LikesPerBox;
             likeRemainder = (int)(total % LikesPerBox);
-            return true;
         }
-        private const int LikesPerBox = 300;
         private int likeRemainder;
         private long pendingLikeBoxes;
         private Text likeBoxLabel;
@@ -56,6 +68,7 @@ namespace ToyDash
             if (!playing) previewChestStar = previewChestBanana = false;
 #endif
             likePanel.gameObject.SetActive(playing);
+            if (likeRemainder >= LikesPerBox) AccumulateLikes(0);
             likeBoxLabel.gameObject.SetActive(playing && (arena.LikeChestPlaying || pendingLikeBoxes > 0));
             if (!playing) return;
 

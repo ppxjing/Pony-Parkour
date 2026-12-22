@@ -41,7 +41,9 @@ namespace Adventure.Player
             FootFinal == 0 && SpringFocus == 0 && PillowFocus == 0 && MagnetFocus == 0 &&
             coveredGift == 0 && giftCorrection == Vector2.zero && !FootPortrait;
 
-        bool RoomView => roomShader && OrdinaryFollow && HasGiftSubject();
+        // Forest props already use the cutaway shader. Keep the lens above crossing trains.
+        bool ForestTrainView => woodland && roomShader && TrainFocus > 0 && VisibleFlock.w > 2.5f && FieldView;
+        bool RoomView => roomShader && (OrdinaryFollow || ForestTrainView) && HasGiftSubject();
 
         bool woodland;
 

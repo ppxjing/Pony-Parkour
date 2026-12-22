@@ -390,7 +390,7 @@ internal static class TikTokGiftSmoke
                 if (hud.LabWaiting != 1 || hud.LabDispatched(21) != 1 || !arena.LabConcurrentControls) throw new Exception("Control isolation failed");
                 arena.SetPaused(true);
                 arena.EndRound();
-                hud.NextRound();
+                hud.StartRound(); // Continue the control test on the same arena.
                 Debug.Log("TT CONTROL PASS waiting=1 overlap=true");
                 phase = 2;
             }

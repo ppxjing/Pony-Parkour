@@ -26,8 +26,9 @@ public static class LiveMetricsCheck
             LiveMetrics.HostKey("game", "") == null, "host scope");
         m.Connected(1, key);
         Check((string)rows[0]["data"]["host_key"] == key, "connected host");
-        r.TryStart(1000);
+        r.TryStart(1000,GameDifficulty.Normal);
         m.Round(r,1);
+        m.DifficultyChanged(GameDifficulty.Normal,GameDifficulty.Easy,"pause");
         var q = new ToyGiftQueue();
         int slot = ToyGiftQueue.ResolveSlot("BounceBubble");
         Check(slot==3 && ToyGiftQueue.ResolveSlot("unknown")==-1,"routing");
@@ -67,7 +68,7 @@ public static class LiveMetricsCheck
         m.Round(r,65);
         for (int i=0; i<2; i++)
         {
-            r.TryStart(1000);
+            r.TryStart(1000,GameDifficulty.Easy);
             m.Round(r,65+i*10,startSource: "next_round");
             if (i==0)
             {
@@ -108,6 +109,9 @@ public static class LiveMetricsCheck
             rows.Exists(x=>(string)x["data"]["result"]=="interrupted"),"win/disconnect");
         Check((int)Find("health")["peak_sheep"]==300,"load");
         var end=Find("round_end");
+        Check((string)Find("round_start")["difficulty"]=="Normal" && (string)end["difficulty"]=="Easy" &&
+            (string)Find("difficulty_change")["difficulty"]=="Easy" &&
+            rows.Exists(x=>(string)x["kind"]=="round_start" && (string)x["data"]["difficulty"]=="Easy"),"difficulty");
         Check((string)end["result"]=="Ended" && (int)end["reversals"]==1 && (int)end["switches"]==1 &&
             (double)end["hunter_s"]+(double)end["prey_s"]==20,"round");
         Check(rows.FindAll(x=>(string)x["kind"]=="session_end").Count==1,"disconnect");

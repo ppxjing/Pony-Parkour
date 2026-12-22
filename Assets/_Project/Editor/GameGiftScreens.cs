@@ -131,10 +131,10 @@ public static class GameGiftScreens
             var gift=Activator.CreateInstance(type);
             type.GetField("DarkClones",Private).SetValue(gift,true);
             var credit=typeof(SheepArena).GetMethod("CreditCloneDelivery",Private);
-            for(int i=0;i<9;i++) credit.Invoke(arena,new object[]{gift,3,head-Vector3.up*.9f});
+            for(int i=0;i<9;i++) credit.Invoke(arena,new object[]{gift,3,head});
             if(arena.Round.SheepCount!=before || board.GetComponentsInChildren<RawImage>().Length!=0)
                 throw new Exception("Prey clone credited before handoff");
-            credit.Invoke(arena,new object[]{gift,3,head-Vector3.up*.9f});
+            credit.Invoke(arena,new object[]{gift,3,head});
             var icons=board.GetComponentsInChildren<RawImage>();
             if(icons.Length!=30 || icons.Any(x=>!x.texture || x.uvRect.x!=0) || arena.Round.SheepCount!=before+30)
                 throw new Exception("Prey clone must show one positive icon per credited sheep");
@@ -459,6 +459,23 @@ public static class GameGiftScreens
         }
         var phase=new SheepRound();
         phase.TryStart(0);
+        phase.Tick(SheepRound.PhaseSeconds-1);
+        phase.SetTimedNight(false);
+        phase.Tick(SheepRound.PhaseSeconds+1);
+        Invoke("DrawPhaseClock",phase);
+        if(!phase.DayClockStopped || phase.SwitchRemaining!=0 || view.phaseReminder.enabled || view.phaseTime.enabled)
+            throw new Exception("Disabled night still counts down");
+        if(save && w==1920) Check(view.clock.gameObject,"night-off",true);
+        phase.ApplyModeGift(Polarity.Chase);
+        Invoke("DrawPhaseClock",phase);
+        if(!view.phaseReminder.enabled || !view.phaseTime.enabled) throw new Exception("Missing gifted night countdown");
+        phase.Tick(SheepRound.WarningSeconds);
+        if(phase.Side!=Polarity.Chase) throw new Exception("Gifted night blocked");
+        phase.Tick(SheepRound.PhaseSeconds+1);
+        if(!phase.DayClockStopped) throw new Exception("Day clock restarted after gifted night");
+        phase.SetTimedNight(true);
+        phase.Tick(SheepRound.PhaseSeconds);
+        if(phase.Side!=Polarity.Chase) throw new Exception("Timed night did not restart");
         foreach(var side in new[]{Polarity.Catch,Polarity.Chase})
         {
             phase.Force(side);
@@ -533,7 +550,7 @@ public static class GameGiftScreens
             Invoke("RefreshGiftRanks",true);
             if(view.rows.Any(r=>!r.Content.gameObject.activeInHierarchy || r.Name.text!="-" || r.CoinIcon.enabled))
                 throw new Exception("Missing empty ranking slots");
-            arena.Round.LabSetSheep(SheepRound.FullBallCount);
+            arena.Round.LabSetSheep(SheepRound.MaxSheep);
             arena.Round.Tick(8);
             model.ReceiveLiveGift("CalmCell10",1,"Mia",null,"a",paid:true);
             if (arena.Round.SettlementRemaining != 10) throw new Exception("Instant gift failed to reset victory");
@@ -1082,14 +1099,17 @@ public static class GameGiftScreens
         {
             var model=host.AddComponent<SheepArena>();
             var radius=typeof(SheepArena).GetMethod("FlockRadius",BindingFlags.Instance|BindingFlags.NonPublic);
-            float R(int n)=>(float)radius.Invoke(model,new object[]{n,3.9f});
-            SheepRound.SetGoal(20000);
-            if (SheepRound.MaxSheep != 5000) throw new Exception("Unreachable saved goal");
-            foreach(int goal in new[]{3000,5000})
+            typeof(SheepArena).GetField("unitSize",Private).SetValue(model,.6f);
+            float R(int n)=>(float)radius.Invoke(model,new object[]{n});
+            SheepRound.SetGoal(2999);
+            if (SheepRound.MaxSheep != 3000) throw new Exception("Minimum goal");
+            SheepRound.SetGoal(20001);
+            if (SheepRound.MaxSheep != 20000) throw new Exception("Unreachable saved goal");
+            foreach(int goal in new[]{3000,5000,12345,20000})
             {
                 SheepRound.SetGoal(goal);
-                if(R(-2)!=0 || R(0)!=0 || Mathf.Abs(R(2500)-3.9f*2499/4999)>.0001f ||
-                    R(5000)!=3.9f || R(20000)!=R(5000)) throw new Exception("Ball growth changed with goal");
+                if(R(-2)!=0 || R(0)!=0 || R(1)!=.3f || Mathf.Abs(R(2500)-(.3f+(7.5f-.3f)*2499/(goal-1)))>.0001f ||
+                    R(goal-1)>=7.5f || R(goal)!=7.5f || R(goal+1)!=7.5f) throw new Exception("Ball growth mismatch at goal "+goal);
                 var round=new SheepRound();
                 round.TryStart(0);
                 round.LabSetSheep(goal-1);
@@ -1097,7 +1117,7 @@ public static class GameGiftScreens
                 round.LabSetSheep(goal);
                 if(round.SettlementRemaining<=0) throw new Exception("Missing settlement");
                 round.LabSetSheep(int.MaxValue);
-                if(round.SheepCount!=5000) throw new Exception("Flock cap");
+                if(round.SheepCount!=int.MaxValue || round.TryCatch()) throw new Exception("Score overflow");
                 round.Tick(8);
                 round.Tick(24,true);
                 if(round.SettlementRemaining!=10) throw new Exception("Gift did not restart victory");
@@ -1105,9 +1125,10 @@ public static class GameGiftScreens
                 round.Tick(1,true);
                 round.Tick(9);
                 if(round.SettlementRemaining!=1 || round.IsComplete) throw new Exception("Late gift lost");
-                round.LabSetSheep(4999);
-                if(goal==5000 && round.SettlementRemaining!=0) throw new Exception("Hidden surplus");
-                if(goal==3000 && round.SettlementRemaining!=1) throw new Exception("Lower goal interrupted");
+                round.LabSetSheep(goal+500);
+                if(round.SheepCount!=goal+500 || round.SettlementRemaining!=1) throw new Exception("Lost surplus");
+                round.LabSetSheep(goal-1);
+                if(round.SettlementRemaining!=0) throw new Exception("Victory not interrupted");
             }
         }
         finally { SheepRound.SetGoal(saved); Object.DestroyImmediate(host); }
@@ -1273,7 +1294,7 @@ public static class GameGiftScreens
         finally { Object.DestroyImmediate(courier); }
         log.WriteLine("Courier arrivals and counts passed");
         CheckForestGrowth();
-        log.WriteLine("Fixed linear growth and 3000/5000 goals, cap, late gifts and countdown restart passed");
+        log.WriteLine("Goal-relative linear growth and 3000/5000/12345/20000 goals, cap, late gifts and countdown restart passed");
         var probe = new GameObject("Flock intro checks");
         probe.SetActive(false);
         try { probe.AddComponent<SheepHud>().LabCheckFlockIntros(); }
@@ -1284,7 +1305,7 @@ public static class GameGiftScreens
         peelProbe.SetActive(false);
         try { peelProbe.AddComponent<SheepArena>().LabCheckPeelContact(); }
         finally { Object.DestroyImmediate(peelProbe); }
-        log.WriteLine("Peel contact passed: flock edge, miss, airborne, empty flock and feet");
+        log.WriteLine("Peel contact passed: flock edge, miss, airborne, 12 full-ball directions, empty flock and feet");
         var clawProbe = new GameObject("Claw limits");
         clawProbe.SetActive(false);
         var clawArena = clawProbe.AddComponent<SheepArena>();
@@ -1343,11 +1364,11 @@ public static class GameGiftScreens
         var parcelType = typeof(SheepArena).GetNestedType("Parcel", BindingFlags.NonPublic);
         var scoreParcel = typeof(SheepArena).GetMethod("ScoreParcel", Static);
         foreach (int start in new[]{0,-1})
-        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,500),(175,8,8)})
+        foreach (var (packed, room, expected) in new[]{(0,2000,0),(174,2000,0),(175,2000,500),(175,8,500)})
         {
             var test = new SheepRound();
             test.TryStart(start);
-            test.LabSetSheep(SheepRound.FullBallCount-room);
+            test.LabSetSheep(SheepRound.MaxSheep-room);
             int before = test.SheepCount;
             var box = Activator.CreateInstance(parcelType);
             parcelType.GetField("Packed").SetValue(box, packed);

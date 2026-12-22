@@ -45,6 +45,8 @@ LIMIT 1000
 | connected / session_end | connected 的 data.host_key 为游戏 ID 和启动 play_id 的版本化 SHA-256 摘要（取前 128 位），不传原值。另记录认证耗时、连接持续时间和结束原因。区分参数缺失、连接失败、认证拒绝或超时、平台断开、连接丢失、正常退出。连接时长不等于实际开播时长。 |
 | health | 每 60 秒及断开前汇总。fps 为帧数除以墙钟秒数，min_fps 为最长帧耗时的倒数，slow_frames 为超过 50 ms 的帧数。fps_delta 相对第一个完整窗口，growth_mb 相对连接成功时 Unity 已分配内存。含队列与场上羊数峰值。requests、duplicates、rejected 覆盖平台互动命令，含评论和点赞。 |
 | errors | Unity Error、Assert、Exception 次数，视频错误或停滞次数，礼物预加载失败重试次数。只传计数。 |
+| difficulty_change | 记录实际变更的 previous、difficulty 和入口 source（setup 开局设置、pause 暂停设置）。暂停时切换难度立即应用于当前局，并保存为下局默认值。 |
+| settings / round_start / round_end | difficulty 为 Easy、Normal 或 Hard。settings 记录已保存的选择，开局和结算记录本局实际难度。统计各档开局占比按 round_start 计数，排除缺少 difficulty 的旧版本。 |
 | round_start / round_end | 开局身份，胜利 Cleared、失败 Failed、主动结束 Ended 或中断 interrupted，净得分、双方礼物积分、身份切换次数 switches。reversals 按双方累计压力领先方换边计算，平局不计。hunter_s 和 prey_s 排除暂停状态，包含 Playing 下的演出时间。 |
 | gift | 每种有变化的礼物在每分钟、对局边界及断连时汇总。按份数统计首次收到 received、入队 queued、派发 dispatched、实际开始 started、完成 finished、拒绝或执行失败 failed、中断 interrupted、超时 overdue。duplicates 按重复请求次数计。pending、active 是尚未开始及正在执行的存量，只看最新值。 |
 

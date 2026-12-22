@@ -77,6 +77,18 @@ namespace ToyDash
             }
             Vector3 anchor = player.FootPosition + right * (body.extents.x + Mathf.Max(size * .83f, prizeSize * .65f))
                 + forward * (size * .45f) + Vector3.up * (size * .12f);
+            if (view && ball && ball.gameObject.activeSelf && radius > body.extents.y)
+            {
+                // Move the whole reveal in front of the wool as the flock outgrows the player.
+                float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(body.extents.y, body.size.y, radius));
+                float front = view.WorldToViewportPoint(flockCenter).z - radius - sheepExtent;
+                float depth = Mathf.Max(view.nearClipPlane * 2f, front * .75f);
+                float shortSide = 2f * Mathf.Min(1f, view.aspect) * (view.orthographic ? view.orthographicSize :
+                    depth * Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad));
+                anchor = Vector3.Lerp(anchor, view.ViewportToWorldPoint(new Vector3(.74f, .32f, depth)), blend);
+                size = Mathf.Lerp(size, shortSide * .10f, blend);
+                prizeSize = Mathf.Lerp(prizeSize, shortSide * .18f, blend);
+            }
             float fall = Mathf.Clamp01(chestAge / .64f);
             likeChest.localScale = Vector3.one * size;
             likeChest.SetPositionAndRotation(anchor + Vector3.up * (size * 1.15f * (1f - fall * fall)),

@@ -8,7 +8,7 @@ namespace HunterOrPrey
     {
         RectTransform forestActions;
         bool returnToSettings;
-        static readonly string[] Outfits={"ForestOutfit0","ForestLocked","ForestLockedWolf"};
+        static readonly string[] Outfits={"ForestOutfit0","ForestLocked","ForestLockedWolf","ForestNoelle"};
         int outfitIndex;
         Material lockMaterial;
         Text pageNumber;
@@ -281,6 +281,46 @@ namespace HunterOrPrey
             slider.targetGraphic=handle;
         }
 
+        void DifficultyRow(Transform root,float x,float y,bool pause,System.Action<GameDifficulty> onChange)
+        {
+            Caption(root,"Difficulty",x-215,y+(pause?13:0),210,30).alignment=TextAnchor.MiddleLeft;
+            if(pause)
+            {
+                var hint=Caption(root,"Current round",x-215,y-17,210,20);
+                hint.alignment=TextAnchor.MiddleLeft;
+                hint.color=Amber;
+            }
+            var labels=new Text[3];
+            var marks=new Image[3];
+            var current=pause && pausedHud.PausedRound!=null ? pausedHud.PausedRound.Difficulty : HunterSettings.Difficulty;
+            void Highlight(GameDifficulty selected)
+            {
+                for(int i=0;i<labels.Length;i++)
+                {
+                    bool active=i==(int)selected;
+                    marks[i].enabled=active;
+                    labels[i].color=active?Amber:Ivory;
+                }
+            }
+            for(int i=0;i<3;i++)
+            {
+                var choice=(GameDifficulty)i;
+                var labelKey=choice==GameDifficulty.Hard ? "Hell" : choice.ToString();
+                var button=Action(root,labelKey,x-35+i*142,y,140,27,()=>{
+                    if(choice==current) return;
+                    current=choice;
+                    if(pause) pausedHud.PausedRound?.ChangeDifficulty(choice);
+                    if(Application.isPlaying) HunterSettings.SelectDifficulty(choice,pause);
+                    onChange(choice);
+                    Highlight(choice);
+                });
+                button.name=choice.ToString();
+                labels[i]=button.GetComponentInChildren<Text>();
+                marks[i]=Surface(button.transform,"Difficulty mark",0,-24,104,3,Amber);
+            }
+            Highlight(current);
+        }
+
         void LayoutSettings()
         {
             var root=(RectTransform)SettingsLayout;
@@ -289,7 +329,8 @@ namespace HunterOrPrey
             bool pause=pausedHud;
             float w=pause?900:1510;
             float x=pause?0:303;
-            float top=pause?228:142;
+            float top=pause?32:-20;
+            float spacing=pause?70:56;
             var shade=settingsPanel.transform.Find("Backdrop - blocks clicks").GetComponent<Graphic>();
             shade.color=new Color32(2,15,16,pause?(byte)158:(byte)117);
             if(!pause)
@@ -343,13 +384,63 @@ namespace HunterOrPrey
                 colors.pressedColor=new Color32(230,196,109,90);
                 b.colors=colors;
             }
+            float nightY=top+2*spacing;
+            var row=Surface(root,"TimedNight",x,nightY,640,spacing-4,Color.clear);
+            row.raycastTarget=true;
+            var toggle=row.gameObject.AddComponent<Toggle>();
+            toggle.transition=Selectable.Transition.None;
+            toggle.toggleTransition=Toggle.ToggleTransition.None;
+            Caption(row.transform,"Automatic night",-70,0,500,31).alignment=TextAnchor.MiddleLeft;
+            var box=Surface(row.transform,"Checkbox",294,0,34,34,Amber);
+            Surface(box.transform,"Inside",0,0,28,28,new Color32(7,32,30,255));
+            var tick=Surface(box.transform,"Check",0,0,28,28,Color.clear);
+            Surface(tick.transform,"Short",-6,-2,11,4,Amber).rectTransform.localRotation=Quaternion.Euler(0,0,-45);
+            Surface(tick.transform,"Long",4,1,20,4,Amber).rectTransform.localRotation=Quaternion.Euler(0,0,48);
+            var round=pause ? pausedHud.PausedRound : null;
+            void ShowNight(bool enabled)
+            {
+                toggle.SetIsOnWithoutNotify(enabled);
+                tick.gameObject.SetActive(enabled);
+            }
+            ShowNight(round?.TimedNight ?? HunterSettings.TimedNight);
+            DifficultyRow(root,x,top+3*spacing,pause,choice=>{
+                bool enabled=HunterSettings.NightFor(choice);
+                ShowNight(enabled);
+                round?.SetTimedNight(enabled);
+            });
+            toggle.onValueChanged.AddListener(enabled=>{
+                tick.gameObject.SetActive(enabled);
+                round?.SetTimedNight(enabled);
+                if(Application.isPlaying) HunterSettings.SetTimedNight(enabled);
+            });
+            Surface(root,"Hairline",x,nightY-spacing/2,640,1,new Color32(187,187,141,74));
+            float boxY=top+spacing;
+            Caption(root,"Likes per box",x-188,boxY,264,32).alignment=TextAnchor.MiddleLeft;
+            var boxValue=Caption(root,"",x+270,boxY,108,29);
+            boxValue.alignment=TextAnchor.MiddleRight;
+            boxValue.color=Amber;
+            var boxes=Surface(root,"LikesPerBox",x+80,boxY,166,54,Color.clear).gameObject.AddComponent<Slider>();
+            boxes.wholeNumbers=true;
+            boxes.minValue=HunterSettings.MinLikes/HunterSettings.LikesStep;
+            boxes.maxValue=HunterSettings.MaxLikes/HunterSettings.LikesStep;
+            boxes.value=HunterSettings.LikesPerBox/HunterSettings.LikesStep;
+            Track(boxes);
+            boxValue.text=HunterSettings.LikesPerBox.ToString();
+            boxes.onValueChanged.AddListener(v=>{
+                HunterSettings.SetLikesPerBox((int)v*HunterSettings.LikesStep);
+                boxValue.text=HunterSettings.LikesPerBox.ToString();
+            });
+            foreach(int step in new[]{-1,1})
+                Action(root,"",x+80+step*112,boxY,48,36,()=>boxes.value+=step)
+                    .GetComponentInChildren<Text>().text=step<0?"‹":"›";
+            Surface(root,"Hairline",x,boxY-spacing/2,640,1,new Color32(187,187,141,74));
             Label("Settings_title",0,361,320,49).color=Ivory;
             for(int i=0;i<5;i++)
             {
-                float y=top-i*91;
+                float y=top-i*spacing;
                 string id=new[]{"music_note_Label","speaker_Label","Language_label","Graphics_label","Controls_label"}[i];
                 Label(id,x-200,y,240,32,TextAnchor.MiddleLeft);
-                if(i<4) Surface(root,"Hairline",x,y-45,640,1,new Color32(187,187,141,74));
+                if(i<4) Surface(root,"Hairline",x,y-spacing/2,640,1,new Color32(187,187,141,74));
                 if(i>=2) continue;
                 var sound=i==0?musicSlider:effectsSlider;
                 Move(sound.name,x+78,y,248,56);
@@ -357,11 +448,11 @@ namespace HunterOrPrey
                 Track(sound);
                 Label(i==0?"music_note_Percent":"speaker_Percent",x+269,y,108,29,TextAnchor.MiddleRight).color=Amber;
             }
-            Click("Graphics_left",x-15,top-273,60);
-            Click("Graphics_right",x+315,top-273,60);
-            Label("Graphics_value",x+150,top-273,254);
-            Click("Controls_button",x+150,top-364,294);
-            Label("Controls_button_text",x+150,top-364,280).color=Amber;
+            Click("Graphics_left",x-15,top-3*spacing,60);
+            Click("Graphics_right",x+315,top-3*spacing,60);
+            Label("Graphics_value",x+150,top-3*spacing,254);
+            Click("Controls_button",x+150,top-4*spacing,294);
+            Label("Controls_button_text",x+150,top-4*spacing,280).color=Amber;
             MetalRule(root,0,-282,w-126);
             Click("Close_button",w*.5f-82,360,104);
             CornerIcon(root.Find("Close_button").GetComponent<Button>(),false);
@@ -387,14 +478,15 @@ namespace HunterOrPrey
             outfitTitles=new[]{
                 Caption(card,"Outfit",0,250,510,36),
                 Caption(card,"Scarlet Dress, Silver Tail",0,250,510,36),
-                Caption(card,"Wolf Queen of Night",0,250,510,36)
+                Caption(card,"Wolf Queen of Night",0,250,510,36),
+                Caption(card,"Christmas Noelle",0,250,510,36)
             };
             foreach(var title in outfitTitles) title.color=Amber;
             costume=new GameObject("Shepherdess",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
             costume.transform.SetParent(card,false);
             costume.raycastTarget=false;
             pageNumber=Caption(card,"",0,-230,200,26);
-            outfitIndex=Application.isPlaying ? HunterSettings.SelectedOutfit : 0;
+            outfitIndex=Application.isPlaying ? (IsSetup ? ToyDash.SheepHud.SetupOutfit : HunterSettings.SelectedOutfit) : 0;
             RefreshOutfit();
 
             Caption(root,"Sheep goal",x-200,262,240,33).alignment=TextAnchor.MiddleLeft;
@@ -403,8 +495,8 @@ namespace HunterOrPrey
             var track=Surface(root,"Goal",x+150,211,333,44,Color.clear);
             var slider=track.gameObject.AddComponent<Slider>();
             slider.wholeNumbers=true;
-            slider.minValue=3000;
-            slider.maxValue=ToyDash.SheepRound.FullBallCount;
+            slider.minValue=SheepRound.MinGoal;
+            slider.maxValue=SheepRound.MaxGoal;
             slider.value=SheepRound.MaxSheep;
             Track(slider);
             number.text=SheepRound.MaxSheep.ToString();
@@ -438,7 +530,7 @@ namespace HunterOrPrey
             if(portrait)
             {
                 if(!lockMaterial) lockMaterial=new Material(Resources.Load<Shader>("ForestLock"));
-                lockMaterial.SetFloat("_Required",outfitIndex);
+                lockMaterial.SetFloat("_Required",HunterSettings.WinsRequired(outfitIndex));
                 lockMaterial.SetFloat("_Earned",Application.isPlaying ? HunterSettings.OutfitWins : 0);
             }
             costume.texture=Resources.Load<Texture2D>(Outfits[outfitIndex]);

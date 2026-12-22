@@ -15,7 +15,6 @@ namespace ToyDash
         private Quaternion vacuumFacing;
         private float discSize, arenaRadius, vacuumSeconds, vacuumResultTime;
         private string vacuumName, vacuumResult;
-        private Texture2D vacuumPortrait;
         private Material vacuumLineMaterial;
         internal bool VacuumActive => vacuumRoot;
         internal void QueueVacuum(string sender, string avatar) => vacuumQueue.Enqueue((sender, avatar));
@@ -118,7 +117,6 @@ namespace ToyDash
             vacuumRoot.SetParent(transform,true);
             var forward = Vector3.ProjectOnPlane(player.GiftFacing*Vector3.forward,Vector3.up).normalized;
             vacuumRoot.SetPositionAndRotation(player.FootPosition,Quaternion.LookRotation(forward));
-            if (orbit) orbit.ChargeHeading = vacuumRoot;
             chargeSpacing = Mathf.Max(.55f, NormalSheepDepth * ForestScale * 1.55f);
             MeasureCharge();
             chargeFrom = chargeTo = ChargeStart;
@@ -757,7 +755,6 @@ namespace ToyDash
 
             chargeFlights.Clear();
             ClearChargeRiders();
-            if (orbit) orbit.ChargeHeading = null;
             Destroy(vacuumRoot.gameObject);
             vacuumRoot = null;
             Destroy(vacuumLineMaterial);
@@ -991,6 +988,7 @@ namespace ToyDash
             if (Teaching && duelAge < VacuumEntry) return;
             DuelPanel(rival,DuelGold);
             if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
+            var vacuumPortrait = chargeSender?.Portrait;
             var portrait = vacuumPortrait ? vacuumPortrait : defaultViewerPortrait;
             if (portrait) GUI.DrawTexture(new Rect(rival.x+5*u,rival.y+5*u,35*u,35*u),portrait,
                 ScaleMode.ScaleAndCrop,true,0,Color.white,0,17*u);

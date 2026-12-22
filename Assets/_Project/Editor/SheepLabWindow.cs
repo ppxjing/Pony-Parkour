@@ -155,6 +155,16 @@ public sealed class SheepLabWindow : EditorWindow
         arena.Round.LabSetDarkness(value);
         Record("设黑化值 "+value);
     }
+    internal static void DrawFlockSlider(SheepArena arena)
+    {
+        var r = arena.Round;
+        int goal = SheepRound.MaxSheep;
+        EditorGUILayout.LabelField($"羊数 {r.SheepCount} / {goal}    羊球直径 {arena.LabBallDiameter:F2} / {SheepArena.MaxFlockDiameter}");
+        EditorGUI.BeginChangeCheck();
+        int liveCount = EditorGUILayout.IntSlider(Mathf.Min(r.SheepCount, goal), 0, goal);
+        if (EditorGUI.EndChangeCheck()) r.LabSetSheep(liveCount);
+    }
+
     private void Situations()
     {
         var r=arena.Round;
@@ -184,6 +194,14 @@ public sealed class SheepLabWindow : EditorWindow
         if (Button("恢复默认大小")) arena.LabSetSizes(1f, 1f);
 
         Header("羊数和实际碰撞");
+        DrawFlockSlider(arena);
+        int goal = SheepRound.MaxSheep;
+        using(new EditorGUILayout.HorizontalScope())
+        {
+            if(Button("清零"))r.LabSetSheep(sheepCount = 0);
+            if(Button("半目标"))r.LabSetSheep(sheepCount = goal / 2);
+            if(Button("满目标"))r.LabSetSheep(sheepCount = goal);
+        }
         using(new EditorGUILayout.HorizontalScope())
         {
             sheepCount=EditorGUILayout.IntField(sheepCount);

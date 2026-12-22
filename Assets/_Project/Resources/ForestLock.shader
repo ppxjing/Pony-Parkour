@@ -49,8 +49,9 @@ Shader "Hunter/LockedPreview"
                 float3 gold=float3(1,.85,.52);
                 c=lerp(c,gold,ink);
                 float2 q=(p+float2(0,.19))/.045;
-                float earned=step(1,_Earned)*step(p.x,0);
-                q.x=abs(q.x)-1.32*(_Required-1);
+                float slot=clamp(floor(q.x/2.64+_Required*.5),0,_Required-1);
+                float earned=step(slot+1,_Earned);
+                q.x-=2.64*(slot-.5*(_Required-1));
                 float d=trophy(q);
                 c=lerp(c,float3(.02,.06,.05),1-smoothstep(.12,.24,d));
                 float rim=1-smoothstep(.05,.16,abs(d));

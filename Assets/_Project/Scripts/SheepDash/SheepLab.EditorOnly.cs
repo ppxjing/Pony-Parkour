@@ -232,10 +232,19 @@ namespace ToyDash
             Round.LabSetSheep(100);
             player.ScaleMovement(BaseArenaScale);
             player.LabSimulateBombLaunch(RainInterval);
+            ball = GiftRoot("Rain radius probe");
+            radius = MaxFlockRadius;
             gift.WavesDropped = 1;
-            gift.Warning = true;
+            gift.Age = RainInterval;
+            TickBombRain(gift, airborne);
+            float expectedRadius = BlastRadius * MaxFlockRadius * 2f / GiftReferenceDiameter;
+            if (!Mathf.Approximately(gift.WaveRadius, expectedRadius) ||
+                !Mathf.Approximately(gift.Bombs[0].Guide.transform.lossyScale.x, 2.32f * expectedRadius))
+                throw new InvalidOperationException("Full flock rain warning radius");
+            // Shrink after the telegraph. The marked outer edge must still hit exactly once.
+            radius = 1f;
             gift.Age = RainInterval + RainWarning + .001f;
-            foreach (var bomb in gift.Bombs) bomb.Target = Vector3.right * 3.5f;
+            foreach (var bomb in gift.Bombs) bomb.Target = Vector3.right * (airborne.x + expectedRadius - .05f);
             TickBombRain(gift, airborne);
             if (Round.SheepCount != 100 - BombWaveDamage(1))
                 throw new InvalidOperationException("Airborne follow-up must hit exactly once");
@@ -256,6 +265,20 @@ namespace ToyDash
             flockCenter += Vector3.up;
             if (TouchesPeel(feet, edge, .5f))
                 throw new InvalidOperationException("Airborne flock hit peel");
+            // A full ball covers the former four-unit landing even with a stationary player.
+            radius = MaxFlockRadius;
+            flockCenter = Vector3.up * radius + Vector3.forward * 2.8f;
+            const float margin = 3f;
+            if (!TouchesPeel(Vector3.zero, Vector3.forward * 4f, .5f))
+                throw new InvalidOperationException("Large flock contact setup");
+            for (int angle = 0; angle < 360; angle += 30)
+            {
+                var offset = Quaternion.Euler(0, angle, 0) * Vector3.forward * 4f;
+                var landing = GiftOffset(Vector3.zero, offset, margin);
+                if (!ClearOfFlock(landing, margin) || TouchesPeel(Vector3.zero, landing, .5f))
+                    throw new InvalidOperationException("Gift landed inside large flock at " + angle);
+            }
+            radius = 1f;
             flockCenter = Vector3.up;
             Round.LabSetSheep(0);
             if (TouchesPeel(feet, edge, .5f) || !TouchesPeel(feet, feet, .5f))
@@ -346,6 +369,7 @@ namespace ToyDash
 
         public int LabFootScoreDelta { get; private set; }
         public int LabFollowers => followers;
+        public float LabBallDiameter => radius * 2f;
         public float LabHeroSize { get; private set; } = 1f;
         public float LabSheepSize { get; private set; } = 1f;
 

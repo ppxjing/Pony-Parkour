@@ -132,6 +132,7 @@ namespace ToyDash
             Layout(phaseReminder,0,12,1100,148);
             // Enlarge the whole guide so the icons and progress track follow the text.
             var commentPanel=(RectTransform)commentCommand.transform.parent;
+            commentPanel.gameObject.SetActive(false);
             commentPanel.localScale=likePanel.localScale=Vector3.one*1.14f;
             commentPanel.anchoredPosition=new Vector2(-564,-201);
             likePanel.anchoredPosition=new Vector2(-564,-278);

@@ -47,7 +47,8 @@ public static class RamScreens
             float height=cam.WorldToViewportPoint(guardian.TransformPoint(Vector3.up*11.8f)).y
                 -cam.WorldToViewportPoint(guardian.TransformPoint(Vector3.up*1.76f)).y;
             float range=Vector3.ProjectOnPlane(offset,Vector3.up).magnitude;
-            if(guardian.lossyScale!=Vector3.one*1.8f || range>=50 && (height<.26f || height>.32f))
+            float crown=cam.WorldToViewportPoint(guardian.TransformPoint(new Vector3(0,12.2f,1.8f))).y;
+            if(height<.23f || height>.56f || crown>.96f || (range>=50 && height>.32f))
                 failures.Add($"Unexpected size {file} {height} at {range}");
             if(file.StartsWith("RamRange"))
                 Debug.Log($"{file} range={range:F1} scale={guardian.localScale.x:F2} height={height:P1}");
@@ -86,6 +87,7 @@ public static class RamScreens
         void Give(string id,string name,long coins) => typeof(SheepGiftLedger).GetMethod("Credit",flags)
             .Invoke(arena.Gifts,new object[]{id,name,null,GiftCategory.OverallOnly,coins});
         Draw("RamStart",new Vector3(7,2,-18),null);
+        Draw("RamRangeClose",new Vector3(0,2,-7),null);
         Draw("RamRangeNear",new Vector3(7,2,-18),null);
         Draw("RamRangeMid",new Vector3(30,2,0),null);
         Draw("RamRangeEast",new Vector3(57,2,0),null);

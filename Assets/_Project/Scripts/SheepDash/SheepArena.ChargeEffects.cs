@@ -63,8 +63,8 @@ namespace ToyDash
             if (shellMaterial) chargeLeader.sharedMaterial = shellMaterial;
             chargeColors ??= new MaterialPropertyBlock();
             chargeColors.SetVector("_Shepherd", Vector4.zero);
+            chargeSender = CreateGiftPortrait(avatar, vacuumName);
             if (!gainBadge) return;
-            chargeSender = CreateGiftPortrait(avatar);
             if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
             var panel = new GameObject("Charge sender", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             panel.raycastTarget = false;

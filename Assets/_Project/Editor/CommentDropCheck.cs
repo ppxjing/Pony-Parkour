@@ -68,8 +68,9 @@ static class CommentDropCheck
         if (!ok) throw new Exception($"Comment check failed at {label}, pending={Pending}, frame={frame}");
     }
 
-    static bool Batch(int count) => (bool)typeof(SheepHud).GetMethod("ReceiveLiveComment", Private)
-        .Invoke(hud, new object[] { "web_comment", " add ", count });
+    static bool Batch(int count, string text = " add ", string instruction = "web_comment") =>
+        (bool)typeof(SheepHud).GetMethod("ReceiveLiveComment", Private)
+            .Invoke(hud, new object[] { instruction, text, count });
 
     // Put a stationary foreground row between the lens and the hat, without extra agents.
     static GameObject Foreground(out Mesh mesh)
@@ -118,7 +119,7 @@ static class CommentDropCheck
         recording = true;
         for (int f = 0; f < 24; f++) yield return null;
         ToyDashSmoke.Capture("comment-obstructed");
-        Require(!hud.ReceiveLiveComment("address") && !Batch(0), "reject");
+        Require(!hud.ReceiveLiveComment("address") && !hud.ReceiveLiveComment("AddSheepX") && !Batch(0), "reject");
         decimal before = round.Darkness;
         int day = arena.WildCount;
         var rig = Field<Adventure.Player.ShepherdAnimator>("shepherdPose").transform;
@@ -141,7 +142,7 @@ static class CommentDropCheck
         for (int hit = 1; hit <= 3; hit++)
         {
             float previous = Field<float>("starsStarted");
-            Require(hit == 1 ? hud.ReceiveLiveComment(" aDd ") : Batch(2), "receive");
+            Require(hit == 1 ? hud.ReceiveLiveComment(" aDd ") : Batch(2, hit == 2 ? " add " : " aDdShEeP "), "receive");
             float start = Time.time;
             while (Field<float>("starsStarted") == previous || !GameObject.Find("Comment stars"))
             {
@@ -197,7 +198,7 @@ static class CommentDropCheck
         for (int f = 0; f < 48; f++) yield return null;
         int capacity = round.ChaseCapacity;
         recording = true;
-        Require(Batch(1), "night");
+        Require(hud.ReceiveLiveComment("AddSheep"), "night");
         for (int f = 0; f < 35 && !GameObject.Find("Comment stars"); f++) yield return null;
         Require(GameObject.Find("Comment stars"), "night hit");
         for (int f = 0; f < 3; f++) yield return null;
@@ -234,7 +235,7 @@ static class CommentDropCheck
         CheckSheep(airborne);
         Debug.Log("COMMENT white sheep landed without adding wolves");
         float nightHit = Field<float>("starsStarted");
-        Require(Batch(10), "burst");
+        Require(Batch(10, null, "AddSheep"), "burst");
         bool nightBonk = false;
         for (int f = 0; f < 210 && Pending > 0; f++)
         {

@@ -1,12 +1,26 @@
 'Simulacra' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
 Source: https://www.scottbuckley.com.au/library/simulacra/
 License: https://creativecommons.org/licenses/by/4.0/
-In prey mode the music loops and playback speed and pitch vary during gameplay.
+
+Additional prey tracks by Kevin MacLeod (https://incompetech.com/)
+"Five Armies" https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875
+"The Escalation" https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400041
+"Clash Defiant" https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600003
+License: Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/)
+All four prey tracks play in random order with variable playback speed and pitch during gameplay.
 
 "Fiddles McGinty" by Kevin MacLeod (https://incompetech.com/)
 Source: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Fiddles%20McGinty.mp3
 License: Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/)
-The original track loops in the main menu, round settings and daytime forest.
+The original track loops in the main menu and round settings and joins the daytime playlist.
+
+Additional daytime tracks by Kevin MacLeod (https://incompetech.com/)
+"Skye Cuillin" https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346
+"Achaidh Cheide" https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100340
+"Folk Round" https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100357
+"Master of the Feast" https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400019
+License: Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/)
+Original recordings played in random order during daytime.
 
 Wolf bite sound effect
 "Monster Bite" by LucasDuff (CC0)

@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.UI;
 
 namespace ToyDash
@@ -12,7 +11,7 @@ namespace ToyDash
     {
         private readonly HashSet<int> missingPrices = new();
         // The old round's leaderboard is frozen while its results are visible.
-        private readonly Queue<(string Id, string Name, string Avatar, GiftCategory Category, long Coins)> nextRoundCredits = new();
+        private Queue<(string Id, string Name, string Avatar, GiftCategory Category, long Coins)> nextRoundCredits = new();
 
         private void ApplyNextRoundCredits()
         {
@@ -65,7 +64,6 @@ namespace ToyDash
         {
             public string Url;
             public Texture2D Texture;
-            public Coroutine Loading;
         }
         private readonly RankRow[] exits = new RankRow[6];
         private RankRow[] rankRows = new RankRow[6];
@@ -239,10 +237,8 @@ namespace ToyDash
                 if (string.IsNullOrEmpty(row.Url)) continue;
                 if (!rankAvatars.TryGetValue(row.Id,out var entry))
                 {
-                    if (!Uri.TryCreate(row.Url,UriKind.Absolute,out var url) ||
-                        (url.Scheme!="https" && url.Scheme!="http")) continue;
                     rankAvatars[row.Id]=entry=new AvatarEntry {Url=row.Url};
-                    entry.Loading=StartCoroutine(FetchRankAvatar(row.Id,entry));
+                    FetchRankAvatar(row.Id,entry);
                 }
                 if (entry.Texture) ShowRankPhoto(row,entry.Texture);
             }
@@ -255,23 +251,20 @@ namespace ToyDash
             row.Initial.enabled=false;
         }
 
-        private IEnumerator FetchRankAvatar(string id,AvatarEntry entry)
+        private void FetchRankAvatar(string id, AvatarEntry entry)
         {
-            using var request=UnityWebRequestTexture.GetTexture(entry.Url,true);
-            request.timeout=6;
-            yield return request.SendWebRequest();
-            entry.Loading=null;
-            if (request.result!=UnityWebRequest.Result.Success ||
-                !rankAvatars.TryGetValue(id,out var current) || current!=entry) yield break;
-            entry.Texture=DownloadHandlerTexture.GetContent(request);
-            foreach (var row in PortraitRows())
-                if (row.Id==id && row.Url==entry.Url) ShowRankPhoto(row,entry.Texture);
+            arena.RequestViewerPhoto(entry.Url, texture =>
+            {
+                if (!this || !rankAvatars.TryGetValue(id,out var current) || current != entry) return;
+                entry.Texture = Instantiate(texture);
+                foreach (var row in PortraitRows())
+                    if (row.Id == id && row.Url == entry.Url) ShowRankPhoto(row,entry.Texture);
+            });
         }
 
         private void RemoveAvatar(string id)
         {
             var entry=rankAvatars[id];
-            if (entry.Loading!=null) StopCoroutine(entry.Loading);
             if (entry.Texture) Destroy(entry.Texture);
             rankAvatars.Remove(id);
         }

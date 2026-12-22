@@ -45,7 +45,7 @@ namespace ToyDash
             center = default;
             radius = 0;
             if (!view || !box || !box.gameObject.activeInHierarchy) return false;
-            Vector3 point = box.TransformPoint(Vector3.up * .36f);
+            Vector3 point = box.TransformPoint(Vector3.up * (.36f * WorldGiftScale));
             Vector3 projected = view.WorldToViewportPoint(point);
             if (projected.z <= view.nearClipPlane)
             {
@@ -53,7 +53,7 @@ namespace ToyDash
                 return true;
             }
             center = projected;
-            radius = view.WorldToViewportPoint(point + view.transform.right * (.67f * box.lossyScale.x)).x - center.x;
+            radius = view.WorldToViewportPoint(point + view.transform.right * (.67f * box.lossyScale.x * WorldGiftScale)).x - center.x;
             return true;
         }
         private const int ParcelCapacity = 175;
@@ -93,6 +93,8 @@ namespace ToyDash
             Vector3 forward = ViewForward();
             Vector3 right = Vector3.Cross(Vector3.up,forward);
             var facing = Quaternion.LookRotation(-forward)*Quaternion.Euler(0,16,0);
+            float scale = WorldGiftScale;
+            float margin = 2.8f * scale;
             for (int attempt = 0; attempt < 160; attempt++)
             {
                 Vector3 probe;
@@ -101,7 +103,13 @@ namespace ToyDash
                     // Leave room on both sides even when the next gift arrives later.
                     int lane = (attempt % 3) switch { 1 => -1, 2 => 1, _ => 0 };
                     float depth = (attempt / 3) switch { 1 => 4.8f, 2 => 8f, _ => 6f };
-                    probe = feet + forward * depth + right * (lane * 7.2f);
+                    if (scale > 1f && attempt < 6)
+                    {
+                        float flank = attempt % 2 == 0 ? 1f : -1f;
+                        var entry = forward * (4f - 3f * (attempt / 2)) + right * (flank * 7.2f);
+                        probe = feet + GiftFlankOffset(feet, entry, right * flank, margin + .6f);
+                    }
+                    else probe = feet + forward * depth + right * (lane * 7.2f);
                 }
                 else
                 {
@@ -110,12 +118,14 @@ namespace ToyDash
                     float radius = attempt < 120 ? Random.Range(4.8f,11f) : Random.Range(11f,15f);
                     probe = feet + Quaternion.Euler(0,angle,0)*forward*radius;
                 }
+                probe = feet + GiftOffset(feet, probe - feet, margin + .6f);
                 if (!NavMesh.SamplePosition(probe,out var hit,1.6f,filter)) continue;
                 Vector3 floor = hit.position;
-                if (Mathf.Abs(floor.y-feet.y)>1.25f || (floor-feet).sqrMagnitude < 18f) continue;
+                if (Mathf.Abs(floor.y-feet.y)>1.25f || (floor-feet).sqrMagnitude < 18f ||
+                    !ClearOfFlock(floor, margin)) continue;
                 bool occupied = false;
                 foreach (var other in parcels)
-                    if ((other.Floor - floor).sqrMagnitude < 6.4f * 6.4f) { occupied = true; break; }
+                    if ((other.Floor - floor).sqrMagnitude < 6.4f * 6.4f * scale * scale) { occupied = true; break; }
                 if (occupied) continue;
                 float lateral = Vector3.Dot(right,floor-feet);
                 if (Vector3.Dot(forward,floor-feet)<0 && Mathf.Abs(lateral)<3.4f) continue;

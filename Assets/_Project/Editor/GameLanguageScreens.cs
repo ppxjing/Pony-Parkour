@@ -36,6 +36,89 @@ public static class GameLanguageScreens
                 report.WriteLine($"{name} possible clipping {gen.characterCountVisible}/{text.text.Length} {text.text}");
         }
     }
+    static void CheckLikes(GameObject panel, string code, string screen)
+    {
+        var slider=panel.GetComponentsInChildren<Slider>().Single(s=>s.name=="LikesPerBox");
+        if(!panel.GetComponentsInChildren<Text>().Any(t=>t.text==(string)Call("T","Likes per box")))
+            throw new Exception("Missing likes setting "+code);
+        var night=panel.GetComponentsInChildren<Toggle>().Single(t=>t.name=="TimedNight");
+        if(!panel.GetComponentsInChildren<Text>().Any(t=>t.text==(string)Call("T","Automatic night")))
+            throw new Exception("Missing timed night toggle");
+        if(code!="zh-CN") return;
+        night.isOn=false;
+        Capture(panel,code+"-"+screen+"-night-off");
+        night.isOn=true;
+        const string key="forest-likes-per-box";
+        bool saved=PlayerPrefs.HasKey(key);
+        int old=PlayerPrefs.GetInt(key);
+        float initial=slider.value;
+        var host=new GameObject("Likes check");
+        host.SetActive(false);
+        try
+        {
+            var hud=host.AddComponent<ToyDash.SheepHud>();
+            slider.value=slider.minValue;
+            if(PlayerPrefs.GetInt(key)!=100 || slider.normalizedValue!=0)
+                throw new Exception("Left endpoint must be 100 likes");
+            Capture(panel,code+"-"+screen+"-likes-min");
+            slider.normalizedValue=.5f;
+            if(PlayerPrefs.GetInt(key)!=200)
+                throw new Exception("Midpoint must be 200 likes");
+            slider.value=slider.maxValue;
+            hud.ReceiveGift("web_like",899);
+            var queued=typeof(ToyDash.SheepHud).GetField("pendingLikeBoxes",BindingFlags.Instance|BindingFlags.NonPublic);
+            if(PlayerPrefs.GetInt(key)!=300 || (long)queued.GetValue(hud)!=2 || hud.LabLikeRemainder!=299)
+                throw new Exception("Incorrect likes at maximum");
+            Capture(panel,code+"-"+screen+"-likes-max");
+            slider.value=slider.minValue;
+            typeof(ToyDash.SheepHud).GetMethod("AccumulateLikes",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(hud,new object[]{0});
+            if((long)queued.GetValue(hud)!=4 || hud.LabLikeRemainder!=99)
+                throw new Exception("Incorrect likes after decreasing threshold");
+            report.WriteLine("Likes threshold and queue passed");
+        }
+        finally
+        {
+            slider.value=initial;
+            if(saved) PlayerPrefs.SetInt(key,old);
+            else PlayerPrefs.DeleteKey(key);
+            PlayerPrefs.Save();
+            Object.DestroyImmediate(host);
+        }
+    }
+
+    static void CheckDifficulty(GameObject root, string code, ToyDash.SheepArena arena=null)
+    {
+        var round=arena?.Round;
+        foreach(var key in new[]{"Easy","Normal","Hard"})
+        {
+            var button=root.GetComponentsInChildren<Button>().Single(b=>b.name==key);
+            if(button.GetComponentInChildren<Text>().text!=(string)Call("T",key=="Hard"?"Hell":key))
+                throw new Exception("Wrong difficulty label "+key);
+            button.onClick.Invoke();
+            var night=root.GetComponentsInChildren<Toggle>().Single(t=>t.name=="TimedNight");
+            bool expected=PlayerPrefs.GetInt("forest-timed-night-"+key,
+                key=="Easy" ? 0 : PlayerPrefs.GetInt("forest-timed-night",1))!=0;
+            if(night.isOn!=expected || (round!=null && round.TimedNight!=expected))
+                throw new Exception("Wrong automatic night setting "+key);
+            if(key=="Easy")
+            {
+                if(code=="zh-CN")
+                    Capture(root,round==null?"zh-CN-easy-setup":"zh-CN-easy-pause");
+                night.isOn=true;
+                button.onClick.Invoke();
+                if(!night.isOn || (round!=null && !round.TimedNight))
+                    throw new Exception("Easy night opt-in ignored");
+            }
+            if(arena && arena.NightWhiteCount!=(key=="Easy"?arena.DayPopulation:key=="Normal"?400:300))
+                throw new Exception("Night sheep population "+key);
+            if(round!=null && (round.Difficulty.ToString()!=key || round.Status!=ToyDash.RoundStatus.Paused ||
+                round.Side!=ToyDash.Polarity.Chase || round.Score!=ToyDash.SheepRound.StartingSheep))
+                throw new Exception("Pause difficulty did not update in place "+key);
+            if(!button.transform.Find("Difficulty mark").GetComponent<Image>().enabled ||
+                root.GetComponentsInChildren<Image>().Count(i=>i.name=="Difficulty mark" && i.enabled)!=1)
+                throw new Exception("Wrong difficulty selection "+key);
+        }
+    }
     public static void Run()
     {
         if(!Application.isBatchMode) throw new Exception("Run in batch mode only");
@@ -50,6 +133,30 @@ public static class GameLanguageScreens
         var rows=Resources.Load<TextAsset>("GameLanguages").text.Replace("\r","").TrimEnd().Split('\n');
         using var log=new StreamWriter(Dir+"report.txt");
         report=log;
+        foreach(ToyDash.GameDifficulty difficulty in Enum.GetValues(typeof(ToyDash.GameDifficulty)))
+        {
+            var r=new ToyDash.SheepRound();
+            if(!r.TryStart(0,difficulty) || r.TryStart(0) || r.Difficulty!=difficulty)
+                throw new Exception("Difficulty changed during a round");
+            if(r.TimedNight!=(difficulty!=ToyDash.GameDifficulty.Easy))
+                throw new Exception("Incorrect night default "+difficulty);
+            if(difficulty==ToyDash.GameDifficulty.Easy)
+            {
+                r.Tick(ToyDash.SheepRound.PhaseSeconds+1);
+                if(!r.DayClockStopped || r.Side!=ToyDash.Polarity.Catch) throw new Exception("Easy automatic night");
+                r.SetTimedNight(true);
+                r.Tick(1);
+                if(r.PhaseRemaining!=ToyDash.SheepRound.PhaseSeconds-1) throw new Exception("Easy night timer");
+            }
+            r.EnterPhase(ToyDash.Polarity.Chase);
+            for(int hit=0;hit<8;hit++)
+                if(!r.TryTakeHit()) throw new Exception("Early wave cap "+difficulty);
+            r.Tick(new[]{2.375f,1.875f,1.375f}[(int)difficulty]);
+            if(r.TryTakeHit()) throw new Exception("Early wave "+difficulty);
+            r.Tick(.125f);
+            if(!r.TryTakeHit()) throw new Exception("Late wave "+difficulty);
+            report.WriteLine("Wave timing passed "+difficulty);
+        }
         var codes=rows[0].Split('\t');
         foreach(string code in codes)
         {
@@ -79,7 +186,9 @@ public static class GameLanguageScreens
             controller.OpenSettings();
             if(menu.transform.Find("Forest/Forest actions").gameObject.activeSelf)
                 throw new Exception("Setup must hide title actions");
+            CheckDifficulty(menu,code);
             Capture(menu,code+"-settings");
+            CheckLikes(menu,code,"setup");
             var nextOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Next outfit");
             var previousOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Previous outfit");
             var costume=menu.GetComponentsInChildren<RawImage>().Single(g=>g.name=="Shepherdess");
@@ -87,7 +196,7 @@ public static class GameLanguageScreens
             void CheckOutfitName(int index)
             {
                 var labels=costume.transform.parent.GetComponentsInChildren<Text>();
-                string[] keys={"Outfit","Scarlet Dress, Silver Tail","Wolf Queen of Night"};
+                string[] keys={"Outfit","Scarlet Dress, Silver Tail","Wolf Queen of Night","Christmas Noelle"};
                 for(int i=0;i<keys.Length;i++)
                 {
                     string expected=(string)Call("T",keys[i]);
@@ -106,6 +215,13 @@ public static class GameLanguageScreens
             if(!costume.texture || costume.texture.name!="ForestLockedWolf" || !costume.material.shader.isSupported)
                 throw new Exception("Missing wolf preview");
             Capture(menu,code+"-wolf");
+            nextOutfit.onClick.Invoke();
+            CheckOutfitName(3);
+            if(costume.texture.name!="ForestNoelle" || costume.material.GetFloat("_Required")!=5)
+                throw new Exception("Incorrect Noelle preview");
+            Capture(menu,code+"-noelle");
+            previousOutfit.onClick.Invoke();
+            CheckOutfitName(2);
             previousOutfit.onClick.Invoke();
             CheckOutfitName(1);
             if(costume.texture.name!="ForestLocked") throw new Exception("Wrong previous outfit");
@@ -157,10 +273,10 @@ public static class GameLanguageScreens
             CheckDock();
             if(goal.gameObject.activeSelf) throw new Exception("Opening did not finish");
             int configured=ToyDash.SheepRound.MaxSheep;
-            ToyDash.SheepRound.SetGoal(5000);
+            ToyDash.SheepRound.SetGoal(20000);
             Opening("StartOpening");
             Opening("AdvanceOpening",1.47f);
-            if(!caption.text.Contains("5000")) throw new Exception("Stale opening goal");
+            if(!caption.text.Contains("20000")) throw new Exception("Stale opening goal");
             Capture(board,code+"-opening-limit");
             if(caption.cachedTextGenerator.lineCount!=1 ||
                caption.preferredWidth*caption.transform.localScale.x*goal.localScale.x>663)
@@ -170,12 +286,12 @@ public static class GameLanguageScreens
             Opening("AdvanceOpening",.83f);
             Opening("FinishOpening");
             CheckDock();
-            typeof(ToyDash.HunterHudView).GetMethod("Progress",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(view,new object[]{5000});
-            view.count.text="5000";
-            view.flockTarget.text="/ 5000";
+            typeof(ToyDash.HunterHudView).GetMethod("Progress",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(view,new object[]{20000});
+            view.count.text="20000";
+            view.flockTarget.text="/ 20000";
             Capture(board,code+"-forest-limit");
             view.gameObject.SetActive(false);
-            string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Giant Stomp to remove sheep and prevent victory","Next round"};
+            string[] keys={"Shepherdess","Bring all {0} sheep home!","Move","Victory countdown","Send Random Sheep Loss to prevent victory","Next round"};
             int[] widths={172,638,224,440,1000,350},sizes={24,29,22,36,30,36};
             for(int i=0;i<keys.Length;i++)
                 Call("Plate",board.transform,keys[i],0f,145f-i*78,widths[i]*1f,63f,sizes[i],(Color)new Color32(255,234,189,255));
@@ -186,6 +302,11 @@ public static class GameLanguageScreens
             var model=host.AddComponent<ToyDash.SheepHud>();
             const BindingFlags members=BindingFlags.NonPublic|BindingFlags.Instance;
             var type=model.GetType();
+            var arena=host.AddComponent<ToyDash.SheepArena>();
+            type.GetField("arena",members).SetValue(model,arena);
+            arena.Round.TryStart(0);
+            arena.Round.EnterPhase(ToyDash.Polarity.Chase);
+            arena.Round.SetPaused(true);
             var template=host.AddComponent<Text>();
             template.font=font;
             type.GetField("result",members).SetValue(model,template);
@@ -219,7 +340,13 @@ public static class GameLanguageScreens
             settingsCanvas.renderMode=RenderMode.ScreenSpaceCamera;
             settingsCanvas.worldCamera=camera;
             settingsCanvas.planeDistance=2;
+            CheckDifficulty(overlay.gameObject,code,arena);
             Capture(overlay.gameObject,code+"-pause-settings");
+            CheckLikes(overlay.gameObject,code,"pause");
+            var timed=overlay.GetComponentsInChildren<Toggle>().Single(t=>t.name=="TimedNight");
+            timed.isOn=false;
+            if(arena.Round.TimedNight) throw new Exception("Paused round ignored night toggle");
+            timed.isOn=true;
             int next=(Array.IndexOf(codes,code)+1)%codes.Length;
             var picker=overlay.transform.Find("Languages");
             overlay.GetComponentsInChildren<Button>().Single(b=>b.GetComponentInChildren<Text>()?.text.EndsWith("▾")==true).onClick.Invoke();
@@ -229,6 +356,7 @@ public static class GameLanguageScreens
                 !overlay.GetComponentsInChildren<Text>().Any(t=>t.text==(string)Call("T","Language")) ||
                 panel.GetComponentsInChildren<Text>(true).Single(t=>t.name=="Flock").text!=(string)Call("T","SHEEP AT HOME"))
                 throw new Exception("Language switch failed for "+code);
+            CheckDifficulty(overlay.gameObject,codes[next],arena);
             Capture(overlay.gameObject,codes[next]+"-switched");
             Call("SwitchLanguage",code);
             Object.DestroyImmediate(switched);
@@ -248,11 +376,13 @@ public static class GameLanguageScreens
             void Victory(int outfit)
             {
                 ((Text)summary.GetType().GetField("Title").GetValue(summary)).text=(string)Call("T","VICTORY!");
-                ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="5000 / 5000";
+                ((Text)summary.GetType().GetField("Score").GetValue(summary)).text="20000 / 20000";
                 summary.GetType().GetMethod("ShowUnlock").Invoke(summary,new object[]{outfit});
             }
             Victory(1);
             Capture(board,code+"-unlocked");
+            Victory(3);
+            Capture(board,code+"-noelle-unlocked");
             summary=type.GetField("rankedResults",members).GetValue(model);
             build.Invoke(model,new object[]{results,summary});
             Victory(2);

@@ -1,4 +1,5 @@
 using UnityEngine;
+using ToyDash;
 
 namespace HunterOrPrey
 {
@@ -11,35 +12,99 @@ namespace HunterOrPrey
 
         const string OutfitWinsKey = "forest-outfit-wins";
         const string OutfitKey = "forest-outfit";
-        internal const int LastOutfit = 2;
-        internal static int OutfitWins => Mathf.Clamp(PlayerPrefs.GetInt(OutfitWinsKey), 0, LastOutfit);
+        private static readonly int[] OutfitThresholds = { 0, 1, 2, 5 };
+        internal static int WinsRequired(int index) => OutfitThresholds[index];
+        private static bool Unlocked(int index) =>
+            index >= 0 && index < OutfitThresholds.Length && OutfitWins >= WinsRequired(index);
+        internal static int OutfitWins => Mathf.Clamp(PlayerPrefs.GetInt(OutfitWinsKey), 0, OutfitThresholds[^1]);
         internal static int SelectedOutfit
         {
             get
             {
                 int saved = PlayerPrefs.GetInt(OutfitKey);
-                return saved >= 0 && saved <= OutfitWins ? saved : 0;
+                return Unlocked(saved) ? saved : 0;
             }
         }
 
         internal static int RecordOutfitWin()
         {
             int wins = OutfitWins;
-            if (wins >= LastOutfit) return 0;
+            if (wins >= OutfitThresholds[^1]) return 0;
             PlayerPrefs.SetInt(OutfitWinsKey, wins + 1);
             PlayerPrefs.Save();
-            return wins + 1;
+            int unlocked = System.Array.IndexOf(OutfitThresholds, wins + 1);
+            return unlocked > 0 ? unlocked : 0;
         }
 
         internal static void EquipOutfit(int index)
         {
-            if (index < 0 || index > OutfitWins || index == SelectedOutfit) return;
+            if (!Unlocked(index) || index == SelectedOutfit) return;
             ToyDash.LiveMetrics.Current?.SettingsChanged();
             PlayerPrefs.SetInt(OutfitKey, index);
             PlayerPrefs.Save();
         }
 
+        const string NightKey = "forest-timed-night";
+        static string NightPreference(GameDifficulty difficulty) => NightKey+"-"+difficulty;
+        internal static bool NightFor(GameDifficulty difficulty)
+        {
+            // The legacy shared preference applies only to the original day/night modes.
+            int fallback = difficulty==GameDifficulty.Easy ? 0 : PlayerPrefs.GetInt(NightKey,1);
+            return PlayerPrefs.GetInt(NightPreference(difficulty),fallback)!=0;
+        }
+        internal static bool TimedNight => NightFor(Difficulty);
+        internal static void SetTimedNight(bool enabled)
+        {
+            PlayerPrefs.SetInt(NightPreference(Difficulty),enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            LiveMetrics.Current?.SettingsChanged();
+        }
+
+        const string LikesKey = "forest-likes-per-box";
+        internal const int MinLikes = 100, LikesStep = 10, MaxLikes = 300, DefaultLikes = 300;
+        internal static int LikesPerBox { get; private set; } = DefaultLikes;
+        internal static void SetLikesPerBox(int value)
+        {
+            value = Mathf.Clamp(value, MinLikes, MaxLikes);
+            if (value == LikesPerBox) return;
+            LikesPerBox = value;
+            ToyDash.LiveMetrics.Current?.SettingsChanged();
+            PlayerPrefs.SetInt(LikesKey, value);
+            PlayerPrefs.Save();
+        }
+
         const string GoalKey = "forest-goal";
+        const string DifficultyKey = "forest-difficulty";
+        internal static GameDifficulty Difficulty
+        {
+            get
+            {
+                if (!PlayerPrefs.HasKey(DifficultyKey))
+                {
+                    bool existing = PlayerPrefs.HasKey(GoalKey) || PlayerPrefs.HasKey(OutfitWinsKey) ||
+                        PlayerPrefs.HasKey(OutfitKey) || PlayerPrefs.HasKey(MusicKey) || PlayerPrefs.HasKey(EffectsKey) ||
+                        PlayerPrefs.HasKey(MasterKey) || PlayerPrefs.HasKey(QualityKey) || PlayerPrefs.HasKey("ToyDash.Language");
+                    var initial = existing ? GameDifficulty.Hard : GameDifficulty.Normal;
+                    if (Application.isPlaying)
+                    {
+                        PlayerPrefs.SetInt(DifficultyKey, (int)initial);
+                        PlayerPrefs.Save();
+                    }
+                    return initial;
+                }
+                return (GameDifficulty)Mathf.Clamp(PlayerPrefs.GetInt(DifficultyKey), 0, 2);
+            }
+        }
+
+        internal static void SelectDifficulty(GameDifficulty value, bool paused)
+        {
+            var previous = Difficulty;
+            if (value == previous) return;
+            PlayerPrefs.SetInt(DifficultyKey, (int)value);
+            PlayerPrefs.Save();
+            LiveMetrics.Current?.DifficultyChanged(previous, value, paused ? "pause" : "setup");
+        }
+
         internal static void Goal(int value)
         {
             ToyDash.LiveMetrics.Current?.SettingsChanged();
@@ -52,7 +117,8 @@ namespace HunterOrPrey
 
         internal static void Apply()
         {
-            ToyDash.SheepRound.SetGoal(PlayerPrefs.GetInt(GoalKey,ToyDash.SheepRound.FullBallCount));
+            LikesPerBox = Mathf.Clamp(PlayerPrefs.GetInt(LikesKey, DefaultLikes), MinLikes, MaxLikes);
+            ToyDash.SheepRound.SetGoal(PlayerPrefs.GetInt(GoalKey,ToyDash.SheepRound.DefaultGoal));
             AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterKey, .8f));
             // Platform builds can omit quality levels, so match the saved preset by name.
             string preset = PlayerPrefs.GetString(QualityKey, "");

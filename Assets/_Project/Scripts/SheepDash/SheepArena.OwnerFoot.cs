@@ -453,6 +453,7 @@ namespace ToyDash
             internal Transform shoe, stamp;
             internal Renderer ink;
             internal int cue = -1;
+            internal float scale;
         }
         private readonly StormFoot[] stormFeet = new StormFoot[24];
         private Material footStormPaint;
@@ -470,6 +471,7 @@ namespace ToyDash
         private int stormGroup;
         private Quaternion stormFacing;
         private Vector3 stormCenter;
+        private float stormScale;
         private bool stormMirror, spiralFirst;
         private GameObject stormRoot;
         private static float Ramp(float a, float b, float t) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
@@ -616,13 +618,15 @@ namespace ToyDash
                         stormGroup = group;
                         stormFacing = facing;
                         stormCenter = ground;
+                        stormScale = 1.2f * Mathf.Sqrt(WorldGiftScale);
                     }
-                    Vector3 target=stormCenter+stormFacing*delta;
+                    foot.scale = stormScale;
+                    Vector3 target=stormCenter+stormFacing*delta*foot.scale;
                     var point=GroundBelowPlayer(target+Vector3.up*2f,target);
                     foot.stamp.position=point+Vector3.up*.055f;
                     foot.shoe.rotation=stormFacing*Quaternion.Euler(0,delta.x>0 ? -106 : 106,0);
                 }
-                float size=GiftModelScale * (i<7 ? 1.08f : i<23 ? 1.26f : 1.44f);
+                float size=GiftModelScale * foot.scale * (i<7 ? 1.08f : i<23 ? 1.26f : 1.44f);
                 if (t >= 0 && i >= stormLanded)
                 {
                     StompBurst(foot.stamp.position, 3.6f * size);
@@ -848,13 +852,13 @@ namespace ToyDash
             return wave;
         }
 
-        private static void AnimateStomp(GiftEffect gift, float elapsed)
+        private static void AnimateStomp(GiftEffect gift, float elapsed, float shoeScale)
         {
             float t = Mathf.Clamp01(elapsed / .55f);
-            AnimateImpactWave(gift.Actors[2], t, 1.18f);
+            AnimateImpactWave(gift.Actors[2], t, 1.18f * shoeScale);
             float squash = t > 0 ? .1f * Mathf.Max(0, 1 - t * 4) : 0;
             gift.Actors[1].localScale = new Vector3(FootHalfWidth / .95f * (1 + squash),
-                1.18f * GiftModelScale * (1 - squash), FootHalfLength / 1.6f * (1 + squash));
+                1.18f * GiftModelScale * (1 - squash), FootHalfLength / 1.6f * (1 + squash)) * shoeScale;
         }
 
         private static void AnimateImpactWave(Transform wave, float t, float scale)
@@ -904,7 +908,9 @@ namespace ToyDash
 
                 // Side kicks carry the flock along with the player. Stomps spread it radially.
                 Vector3 direction = delta.normalized + kickDirection * 1.35f;
-                BounceSheep(sheep, start, direction.sqrMagnitude > .001f ? direction.normalized : ViewForward(), 3.8f);
+                bool kicked = kickDirection.sqrMagnitude > .001f;
+                BounceSheep(sheep, start, direction.sqrMagnitude > .001f ? direction.normalized : ViewForward(),
+                    kicked ? 6f + WorldGiftScale : 3.8f, kicked ? 10f + 4f * WorldGiftScale : 4f);
             }
         }
     }

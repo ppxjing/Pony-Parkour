@@ -78,6 +78,14 @@ namespace ToyDash
             Screen(name == "HunterRoundSettings" ? "setup" : name == "ToyDash_Playtest" ? "game" : "menu");
         }
 
+        private GameDifficulty roundDifficulty;
+        internal void DifficultyChanged(GameDifficulty previous, GameDifficulty selected, string source)
+        {
+            SettingsChanged();
+            if (source == "pause" && playing) roundDifficulty = selected;
+            if (!closed) Row("difficulty_change", new { previous = previous.ToString(), difficulty = selected.ToString(), source });
+        }
+
         internal void SettingsChanged() => settingsDirty = true;
         private void Settings(double now)
         {
@@ -86,7 +94,7 @@ namespace ToyDash
             lastSettings = now;
             Row("settings", new {
                 language = GameLanguage.Code, quality = QualitySettings.GetQualityLevel(),
-                goal = SheepRound.MaxSheep, outfit = HunterOrPrey.HunterSettings.SelectedOutfit,
+                difficulty = HunterOrPrey.HunterSettings.Difficulty.ToString(), goal = SheepRound.MaxSheep, outfit = HunterOrPrey.HunterSettings.SelectedOutfit,
                 master = Mathf.RoundToInt(PlayerPrefs.GetFloat(HunterOrPrey.HunterSettings.MasterKey, .8f) * 100),
                 music = Mathf.RoundToInt(HunterOrPrey.HunterSettings.Music * 100),
                 effects = Mathf.RoundToInt(HunterOrPrey.HunterSettings.Effects * 100)
@@ -250,13 +258,14 @@ namespace ToyDash
                 FlushGifts(now, false);
                 playing = true;
                 currentRound = r;
+                roundDifficulty = r.Difficulty;
                 roundId++;
                 roundStart = sample = now;
                 side = r.Side;
                 hunter = prey = 0;
                 switches = reversals = lead = 0;
                 if (settingsDirty) Settings(now);
-                Row("round_start", new { source = startSource, mode = side.ToString(), score = r.Score, goal = SheepRound.MaxSheep,
+                Row("round_start", new { difficulty = roundDifficulty.ToString(), source = startSource, mode = side.ToString(), score = r.Score, goal = SheepRound.MaxSheep,
                     connected_s = now - connectedAt, launch_s = now - launch, previous_result = lastResult,
                     replay_s = lastResult == null ? (double?)null : now - lastEnd });
             }
@@ -292,7 +301,7 @@ namespace ToyDash
             lastEnd = now;
             lastResult = result;
             FlushGifts(now, false);
-            Row("round_end", new { result, duration_s = now - roundStart, hunter_s = hunter, prey_s = prey,
+            Row("round_end", new { difficulty = roundDifficulty.ToString(), result, duration_s = now - roundStart, hunter_s = hunter, prey_s = prey,
                 switches, reversals, score, light, dark });
             playing = paused = false;
             currentRound = null;
