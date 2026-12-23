@@ -21,6 +21,7 @@ namespace ToyDash
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void CancelReplay() => pendingReplay = null;
 
+        internal static bool HasPendingReplay => pendingReplay != null;
         internal static int SetupOutfit => pendingReplay?.Outfit ?? HunterOrPrey.HunterSettings.SelectedOutfit;
 
         public void NextRound()

@@ -188,6 +188,7 @@ namespace ToyDash
         {
             public int slot;
             public long count, started, dispatched;
+            public bool rolledFiveOfAKind;
             public int batchSize;
             public float lastArrival, pulseAt, yieldAt;
             public string viewer, id;
@@ -236,9 +237,33 @@ namespace ToyDash
             root.gameObject.SetActive(true);
         }
 
+        private Text broomLoss;
+        private int displayedBroomLoss;
+
+        private void RefreshBroomLoss()
+        {
+            float age = 0;
+            int lost = arena ? arena.BroomStrokeLoss(out age) : 0;
+            const float duration = .84f;
+            bool visible = lost > 0 && age >= 0 && age < duration;
+            broomLoss.gameObject.SetActive(visible);
+            if (!visible) return;
+            if (displayedBroomLoss != lost)
+            {
+                displayedBroomLoss = lost;
+                broomLoss.text = string.Format(GameLanguage.T("-{0}"), lost);
+            }
+            float pop = Mathf.Sin(Mathf.PI * Mathf.Clamp01(age / .28f));
+            var rect = broomLoss.rectTransform;
+            rect.localScale = Vector3.one * (.5f + .12f * pop);
+            rect.anchoredPosition = Vector2.up * (52f * age / duration);
+            broomLoss.color = new Color(1f, .32f, .26f, Mathf.Clamp01((duration - age) / .22f));
+        }
+
         private void RefreshDryerReceipt()
         {
             if (dryerReceipt == null) return;
+            RefreshBroomLoss();
             var root = dryerReceipt.root;
             if (dryerNotice == null || !arena || !arena.TryGetDryerHud(out var center, out bool vertical, out float remaining))
             {
@@ -281,6 +306,8 @@ namespace ToyDash
             // Individual dice identify their senders below the model. Keep combo progress in the dock.
             if (notice.slot is 7 or 8 && notice.count == 1) return;
             notice.dirty = true;
+            // The intro and the creator scene already identify the sender.
+            if (notice.slot == ToyGiftQueue.CreatorSlot) return;
             if (notice.slot is ToyGiftQueue.WakeSlot or 13 or 14 or ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin or ToyGiftQueue.HairDryerSlot or ToyGiftQueue.ParcelSlot or ToyGiftQueue.ClawSlot) return;
             if (notice.waiting != null || System.Array.IndexOf(visibleNotices, notice) >= 0) return;
             int lane = System.Array.IndexOf(pushSlots, notice.slot);
@@ -370,6 +397,7 @@ namespace ToyDash
                 parcelCards[i]?.root.gameObject.SetActive(false);
             }
             if (dryerReceipt != null) dryerReceipt.root.gameObject.SetActive(false);
+            if (broomLoss) broomLoss.gameObject.SetActive(false);
             if (rocketReceipt != null) rocketReceipt.root.gameObject.SetActive(false);
             foreach (var card in receipts) if (card != null) card.until = 0;
         }
@@ -743,6 +771,14 @@ namespace ToyDash
                 card.root.gameObject.SetActive(false);
             }
             dryerReceipt = CreateVideoReceipt((RectTransform)gameplay.transform);
+            broomLoss = BoardLabel(gameplay.transform, "", 0, 0, 240, 120, 88);
+            broomLoss.name = "Broom sheep loss";
+            broomLoss.rectTransform.anchorMin = broomLoss.rectTransform.anchorMax = new Vector2(.5f, .6f);
+            broomLoss.rectTransform.pivot = Vector2.one * .5f;
+            var rim = broomLoss.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color32(55, 12, 29, 255);
+            rim.effectDistance = new Vector2(6, -6);
+            broomLoss.gameObject.SetActive(false);
             var clawDock = new GameObject("Claw overlay", typeof(RectTransform), typeof(Canvas));
             var dock = (RectTransform)clawDock.transform;
             dock.SetParent(gameplay.transform.parent, false);

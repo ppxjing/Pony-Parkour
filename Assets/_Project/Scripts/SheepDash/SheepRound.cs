@@ -66,7 +66,8 @@ namespace ToyDash
         public const int WolvesPerWave = GameBalance.WolvesPerWave;
         public static float WolfWaveInterval => GameBalance.Hard.Wave;
         private const float BiteWindow = GameBalance.BiteWindow;
-        private int waveHits;
+        private const int BitesPerLaunch = 10;
+        private int waveHits, bitesSinceLaunch;
         private double firstBite;
         internal bool WolfBitesOpen => waveHits == 0 || chaseTime - firstBite >= WaveInterval ||
             (waveHits < WolvesPerWave && chaseTime - firstBite < BiteWindow);
@@ -74,12 +75,19 @@ namespace ToyDash
         // Count contacts once per wave, regardless of how many wolves reach the player.
         private const double RepeatWaveSeconds = GameBalance.RepeatWaveSeconds, RecoverySeconds = GameBalance.RecoverySeconds;
         private int wolfRelief;
+        private double recentWolfLoss;
+        // Full opening at the second bite relief level, with continuous recovery.
+        internal float EscapeLaneRelief => (float)Math.Min(1d, recentWolfLoss / (2d * GameBalance.LossPerBiteRelief));
+        // Only daytime pickups fund bites in the immediately following night.
+        private int remainingWolfLoss;
         private double lastHitWave, nextRecovery;
         internal int CloseWolfLimit => Math.Max(GameBalance.MinCloseWolves, BaseCloseWolfLimit - GameBalance.FewerWolvesPerLevel * wolfRelief);
 
         private void ResetWolfRelief()
         {
             wolfRelief = 0;
+            recentWolfLoss = 0;
+            bitesSinceLaunch = 0;
             lastHitWave = double.NegativeInfinity;
         }
 
@@ -188,7 +196,11 @@ namespace ToyDash
         private void SetPhase(Polarity side)
         {
             RenewalAge = RenewalDuration;
-            if (Side == Polarity.Chase && side == Polarity.Catch) Purifications++;
+            if (Side == Polarity.Chase && side == Polarity.Catch)
+            {
+                Purifications++;
+                remainingWolfLoss = 0;
+            }
             Side = side;
             ResetChasePopulation();
             ResetPhaseClock();
@@ -273,6 +285,7 @@ namespace ToyDash
             Difficulty = difficulty;
             TimedNight = Balance.NightEnabled;
             Score = StartingSheep;
+            remainingWolfLoss = 0;
             FlockGiftAge = float.PositiveInfinity;
 
             SettlementRemaining = 0;
@@ -361,6 +374,7 @@ namespace ToyDash
             if (Side==Polarity.Chase)
             {
                 chaseTime+=elapsed;
+                recentWolfLoss = Math.Max(0, recentWolfLoss - elapsed * GameBalance.LossDecayPerSecond);
                 while (wolfRelief > 0 && chaseTime >= nextRecovery)
                 {
                     wolfRelief--;
@@ -391,7 +405,9 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || SwitchRemaining > 0 || (Side != Polarity.Catch && !allowNightCatch))
                 return false;
 
-            return ChangeSheep(1);
+            if (!ChangeSheep(1)) return false;
+            if (Side == Polarity.Catch && remainingWolfLoss < FlockLimit) remainingWolfLoss++;
+            return true;
         }
 
         internal void PenalizeGiftHit(int amount = 1) => ChangeSheep(-amount);
@@ -420,6 +436,8 @@ namespace ToyDash
             // Keep surplus sheep without extending an active countdown.
             if (change == 0) return false;
             Score += change;
+            if (Side == Polarity.Chase && change > 0)
+                recentWolfLoss = Math.Max(0, recentWolfLoss - change);
 
             if (SheepCount < MaxSheep) SettlementRemaining = 0;
             else if (SettlementRemaining <= 0) SettlementRemaining = SettlementSeconds;
@@ -428,24 +446,45 @@ namespace ToyDash
         }
 
         public bool TryTakeHit(int damage = GameBalance.WolfDamage)
+            => TryTakeHit(damage, out _);
+
+        public bool TryTakeHit(int damage, out bool launch)
         {
+            launch = false;
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || SwitchRemaining > 0)
                 return false;
 
             if (!WolfBitesOpen || damage <= 0) return false;
             // An empty-handed hit still consumes a bite in this wave.
-            if (SheepCount > 0) ChangeSheep(-(long)damage);
+            if (SheepCount > 0 && remainingWolfLoss > 0)
+            {
+                // Match ball growth. Each quarter goal adds one sheep per bite, capped at +3.
+                int extra = (int)Math.Min(3L, 4L * SheepCount / MaxSheep);
+                int relief = Math.Min(GameBalance.MaxBiteRelief, (int)(recentWolfLoss / GameBalance.LossPerBiteRelief));
+                int loss = (int)Math.Min(Math.Min(SheepCount, remainingWolfLoss), Math.Max(1L, (long)damage + extra - relief));
+                remainingWolfLoss -= loss;
+                // Limit carryover so even a severe streak cannot suppress the rest of the night.
+                recentWolfLoss = Math.Min(recentWolfLoss + loss,
+                    (GameBalance.MaxBiteRelief + .5) * GameBalance.LossPerBiteRelief);
+                ChangeSheep(-loss);
+            }
             // Start a wave on actual contact. A missed chase never consumes a window.
             if (waveHits == 0 || chaseTime - firstBite >= WaveInterval)
             {
                 firstBite = chaseTime;
                 if (chaseTime - lastHitWave <= RepeatWaveSeconds)
                     wolfRelief = Math.Min(GameBalance.ReliefLevels, wolfRelief + 1);
+                else
+                    bitesSinceLaunch = 0;
                 lastHitWave = chaseTime;
                 nextRecovery = chaseTime + RecoverySeconds;
                 waveHits = 0;
             }
             waveHits++;
+            // A streak can span multiple waves, each capped at eight bites.
+            bitesSinceLaunch++;
+            launch = bitesSinceLaunch >= BitesPerLaunch;
+            if (launch) bitesSinceLaunch = 0;
             ImmunityRemaining = ImmunitySeconds;
             Combo++;
             ComboRemaining = ComboWindowSeconds;

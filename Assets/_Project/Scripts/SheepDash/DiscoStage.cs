@@ -14,6 +14,8 @@ namespace ToyDash
         private readonly Material[] panels = new Material[2];
         private Transform finale;
         private Material finaleGlow;
+        private Terrain danceGround;
+        private Material originalGround, danceTiles;
         private bool exploded;
         private Material Neon(Color color, int mode)
         {
@@ -31,6 +33,7 @@ namespace ToyDash
         private readonly Transform[] dancers = new Transform[2];
         private readonly List<(Transform hoof, Quaternion rest, int sign)> hooves = new();
         private float age;
+        internal Vector4 SkyCue => new Vector4(1, age, hit, 0);
         internal bool Encore => age >= ShowSeconds;
         private bool paused, restored, burst;
         public float Sway { get; private set; }
@@ -111,6 +114,7 @@ namespace ToyDash
             BuildFloor();
             if (model && constellation) BuildDancers(model, constellation);
             arena = owner;
+            if (owner && owner.ForestActive) BeginDanceFloor();
             concert = Resources.Load<Shader>("ToyDash/Concert");
             BuildLights();
             BuildFollowSpot();
@@ -122,6 +126,20 @@ namespace ToyDash
             song.loop = true;
             song.Play();
             AnimateStage();
+        }
+
+        private void BeginDanceFloor()
+        {
+            var ground = Terrain.activeTerrain;
+            if (!ground || !ground.drawHeightmap || ground.gameObject.scene != arena.gameObject.scene) return;
+            var shader = Resources.Load<Shader>("ToyDash/DiscoFloor");
+            if (!shader || !shader.isSupported) return;
+            danceGround = ground;
+            originalGround = ground.materialTemplate;
+            danceTiles = new Material(shader);
+            materials.Add(danceTiles);
+            danceTiles.SetVector("_Center", transform.position);
+            ground.materialTemplate = danceTiles;
         }
 
         internal Vector3 HeadAnchor => body.TransformPoint(new Vector3(0, 2.25f, 0));
@@ -478,6 +496,7 @@ namespace ToyDash
 
         private void AnimateStage()
         {
+            if (danceTiles) danceTiles.SetVector("_Cue", SkyCue);
             float showWeight = Mathf.Clamp01((Duration-age)*2.5f);
             RenderSettings.ambientLight = ambient + flashTint * (hit * .32f * showWeight);
             float exit = Mathf.SmoothStep(0,1,(age-Duration+.4f)/.4f);
@@ -553,6 +572,8 @@ namespace ToyDash
         {
             if (restored) return;
             restored = true;
+            if (danceGround && danceGround.materialTemplate == danceTiles)
+                danceGround.materialTemplate = originalGround;
             RenderSettings.ambientLight = ambient;
             gameObject.SetActive(false);
         }

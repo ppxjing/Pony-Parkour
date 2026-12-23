@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1269111539128242884
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8742839929136490467}
+  - component: {fileID: 7454269754178587712}
+  m_Layer: 0
+  m_Name: Japan
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8742839929136490467
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1269111539128242884}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7454269754178587712
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1269111539128242884}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37ce87d4a47b13946ad12dd6412a06d0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ToyDash.MapTheme
+  ground: {fileID: 2100000, guid: e259d53bb43b3bc4592dfa21a6246e75, type: 2}
+  palette: {fileID: 2100000, guid: cdfa48f53630a914d9126675d959f4a6, type: 2}
+  foliage: {r: 0.93333334, g: 0.5137255, b: 0.61960787, a: 1}
+  rock: {r: 0.5882353, g: 0.45882353, b: 0.46666667, a: 1}
+  tree: {fileID: 4300000, guid: fa9401320e63f904fbf3a5729a9f22cd, type: 2}
+  accent: {fileID: 4300000, guid: 237caba70fa398446ad6ebf8530115da, type: 2}
+  landmark: {fileID: 4300000, guid: ddf7dc426d45ef74885235e54ff3fdec, type: 2}
+  prey: {fileID: 0}
+  predator: {fileID: 0}

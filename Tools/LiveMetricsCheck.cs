@@ -24,7 +24,18 @@ public static class LiveMetricsCheck
         Check(key != null && key == LiveMetrics.HostKey("game", "PRIVATE") &&
             key != LiveMetrics.HostKey("other", "PRIVATE") && key != LiveMetrics.HostKey("game", "other") &&
             LiveMetrics.HostKey("game", "") == null, "host scope");
-        m.Connected(1, key);
+        Check(LiveHostProfile.Parse("{}") == null &&
+            LiveHostProfile.Parse("{\"payload\":{\"user_info\":[]}}") == null, "legacy and invalid profile");
+        var profile = LiveHostProfile.Parse(@"{""payload"":{""user_info"":{
+            ""nickname"":"" 测试主播🐑 "", ""avatar_url"":""https://example.invalid/PRIVATE"", ""region"":""jp""}}}");
+        Check(profile?.Nickname == "测试主播🐑" && profile.Region == "JP" &&
+            profile.AvatarUrl == "https://example.invalid/PRIVATE", "host profile");
+        m.Connected(1, key, profile);
+        var host = rows[0]["data"];
+        Check((bool)host["host_info_present"] && (bool)host["host_has_avatar"] &&
+            (string)host["host_region"] == "JP" && !host.ToString().Contains("PRIVATE") &&
+            (string)host["host_nickname"] == profile.Nickname && host["host_nickname_key"] == null,
+            "profile telemetry");
         Check((string)rows[0]["data"]["host_key"] == key, "connected host");
         r.TryStart(1000,GameDifficulty.Normal);
         m.Round(r,1);

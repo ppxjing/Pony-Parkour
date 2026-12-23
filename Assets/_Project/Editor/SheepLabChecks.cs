@@ -410,6 +410,7 @@ internal static class SheepLabChecks
         }
         var r=new SheepRound();
         Check(r.TryStart(0) && r.Side==Polarity.Catch && r.SheepCount==10 && r.FlockCount==10,"白天十羊开局");
+        for(int i=0;i<9;i++) r.TryCatch();
         r.Push(100000,40);
         Check(r.RunGiftScore==100000 && r.CatchGiftScore==40 && r.SwitchRemaining==0,"贡献保留，普通推力不改变昼夜");
         r.Tick(SheepRound.PhaseSeconds-SheepRound.WarningSeconds);
@@ -420,13 +421,13 @@ internal static class SheepLabChecks
         r.SetPaused(false);
         r.Tick(3);
         Check(r.Side==Polarity.Chase && r.PhaseRemaining==SheepRound.PhaseSeconds && !r.Enraged && !r.King,"黑夜无狂暴和羊王");
-        Check(r.TryTakeHit() && r.TryTakeHit() && r.SheepCount==8 && r.SettlementRemaining==0,"独立攻击各扣一分");
+        Check(r.TryTakeHit() && r.TryTakeHit() && r.SheepCount==17 && r.SettlementRemaining==0,"独立攻击各扣一分");
         for (int i=2;i<8;i++) Check(r.TryTakeHit(),"同波各狼独立攻击");
-        Check(!r.TryTakeHit() && r.SheepCount==2,"同波围攻最多八次");
+        Check(!r.TryTakeHit() && r.SheepCount==11,"同波围攻最多八次");
         r.Tick(1.25f);
         Check(!r.TryTakeHit(),"跨帧围攻限流");
         r.Tick(.25f);
-        Check(r.TryTakeHit() && r.SheepCount==1,"下一波恢复攻击");
+        Check(r.TryTakeHit(5) && r.SheepCount==10,"大狼最后一口不超过白天剩余拾取量");
         r.Tick(.5f);
         Check(!r.TryTakeHit(),"上一波未满也有间隔");
         r.Tick(58);
@@ -437,7 +438,7 @@ internal static class SheepLabChecks
         Check(r.Side==Polarity.Chase && r.PhaseRemaining==SheepRound.PhaseSeconds-60 && r.SwitchFeedback>0,"反转取消还原剩余时间");
         r.ReversePhase();
         r.Tick(3);
-        Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==1,"变身保留羊数");
+        Check(r.Side==Polarity.Catch && r.Purifications==1 && r.SheepCount==10,"变身保留羊数");
         r.Tick(2*SheepRound.PhaseSeconds);
         Check(r.Side==Polarity.Catch && r.PhaseRemaining==SheepRound.PhaseSeconds,"完整昼夜周期");
         r.LabSetSheep(SheepRound.MaxSheep-1);

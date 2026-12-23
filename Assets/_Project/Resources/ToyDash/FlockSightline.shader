@@ -2,6 +2,7 @@ Shader "ToyDash/FlockSightline"
 {
     Properties
     {
+        [HideInInspector] _UsePaint ("Vertex paint", Float) = 0
         _MainTex ("Wool", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
         _Glossiness ("Smoothness", Range(0,1)) = .15
@@ -21,7 +22,7 @@ Shader "ToyDash/FlockSightline"
         #pragma target 3.0
         #pragma multi_compile_local _ _METALLICGLOSSMAP
         sampler2D _MetallicGlossMap;
-        half _RoomProp;
+        half _RoomProp, _UsePaint;
         sampler2D _MainTex;
         fixed4 _Color;
         half _Glossiness, _Metallic;
@@ -29,12 +30,19 @@ Shader "ToyDash/FlockSightline"
         #include "Sightline.cginc"
         #include "Bonk.cginc"
         float4 _StarBody;
-        struct Input { float2 uv_MainTex; float3 worldPos; float4 screenPos; float3 worldNormal; };
+        struct Input { float4 color:COLOR; float2 uv_MainTex; float3 worldPos; float4 screenPos; float3 worldNormal; };
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
             if (_Shepherd.w > 0 || _RoomProp > .5) ClipSightline(IN.worldPos, IN.screenPos, _RoomProp);
             o.Albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
+            if (_UsePaint > .5)
+            {
+                o.Albedo=IN.color.rgb;
+                #ifdef UNITY_COLORSPACE_GAMMA
+                    o.Albedo=LinearToGammaSpace(o.Albedo);
+                #endif
+            }
             if (_StarBody.z > 0)
             {
                 float h = (IN.worldPos.y - _StarBody.x) * _StarBody.y;

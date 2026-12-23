@@ -43,7 +43,9 @@ namespace HunterOrPrey
 
         private void Start()
         {
-            if (IsSetup) OpenSettings();
+            if (!IsSetup) return;
+            if (ToyDash.SheepHud.HasPendingReplay) ShowMaps();
+            else OpenSettings();
         }
 
         internal Transform SettingsLayout => qualityValue.transform.parent;
@@ -67,6 +69,7 @@ namespace HunterOrPrey
 
         internal void Back()
         {
+            if (maps && maps.activeSelf) { CloseMaps(); return; }
             if(LanguagePanel && LanguagePanel.activeSelf) LanguagePanel.SetActive(false);
             else if(controlsPanel.activeSelf) CloseControls();
             else if(quitConfirmation.activeSelf && returnToSettings) OpenSettings();
@@ -103,7 +106,7 @@ namespace HunterOrPrey
                 ToyDash.LiveMetrics.Current.Screen(controlsPanel && controlsPanel.activeSelf ? "controls" :
                     quitConfirmation && quitConfirmation.activeSelf ? "quit_dialog" :
                     LanguagePanel && LanguagePanel.activeSelf ? "language" :
-                    pausedHud ? "pause_settings" : IsSetup ? "setup" : "menu");
+                    maps && maps.activeSelf ? "maps" : pausedHud ? "pause_settings" : IsSetup ? "setup" : "menu");
             if(!pausedHud && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame==true)
                 Back();
         }
@@ -111,8 +114,8 @@ namespace HunterOrPrey
         public void StartGame()
         {
             if (leaving) return;
-            if (IsSetup) HunterSettings.EquipOutfit(outfitIndex);
-            Navigate(IsSetup ? gameplayScene : SetupScene);
+            if (IsSetup) ShowMaps();
+            else Navigate(SetupScene);
         }
 
         private void Navigate(string target)

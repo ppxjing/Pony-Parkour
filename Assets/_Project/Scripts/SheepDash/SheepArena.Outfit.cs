@@ -88,7 +88,7 @@ namespace ToyDash
             s.Halo.localScale = Vector3.one * s.VisualSize;
         }
 
-        // The grove and lambs are seasonal. Only Noelle gets the ball ribbon.
+        // All shepherd outfits share the seasonal flock ribbon.
         Mesh[] christmasLambs;
         Mesh christmasRibbon, christmasSpruce, christmasSpruceFar;
         Material christmasFabric, christmasRibbonFabric;
@@ -96,8 +96,7 @@ namespace ToyDash
         int nextChristmasLamb;
         const int ChristmasLambLimit = 100;
         readonly Vector3[] christmasSites = new Vector3[ChristmasLambLimit];
-        bool showChristmasRibbon;
-        const float ChristmasTreeFraction = .30f;
+        const float ChristmasTreeFraction = .15f;
 
         // Tools/BakeChristmas.py exports only the ornaments, in local game units.
         static Mesh ReadOrnament(BinaryReader reader, string name)
@@ -135,15 +134,14 @@ namespace ToyDash
 
         void LoadChristmas()
         {
-            showChristmasRibbon = HunterOrPrey.HunterSettings.SelectedOutfit == HunterOrPrey.HunterSettings.ChristmasOutfit;
             using var reader = new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("ToyDash/Christmas").bytes));
             christmasLambs = new[] { ReadOrnament(reader,"Santa"), ReadOrnament(reader,"Rudolph"), ReadOrnament(reader,"Elf") };
             christmasRibbon = ReadOrnament(reader, "Flock ribbon");
             christmasSpruce = ReadOrnament(reader, "North Star");
             christmasSpruceFar = ReadOrnament(reader, "North Star distant");
             christmasFabric = new Material(Resources.Load<Shader>("ToyDash/ChristmasFabric")) { enableInstancing = true };
-            if (showChristmasRibbon) christmasRibbonFabric = new Material(christmasFabric);
-            if (!forestGrove) return;
+            christmasRibbonFabric = new Material(christmasFabric);
+            if (!forestGrove || theme) return;
 
             var trees = Array.FindAll(forestGrove.GetComponentsInChildren<LODGroup>(),
                 group => IsForestSpruce(group.name));
@@ -240,9 +238,10 @@ namespace ToyDash
 
         void SyncChristmasRibbon()
         {
-            if (!showChristmasRibbon || !christmasRibbon || !ball || !ball.gameObject.activeSelf) return;
+            if (!christmasRibbon || !ball || !ball.gameObject.activeSelf) return;
             if (!ribbonRenderer) ribbonRenderer = AttachOrnament(ball, christmasRibbon, christmasRibbonFabric);
-            ribbonRenderer.enabled = displaced == 0 && Round.FlockCount > 1;
+            ribbonRenderer.enabled = displaced == 0 && Round.FlockCount > 1 &&
+                !commentDrops.Exists(d => d.OnBall && BallFlight(d.Age) < .4f);
             ribbonRenderer.transform.localScale = Vector3.one * (radius / .407f);
             if (shellMaterial) christmasRibbonFabric.SetVector(ShepherdProperty, shellMaterial.GetVector(ShepherdProperty));
         }

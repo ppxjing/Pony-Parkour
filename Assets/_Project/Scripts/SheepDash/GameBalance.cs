@@ -67,6 +67,9 @@ namespace ToyDash
         internal const int FewerWolvesPerLevel = 2;  // 每级减少的近身攻击狼
         internal const int MinCloseWolves = 1;
         internal const float SpeedLossPerLevel = .05f; // 每级降低的追击比例
+        // 夜间被狼吃掉的羊计入损失，收羊抵消损失，平稳时每秒消退。
+        internal const int LossPerBiteRelief = 12, MaxBiteRelief = 3;
+        internal const double LossDecayPerSecond = 1;
 
         // 以下为配置读取逻辑，日常调参只改上面。
         internal static Mode For(GameDifficulty mode) => mode switch

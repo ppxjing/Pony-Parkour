@@ -250,6 +250,7 @@ namespace ToyDash
             {
                 if (!s.Model || !s.Visual) return;
                 bool night = wolfPhase && !s.NightWhite;
+                if (theme && theme.prey) { SyncPolarSkin(s,night); return; }
                 // Hide the lamb's hat and scarf whenever its fleece is hidden.
                 if (s.ChristmasWear)
                     s.ChristmasWear.enabled = !night && !s.Dressed && s.Model.enabled && s.Model.gameObject.activeInHierarchy;

@@ -24,7 +24,9 @@ namespace ToyDash
         string creatorName;
         readonly List<(Transform body, Vector3 position, Vector3 scale, Vector3 site)> creatorBodies = new();
         readonly List<(Transform tree, Pose start, float seed)> creatorTrees = new();
-        Terrain creatorGround, creatorCanopy;
+        Terrain creatorGround;
+        FlyingSpruce[] creatorCanopy;
+        Matrix4x4[] canopyPoses;
         TreeInstance[] canopyTrees;
         (Vector3 offset, float height, float phase)[] canopyStarts;
         Vector3 treeAxis;
@@ -44,52 +46,125 @@ namespace ToyDash
             }
 
             treeAxis = SkyEye + SkyTilt * new Vector3(0, 2.19f, SkyDistance);
-            // Terrain ignores transform rotation. Orbit the instances in a temporary, padded
-            // tree-only layer so the original terrain, navigation and colliders stay fixed.
             var ground = Terrain.activeTerrain;
             if (!ground || !ground.drawTreesAndFoliage || ground.terrainData.treeInstanceCount == 0) return;
             creatorGround = ground;
             var source = ground.terrainData;
             canopyTrees = source.treeInstances;
             canopyStarts = new (Vector3, float, float)[canopyTrees.Length];
-            float radius = 0;
+            var types=source.treePrototypes;
+            creatorCanopy=new FlyingSpruce[types.Length];
+            canopyPoses=new Matrix4x4[canopyTrees.Length];
             for (int i = 0; i < canopyTrees.Length; i++)
             {
+                int type=canopyTrees[i].prototypeIndex;
+                creatorCanopy[type] ??= new FlyingSpruce(types[type].prefab);
                 var p = Vector3.Scale(canopyTrees[i].position, source.size);
                 var offset = ground.transform.position + p - treeAxis;
-                radius = Mathf.Max(radius, new Vector2(offset.x, offset.z).magnitude);
                 float cluster = Mathf.PerlinNoise(p.x * .09f, p.z * .09f);
                 float seed = Mathf.Repeat(i * .618034f, 1);
                 float level = .5f + (cluster - .5f) * 1.1f + (seed - .5f) * .68f;
                 canopyStarts[i] = (offset, Mathf.Lerp(7, 29, level), seed * 2 * Mathf.PI);
             }
-            float width = 2 * (radius + 1);
-            var data = new TerrainData { heightmapResolution = 33, size = new Vector3(width, source.size.y + 32, width) };
-            data.SetDetailResolution(32, 8);
-            data.treePrototypes = source.treePrototypes;
-            data.RefreshPrototypes();
-            creatorCanopy = CreateCreatorCanopy(ground, data);
-            creatorCanopy.transform.position = new Vector3(treeAxis.x - width / 2, ground.transform.position.y, treeAxis.z - width / 2);
-            LiftCreatorTrees();
             ground.drawTreesAndFoliage = false;
         }
 
-        static Terrain CreateCreatorCanopy(Terrain ground, TerrainData data)
+        // TreeInstance has yaw only. Draw the original spruce meshes in batches
+        // during flight so pitch and roll do not affect terrain or navigation.
+        sealed class FlyingSpruce
         {
-            var layer = new GameObject("Creator forest") { layer = ground.gameObject.layer };
-            layer.SetActive(false);
-            layer.transform.position = ground.transform.position;
-            var creatorCanopy = layer.AddComponent<Terrain>();
-            creatorCanopy.allowAutoConnect = false;
-            creatorCanopy.terrainData = data;
-            creatorCanopy.drawHeightmap = false;
-            creatorCanopy.detailObjectDistance = 0;
-            creatorCanopy.treeDistance = ground.treeDistance;
-            creatorCanopy.treeBillboardDistance = ground.treeBillboardDistance;
-            creatorCanopy.treeCrossFadeLength = ground.treeCrossFadeLength;
-            creatorCanopy.treeMaximumFullLODCount = ground.treeMaximumFullLODCount;
-            layer.SetActive(true);
-            return creatorCanopy;
+            readonly Mesh mesh;
+            readonly Material[] paints;
+            readonly Matrix4x4 local;
+            readonly Matrix4x4[] batch=new Matrix4x4[256];
+            int used;
+
+            public FlyingSpruce(GameObject prefab)
+            {
+                var lod=prefab.GetComponentInChildren<LODGroup>(true);
+                var levels=lod ? lod.GetLODs() : null;
+                var renderer=levels!=null && levels.Length>0
+                    ? levels[Mathf.Min(1,levels.Length-1)].renderers[0]
+                    : prefab.GetComponentInChildren<MeshRenderer>(true);
+                mesh=renderer.GetComponent<MeshFilter>().sharedMesh;
+                local=Matrix4x4.Scale(prefab.transform.localScale)*prefab.transform.worldToLocalMatrix*
+                    renderer.transform.localToWorldMatrix;
+                paints=renderer.sharedMaterials;
+                for(int i=0;i<paints.Length;i++)
+                    paints[i]=new Material(paints[i]) { enableInstancing=true };
+            }
+
+            public void Add(Matrix4x4 pose,Camera camera,int layer)
+            {
+                batch[used++]=pose*local;
+                if(used==batch.Length) Flush(camera,layer);
+            }
+
+            public void Flush(Camera camera,int layer)
+            {
+                if(used==0) return;
+                for(int i=0;i<mesh.subMeshCount;i++)
+                {
+                    var draw=new RenderParams(paints[Mathf.Min(i,paints.Length-1)])
+                    {
+                        camera=camera,layer=layer,
+                        shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off,
+                        receiveShadows=false
+                    };
+                    if(SystemInfo.supportsInstancing)
+                        Graphics.RenderMeshInstanced(draw,mesh,i,batch,used);
+                    else
+                        for(int j=0;j<used;j++) Graphics.RenderMesh(draw,mesh,i,batch[j]);
+                }
+                used=0;
+            }
+
+            public void Release()
+            {
+                foreach(var paint in paints) DisposeCourierObject(paint);
+            }
+        }
+
+        static Quaternion TreeFlight(float time,float seed,float lift)
+        {
+            if(lift<=0 || time>=TreeOrbitDuration) return Quaternion.identity;
+            float phase=seed*Mathf.PI*2;
+            float direction=seed<.5f ? -1 : 1;
+            float spin=CreatorEase((time-.65f-seed*.48f)/(6.25f-.44f*seed));
+            float lean=lift*(36+20*Mathf.Sin(time*1.92f+phase*3)+13*Mathf.Cos(phase*7));
+            // A few trees tumble end over end while the rest bank and sway.
+            float roll=seed>.76f ? 360*spin : 0;
+            float heading=phase*7+direction*time*(.72f+.55f*seed);
+            var axis=new Vector3(Mathf.Sin(heading),0,Mathf.Cos(heading));
+            return Quaternion.AngleAxis(lean+roll,axis)*
+                Quaternion.AngleAxis(direction*360*spin,Vector3.up);
+        }
+
+        void DrawCreatorForest()
+        {
+            if(!creatorGround || creatorGround.drawTreesAndFoliage || creatorCanopy==null) return;
+            int layer=creatorGround.gameObject.layer;
+            var eye=view.transform.position;
+            float range=creatorGround.treeDistance;
+            for(int i=0;i<canopyTrees.Length;i++)
+            {
+                var pose=canopyPoses[i];
+                Vector3 center=pose.GetColumn(3);
+                if((center-eye).sqrMagnitude>range*range) continue;
+                creatorCanopy[canopyTrees[i].prototypeIndex].Add(pose,view,layer);
+            }
+            foreach(var spruce in creatorCanopy) spruce?.Flush(view,layer);
+        }
+
+
+        // Preserve the horizontal revolution, widening its sides as the camera looks up.
+        // Trees crossing the centre pass behind the figure, never over its face.
+        const float MaxTreeArc = 38f;
+        static float TreeArc(float x, float z, float amount)
+        {
+            float width = Mathf.Min(MaxTreeArc, Mathf.Max(0, z+SkyDistance)*.54f);
+            float a = x/(width+1);
+            return amount * width * a / Mathf.Sqrt(.023f+a*a) / (1+a*a);
         }
 
         void LiftCreatorTrees()
@@ -100,21 +175,24 @@ namespace ToyDash
             lastTreeTime = time;
             var turn = time == TreeOrbitDuration ? Quaternion.identity :
                 Quaternion.AngleAxis(360 * CreatorEase(time / TreeOrbitDuration), Vector3.up);
-            if (creatorGround && creatorCanopy)
+            float widen=CreatorEase((creatorTime-1.22f)/1.1f)*(1-CreatorEase((creatorTime-5.27f)/.91f));
+            if (creatorGround && creatorCanopy!=null)
             {
-                var data = creatorCanopy.terrainData;
-                var size = data.size;
-                var origin = treeAxis - creatorCanopy.transform.position;
+                creatorGround.drawTreesAndFoliage=time>=TreeOrbitDuration;
                 for (int i = 0; i < canopyTrees.Length; i++)
                 {
                     var (offset, height, phase) = canopyStarts[i];
                     float delay = .085f * phase;
                     float wave = CreatorEase((creatorTime - delay) / 2.25f) * (1 - CreatorEase((creatorTime - 5.4f - delay) / 2f));
-                    var p = origin + turn * offset;
+                    var orbit = turn * offset;
+                    orbit.x += TreeArc(orbit.x,orbit.z,widen);
+                    var p = treeAxis + orbit;
                     p.y += wave * (height + 1.1f * Mathf.Sin(creatorTime * 1.6f + phase));
-                    canopyTrees[i].position = new Vector3(p.x / size.x, p.y / size.y, p.z / size.z);
+                    var tree=canopyTrees[i];
+                    var rotation=TreeFlight(time,phase/(2*Mathf.PI),wave)*
+                        Quaternion.AngleAxis(tree.rotation*Mathf.Rad2Deg,Vector3.up);
+                    canopyPoses[i]=Matrix4x4.TRS(p,rotation,new Vector3(tree.widthScale,tree.heightScale,tree.widthScale));
                 }
-                data.SetTreeInstances(canopyTrees, false);
             }
             foreach (var (tree, start, seed) in creatorTrees)
             {
@@ -127,8 +205,9 @@ namespace ToyDash
                 var radial = new Vector3(offset.x, 0, offset.z);
                 var position = treeAxis + offset;
                 position += radial.normalized * (lift * Mathf.Max(0, 17 - radial.magnitude));
+                position.x += TreeArc(offset.x,offset.z,widen);
                 position.y += lift * (10 + 12 * seed + Mathf.Sin(phase));
-                var tilt = Quaternion.AngleAxis(lift * (14 + 9 * Mathf.Sin(phase)), Vector3.Cross(Vector3.up, radial));
+                var tilt = TreeFlight(time,seed,lift);
                 tree.SetPositionAndRotation(time == TreeOrbitDuration ? start.position : position, tilt * start.rotation);
             }
         }
@@ -194,14 +273,9 @@ namespace ToyDash
         void EndCreator(bool completed = false)
         {
             if (creatorGround) creatorGround.drawTreesAndFoliage = true;
-            if (creatorCanopy)
-            {
-                var layer = creatorCanopy.gameObject;
-                var data = creatorCanopy.terrainData;
-                layer.SetActive(false);
-                if (Application.isPlaying) { Destroy(layer); Destroy(data); }
-                else { DestroyImmediate(layer); DestroyImmediate(data); }
-            }
+            if (creatorCanopy!=null)
+                foreach(var spruce in creatorCanopy) spruce?.Release();
+            canopyPoses=null;
             creatorCanopy = null;
             canopyTrees = null;
             canopyStarts = null;
@@ -242,6 +316,8 @@ namespace ToyDash
                 else DestroyImmediate(filmMaterial);
             }
             filmCanvas=null;
+            figure?.Release();
+            figure = null;
             if (creatorCanvas) DisposeCourierObject(creatorCanvas.gameObject);
             if (skyMaterial)
             {
@@ -365,8 +441,8 @@ namespace ToyDash
             float approach=CreatorEase(t/.98f);
             float ascent=CreatorEase((t-.75f)/1.54f);
             float close=CreatorEase((t-2.64f)/.78f)*(1-CreatorEase((t-4.15f)/1.1f));
-            float dive=CreatorEase((t-5.28f)/1.12f);
-            float home=CreatorEase((t-7.45f)/1.55f);
+            float dive=CreatorEase((t-5.28f)/(WideRain ? .88f : 1.12f));
+            float home=WideRain ? CreatorEase((t-8.02f)/1.08f) : CreatorEase((t-7.78f)/1.32f);
             float blend=CreatorEase((t-8.12f)/1.03f);
             var deck=SkyEye+new Vector3(.21f,2,-.18f);
             var eye=Vector3.Lerp(deck,SkyEye,ascent);
@@ -380,20 +456,24 @@ namespace ToyDash
             var passAim=Quaternion.LookRotation(creatorLanding+new Vector3(0,-2,10)-pass);
             if (WideRain)
             {
-                // Fit the river banks and the airborne animals inside the cinematic bars.
+                // Start low enough to read the descent, then crane up over the impact waves.
                 float span = Mathf.Max(roomBounds.extents.z, roomBounds.extents.x / view.aspect);
-                passAim = Quaternion.Euler(51, 0, 0);
-                pass = roomBounds.center + Vector3.up * 3 - passAim * Vector3.forward * (span * 1.82f + 6);
+                float crane = CreatorEase((t-6.16f)/1.83f);
+                passAim = Quaternion.Euler(RainPitch+5*crane, -5+9*crane, 0);
+                pass = roomBounds.center + Vector3.up * Mathf.Lerp(RainAim,4,crane)
+                     - passAim * Vector3.forward * (span * (RainDistance+.16f*crane) + 8);
             }
             eye=Vector3.Lerp(Vector3.Lerp(eye,pass,dive),deck,home);
             if (WideRain && dive > 0 && dive < 1)
             {
                 // Keep the portrait in frame until the flash reveals the field below it.
-                var target = Vector3.Lerp(icon, roomBounds.center + Vector3.up * 3, dive);
+                var target = Vector3.Lerp(icon, roomBounds.center + Vector3.up * RainAim, dive);
                 passAim = Quaternion.LookRotation(target-eye);
                 aim = Quaternion.Slerp(aim, passAim, CreatorEase(dive * 12));
             }
-            aim=Quaternion.Slerp(Quaternion.Slerp(aim,passAim,dive),Quaternion.Euler(24,0,0),home);
+            // Keep looking down until the camera is below the distant tree line.
+            float level = WideRain ? CreatorEase((home - .53f) / .47f) : home;
+            aim=Quaternion.Slerp(Quaternion.Slerp(aim,passAim,dive),Quaternion.Euler(24,0,0),level);
             float roll=3.5f*Mathf.Sin(ascent*Mathf.PI)-5*Mathf.Sin(dive*Mathf.PI);
             aim*=Quaternion.AngleAxis(roll,Vector3.forward);
             fov=Mathf.Lerp(fov,64,dive)+9*Mathf.Sin(dive*Mathf.PI);
@@ -432,6 +512,7 @@ namespace ToyDash
                 filmMaterial=new Material(Resources.Load<Shader>("ToyDash/CreatorLight"));
                 plate.material=filmMaterial;
             }
+            filmMaterial.SetFloat("_Moon",Round.Side==Polarity.Chase ? 1 : 0);
             filmMaterial.SetVector("_Shot",new Vector4(t,view.aspect,approach,1-blend));
         }
 
@@ -450,8 +531,18 @@ namespace ToyDash
         Vector3 rainCenter;
         float rainRadius;
         bool WideRain => ForestActive && roomBounds.size.x > 1 && roomBounds.size.z > 1;
-        internal float CreatorOverview => creatorActive && WideRain
-            ? CreatorEase((creatorTime - 5.28f) / 1.12f) * (1 - CreatorEase((creatorTime - 7.45f) / 1.55f)) : 0;
+        // Depth-based night fog samples the grove behind the celestial mesh.
+        // Suppress those silhouettes for the sky shot, then restore the overview haze.
+        internal float CreatorOverview
+        {
+            get
+            {
+                if (!creatorActive || SheepHud.CinematicPlaying) return 0;
+                float sky=CreatorEase((creatorTime-1.18f)/.58f)*(1-CreatorEase((creatorTime-5.53f)/.87f));
+                float overview=WideRain ? CreatorEase((creatorTime-5.28f)/1.12f)*(1-CreatorEase((creatorTime-7.78f)/1.32f)) : 0;
+                return Mathf.Lerp(.92f*overview,1,sky);
+            }
+        }
         int CountRainVisitors()
         {
             if (!hasVisitors) return 0;
@@ -646,7 +737,7 @@ namespace ToyDash
                     {
                         if (!NavMesh.SamplePosition(point,out var hit,.12f,nav) || Mathf.Abs(hit.position.y-RainFloor)>.45f ||
                             (hit.position-rainCenter).sqrMagnitude > rainRadius*rainRadius ||
-                            Physics.Raycast(hit.position+Vector3.up*.45f,Vector3.up,15,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                            Physics.Raycast(hit.position+Vector3.up*.45f,Vector3.up,WideRain ? RainTop : 15,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
                         point = hit.position;
                         // The pooled rig is built on the sheep mesh and lands on wolf navigation.
                         if (rainNight && wolfNavigation.valid && !NavMesh.SamplePosition(point, out _, .08f, wolfNav)) continue;
@@ -665,28 +756,103 @@ namespace ToyDash
             foreach (var animal in creatorLift) animal.CreatorSite = rainSites[slot++ % rainSites.Count];
         }
 
-        Mesh landingRing;
+        const float RainTop = 180f;
+        const float RainAim = 9f, RainPitch = 51f, RainDistance = 1.66f;
+        const float CreatorFallDuration = 1.32f;
+        // World-space plane through the upper overscan of the entry shot. A drop
+        // stays vertically above its own navigation site throughout the camera move.
+        Vector3 rainCeilingNormal;
+        float rainCeilingDistance;
+
+        void SetRainCeiling()
+        {
+            float span=Mathf.Max(roomBounds.extents.z,roomBounds.extents.x/view.aspect);
+            var entry=Quaternion.Euler(RainPitch,-5,0);
+            var eye=roomBounds.center+Vector3.up*RainAim-entry*Vector3.forward*(span*RainDistance+8);
+            rainCeilingNormal=entry*new Vector3(0,1,-1.15f*Mathf.Tan(32*Mathf.Deg2Rad));
+            rainCeilingDistance=Vector3.Dot(eye,rainCeilingNormal);
+        }
+
+        float RainHeight(Vector3 floor,int index)
+        {
+            float height=(rainCeilingDistance-Vector3.Dot(floor,rainCeilingNormal))/rainCeilingNormal.y;
+            return Mathf.Clamp(height+5*Mathf.Repeat(index*.618034f,1),54,RainTop);
+        }
+
+        static float RainLaunch(float progress)
+        {
+            float phase=progress*3;
+            int wave=Mathf.Min(2,(int)phase);
+            return 5.94f+.445f*wave+.29f*(phase-wave);
+        }
+
+        // Batch the birth rings, falling streaks and ground impacts in a single draw.
+        Mesh rainEffects;
+        MeshRenderer rainGlow;
         Material landingLight;
+        readonly List<Vector3> rainVertices = new();
+        readonly List<Vector4> rainUV = new();
+        readonly List<int> rainIndices = new();
+
+        void RainQuad(Vector3 center, Vector3 right, Vector3 up, float kind, float light)
+        {
+            int n = rainVertices.Count;
+            rainVertices.Add(center-right-up);
+            rainVertices.Add(center+right-up);
+            rainVertices.Add(center+right+up);
+            rainVertices.Add(center-right+up);
+            rainUV.Add(new Vector4(-1,-1,kind,light));
+            rainUV.Add(new Vector4(1,-1,kind,light));
+            rainUV.Add(new Vector4(1,1,kind,light));
+            rainUV.Add(new Vector4(-1,1,kind,light));
+            rainIndices.Add(n); rainIndices.Add(n+2); rainIndices.Add(n+1);
+            rainIndices.Add(n); rainIndices.Add(n+3); rainIndices.Add(n+2);
+        }
+
+        void DrawRainEffects()
+        {
+            if (rainVertices.Count == 0)
+            {
+                if (rainGlow) rainGlow.enabled = false;
+                return;
+            }
+            if (!rainEffects)
+            {
+                rainEffects = new Mesh { name = "Creator rain light" };
+                rainEffects.MarkDynamic();
+                landingLight = new Material(Resources.Load<Shader>("ToyDash/CreatorImpact"));
+                var root = new GameObject("Creator rain light",typeof(MeshFilter),typeof(MeshRenderer));
+                root.GetComponent<MeshFilter>().sharedMesh = rainEffects;
+                rainGlow = root.GetComponent<MeshRenderer>();
+                rainGlow.sharedMaterial = landingLight;
+                rainGlow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rainGlow.receiveShadows = false;
+            }
+            landingLight.SetColor("_Glow", rainNight ? new Color(.27f,.76f,1f) : new Color(1f,.59f,.16f));
+            rainEffects.Clear();
+            rainEffects.SetVertices(rainVertices);
+            rainEffects.SetUVs(0,rainUV);
+            rainEffects.SetTriangles(rainIndices,0);
+            rainGlow.enabled = true;
+        }
+
         void DrawLanding(Vector3 point,float age)
         {
             if (age<0 || age>.52f) return;
-            if (!landingRing)
-            {
-                landingRing=new Mesh { name="Creator impact" };
-                landingRing.vertices=new[]{new Vector3(-1,0,-1),new Vector3(1,0,-1),new Vector3(1,0,1),new Vector3(-1,0,1)};
-                landingRing.uv=new[]{Vector2.zero,Vector2.right,Vector2.one,Vector2.up};
-                landingRing.triangles=new[]{0,2,1,0,3,2};
-                landingLight=new Material(Resources.Load<Shader>("ToyDash/CreatorImpact"));
-            }
             float u=age/.52f;
             float size=.19f+.74f*u;
-            if (WideRain) size *= 2.4f;
-            var matrix=Matrix4x4.TRS(point+Vector3.up*.06f,Quaternion.identity,new Vector3(size,1-u,size));
-            Graphics.DrawMesh(landingRing,matrix,landingLight,0,view,0,null,false,false);
+            if (WideRain)
+            {
+                size *= rainNight ? 4.6f : 3.35f;
+                float plume=size*(1.8f-u);
+                RainQuad(point+Vector3.up*(plume*.83f),view.transform.right*plume,Vector3.up*plume,3,(1-u)*(1-u));
+            }
+            RainQuad(point+Vector3.up*.06f,Vector3.right*size,Vector3.forward*size,0,1-u);
         }
 
         void RainCreatorFlock()
         {
+            if (WideRain) SetRainCeiling();
             if (creatorTime < (Application.isPlaying ? .5f : 4.6f)) return;
             if (rainGoal<0) PrepareRain();
             if (Application.isPlaying && rainSites.Count > 0) PrepareRainAgents();
@@ -715,30 +881,64 @@ namespace ToyDash
                 if (!rainNight)
                     point-=obj.transform.TransformVector(new Vector3(mesh.bounds.center.x,mesh.bounds.min.y,mesh.bounds.center.z));
                 obj.SetActive(false);
-                creatorRain.Add((obj.transform,point,WideRain ? 5.95f+1.55f*i/rainGoal : 5.18f+1.87f*i/rainGoal,scale));
+                creatorRain.Add((obj.transform,point,WideRain ? RainLaunch((float)i/rainGoal) : 5.18f+1.87f*i/rainGoal,scale));
             }
+            rainVertices.Clear();
+            rainUV.Clear();
+            rainIndices.Clear();
+            if (WideRain)
+            {
+                for (int wave=0;wave<3;wave++)
+                {
+                    float beat=(creatorTime-(5.94f+CreatorFallDuration+.445f*wave))/.73f;
+                    if(beat<=0 || beat>=1) continue;
+                    float radius=Mathf.Lerp(2,rainRadius,1-(1-beat)*(1-beat));
+                    RainQuad(rainCenter+Vector3.up*.38f,Vector3.right*radius,Vector3.forward*radius,4,(1-beat)*.94f);
+                }
+            }
+            float duration = WideRain ? CreatorFallDuration : .9f;
             for (int i=rainStart;i<creatorRain.Count;i++)
             {
                 var drop=creatorRain[i];
                 float age=creatorTime-drop.launch;
-                if (rainNight || i%2==0) DrawLanding(drop.floor,age-.9f);
+                if (rainNight || i%2==0) DrawLanding(drop.floor,age-duration);
                 if (!drop.body) continue;
-                if (Application.isPlaying && age>=.9f)
+                if (Application.isPlaying && age>=duration)
                 {
                     LandCreatorAnimal(i,drop.body,rainSites[(i-rainStart)%rainSites.Count]);
                     continue;
                 }
+                float height = WideRain ? RainHeight(drop.floor,i) : 15;
+                if (WideRain && age >= -.1f && age < .32f)
+                {
+                    float pulse = (age + .1f) / .42f;
+                    float radius = Mathf.Lerp(.4f, 3.1f, CreatorEase(pulse));
+                    RainQuad(drop.floor + Vector3.up * (height*.81f), Vector3.right * radius, Vector3.forward * radius,
+                        1, Mathf.Sin(pulse * Mathf.PI) * (rainNight ? 1.5f : .85f));
+                }
                 if (age<0) continue;
                 if (!drop.body.gameObject.activeSelf) drop.body.gameObject.SetActive(true);
-                float fall=Mathf.Clamp01(age/.9f);
+                float fall=Mathf.Clamp01(age/duration);
+                float bounce=Mathf.Clamp01((age-duration)/.16f);
+                var pos = drop.floor + Vector3.up * (height * (1 - fall * fall) + .10f * Mathf.Sin(Mathf.PI * bounce));
+                drop.body.position = pos;
                 if (WideRain)
                 {
-                    float reveal = CreatorEase(age/.13f) * (1 - CreatorEase((fall-.55f)/.45f));
-                    drop.body.localScale = Vector3.one * (drop.scale * Mathf.Lerp(1, 6, reveal));
+                    float seed=Mathf.Repeat(i*.618034f,1);
+                    float reveal=CreatorEase(age/.14f)*(1-CreatorEase((fall-.72f)/.28f));
+                    float giant=Mathf.Lerp(3.8f,7.2f,seed);
+                    drop.body.localScale=Vector3.one*(drop.scale*Mathf.Lerp(1,giant,reveal));
+                    float length=Mathf.Min(16+seed*17,height*fall*fall);
+                    if (length>.2f && fall<1)
+                    {
+                        float heat=(rainNight ? 1.32f : .69f)*(1-CreatorEase((fall-.89f)/.11f));
+                        var up=Vector3.up*(length*.5f);
+                        var tip=pos+Vector3.up*(.42f+reveal*giant*.27f);
+                        RainQuad(tip+up, view.transform.right*(1.2f+seed),up,2,heat);
+                    }
                 }
-                float bounce=Mathf.Clamp01((age-.9f)/.16f);
-                drop.body.position=drop.floor+Vector3.up*(15*(1-fall*fall)+.10f*Mathf.Sin(Mathf.PI*bounce));
             }
+            DrawRainEffects();
         }
 
         void RetireCreatorRain(float dt)
@@ -773,12 +973,12 @@ namespace ToyDash
             foreach (var drop in creatorRain)
                 if (drop.body) DisposeCourierObject(drop.body.gameObject);
             creatorRain.Clear();
-            if (landingRing)
-            {
-                if (Application.isPlaying) { Destroy(landingRing); Destroy(landingLight); }
-                else { DestroyImmediate(landingRing); DestroyImmediate(landingLight); }
-            }
-            landingRing=null;
+            if (rainGlow) DisposeCourierObject(rainGlow.gameObject);
+            if (rainEffects) DisposeCourierObject(rainEffects);
+            if (landingLight) DisposeCourierObject(landingLight);
+            rainGlow=null;
+            landingLight=null;
+            rainEffects=null;
             if (rainWool)
             {
                 if (Application.isPlaying) Destroy(rainWool);
@@ -796,6 +996,7 @@ namespace ToyDash
                 return;
             }
             if (creatorCanvas) creatorCanvas.enabled = !SheepHud.CinematicPlaying;
+            if (figure != null && SheepHud.CinematicPlaying) figure.Visible = false;
             if (filmCanvas) filmCanvas.enabled = !SheepHud.CinematicPlaying;
             if (SheepHud.CinematicPlaying) return;
             if (Round.Status != RoundStatus.Paused) creatorTime += Time.deltaTime;
@@ -813,6 +1014,7 @@ namespace ToyDash
             {
                 FrameCreator();
                 LiftCreatorTrees();
+                DrawCreatorForest();
                 if (ball && ball.gameObject.activeSelf && radius>0)
                 {
                     savedBallPosition=ball.position;
@@ -842,29 +1044,29 @@ namespace ToyDash
                 float seed = Mathf.Repeat(i * .618034f, 1);
                 float rise = CreatorEase((creatorTime - seed * .45f) / 1.25f);
                 float gather = CreatorEase((creatorTime - 1.25f - seed * .4f) / 1.2f);
-                float scatter = CreatorEase((creatorTime - 5.18f - seed * .63f) / .7f);
-                float fall = Mathf.Clamp01((creatorTime - 5.88f - seed * 1.06f) / .96f);
-                float angle = i * 2.399963f + creatorTime * .49f + 3.8f * gather;
-                float orbit = CreatorEase((creatorTime - 2.35f) / .85f);
-                float radiusFraction = Mathf.Sqrt((i + .5f) / creatorBodies.Count);
-                float r = size * Mathf.Lerp(.68f * radiusFraction,1.10f+.31f*Mathf.Repeat(i*.137f,1),orbit);
-                float centerY = view.pixelHeight * .715f;
-                float spread = Mathf.Min(1.92f, view.pixelWidth*.34f/size);
-                var ring = view.ScreenToWorldPoint(new Vector3(view.pixelWidth * .5f + r * Mathf.Cos(angle)*Mathf.Lerp(1,spread,orbit),
-                    centerY + r * Mathf.Sin(angle)*Mathf.Lerp(1,.88f,orbit), depth + orbit * Mathf.Cos(angle)));
-                if (creatorStaged)
-                {
-                    float factor=2*depth*Mathf.Tan(35*Mathf.Deg2Rad)/view.pixelHeight;
-                    var v=new Vector3(r*Mathf.Cos(angle)*Mathf.Lerp(1,spread,orbit),view.pixelHeight*.215f+r*Mathf.Sin(angle)*Mathf.Lerp(1,.88f,orbit),0);
-                    ring=SkyEye+SkyTilt*(v*factor+Vector3.forward*(depth+orbit*Mathf.Cos(angle)));
-                }
+                float scatter = WideRain ? CreatorEase((creatorTime-5.18f-seed*.27f)/.42f) :
+                    CreatorEase((creatorTime - 5.18f - seed * .63f) / .7f);
+                float fall = WideRain ? Mathf.Clamp01((creatorTime - 5.88f - seed * .86f) / CreatorFallDuration) :
+                    Mathf.Clamp01((creatorTime - 5.88f - seed * 1.06f) / .96f);
+                // Orbit in camera space so the push-in cannot drag the flock across the head.
+                float angle = i*2.399963f + creatorTime*.94f + 3.8f*gather;
+                float lane = Mathf.Repeat(i*.137f,1);
+                float centerY = view.pixelHeight*.605f;
+                float horizontal = Mathf.Min(view.pixelWidth*.426f,view.pixelHeight*.66f);
+                float vertical = view.pixelHeight*(.355f+.052f*lane);
+                float arcY = Mathf.Sin(angle);
+                if (arcY>0) vertical *= .83f;
+                float arcDepth = depth + 1.85f*Mathf.Cos(angle) + .72f*lane;
+                var ring = view.ScreenToWorldPoint(new Vector3(
+                    view.pixelWidth*.5f + horizontal*(.81f+.19f*lane)*Mathf.Cos(angle),
+                    centerY + vertical*arcY,arcDepth));
                 float spiral = i*2.399963f + rise*3.2f;
                 var sky = view.ScreenToWorldPoint(new Vector3(view.pixelWidth * (.5f + .46f*Mathf.Cos(spiral)),
                     centerY + size*(.74f*Mathf.Sin(spiral)+.7f), depth + i % 6));
                 var ground = body.position;
                 var flight = Vector3.Lerp(Vector3.Lerp(ground, sky, rise), ring, gather);
                 ground = creatorBodies[i].site;
-                var rain = ground + Vector3.up * 13;
+                var rain = ground + Vector3.up * (WideRain ? RainHeight(ground,i) : 13);
                 body.position = Vector3.Lerp(Vector3.Lerp(flight, rain, scatter), ground, fall * fall);
                 float depthPerModel = Round.Side == Polarity.Chase ? .72f : NormalSheepDepth;
                 float scale = Mathf.Clamp(size * unit * 1.65f / Mathf.Sqrt(creatorBodies.Count + 1), .08f, .8f) / depthPerModel;
@@ -876,7 +1078,7 @@ namespace ToyDash
         Canvas creatorCanvas;
         CreatorMosaic mosaic;
         Text creatorLabel;
-        RawImage skyPlate, leftWing, rightWing, sunSeal;
+        RawImage skyPlate, sunSeal;
         Material skyMaterial;
 
         RawImage CreatorLayer(string layer,Texture texture)
@@ -888,20 +1090,9 @@ namespace ToyDash
             return plane;
         }
 
-        void SpreadWing(RawImage wing,float side,float d,float unfold)
-        {
-            var rect = wing.rectTransform;
-            rect.pivot = new Vector2(side<0 ? 1 : 0,.45f);
-            rect.sizeDelta = new Vector2(Mathf.Min(view.pixelWidth*.48f,d*2.49f),d*2.78f);
-            rect.anchoredPosition = mosaic.rectTransform.anchoredPosition - Vector2.up*d*.08f;
-            float pitch = -48*(1-unfold) + 3*Mathf.Sin(creatorTime*3);
-            rect.localRotation = Quaternion.Euler(0,0,pitch*side);
-            wing.color = new Color(1,1,1,unfold);
-        }
-
         void UpdateCreatorPortrait()
         {
-            float t = CreatorEase((creatorTime - 1.7f) / 1.15f) * (1 - CreatorEase((creatorTime - 5.2f) / .8f));
+            float t = CreatorEase((creatorTime - 2.1f) / .65f) * (1 - CreatorEase((creatorTime - 5.26f) / .42f));
             if (!creatorCanvas)
             {
                 creatorCanvas = new GameObject("Creator", typeof(Canvas)).GetComponent<Canvas>();
@@ -909,14 +1100,12 @@ namespace ToyDash
                 creatorCanvas.worldCamera = view;
 
                 creatorCanvas.sortingOrder = 90;
-                skyPlate = CreatorLayer("Heavenly light",Texture2D.whiteTexture);
+                skyPlate = CreatorLayer("Heavenly light",Resources.Load<Texture2D>("ToyDash/CreatorDeity"));
                 skyMaterial = new Material(Resources.Load<Shader>("ToyDash/CreatorHeavens"));
                 skyPlate.material = skyMaterial;
-                var wings = Resources.Load<Texture2D>("ToyDash/CreatorWings");
-                leftWing = CreatorLayer("West",wings);
-                leftWing.uvRect = new Rect(0,0,.5f,1);
-                rightWing = CreatorLayer("East",wings);
-                rightWing.uvRect = new Rect(.5f,0,.5f,1);
+                skyMaterial.SetTexture("_Storm", Resources.Load<Texture2D>("ToyDash/CreatorStorm"));
+                skyMaterial.SetTexture("_Closed", Resources.Load<Texture2D>("ToyDash/CreatorSleeping"));
+                figure = new DivineFigure(skyMaterial,skyPlate.texture);
                 mosaic = new GameObject("Mosaic", typeof(RectTransform)).AddComponent<CreatorMosaic>();
                 mosaic.transform.SetParent(creatorCanvas.transform,false);
                 mosaic.raycastTarget = false;
@@ -931,43 +1120,45 @@ namespace ToyDash
                 creatorLabel.resizeTextMinSize = 9;
                 creatorLabel.text = creatorName;
                 var outline = creatorLabel.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(.15f,.06f,.02f,.95f);
+                outline.effectColor = new Color(.045f,.015f,.055f,1);
                 outline.effectDistance = new Vector2(2,-2);
                 if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
             }
             creatorCanvas.enabled = true;
-            float d = CreatorSize;
             mosaic.texture = creatorFace ? creatorFace : defaultViewerPortrait;
-            float open = CreatorEase((creatorTime-1.85f)/1.02f)*(1-CreatorEase((creatorTime-5.26f)/.93f));
-            float beat = 1+.075f*Mathf.Exp(-Mathf.Pow((creatorTime-2.85f)*5,2));
-            float seal = d*beat;
+            float width = view.pixelWidth, height = view.pixelHeight;
+            float aspect = width / height;
+            float zoom = CreatorEase((creatorTime - 2.45f) / 1.2f) * (1 - CreatorEase((creatorTime - 4.15f) / 1.1f));
+            // Project the sky behind the grove and the sender in front of the orbiting flock.
             var skyRoot = (RectTransform)creatorCanvas.transform;
-            var orientation = creatorStaged ? SkyTilt : view.transform.rotation;
-            var eye = creatorStaged ? SkyEye : view.transform.position;
-            skyRoot.SetPositionAndRotation(eye+orientation*Vector3.forward*SkyDistance,orientation);
-            skyRoot.sizeDelta = new Vector2(view.pixelWidth,view.pixelHeight);
-            skyRoot.localScale = Vector3.one*(2*SkyDistance*Mathf.Tan((creatorStaged?70:view.fieldOfView)*Mathf.Deg2Rad*.5f)/view.pixelHeight);
-            // Keep the sky behind the airborne grove while preserving its angular size.
-            float skyDepth = forestGrove ? Mathf.Min(90f, view.farClipPlane * .85f) : 2 * SkyDistance;
-            skyPlate.rectTransform.sizeDelta = skyRoot.sizeDelta * (2.5f * skyDepth / SkyDistance);
-            skyPlate.uvRect=new Rect(-.75f,-.75f,2.5f,2.5f);
-            skyPlate.rectTransform.localPosition = Vector3.forward * (skyDepth - SkyDistance) / skyRoot.localScale.x;
-            skyMaterial.SetVector("_Stage",new Vector4(view.pixelWidth/d,view.pixelHeight/d,creatorTime,open));
-            mosaic.rectTransform.sizeDelta = Vector2.one*seal;
-            mosaic.rectTransform.anchoredPosition = Vector2.up * (view.pixelHeight*.215f);
-            mosaic.Progress = t;
-            SpreadWing(leftWing,-1,d,open);
-            SpreadWing(rightWing,1,d,open);
-            sunSeal.rectTransform.anchoredPosition = mosaic.rectTransform.anchoredPosition;
-            sunSeal.rectTransform.sizeDelta = Vector2.one*seal*1.765f*(1+.36f*(1-open));
-            sunSeal.color = new Color(1,1,1,open);
-            creatorLabel.color = new Color(1,.94f,.69f,CreatorEase((t-.65f)/.35f));
-            creatorLabel.resizeTextMaxSize = Mathf.Max(10,(int)(d*.41f));
-            creatorLabel.rectTransform.sizeDelta = new Vector2(view.pixelWidth*1.8f,d*.58f);
-            creatorLabel.rectTransform.localScale=Vector3.one*.5f;
-            creatorLabel.rectTransform.anchoredPosition = mosaic.rectTransform.anchoredPosition - Vector2.up*d*(1.43f+.21f*(1-t));
-        }
+            float near = view.nearClipPlane + .25f;
+            skyRoot.SetPositionAndRotation(view.transform.position + view.transform.forward * near, view.transform.rotation);
+            skyRoot.sizeDelta = new Vector2(width,height);
+            skyRoot.localScale = Vector3.one * (2 * near * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f) / height);
+            float skyDepth = Mathf.Min(forestGrove ? 90f : 2 * SkyDistance, view.farClipPlane * .85f);
+            // A render target can be wider than the Game view used during Update.
+            skyPlate.rectTransform.sizeDelta = skyRoot.sizeDelta * (2.5f * skyDepth / near);
+            skyPlate.uvRect = new Rect(-.75f,-.75f,2.5f,2.5f);
+            skyPlate.rectTransform.localPosition = Vector3.forward * (skyDepth - near) / skyRoot.localScale.x;
+            float span = Mathf.Min(1.49f, aspect * 1.32f) * (1 + .06f * zoom);
+            var stage = new Vector4(aspect,span,creatorTime,0);
+            skyMaterial.SetVector("_Stage",stage);
+            figure.Pose(view,stage);
 
+            float d = Mathf.Min(width * .15f, height * .105f);
+            var anchor = Vector2.up * (height * .36f);
+            mosaic.rectTransform.sizeDelta = Vector2.one * d;
+            mosaic.rectTransform.anchoredPosition = anchor;
+            mosaic.Progress = t;
+            sunSeal.rectTransform.anchoredPosition = anchor;
+            sunSeal.rectTransform.sizeDelta = Vector2.one * d * 1.765f;
+            sunSeal.color = new Color(1,1,1,t);
+            creatorLabel.color = new Color(1,.96f,.84f,CreatorEase((t-.48f)/.52f));
+            creatorLabel.resizeTextMaxSize = Mathf.Max(12,(int)(height * .068f));
+            creatorLabel.rectTransform.sizeDelta = new Vector2(Mathf.Min(width * .66f,height * .96f),height * .156f);
+            creatorLabel.rectTransform.localScale = Vector3.one * .5f;
+            creatorLabel.rectTransform.anchoredPosition = anchor - Vector2.up * (d * .81f + height * .027f);
+        }
 #if UNITY_EDITOR
         public float CreatorShotTime => creatorActive ? creatorTime : -1;
         public int CreatorLanded => rainLanded;
@@ -1087,7 +1278,7 @@ namespace ToyDash
                     if (player && ball)
                         ball.position=creatorLanding+Vector3.up*radius+creatorVisual.forward*(radius+playerCapsule.bounds.extents.x);
                     bool record = System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-creatorFrames") >= 0;
-                    float[] samples = {.65f,2.35f,2.85f,4f,5.6f,6.4f,7.1f,7.45f,8.4f,9.18f,9.3f};
+                    float[] samples = {.65f,2.35f,2.85f,3.34f,4f,5.1f,5.6f,6.4f,6.8f,7.1f,7.45f,7.82f,8.4f,9.18f,9.3f};
                     int frameCount = record ? 277 : samples.Length;
                     string prefix = side==Polarity.Catch?"creator-":"wolf-";
                     for (int index=0;index<frameCount;index++)
@@ -1096,25 +1287,54 @@ namespace ToyDash
                         RestoreCreator();
                         creatorTime = time;
                         PoseCreator();
+                        if (ground && time==6.4f)
+                        {
+                            foreach (var drop in creatorRain)
+                            {
+                                var startAt=drop.floor+Vector3.up*RainHeight(drop.floor,0);
+                                var top=camera.WorldToViewportPoint(startAt);
+                                if (float.IsNaN(top.y) || float.IsInfinity(top.y) || (top.z>0 && top.y<1))
+                                    throw new System.Exception("Rain starts below frame edge: "+top);
+                            }
+                        }
+                        if (ground && time==7.45f && (!rainUV.Exists(v => v.z==3) || !rainUV.Exists(v => v.z==4)))
+                            throw new System.Exception("Missing meteor impact plume or shock wave");
+                        if (ground && time == 7.1f)
+                        {
+                            if (!rainGlow || !rainGlow.enabled || !landingLight.shader.isSupported ||
+                                !rainUV.Exists(v => v.z == 1) || !rainUV.Exists(v => v.z == 2) ||
+                                !creatorRain.Exists(d => d.body && d.body.gameObject.activeSelf && d.body.position.y - d.floor.y > 30))
+                                throw new System.Exception("Missing high rain, spawn rings or falling trails");
+                        }
+                        if (ground && time >= 9.18f && rainGlow && rainGlow.enabled)
+                            throw new System.Exception("Creator rain light still visible after landing");
                         if (ground && (time == 2.35f || time == 4 || time == 8.4f))
                         {
-                            int count = creatorCanopy.terrainData.treeInstanceCount;
+                            int count = canopyPoses.Length;
+                            int leaning=0;
                             float low = float.MaxValue, high = float.MinValue;
                             for (int j = 0; j < count; j++)
                             {
-                                var p = creatorCanopy.transform.position + Vector3.Scale(canopyTrees[j].position, creatorCanopy.terrainData.size);
+                                Vector3 p = canopyPoses[j].GetColumn(3);
+                                Vector3 up=canopyPoses[j].GetColumn(1);
+                                if(Vector3.Angle(up,Vector3.up)>20) leaning++;
                                 float y = p.y - treeAxis.y - canopyStarts[j].offset.y;
                                 if (time == 4 && Vector3.Dot(Vector3.ProjectOnPlane(p - treeAxis, Vector3.up),
                                     canopyStarts[j].offset) >= 0) throw new System.Exception("Distant tree missed half turn");
                                 low = Mathf.Min(low, y);
                                 high = Mathf.Max(high, y);
                             }
+                            if ((time==4 && leaning<count/2) || (time>=8 && leaning!=0))
+                                throw new System.Exception($"Unexpected tilted canopy count {leaning} at {time}");
                             if (count != ground.terrainData.treeInstanceCount ||
                                 (time < 8 ? low < 4 || high - low < 14 : Mathf.Abs(low) > .001f || Mathf.Abs(high) > .001f))
                                 throw new System.Exception($"Distant forest at {time}: {count} trees, heights {low} to {high}");
                         }
-                        if (ground && time >= 9.2f && (!ground.drawTreesAndFoliage || creatorCanopy))
+                        if (ground && time >= 9.2f && (!ground.drawTreesAndFoliage || creatorCanopy!=null))
                             throw new System.Exception("Distant forest did not return");
+                        if (time==4 && trees.Length>0 && System.Array.FindAll(trees,
+                            item => Vector3.Angle(item.tree.up,item.start.rotation*Vector3.up)>20).Length < trees.Length/2)
+                            throw new System.Exception("Nearby grove did not bank");
                         foreach (var (tree, origin, _) in trees)
                         {
                             if (time == 4 && tree.position.y < origin.position.y + 8)
@@ -1128,7 +1348,14 @@ namespace ToyDash
                             throw new System.Exception("Incorrect monument visibility at " + time);
                         Canvas.ForceUpdateCanvases();
                         camera.Render();
-                        if (time==4 && ((player && !filmMaterial.shader.isSupported) || !skyMaterial.shader.isSupported || !leftWing.texture || !sunSeal.texture || !mosaic.texture || creatorLabel.cachedTextGenerator.characterCountVisible==0))
+                        if ((time==2.85f || time==3.34f || time==5.1f) && !figure.HasPose(time))
+                            throw new System.Exception("Missing divine figure pose at " + time);
+                        if (time==4 && (Mathf.Abs(mosaic.rectTransform.anchoredPosition.x)>.01f ||
+                            Mathf.Abs(creatorLabel.rectTransform.anchoredPosition.x)>.01f ||
+                            creatorLabel.rectTransform.anchoredPosition.y<=camera.pixelHeight*.16f ||
+                            sunSeal.rectTransform.anchoredPosition.y+sunSeal.rectTransform.rect.height*.5f>camera.pixelHeight*.456f))
+                            throw new System.Exception("Creator sender outside the crown area");
+                        if (time==4 && ((player && !filmMaterial.shader.isSupported) || !skyMaterial.shader.isSupported || !skyPlate.texture || !skyMaterial.GetTexture("_Closed") || !skyMaterial.GetTexture("_Storm") || !sunSeal.texture || !mosaic.texture || creatorLabel.cachedTextGenerator.characterCountVisible==0))
                             throw new System.Exception("Missing creator portrait or viewer");
                         RenderTexture.active = rt;
                         frame.ReadPixels(new Rect(0,0,960,540),0,0);

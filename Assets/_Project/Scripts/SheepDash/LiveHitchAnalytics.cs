@@ -209,7 +209,7 @@ internal sealed class LiveHitchAnalytics : MonoBehaviour
         else if (Bridge && Bridge.Authenticated)
         {
             StartLive();
-            LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble, Bridge.HostKey);
+            LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble, Bridge.HostKey, Bridge.HostProfile);
         }
     }
 

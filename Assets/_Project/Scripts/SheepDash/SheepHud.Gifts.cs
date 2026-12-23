@@ -381,14 +381,6 @@ namespace ToyDash
                 ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, repeat ? "Test Rancher" : "Test Shepherd", null,
                     repeat ? "test-rancher" : $"preview-shepherd-{++previewShepherdNumber}");
             }
-            else if (slot == 19)
-            {
-                bool first = presentedSlot < 0 && reservedExclusive < 0 && cinematicGifts.Count == 0 &&
-                    giftQueue.Pending[19] == 0 && giftQueue.Pending[ToyGiftQueue.WakeSlot] == 0 &&
-                    giftQueue.Pending[ToyGiftQueue.ClawSlot] == 0 && giftQueue.Pending[ToyGiftQueue.VacuumSlot] == 0;
-                if (ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, "Test viewer", null) && first)
-                    panelFootPending = true;
-            }
             else
                 ReceiveLiveGift(ToyGiftQueue.Commands[slot], count, "Test viewer", null);
         }

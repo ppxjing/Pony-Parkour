@@ -96,6 +96,18 @@ namespace ToyDash
             }
         }
 
+        private const float SweepCycle = (DryerExit-DryerStart-SweepSeconds)*.5f;
+
+        // The round charges once. Split that actual loss across the three visual strokes.
+        internal int BroomStrokeLoss(out float age)
+        {
+            age = dryerAge - DryerStart;
+            if (!dryerModel || !gustApplied || age < 0) return 0;
+            int stroke = Mathf.Min(2, Mathf.FloorToInt(age / SweepCycle));
+            age -= stroke * SweepCycle;
+            return dryerLost / 3 + (stroke < dryerLost % 3 ? 1 : 0);
+        }
+
         internal bool TryGetDryerHud(out Vector2 center, out bool vertical, out float remaining)
         {
             vertical = false;
@@ -116,7 +128,7 @@ namespace ToyDash
             float scale = Mathf.Clamp(size*.72f,.42f,1.35f * Mathf.Max(1f, 2f * size / GiftReferenceDiameter));
             float enter = Ramp(0,DryerStart,dryerAge);
             // Three outward strokes with two lifted returns. Only the first triggers SweepFlock.
-            const float cycle = (DryerExit-DryerStart-SweepSeconds)*.5f;
+            const float cycle = SweepCycle;
             float phase = Mathf.Max(0,dryerAge-DryerStart)%cycle;
             float back = Mathf.Clamp01((phase-SweepSeconds)/(cycle-SweepSeconds));
             float stroke = Mathf.Clamp01(phase/SweepSeconds)-Mathf.SmoothStep(0,1,back);

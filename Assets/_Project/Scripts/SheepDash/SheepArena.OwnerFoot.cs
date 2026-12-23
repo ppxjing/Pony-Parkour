@@ -5,7 +5,7 @@ namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        // The central shoe owns gameplay. The surrounding formations share one mesh and 24 marks.
+        // The surrounding formations share one mesh and 24 marks.
         // All ribbons, impact stars and shock fronts share a single dynamic mesh.
         private Mesh impactMesh;
         private Material impactInk;
@@ -523,6 +523,9 @@ namespace ToyDash
             FootSender = gift.Name;
             FootAvatar = gift.Avatar;
             FootCombo = stormLanded = 0;
+#if UNITY_EDITOR
+            LabStormLoss = LabStormHits = 0;
+#endif
             stormGroup = -1;
             FootPulse = 0;
             stormMirror = Random.value < .5f;
@@ -575,7 +578,29 @@ namespace ToyDash
             foot.ink.SetPropertyBlock(stormBlock);
         }
 
-        private void TickFootStorm(GiftEffect gift,Vector3 feet,Vector3 ground)
+#if UNITY_EDITOR
+        public int LabStormLoss { get; private set; }
+        public int LabStormHits { get; private set; }
+#endif
+        private void LandStormFoot(GiftEffect gift, int index, Vector3 origin)
+        {
+            // The animation can restart after a round change. Settle each contact only once.
+            if (index < gift.PaidStormHits) return;
+            gift.PaidStormHits = index + 1;
+            int before = Round.SheepCount;
+            Round.PenalizeGiftHit(StormPoints);
+            int lost = Mathf.Max(0, before - Round.SheepCount);
+            animatedLoss += lost;
+#if UNITY_EDITOR
+            LabStormLoss += lost;
+            LabStormHits++;
+#endif
+            Vector3 screen = view ? view.WorldToScreenPoint(origin + Vector3.up * .8f) : Vector3.zero;
+            FlyGiftSheep(screen, true, lost, origin + Vector3.up * .8f, iconLimit: 3);
+            OuterFootImpact?.Invoke(screen, StormPoints, gift.Name, gift.Avatar);
+        }
+
+        private void TickFootStorm(GiftEffect gift,Vector3 feet,Vector3 ground,float mainShake)
         {
             float age=FootClock=gift.Age;
             // Keep a high sightline over the crates after a long volley.
@@ -596,8 +621,7 @@ namespace ToyDash
                 {
                     // A slow frame can skip the entire shoe animation.
                     if (i >= stormLanded)
-                        OuterFootImpact?.Invoke(view ? view.WorldToScreenPoint(ground) : Vector3.zero,
-                            StormPoints, gift.Name, gift.Avatar);
+                        LandStormFoot(gift, i, ground);
                     if (foot.cue==i)
                     {
                         foot.cue=-1;
@@ -630,8 +654,7 @@ namespace ToyDash
                 if (t >= 0 && i >= stormLanded)
                 {
                     StompBurst(foot.stamp.position, 3.6f * size);
-                    Vector3 screen = view ? view.WorldToScreenPoint(foot.stamp.position + Vector3.up * .8f) : Vector3.zero;
-                    OuterFootImpact?.Invoke(screen, StormPoints, gift.Name, gift.Avatar);
+                    LandStormFoot(gift, i, foot.stamp.position);
                 }
                 float retract=Ramp(i<23 ? .24f : end-.32f,end,t);
                 float squash=.16f*(1-Ramp(0,.16f,t))*Ramp(-.06f,0,t);
@@ -641,7 +664,12 @@ namespace ToyDash
                 foot.shoe.localScale=new Vector3(1.17f+squash,1-squash,1+squash)*size*(1-retract);
                 StormStamp(foot,t,7.2f*size);
             }
-            if (landed>stormLanded && feedbackAudio!=null)
+            // One impulse per frame, even when a main hit and several outer shoes coincide.
+            int contacts = landed - stormLanded;
+            float stormShake = contacts > 0 ? Mathf.Min(.88f, .34f + .18f * (contacts - 1)) : 0f;
+            if (orbit && (mainShake > 0f || contacts > 0))
+                orbit.ShakeForOwnerFoot(Mathf.Max(mainShake, stormShake));
+            if (contacts > 0 && feedbackAudio!=null)
                 feedbackAudio.PlayOneShot(feedbackAudio.Stomp,.18f,1,.79f+.06f*(landed%5));
             stormLanded=landed;
             if (FootCombo!=landed+gift.StompIndex) FootPulse=1;

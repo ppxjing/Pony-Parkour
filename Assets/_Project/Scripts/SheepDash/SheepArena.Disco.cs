@@ -13,6 +13,7 @@ namespace ToyDash
         internal float ConcertRadius => Mathf.Clamp(Vector3.Distance(ConcertFeet, DiscoTarget) * 1.55f, 1.25f, 2.5f);
         private ShepherdAnimator dancer;
         internal bool DiscoPlaying => disco;
+        internal Vector4 DiscoSky => disco ? disco.SkyCue : Vector4.zero;
         private bool DiscoEncore => disco && disco.Encore;
         private bool WhiteDiscoFlock => disco && Round.Side == Polarity.Chase;
         private float previousDistance;
@@ -80,7 +81,7 @@ namespace ToyDash
         }
 
         private float concertDepth;
-        private static readonly Vector3 ConcertFocus = Vector3.up * 13f;
+        private static readonly Vector3 ConcertFocus = Vector3.up * 14f;
         private Quaternion concertTilt;
         private Terrain concertTerrain;
         private readonly System.Collections.Generic.List<Renderer> concertTrees = new();
@@ -115,15 +116,17 @@ namespace ToyDash
             float showRadius = Mathf.Clamp(Mathf.Max(this.radius, finalRadius), 0f, MaxFlockRadius);
             float showScale = showRadius / 5.5f;
             concertDepth = Mathf.Max(57f, 68f / view.aspect);
-            concertTilt = Quaternion.Euler(32f, 0, 0);
-            const float runway = DiscoStage.DanceMark;
+            const float pitch = 13f;
+            // Use the left side of the lit tiles to separate the flock from the lead dancer.
+            var danceMark = new Vector3(-6f, 0, -DiscoStage.DanceMark);
             if (ForestActive)
             {
                 // Lock the set and its camera together before the first reward arrives.
-                // Keep the dance mark inside the south bank. Look over larger flocks from above.
+                // Keep the dance mark inside the south bank and frame larger flocks from the side.
                 const float maxRunwayScale = .85f;
                 float scale = Mathf.Min(maxRunwayScale, Mathf.Max(GiftModelScale * Mathf.Min(.54f, 19f / concertDepth), showScale));
-                concertTilt = Quaternion.Euler(Mathf.Lerp(32f, 46f, Mathf.InverseLerp(5.5f, 9f, showRadius / scale)), 0, 0);
+                float sideAngle = Mathf.Lerp(16f, 27f, Mathf.InverseLerp(5.5f, 9f, showRadius / scale));
+                concertTilt = Quaternion.Euler(pitch, -sideAngle, 0);
                 // Keep even the back of the mirror ball (z=9, radius 7.5 plus tiles)
                 // on the camera side of the enlarged fountain monument.
                 const float monumentClearance = 6f, stageRear = 17f;
@@ -131,8 +134,9 @@ namespace ToyDash
                 stage.localScale = Vector3.one * scale;
                 stage.SetPositionAndRotation(stageCenter, Quaternion.identity);
                 ClearConcertView(stage);
-                return stageCenter + Vector3.back * (runway * scale) + Vector3.up * .03f;
+                return stage.TransformPoint(danceMark) + Vector3.up * .03f;
             }
+            concertTilt = Quaternion.Euler(pitch, 0, 0);
             var center = roomBounds.center;
             center.y = roomFloorY ?? origin.y;
             var cameraOffset = ConcertFocus - concertTilt * Vector3.forward * concertDepth;
@@ -152,7 +156,7 @@ namespace ToyDash
             var bounds = playerCapsule.bounds;
             float radius = bounds.extents.x;
             float height = bounds.size.y;
-            // Keep the shepherdess in front of the landing effects, on the center runway.
+            // Check clearance at the same tile used by the forest stage.
             Vector3 danceSpot = playerStart;
             for (int size=0;size<5;size++)
             {
@@ -201,7 +205,7 @@ namespace ToyDash
                             if (cost>=best) break;
                         }
                         if (cost>=best) continue;
-                        var mark = spot - aim * Vector3.forward * (runway * scale);
+                        var mark = spot + aim * danceMark * scale;
                         if (!NavMesh.SamplePosition(mark, out var floor, .45f, filter) ||
                             Mathf.Abs(floor.position.y - center.y) > .25f) continue;
                         var feet = floor.position + Vector3.up * .03f;
@@ -227,7 +231,7 @@ namespace ToyDash
             if (best == float.MaxValue)
             {
                 stage.localScale = Vector3.one * .35f;
-                stage.position = danceSpot + Vector3.forward * (runway * stage.localScale.x);
+                stage.position = danceSpot - danceMark * stage.localScale.x;
             }
             return danceSpot;
         }

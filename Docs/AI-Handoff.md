@@ -1,5 +1,16 @@
 # Toy Dash · AI 交接（2026-12-11）
 
+## 2026-12-23 选图与五套主题
+
+HunterRoundSettings 设置后打开选图，SheepHud.NextRound 保留 pendingReplay 进入同一场景时直接打开选图。返回或 Esc 可改设置。六张卡片直接启动 ToyDash_Playtest，随机避开上一张。原森林为默认地图。五个 Resources/Maps 主题预制体保存材质、装饰和动物引用，复用岛屿的出生点、碰撞、NavMesh 和玩法。南极替换常规场上动物和收集球，使用程序摆动。主角为牧羊女。计分、直播协议、专属礼物及冠名狼沿用原设定。大型装饰和原碰撞体轮廓有差异。
+
+新增美术来自 Tools/BakeMapArt.py。在项目根目录用 Blender 4.1.1 后台运行该脚本可重建卡片和 Logs/MapBake，再用 Unity 的 MapBake.Run 更新原生资源。运行游戏不需要 Blender。Unity 6000.3.23f1 在独立产品名 MapSandbox23 的副本中临时移除 AI Assistant。GameLanguageScreens.Run 通过 29 种语言。MapRoundCheck.Run 通过设置、选图、南极昼夜、提前结束、下一局和随机，使用按钮回调和实际场景，没有完整物理通关、直播、真机或打包。GameGiftScreens.Run 仍在既有炸弹雨尺寸断言处中断。报告和截图见 Logs/MapQA。
+
+
+## 2026-12-23 迪斯科天空与舞池
+
+演出和返场用舞台时钟与鼓点驱动霓虹天空及森林 Terrain 全地形彩格。相机剔除前更新天空，退场还原原地形材质。Unity 6000.3.23f1 隔离工程临时移除缺依赖的 AI Assistant，编译、森林主秀、返场、结束首帧和再次触发通过。GameGiftScreens.Run 在炸弹雨尺寸断言中断，单跑礼物面板 7 组分辨率、29 种语言共 629 项通过，0 警告。未做完整试玩、真机、直播或导出。证据见 Logs/DiscoSky23。
+
 ## 2026-12-23 迪斯科羊球与镜头
 
 移除主秀期间的大球隐藏条件。按预计发奖后的球径布置舞台，森林限制舞台占地并加大俯角，返场按当前球径恢复跟随距离。Unity 6000.3.23f1 隔离工程编译和森林实景抽查通过，直径 15 时球顶与台前沿略有重叠，返场首帧右侧可见树枝。GameGiftScreens 覆盖 7 组分辨率和 29 种语言，9496 项通过，0 显示警告。证据见 Logs/Disco1223。未做室内实景、完整试玩、真机、直播或导出验证。

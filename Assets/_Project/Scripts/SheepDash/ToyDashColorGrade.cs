@@ -37,11 +37,42 @@ namespace ToyDash
         private bool skyActive;
         private float skyKick;
         private int waveSequence = -1;
+        private bool duskLighting;
+        private Color savedSun, savedSky, savedEquator, savedGround;
+
+        // Scope the room light to this camera so other gifts never cache a tinted baseline.
+        private void RenderFootDusk(float sea)
+        {
+            Vector4 dusk = arena && arena.isActiveAndEnabled && !arena.DiscoPlaying
+                ? arena.FootDusk : Vector4.zero;
+            dusk.x *= 1f - sea;
+            if (sky) sky.SetVector("_FootDusk", dusk);
+            if (material) material.SetVector("_FootDusk", dusk);
+            if (dusk.x <= 0 || duskLighting) return;
+            duskLighting = true;
+            savedSky = RenderSettings.ambientSkyColor;
+            savedEquator = RenderSettings.ambientEquatorColor;
+            savedGround = RenderSettings.ambientGroundColor;
+            float light = 1f - .28f * dusk.z + .44f * dusk.y;
+            RenderSettings.ambientSkyColor = Color.Lerp(savedSky, new Color(.81f,.45f,.53f) * light, dusk.x);
+            RenderSettings.ambientEquatorColor = Color.Lerp(savedEquator, new Color(.76f,.39f,.28f) * light, dusk.x);
+            RenderSettings.ambientGroundColor = Color.Lerp(savedGround, new Color(.36f,.19f,.29f) * light, dusk.x);
+            if (!sun) return;
+            savedSun = sun.color;
+            sun.color = Color.Lerp(savedSun, new Color(1f,.62f,.33f) * light, dusk.x);
+        }
 
         private void OnPreCull()
         {
             if (!lens) lens = GetComponent<Camera>();
+            // The stage can end after LateUpdate. Match the terrain on this very frame.
+            if (sky && arena)
+            {
+                sky.SetVector("_Disco", arena.DiscoSky);
+                sky.SetFloat("_Forest", arena.ForestActive && !arena.DiscoPlaying ? 1f : 0f);
+            }
             float sea = arena && arena.isActiveAndEnabled ? arena.DeepSeaBlend : 0f;
+            RenderFootDusk(sea);
             if (material)
             {
                 material.SetFloat("_DeepSea", sea);
@@ -69,6 +100,14 @@ namespace ToyDash
 
         private void OnPostRender()
         {
+            if (duskLighting)
+            {
+                if (sun) sun.color = savedSun;
+                RenderSettings.ambientSkyColor = savedSky;
+                RenderSettings.ambientEquatorColor = savedEquator;
+                RenderSettings.ambientGroundColor = savedGround;
+                duskLighting = false;
+            }
             if (addedDepth && lens) lens.depthTextureMode &= ~DepthTextureMode.Depth;
             addedDepth = false;
             if (zoomed && lens) lens.fieldOfView = originalFov;
@@ -198,11 +237,7 @@ namespace ToyDash
             if (!arena) return;
             if (material) material.SetFloat("_Vacuum",0);
             if (material) material.SetVector("_Storm",arena.StormLight);
-            if (sky)
-            {
-                sky.SetVector("_Storm",arena.StormLight);
-                sky.SetFloat("_Forest", arena.ForestActive && !arena.DiscoPlaying ? 1f : 0f);
-            }
+            if (sky) sky.SetVector("_Storm",arena.StormLight);
             var round = arena.Round;
             bool playing = round.Status != RoundStatus.Setup;
             float side = round.Side == Polarity.Chase ? 1 : 0;

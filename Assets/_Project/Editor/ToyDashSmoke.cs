@@ -72,14 +72,15 @@ public static class ToyDashSmoke
                 arena.Gifts.TopThree(Polarity.Chase).Single().Contribution == 100, "Independent rankings");
             var rules = new SheepRound();
             Require(rules.TryStart(-10), "Chase start");
+            for (int i=0; i<SheepRound.WolvesPerWave; i++) Require(rules.TryCatch(), "Day pickup");
             rules.Force(Polarity.Chase);
             for (int i=0; i<SheepRound.WolvesPerWave; i++)
                 Require(rules.TryTakeHit(), "Wolf attack");
-            Require(!rules.TryTakeHit() && rules.Score == SheepRound.StartingSheep - SheepRound.WolvesPerWave, "Wave limit");
+            Require(!rules.TryTakeHit() && rules.Score == SheepRound.StartingSheep, "Wave limit");
             rules.Tick(SheepRound.WolfWaveInterval - .01f);
             Require(!rules.TryTakeHit(), "Between waves");
             rules.Tick(.02f);
-            Require(rules.TryTakeHit() && rules.Combo == SheepRound.WolvesPerWave + 1, "Combo");
+            Require(rules.TryTakeHit() && rules.Combo == SheepRound.WolvesPerWave + 1 && rules.Score == SheepRound.StartingSheep, "Combo at loss cap");
             rules.SetPaused(true);
             Require(rules.TryEnd() && rules.FinishedRounds == 1 && rules.Wins == 0, "Ended result");
             Require(rules.TryStart(10) && rules.Score == SheepRound.StartingSheep && rules.GiftBalance == 10, "Catch start");

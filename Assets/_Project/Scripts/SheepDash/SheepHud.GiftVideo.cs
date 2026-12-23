@@ -150,7 +150,7 @@ namespace ToyDash
 
         // Decode ahead while another control owns the camera. Keep the overlay hidden.
         private LinkedListNode<GiftShow> selectedShow;
-        private float nextIntroAt;
+        private float nextLegacyIntroAt;
 
         private LinkedListNode<GiftShow> NextPlayableShow()
         {
@@ -194,7 +194,7 @@ namespace ToyDash
                 }
                 if (cinematicGifts.Count == 0) return false;
                 selectedShow = NextPlayableShow();
-                if (selectedShow == null || (counterShow < 0 && Time.time < nextIntroAt))
+                if (selectedShow == null || (!Premium(selectedShow.Value.slot) && Time.time < nextLegacyIntroAt))
                 {
                     PrepareNextVideo(selectedShow?.Value.slot ?? cinematicGifts.Peek().slot);
                     return false;
@@ -330,7 +330,7 @@ namespace ToyDash
             {
                 if (--show.videosOnly == 0) cinematicGifts.Remove(selectedShow, show.slot);
                 selectedShow = null;
-                nextIntroAt = Time.time + 1f;
+                nextLegacyIntroAt = Time.time + 1f;
                 return;
             }
             // Pin the exact sender before a newly arrived higher priority show can overtake it.
@@ -379,7 +379,7 @@ namespace ToyDash
             if (Premium(slot)) ExclusiveStarted(slot);
             presentedGift = default;
             presentedSlot = -1;
-            nextIntroAt = Time.time + 1f;
+            nextLegacyIntroAt = Time.time + 1f;
         }
     }
 }

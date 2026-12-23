@@ -197,6 +197,14 @@ public static class GameLanguageScreens
                 throw new Exception("Setup must hide title actions");
             CheckDifficulty(menu,code);
             Capture(menu,code+"-settings");
+            controller.ShowMaps();
+            var maps=menu.transform.Find("Maps").gameObject;
+            if(maps.GetComponentsInChildren<Button>().Length!=8 ||
+               maps.GetComponentsInChildren<RawImage>().Count(i=>i.texture)!=6)
+                throw new Exception("Missing map options");
+            Capture(maps,code+"-maps");
+            maps.GetComponentsInChildren<Button>().Single(b=>b.name=="Back").onClick.Invoke();
+            if(maps.activeSelf) throw new Exception("Map back failed");
             CheckLikes(menu,code,"setup");
             var nextOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Next outfit");
             var previousOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Previous outfit");

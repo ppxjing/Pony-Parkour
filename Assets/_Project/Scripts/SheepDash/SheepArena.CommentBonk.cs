@@ -174,13 +174,25 @@ namespace ToyDash
         void BeginCommentBonk(CommentDrop drop)
         {
             pendingBonk = false;
-            nextBonk = actionTime + .82f;
+            nextBonk = actionTime + (drop.OnBall ? .24f : .82f);
             drop.Bonk = true;
             var paint = new MaterialPropertyBlock();
             paint.SetFloat(BonkRider, 1);
             if (drop.Animal.Model) drop.Animal.Model.SetPropertyBlock(paint);
             drop.Side = Vector3.Dot(drop.Ground - player.FootPosition, view.transform.right) > 0 ? 1 : -1;
-            PoseCommentDrop(drop, 0);
+            if (!drop.OnBall) PoseCommentDrop(drop, 0);
+        }
+
+        const float BallHit = .46f, BallRelease = BallHit + .13f;
+        static float BallFlight(float age) => Mathf.Clamp01((age - BallRelease) / .86f);
+
+        void PoseBallDrops()
+        {
+            for (int i = 0; i < commentDrops.Count; i++)
+            {
+                var drop = commentDrops[i];
+                if (drop.OnBall) PoseCommentDrop(drop, BallFlight(drop.Age));
+            }
         }
 
         void PoseCommentDrop(CommentDrop drop, float flight)
@@ -188,12 +200,28 @@ namespace ToyDash
             var animal = drop.Animal;
             var root = animal.Agent.transform;
             float height = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);
-            float hitAge = drop.Age - BonkHit;
-            float fall = Mathf.Clamp01(drop.Age / BonkHit);
+            float hit = drop.OnBall ? BallHit : BonkHit;
+            float hitAge = drop.Age - hit;
+            float fall = Mathf.Clamp01(drop.Age / hit);
             float squash = Mathf.SmoothStep(0, 1, hitAge / .065f) *
                            Mathf.SmoothStep(1, 0, (hitAge - .14f) / .16f);
             float sway = Mathf.Sin(hitAge * 24f) * squash;
-            if (flight == 0)
+            if (drop.OnBall && flight == 0)
+            {
+                // Track the visible crown through rolling and squash, then launch in world space.
+                if (HasContactBall)
+                {
+                    drop.Launch = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
+                    drop.BallRadius = radius;
+                }
+                root.position = drop.Launch + Vector3.up * (drop.BallRadius * .34f * (1 - fall * fall));
+                if (hitAge >= 0 && hitAge < Time.deltaTime)
+                {
+                    CommentSparkles(drop.Launch, true);
+                    PlayCommentSpring();
+                }
+            }
+            else if (flight == 0)
             {
                 if (hitAge >= 0 && hitAge < Time.deltaTime && CanBonk) BonkImpact();
                 var hat = CanBonk
@@ -206,8 +234,9 @@ namespace ToyDash
             else
             {
                 // Release in world space so running away doesn't drag the landing target.
+                float arc = drop.OnBall ? drop.BallRadius * .96f : height * 1.36f;
                 root.position = Vector3.Lerp(drop.Launch, drop.Ground, flight) +
-                    Vector3.up * (4 * flight * (1 - flight) * height * 1.36f);
+                    Vector3.up * (4 * flight * (1 - flight) * arc);
             }
 
             var toCamera = Vector3.ProjectOnPlane(view.transform.position - drop.Launch, Vector3.up);
@@ -223,9 +252,11 @@ namespace ToyDash
             // The camera backs away from a large flock. Keep the gag legible at that distance.
             float depth = view.WorldToViewportPoint(drop.Launch).z;
             float readableHeight = Mathf.Clamp(depth * .30f, height, height * 2.25f);
+            if (drop.OnBall) readableHeight = drop.BallRadius * .38f;
             float seatScale = readableHeight * (.48f * 1.8f) /
                               Mathf.Max(.001f, modelHeight * Mathf.Abs(root.lossyScale.y));
-            float scale = Mathf.SmoothStep(seatScale, animal.VisualSize, flight);
+            float shrink = drop.OnBall ? Mathf.InverseLerp(.38f, 1, flight) : flight;
+            float scale = Mathf.SmoothStep(seatScale, animal.VisualSize, shrink);
             float flat = squash * .13f;
             animal.Visual.localScale = new Vector3(1 + flat, 1 - flat, 1 + flat) * scale;
             // Roll about the belly instead of the hooves.
@@ -236,9 +267,14 @@ namespace ToyDash
         void BonkImpact()
         {
             if (orbit) orbit.ShakeForOwnerFoot(.14f);
+            PlayCommentSpring();
+            StartBonkStars();
+        }
+
+        void PlayCommentSpring()
+        {
             if (!commentBoing) commentBoing = MakeContactSound("Hat spring", 155, 1050, .29f);
             feedbackAudio.PlayOneShot(commentBoing, .31f, 0, 1.16f);
-            StartBonkStars();
         }
 
         void StartBonkStars()

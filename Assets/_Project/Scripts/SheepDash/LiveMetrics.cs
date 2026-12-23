@@ -156,13 +156,16 @@ namespace ToyDash
             return "v1_" + BitConverter.ToString(hash.ComputeHash(bytes), 0, 16).Replace("-", "").ToLowerInvariant();
         }
 
-        internal void Connected(double now, string hostKey = null)
+        internal void Connected(double now, string hostKey = null, LiveHostProfile profile = null)
         {
             if (connected || closed) return;
             connected = true;
             connectedAt = window = lastFrame = now;
             firstMemory = Memory();
             Row("connected", new { auth_ms = (now - launch) * 1000, host_key = hostKey,
+                host_info_present = profile != null, host_region = profile?.Region,
+                host_has_avatar = profile?.AvatarUrl != null,
+                host_nickname = profile?.Nickname,
                 version = probe ? "test" : Application.version, language = probe ? "en" : GameLanguage.Code });
             if (!probe) Scene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, now);
             Settings(now);

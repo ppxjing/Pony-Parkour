@@ -226,12 +226,23 @@ namespace ToyDash
         void ThrowDiceHand(int slot,string name,string avatar)
         {
             int first=FreeDiceRow(slot-7);
+            // AdvanceReceipt increments started after this hand, even with two rows in flight.
+            var combo=playback[slot]?.First?.Value;
+            bool tenth=combo!=null && combo.started%10==9;
+            bool guarantee=tenth && !combo.rolledFiveOfAKind;
+            bool fiveOfAKind=true;
             for(int i=first;i<first+DicePerGift;i++)
             {
                 int face=Random.Range(0,6);
 #if UNITY_EDITOR
                 if (LabDiceFaces.Count>0) face=LabDiceFaces.Dequeue()-1;
 #endif
+                if(i!=first)
+                {
+                    int lead=diceRolls[first].face;
+                    if(guarantee) face=lead;
+                    if(face!=lead) fiveOfAKind=false;
+                }
                 diceRolls[i]=(slot,name,avatar,face);
                 StartDiceModel(i);
                 diceNamePlates[i].enabled=diceTiles[i].enabled=false;
@@ -239,6 +250,8 @@ namespace ToyDash
                 diceGroups[i].alpha=0;
                 diceGroups[i].gameObject.SetActive(true);
             }
+            if(combo!=null)
+                combo.rolledFiveOfAKind=!tenth && (combo.rolledFiveOfAKind || fiveOfAKind);
             DrawCup(first+DiceMiddle,diceThrows[first+DiceMiddle]);
             diceCount+=DicePerGift;
             LiveMetrics.Current?.Started(slot);

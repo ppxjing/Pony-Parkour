@@ -22,6 +22,7 @@ Shader "Hidden/ToyDash/ColorGrade"
             sampler2D _MainTex;
             float _Saturation, _Night, _Midnight;
             float4 _Storm;
+            float4 _FootDusk;
             float _Exposure, _ShadowLift;
 
             float _Mirror, _Delivery, _Vacuum;
@@ -291,7 +292,7 @@ Shader "Hidden/ToyDash/ColorGrade"
                                 + sin(world.z*.51 - world.x*.12 - _Time.y*.26);
                     float low = 1-smoothstep(.3,5,world.y+drift*.72);
                     float mist = smoothstep(9,44,depth)*(.46+.43*low);
-                    mist *= 1 - .92 * _CreatorOverview;
+                    mist *= 1 - _CreatorOverview;
                     mist *= 1-step(_ProjectionParams.z*.999,depth);
                     half rim = smoothstep(.18,1.45,dot(edge,edge));
                     half3 cold = max(0,color.rgb-half3(.006,.012,.092)) * half3(.86,.97,.96);
@@ -313,6 +314,16 @@ Shader "Hidden/ToyDash/ColorGrade"
                     half vignette = smoothstep(.18,.92,dot(edge,edge));
                     half3 tint = lerp(half3(.38,.54,.93),half3(.97,.54,.34),input.uv.x);
                     color.rgb *= lerp(half3(1,1,1),tint*.63,vignette);
+                }
+                UNITY_BRANCH if (_FootDusk.x > 0)
+                {
+                    half blue = smoothstep(.06,.33,color.b-max(color.r,color.g));
+                    half rim = smoothstep(.14,1.4,dot(edge,edge));
+                    half shade = smoothstep(-.42,.18,input.uv.x+.36*input.uv.y-1.8*_FootDusk.w);
+                    half3 warm = color.rgb * half3(1.06,.85,.82) + half3(.058,.012,.021);
+                    warm *= 1-.17*rim-.18*shade-.14*_FootDusk.z;
+                    warm += half3(.24,.14,.035)*_FootDusk.y*(.38+rim);
+                    color.rgb = lerp(color.rgb,warm,_FootDusk.x*(1-.86*blue));
                 }
                 UNITY_BRANCH if (_DeepSea > 0)
                     color.rgb = lerp(color.rgb, Underwater(color.rgb, input.uv), _DeepSea);

@@ -864,6 +864,19 @@ public static class GameGiftScreens
             Check(board,"combo"+first,save && (first==0 || w==1920));
         }
         Invoke("ClearReceipts");
+        int creatorSlot=Array.IndexOf(ToyGiftQueue.Commands,"CreatorDescends");
+        Invoke("QueueReceipt",creatorSlot,2,viewer,"creator");
+        for(int started=0;started<=2;started++)
+        {
+            if(started>0) Invoke("AdvanceReceipt",creatorSlot,1);
+            Invoke("RefreshReceipts",0f);
+            if(cards.Any(c=>c.root.gameObject.activeSelf))
+                throw new Exception("Creator sender duplicated in side dock");
+            var line=(System.Collections.ICollection)Field<Array>("playback").GetValue(creatorSlot);
+            if(line.Count!=(started<2 ? 1 : 0)) throw new Exception("Creator combo playback mismatch");
+        }
+        Check(board,"creator-no-dock",save && code=="zh-CN");
+        Invoke("ClearReceipts");
         Invoke("QueueReceipt",25,3,viewer,"wake");
         Invoke("AdvanceReceipt",25,1);
         Invoke("BindDiscoReceipt",viewer);
@@ -919,7 +932,10 @@ public static class GameGiftScreens
             for(int i=0;i<4;i++)
             {
                 typeof(SheepArena).GetMethod("BuildDryer",Private).Invoke(arena,null);
-                typeof(SheepArena).GetField("dryerAge",Private).SetValue(arena,.68f);
+                int lost = i==1 ? 4 : i==2 ? 0 : 30;
+                typeof(SheepArena).GetField("dryerAge",Private).SetValue(arena,i==3 ? 2.73f : i==1 ? 1.705f : .68f);
+                typeof(SheepArena).GetField("gustApplied",Private).SetValue(arena,true);
+                typeof(SheepArena).GetField("dryerLost",Private).SetValue(arena,lost);
                 typeof(SheepArena).GetMethod("FrameDryer",Private).Invoke(arena,null);
                 Invoke("AdvanceReceipt",21,1);
                 Invoke("RefreshReceipts",0f);
@@ -929,8 +945,13 @@ public static class GameGiftScreens
                 if (!broomIcon || !dryer.icon.isActiveAndEnabled || dryer.icon.texture != broomIcon)
                     throw new Exception("Missing broom receipt icon");
                 Check(dryer.root.gameObject,"broom"+i,i==0 || code=="zh-CN");
+                var loss=Field<Text>("broomLoss");
+                if(loss.isActiveAndEnabled != (lost>0) || (lost>0 && loss.text!=(i==1 ? "-1" : "-10")))
+                    throw new Exception("Incorrect broom loss "+i);
+                if(lost>0) Check(loss.gameObject,"broom-loss"+i,false);
                 Object.DestroyImmediate(stage.transform.GetChild(0).gameObject);
                 Invoke("RefreshReceipts",0f);
+                if(loss.isActiveAndEnabled) throw new Exception("Stale broom loss");
                 if(dryer.root.gameObject.activeSelf) throw new Exception("Stale dryer sender");
             }
             Invoke("ClearReceipts");
@@ -1083,7 +1104,7 @@ public static class GameGiftScreens
             Invoke("RefreshReceipts",slot==13?9f:0f);
             if (slot == 2) Check(board,"named-wolf",save);
             if (slot is 7 or 8) Check(board,ToyGiftQueue.Commands[slot],save);
-            if(slot is 14 or ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin or 21 or 23 or 24 or 25) continue; // Checked with active models above.
+            if(slot == creatorSlot || slot is 14 or ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin or 21 or 23 or 24 or 25) continue; // Checked separately above.
             if(cards.Append(Field<SheepHud.Receipt>("rocketReceipt")).Count(c=>c.root.gameObject.activeSelf && c.gift.text.Contains("×1/3"))!=1)
                 throw new Exception("Missing or duplicate playback for "+ToyGiftQueue.Effects[slot]);
         }
@@ -1186,11 +1207,12 @@ public static class GameGiftScreens
             if (SheepRound.MaxSheep != 3000) throw new Exception("Minimum goal");
             SheepRound.SetGoal(20001);
             if (SheepRound.MaxSheep != 20000) throw new Exception("Unreachable saved goal");
-            foreach(int goal in new[]{3000,5000,12345,20000})
+            foreach(int goal in new[]{3000,5000,11500,12345,20000})
             {
                 SheepRound.SetGoal(goal);
-                if(R(-2)!=0 || R(0)!=0 || R(1)!=.3f || Mathf.Abs(R(2500)-(.3f+(7.5f-.3f)*2499/(goal-1)))>.0001f ||
-                    R(goal-1)>=7.5f || R(goal)!=7.5f || R(goal+1)!=7.5f) throw new Exception("Ball growth mismatch at goal "+goal);
+                float cap = 5f + (goal - 3000) / 6800f;
+                if(R(-2)!=0 || R(0)!=0 || R(1)!=.3f || Mathf.Abs(R(2500)-(.3f+(cap-.3f)*2499/(goal-1)))>.0001f ||
+                    R(goal-1)>=cap || Mathf.Abs(R(goal)-cap)>.0001f || R(goal+1)!=R(goal)) throw new Exception("Ball growth mismatch at goal "+goal);
                 var round=new SheepRound();
                 round.TryStart(0);
                 round.LabSetSheep(goal-1);
@@ -1260,7 +1282,14 @@ public static class GameGiftScreens
         Require(lights && lights.isSupported && !ShaderUtil.ShaderHasError(lights),"Spin light shader");
         Require(portal && portal.isSupported && !ShaderUtil.ShaderHasError(portal),"Slot portal shader");
         Require(Pending(-500,-.1f)==-500 && Pending(500,-.1f)==500,"No transfer while portal opens");
-        Require(Pending(500,.31f)==500 && Pending(500,.33f) is >0 and <500,"Slot arrival timing");
+        Require(Pending(500,.54f)==500 && Pending(500,.56f) is >0 and <500,"Slot arrival timing");
+        foreach (int n in new[]{1,2,10,300,500})
+        {
+            float end = .32f + (n-1)*(.85f/n + .00065f);
+            Require(Pending(n,end-.0001f)==1 && Pending(n,end+.0001f)==0,"Slot last arrival");
+            Pending(-n,0);
+            Require(Mathf.Approximately((float)waveType.GetProperty("End",Private).GetValue(wave),end),"Slot loss duration");
+        }
         Require(Pending(-10,0f)==-9 && Pending(-10,.45f) is >-10 and <0,"Slot departure timing");
         Require(Pending(500,2f)==0 && Pending(-500,2f)==0,"Slot flight completion");
         Require(Pending(500,.5f)+Pending(-500,.5f)>0,"Overlapping slot waves");
@@ -1272,7 +1301,7 @@ public static class GameGiftScreens
         Require(round.SwitchRemaining==3 && !round.TryCatch(),"Natural warning");
         round.Tick(3);
         Require(round.PhaseRemaining==SheepRound.PhaseSeconds && round.Side==Polarity.Chase && round.SheepCount==10,"Natural night");
-        Require(round.TryTakeHit() && round.TryTakeHit() && round.SheepCount==8,"Independent attacks");
+        Require(round.TryTakeHit() && round.TryTakeHit() && round.SheepCount==10,"No daytime pickups, no wolf losses");
         round.Tick(SheepRound.PhaseSeconds);
         Require(round.Side==Polarity.Catch && round.Status==RoundStatus.Playing,"No defeat");
         foreach (var side in new[]{Polarity.Catch,Polarity.Chase})

@@ -194,6 +194,44 @@ static class CommentDropCheck
         Require(!Field<bool>("focusingBonk") && wool.shader == initialShader, "restore wool");
         Object.Destroy(foreground);
         Object.Destroy(mesh);
+        // Leave room for nearby wild sheep so the victory countdown cannot cover the drop.
+        round.LabSetSheep(SheepRound.MaxSheep - 200);
+        for (int f = 0; f < 100; f++) yield return null;
+        var ball = Field<Transform>("ball");
+        int population = arena.WildCount;
+        Require(hud.ReceiveLiveComment("ADD"), "large ball ADD");
+        bool above = false, touched = false, bounced = false;
+        for (int f = 0; f < 150 && Pending > 0; f++)
+        {
+            yield return null;
+            var drops = Field<IList>("commentDrops");
+            if (drops.Count == 0) continue;
+            var drop = drops[0];
+            var animal = drop.GetType().GetField("Animal").GetValue(drop);
+            var agent = (UnityEngine.AI.NavMeshAgent)animal.GetType().GetField("Agent").GetValue(animal);
+            float radius = Field<float>("radius");
+            var top = ball.position + Vector3.up * (radius * pivot.localScale.y);
+            var delta = agent.transform.position - top;
+            if (!above && delta.y > radius * .25f && new Vector2(delta.x,delta.z).magnitude < .01f)
+            {
+                above = true;
+                ToyDashSmoke.Capture("comment-ball-fall");
+            }
+            if (above && !touched && delta.magnitude < .01f)
+            {
+                touched = true;
+                ToyDashSmoke.Capture("comment-ball-hit");
+            }
+            if (touched && !bounced && delta.y > radius * .15f)
+            {
+                bounced = true;
+                ToyDashSmoke.Capture("comment-ball-bounce");
+            }
+            if (bounced && delta.y < -radius && f % 4 == 0)
+                ToyDashSmoke.Capture("comment-ball-descent");
+        }
+        Require(bounced && Pending == 0 && arena.WildCount == population + 1, "ball top to ground");
+        Debug.Log("COMMENT BALL PASS: above, contact, rebound, one wild sheep");
         round.LabSetSheep(500);
         round.Force(Polarity.Chase);
         for (int f = 0; f < 48; f++) yield return null;

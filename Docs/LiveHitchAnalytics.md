@@ -2,9 +2,9 @@
 
 [事件管理器](https://cloud.unity.com/organizations/33264422658385/projects/554f7e69-5bfd-440a-97e4-dd00b0409ee3/environments/8a51b7d0-a69b-4e24-b820-1f265baa2491/analytics/v2/events) · [SQL Data Explorer](https://cloud.unity.com/organizations/33264422658385/projects/554f7e69-5bfd-440a-97e4-dd00b0409ee3/environments/8a51b7d0-a69b-4e24-b820-1f265baa2491/analytics/v2/sql-data-explorer)
 
-项目按儿童应用创建。从 LIVE Studio 启动时默认分享连接诊断，认证成功后记录性能和玩法，可在首页设置关闭。拒绝后不启动诊断。自定义事件只用预设礼物名、枚举和数值，不传观众昵称、头像、账号、聊天、鉴权信息。Unity SDK 自带会话、设备和匿名用户数据，发布前应核对目标地区的告知和同意要求。
+项目按儿童应用创建。从 LIVE Studio 启动时默认分享连接诊断，认证成功后记录主播资料、性能和玩法。拒绝后不启动诊断。自定义事件不传观众昵称、头像地址、账号、聊天、鉴权信息。Unity SDK 自带会话、设备和用户标识。发布前应核对分享开关是否可用、目标地区的告知和同意要求。
 
-认证成功且允许分享时，connected 额外携带游戏内主播假名。它能关联多次连接，属于可关联数据。发布前需核对分享说明是否覆盖跨场分析，限制访问和保留期限。客户端散列没有私密密钥，不能保证匿名。
+认证成功且允许分享时，connected 会上传主播明文昵称及可关联多次连接的 host_key。[Unity 隐私说明](https://docs.unity.com/en-us/analytics/privacy-and-consent/privacy-overview) 要求避免用自定义字段采集个人数据。发布前需核对昵称与跨场行为关联的适用条款、授权、访问和保留期限。
 
 ## 查最近七天的卡顿
 
@@ -136,6 +136,59 @@ WITH live AS (
 SELECT host_key, COUNT(*) AS connections, SUM(IFF(rounds>0,1,0)) AS played_connections,
        SUM(rounds) AS rounds_started
 FROM sessions WHERE host_key IS NOT NULL GROUP BY host_key ORDER BY rounds_started DESC
+```
+
+### 主播资料与跨日开局
+
+认证成功时从 `payload.user_info` 读取 nickname、avatar_url、region。分享开启时 connected.data 增加 host_info_present（资料对象存在）、host_has_avatar（有非空头像地址）、host_region（两位大写地区码，缺失或格式不符为空）、host_nickname（去除首尾空白后的主播昵称，缺失或空白时为 null）。头像地址只在连接内存中使用。没有资料仍可认证。旧版缺失这些列，不计作确认没有资料。
+
+在 SQL Data Explorer 解析 metrics_json 后，用 `m:data:host_nickname::STRING` 读取昵称。昵称可能变化或重复，仍按 host_key 分组。旧记录无法回填昵称。
+
+以下用北京时间最近 30 个完整自然日，按实际开局日去重。每个标识的次日再开率为次日也开局的天数除以已有完整次日可观察的开局天数。排除 observed，避免关闭后重开分享时把进行中的局计为新局。跨日开局只代表游戏使用，同一次长直播可能跨午夜。没有真实开播边界和稳定账号验证前，不能认定为平台复播率。下方分组阈值仅用于初步分析。
+
+```sql
+WITH bounds AS (
+  SELECT TO_DATE(CONVERT_TIMEZONE('Asia/Shanghai',CURRENT_TIMESTAMP())) AS today
+), raw AS (
+  SELECT event_json:report_id::STRING AS sid,
+         event_timestamp AS ts,TO_DATE(DATEADD(hour,8,event_timestamp)) AS dt,
+         TRY_PARSE_JSON(event_json:metrics_json::STRING) AS m
+  FROM events CROSS JOIN bounds
+  WHERE event_name='live_metrics'
+    AND event_timestamp >= DATEADD(hour,-8,DATEADD(day,-31,today)::TIMESTAMP_NTZ)
+    AND event_timestamp < DATEADD(hour,-8,today::TIMESTAMP_NTZ)
+), valid AS (
+  SELECT sid,ts,dt,m:kind::STRING AS kind,m:data AS d,m:round::INT AS rnd
+  FROM raw WHERE m:is_test::BOOLEAN=FALSE
+), hosts AS (
+  SELECT sid,ts,d:host_key::STRING AS hk,d:host_region::STRING AS region,
+         d:host_nickname::STRING AS nickname
+  FROM valid WHERE kind='connected' AND d:host_key::STRING IS NOT NULL
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY sid ORDER BY ts DESC)=1
+), latest AS (
+  SELECT hk,nickname,region FROM hosts
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY hk ORDER BY ts DESC,sid)=1
+), gifts AS (
+  SELECT sid,rnd,SUM(d:queued::INT) AS copies
+  FROM valid WHERE kind='gift' GROUP BY sid,rnd
+), daily AS (
+  SELECT hk,dt,COUNT(DISTINCT sid,rnd) AS games,
+         MAX(IFF(copies>0,1,0)) AS gifted
+  FROM valid JOIN hosts USING(sid) LEFT JOIN gifts USING(sid,rnd) CROSS JOIN bounds
+  WHERE kind='round_start' AND d:source::STRING IN ('start','next_round')
+    AND dt>=DATEADD(day,-30,today)
+  GROUP BY hk,dt
+), activity AS (
+  SELECT *,LEAD(dt) OVER(PARTITION BY hk ORDER BY dt) AS next_dt FROM daily
+)
+SELECT hk,MAX(nickname) AS host_nickname,MAX(region) AS latest_region,COUNT(*) AS active_days,SUM(games) AS games,
+       SUM(gifted) AS days_with_gifted_rounds,
+       CASE WHEN COUNT(*)=1 THEN 'single_day' WHEN COUNT(*)<7 THEN 'occasional'
+            ELSE 'frequent' END AS activity_type,
+       SUM(IFF(dt<DATEADD(day,-1,today),1,0)) AS eligible_days,
+       SUM(IFF(next_dt=DATEADD(day,1,dt),1,0)) AS returning_days,
+       ROUND(100.0*returning_days/NULLIF(eligible_days,0),1) AS next_day_pct
+FROM activity JOIN latest USING(hk) CROSS JOIN bounds GROUP BY hk ORDER BY active_days DESC,games DESC
 ```
 
 ### 找出收到后未完整生效的礼物

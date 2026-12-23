@@ -48,18 +48,18 @@ namespace ToyDash
             {
                 if (!contactFlash || !contactFlash.gameObject.activeSelf || RocketViewActive ||
                     usingClaw || vacuumRoot || (Round).Status != RoundStatus.Playing) return Vector4.zero;
-                float age = (Time.time - flashStart) / (flashDamage > 0 ? .42f : .32f);
+                float age = (Time.time - flashStart) / (flashIsHit ? .42f : .32f);
                 return age >= 1 ? Vector4.zero : new Vector4(contactSide.x, contactSide.y, age, contactStrength);
             }
         }
         private Vector3 flashOrigin;
         private int flashDamage;
-        private bool sponsorFlash;
+        private bool sponsorFlash, flashIsHit;
 
         // Reuse one accent even if several sheep touch the shepherd in the same frame.
         private Vector3 HitCenter => player.FootPosition + Vector3.up * .95f;
 
-        private void ShowContactFlash(Vector3 origin, int damage, bool trainHit = false, bool sponsored = false)
+        private void ShowContactFlash(Vector3 origin, int damage, bool trainHit = false, bool sponsored = false, bool wolfBite = false)
         {
             if (!view) return;
             if (!contactFlash)
@@ -81,29 +81,27 @@ namespace ToyDash
                 outline.effectDistance = new Vector2(3, -3);
             }
             // Keep the first sweep continuous when running through a tight flock.
-            if (damage == 0 && flashDamage == 0 && contactFlash.gameObject.activeSelf &&
+            bool hit = wolfBite || damage > 0;
+            if (!hit && !flashIsHit && contactFlash.gameObject.activeSelf &&
                 Time.time - flashStart < .18f) return;
             Vector3 toward = Vector3.ProjectOnPlane(origin - player.FootPosition, Vector3.up).normalized;
             Vector3 forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
             contactSide = new Vector2(Vector3.Dot(toward, Vector3.Cross(Vector3.up, forward)), Vector3.Dot(toward, forward));
-            contactStrength = sponsored ? -.52f : damage == 0 ? .78f : damage > 1 ? -1.25f : -.88f;
+            contactStrength = sponsored ? -.52f : !hit ? .78f : damage > 1 ? -1.25f : -.88f;
             flashStart = Time.time;
             flashOrigin = origin;
             sponsorFlash = sponsored;
             flashDamage = damage;
+            flashIsHit = hit;
+            contactFlash.texture = hit ? hitRays : catchRing;
             if (damage > 0)
             {
-                contactFlash.texture = hitRays;
                 damageLabel.text = "-" + damage;
                 damageLabel.fontSize = damage > 1 ? 54 : 42;
                 if (!trainHit) FlyGiftSheep(view.WorldToScreenPoint(HitCenter), loss: true, count: damage);
             }
-            else
-            {
-                contactFlash.texture = catchRing;
-            }
             if (!contactMotes[0]) CreateContactMotes();
-            SelectContactMotes(damage > 0);
+            SelectContactMotes(hit);
             damageLabel.transform.SetAsLastSibling();
             contactFlash.gameObject.SetActive(true);
             damageLabel.gameObject.SetActive(damage > 0);
@@ -121,7 +119,7 @@ namespace ToyDash
                     : new Vector2(.52f * pulse.w * kick, 0);
             }
             if (!contactFlash || !contactFlash.gameObject.activeSelf) return;
-            bool hit = flashDamage > 0;
+            bool hit = flashIsHit;
             float age = Time.time - flashStart;
             if (!view || age >= (hit ? .56f : .62f))
             {
@@ -361,19 +359,21 @@ namespace ToyDash
             outline.effectDistance = new Vector2(2, -2);
         }
 
-        internal void FlyGiftSheep(Vector3 screen, bool loss, int count = 1, Vector3? amountOrigin = null)
+        internal void FlyGiftSheep(Vector3 screen, bool loss, int count = 1, Vector3? amountOrigin = null, int iconLimit = int.MaxValue)
         {
             if (count <= 0) return;
             if (!giftCanvas || !giftCanvas.activeInHierarchy) giftCanvas = GameObject.Find("Toy Dash Canvas");
             var canvas = giftCanvas;
             if (!canvas) return;
+            int amount = count;
+            count = Mathf.Min(count, iconLimit);
             for (int i = 0; i < count; i++)
             {
                 var pop = new CatchPop { Start = Time.time + .12f * i / count };
                 if (i == 0 && amountOrigin.HasValue)
                 {
                     pop.Head = amountOrigin.Value;
-                    AttachCatchAmount(canvas, pop, loss ? -count : count);
+                    AttachCatchAmount(canvas, pop, loss ? -amount : amount);
                 }
                 if (count > 6)
                 {

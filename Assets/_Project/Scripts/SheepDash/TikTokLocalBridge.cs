@@ -9,6 +9,89 @@ using System.Threading.Tasks;
 using UnityEngine;
 namespace ToyDash
 {
+ // Temporary local probe. Arm only in a test build by placing an empty
+ // live-fields.once beside the executable. Never overwrite an existing report.
+ internal sealed class LiveFieldProbe
+ {
+  readonly string report;
+  LiveFieldProbe(string path) { report = path; }
+
+  static bool Identifier(string name) =>
+   System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[A-Za-z_][A-Za-z0-9_-]{0,63}\z");
+
+  internal static LiveFieldProbe Begin(string dataPath, string[] args)
+  {
+   try {
+    var folder = Path.GetDirectoryName(dataPath);
+    if (!File.Exists(Path.Combine(folder, "live-fields.once"))) return null;
+    var names = new SortedSet<string>(StringComparer.Ordinal);
+    for (int i = 1; i < args.Length; i++) {
+     string arg = args[i];
+     if (!arg.StartsWith("--", StringComparison.Ordinal)) continue;
+     int eq = arg.IndexOf('=');
+     string key = eq < 0 ? arg : arg.Substring(0, eq);
+     if (!Identifier(key.Substring(2))) continue;
+     names.Add(key);
+     // Known options always take a value, even if that value starts with "--".
+     if (eq < 0 && (key=="--auth-token" || key=="--session-id" || key=="--play-id" ||
+         key=="--ws-port" || key=="--language" || key=="--game-id")) i++;
+    }
+    string path = Path.Combine(folder, "live-fields.txt");
+    using (var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write)))
+     foreach (string key in names) writer.WriteLine(key);
+    return new LiveFieldProbe(path);
+   } catch (Exception) { return null; } // Never send diagnostic errors to Unity logs.
+  }
+
+  internal void Record(string json)
+  {
+   try {
+    var names = new SortedSet<string>(StringComparer.Ordinal);
+    using (var reader = new Newtonsoft.Json.JsonTextReader(new StringReader(json)) { MaxDepth = 32 }) {
+     while (reader.Read()) {
+      if (reader.TokenType != Newtonsoft.Json.JsonToken.PropertyName) continue;
+      string key = (string)reader.Value;
+      if (Identifier(key)) names.Add(key);
+     }
+    }
+    File.AppendAllLines(report, names);
+   } catch (Exception) { } // Do not log parser messages containing payload text.
+  }
+ }
+
+ // Receive-only. Keep profile fields out of outgoing GAME_EVENT payloads.
+ internal sealed class LiveHostProfile
+ {
+  internal readonly string Nickname, AvatarUrl, Region;
+  LiveHostProfile(string nickname, string avatarUrl, string region)
+  {
+   Nickname = nickname;
+   AvatarUrl = avatarUrl;
+   Region = region;
+  }
+
+  internal static LiveHostProfile Parse(string json)
+  {
+   try {
+    using var reader = new Newtonsoft.Json.JsonTextReader(new StringReader(json))
+     { MaxDepth = 32, DateParseHandling = Newtonsoft.Json.DateParseHandling.None };
+    var root = Newtonsoft.Json.Linq.JObject.Load(reader);
+    if (!(root["payload"] is Newtonsoft.Json.Linq.JObject payload) ||
+        !(payload["user_info"] is Newtonsoft.Json.Linq.JObject user)) return null;
+    string Field(string name)
+    {
+     var token = user[name];
+     if (token?.Type != Newtonsoft.Json.Linq.JTokenType.String) return null;
+     var value = ((string)token).Trim();
+     return value.Length == 0 ? null : value;
+    }
+    var region = Field("region");
+    if (region != null && !System.Text.RegularExpressions.Regex.IsMatch(region, "^[a-zA-Z]{2}$")) region = null;
+    return new LiveHostProfile(Field("nickname"), Field("avatar_url"), region?.ToUpperInvariant());
+   } catch (Newtonsoft.Json.JsonException) { return null; }
+  }
+ }
+
  public sealed class TikTokLocalBridge:MonoBehaviour
  {
   [Serializable] class Message {public string type,version="1.0.0",auth_token,session_id,reason,message,error_code;public int reason_code;public long timestamp;public bool success;public Info client_info;public Payload payload;}
@@ -57,8 +140,10 @@ namespace ToyDash
   Task sending;bool closing,quitting,quitAllowed;float authDeadline;
   SheepHud panel;
   string play,gameId,status="";
+  LiveFieldProbe fieldProbe;
   internal string HostKey => Authenticated ? LiveMetrics.HostKey(gameId,play) : null;
   public bool Authenticated {get;private set;}
+  internal LiveHostProfile HostProfile { get; private set; }
   public int Acknowledged {get;private set;}
   public string Status=>status;
   public string LastInteraction {get;private set;}
@@ -72,6 +157,7 @@ namespace ToyDash
   static string Arg(string key){var a=Environment.GetCommandLineArgs();for(int i=0;i<a.Length;i++){if(a[i].StartsWith(key+"=",StringComparison.Ordinal))return a[i].Substring(key.Length+1);if(a[i]==key&&i+1<a.Length)return a[i+1];}return null;}
   async void Start()
   {
+   fieldProbe=LiveFieldProbe.Begin(Application.dataPath,Environment.GetCommandLineArgs());
    LiveHitchAnalytics.Bridge=this;
    LiveHitchAnalytics.StartLive();
    Application.wantsToQuit+=WantsToQuit;Application.runInBackground=true;
@@ -112,7 +198,19 @@ namespace ToyDash
    while(limit++<32 && Time.realtimeSinceStartupAsDouble < deadline && incoming.TryDequeue(out json)){
     if(json=="END"){End();continue;}
     Message m;try{m=JsonUtility.FromJson<Message>(json);}catch{continue;}if(m==null)continue;
-    if(m.type=="AUTH_RESULT"){authDeadline=0;Authenticated=m.success;if(m.success)LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble,HostKey);else LiveHitchAnalytics.EndLive("auth_failed");LastErrorCode=m.error_code;status=m.success?"":"TikTok authentication failed ("+m.error_code+"). Restart from TikTok LIVE Studio.";if(!m.success)BeginClose(false);continue;}
+    if(fieldProbe!=null && m.type=="AUTH_RESULT"){fieldProbe.Record(json);fieldProbe=null;}
+    if(m.type=="AUTH_RESULT"){
+     if(closing || authDeadline<=0)continue;
+     authDeadline=0;
+     Authenticated=m.success;
+     HostProfile=m.success ? LiveHostProfile.Parse(json) : null;
+     if(m.success)LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble,HostKey,HostProfile);
+     else LiveHitchAnalytics.EndLive("auth_failed");
+     LastErrorCode=m.error_code;
+     status=m.success?"":"TikTok authentication failed ("+m.error_code+"). Restart from TikTok LIVE Studio.";
+     if(!m.success)BeginClose(false);
+     continue;
+    }
     if(m.type=="DISCONNECT"){LiveHitchAnalytics.EndLive("platform_disconnect");BeginClose(false);continue;}
     if(!Authenticated||closing||m.type!="GAME_COMMAND"||m.payload==null||m.payload.command!="TRIGGER_EFFECT"||m.payload.data==null)continue;
     var d=m.payload.data;if(string.IsNullOrEmpty(d.interaction_id)||d.interaction_id.Length>160)continue;
@@ -146,7 +244,7 @@ namespace ToyDash
    }
   }
   void AckFor(string id,bool result){Acknowledged++;LastInteraction=id;LastResult=result;outgoing.Enqueue(new Message{type="GAME_EVENT",timestamp=Now(),payload=new Payload{@event="GAME_TRIGGER_ACK",data=new Data{play_id=play,ack_data=new Ack{interaction_id=id,result=result,ack_timestamp=Now()}}}});}
-  void End(){LiveHitchAnalytics.EndLive(quitting?"quit":Authenticated?"connection_lost":"connect_failed");Authenticated=false;authDeadline=0;if(string.IsNullOrEmpty(status))status="TikTok session ended. Restart the game from TikTok LIVE Studio.";}
+  void End(){HostProfile=null;LiveHitchAnalytics.EndLive(quitting?"quit":Authenticated?"connection_lost":"connect_failed");Authenticated=false;authDeadline=0;if(string.IsNullOrEmpty(status))status="TikTok session ended. Restart the game from TikTok LIVE Studio.";}
   async void BeginClose(bool normalExit)
   {
    if(closing)return;closing=true;End();
@@ -162,7 +260,7 @@ namespace ToyDash
   void OnGUI(){
         if(SheepHud.CinematicPlaying)return;
         if(!string.IsNullOrEmpty(status))GUI.Box(new Rect(20,20,600,55),status);}
-  void OnDestroy(){if(LiveHitchAnalytics.Bridge==this){LiveHitchAnalytics.EndLive("bridge_destroyed");LiveHitchAnalytics.Bridge=null;}archive?.Dispose();Application.wantsToQuit-=WantsToQuit;cancel?.Cancel();socket?.Abort();socket?.Dispose();cancel?.Dispose();}
+  void OnDestroy(){HostProfile=null;if(LiveHitchAnalytics.Bridge==this){LiveHitchAnalytics.EndLive("bridge_destroyed");LiveHitchAnalytics.Bridge=null;}archive?.Dispose();Application.wantsToQuit-=WantsToQuit;cancel?.Cancel();socket?.Abort();socket?.Dispose();cancel?.Dispose();}
  }
 }
 

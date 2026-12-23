@@ -38,13 +38,12 @@ namespace ToyDash
             if (!view || !player || MiniGame || PremiumActive) return true;
             return slot switch
             {
-                ClawSlot or WakeSlot or 19 or CreatorSlot => FieldBusy,
+                17 or ClawSlot or WakeSlot or 19 or CreatorSlot => FieldBusy,
                 VacuumSlot => trailRoot || Drying || BubbleBatchBusy || palmStrikes.Count > 0 || DiscoPlaying ||
                     OwnerBusy || TrainsBusy,
                 HairDryerSlot => Drying,
                 BubbleSlot => BubbleBatchBusy || DiscoPlaying,
                 PalmSlot => pendingPalms.Count >= 4 || OwnerBusy || DiscoPlaying,
-                17 => TrainsBusy,
                 _ => false
             };
         }
@@ -114,10 +113,10 @@ namespace ToyDash
         private readonly float[] reloadAt = new float[Commands.Length];
         private int retryCount;
         private const int StageCapacity = 12;
-        private const float OrdinaryWindow = 8f, FairWait = 30f, ReservationTimeout = 45f;
+        private const float FairWait = 30f, ReservationTimeout = 45f;
         private readonly float[] waitingSince = new float[Commands.Length];
         private System.Collections.Generic.LinkedListNode<GiftShow> plannedShow;
-        private float ordinaryUntil, reservedAt, retryReservationAt;
+        private float reservedAt, retryReservationAt, vacuumUntil;
         private int timedOutSlot = -1;
         private bool leavingExclusive;
         private int reservedExclusive = -1;
@@ -144,11 +143,8 @@ namespace ToyDash
             return round.SettlementRemaining > 0
                 ? CounterShow(round.SheepCount >= SheepRound.MaxSheep, CounterWaiting) : -1;
         }
-#if UNITY_EDITOR || TOYDASH_GIFT_TEST
-        private bool panelFootPending;
-#endif
 
-        private static bool Premium(int slot) => slot is ClawSlot or WakeSlot or 19 or CreatorSlot;
+        private static bool Premium(int slot) => slot is 17 or ClawSlot or WakeSlot or 19 or CreatorSlot;
 
         private bool HudEffectsBusy(bool giftsOnly = false)
         {
@@ -175,11 +171,12 @@ namespace ToyDash
             plannedShow = null;
             int previous = reservedExclusive;
             reservedExclusive = -1;
-            if (arena.MiniGame || arena.PremiumActive || presentedSlot >= 0) return;
+            if (arena.MiniGame || arena.PremiumActive || arena.TrainsBusy || presentedSlot >= 0) return;
             if (leavingExclusive)
             {
-                if (counterShow < 0 && HudEffectsBusy(giftsOnly: true) && lastExclusive != VacuumSlot) return;
-                ordinaryUntil = now + OrdinaryWindow;
+                // Wait for the last gift's score flights, even during settlement.
+                if (lastExclusive != VacuumSlot && HudEffectsBusy(giftsOnly: true)) return;
+                vacuumUntil = now + 8f;
                 leavingExclusive = false;
             }
 
@@ -209,16 +206,13 @@ namespace ToyDash
             {
                 int lane = FairLane(slot);
                 if (waitingSince[lane] == 0) waitingSince[lane] = Math.Max(.0001f, now);
-                // An active train already owns the track. Let compatible controls
-                // run alongside it until a vacuum handoff is actually possible.
-                if (slot == VacuumSlot && arena.TrainsBusy) return;
                 if (slot == timedOutSlot && now < retryReservationAt) return;
-                if (Premium(slot) || slot == VacuumSlot)
+                if (slot == VacuumSlot)
                 {
-                    if (now < ordinaryUntil) return;
+                    if (now < vacuumUntil) return;
                 }
-                else if (arena.ConflictsWithGift(slot) ||
-                    (node.Value.videosOnly == 0 && PushLaneFull(Array.IndexOf(pushSlots, slot)))) return;
+                else if (!Premium(slot) && (arena.ConflictsWithGift(slot) ||
+                    (node.Value.videosOnly == 0 && PushLaneFull(Array.IndexOf(pushSlots, slot))))) return;
                 float age = now - waitingSince[lane];
                 if (choice >= 0 && (age < FairWait || age <= bestWait)) return;
                 bestWait = age;
@@ -231,13 +225,6 @@ namespace ToyDash
             foreach (var group in cinematicGifts.Groups.Values)
                 Consider(group.First.Value.slot, group.First);
             if (giftQueue.Pending[VacuumSlot] > 0) Consider(VacuumSlot, null);
-#if UNITY_EDITOR || TOYDASH_GIFT_TEST
-            if (panelFootPending && choice == 19)
-            {
-                panelFootPending = false;
-                nextIntroAt = 0;
-            }
-#endif
             if (!Premium(choice) && choice != VacuumSlot) return;
             reservedExclusive = choice;
             if (choice != previous) reservedAt = now;
@@ -274,9 +261,7 @@ namespace ToyDash
 
         private string BlockReason(int slot)
         {
-            // Naming has no camera, control or score flight. Its own scene guard
-            // still applies during the creator sequence.
-            if (slot != 2 && ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts)
+            if (ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts)
                 return "Waiting for the premium gift to finish";
             int lane = Array.IndexOf(pushSlots, slot);
             if (ChannelOf(slot) != Channel.Cinema && PushLaneFull(lane)) return "Waiting for a push slot";
@@ -349,7 +334,7 @@ namespace ToyDash
                 canDispatch: CanDispatchGift, priorityShow: counterShow >= 0 && !Staged(counterShow) ? counterShow : -1,
                 pass: Pass.Cinema, onIntro: StageIntro) : 0;
             ReserveExclusive();
-            arena.HoldFieldStarts = arena.PremiumActive || Premium(reservedExclusive) ||
+            arena.HoldFieldStarts = arena.PremiumActive || arena.TrainsBusy || Premium(reservedExclusive) ||
                 Premium(presentedSlot) || (leavingExclusive && Premium(lastExclusive)) ||
                 (counterShow >= 0 && plannedShow != null);
             giftQueue.DispatchViewer(128 - staged, Schedule, arena.QueueBounceBubble, arena.QueuePillowBatch,
@@ -359,18 +344,16 @@ namespace ToyDash
 #if UNITY_EDITOR
         private void ResetGiftScheduling()
         {
-            panelFootPending = false;
             counterShow = -1;
             Array.Clear(retryAt, 0, retryAt.Length);
             Array.Clear(blockedBy, 0, blockedBy.Length);
             retryCount = 0;
-            nextIntroAt = 0;
             leavingExclusive = false;
             arena.HoldFieldStarts = false;
             selectedShow = null;
             lastExclusive = timedOutSlot = -1;
             plannedShow = null;
-            ordinaryUntil = reservedAt = retryReservationAt = 0;
+            vacuumUntil = nextLegacyIntroAt = reservedAt = retryReservationAt = 0;
             Array.Clear(waitingSince, 0, waitingSince.Length);
             reservedExclusive = -1;
             presentedGift = default;

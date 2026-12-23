@@ -11,7 +11,7 @@ namespace ToyDash
     {
         private sealed class GiftEffect
         {
-            internal int Slot, StompIndex, PaidStomps;
+            internal int Slot, StompIndex, PaidStomps, PaidStormHits;
             internal bool SuperActive;
             internal MirrorBurst Mirror;
             internal float FiredAt = -1f;
@@ -125,7 +125,7 @@ namespace ToyDash
                 if (gift.Slot < 18 || gift.Applied || clearQueue) LiveMetrics.Current?.Done(gift.Slot, interrupted: true);
                 if (gift.Root) ReleaseGiftRoot(gift);
                 if (carry != null && gift.Slot >= 18 && !gift.Applied)
-                    carry.Enqueue(new GiftEffect { Slot = gift.Slot, Name = gift.Name, Avatar = gift.Avatar, PaidStomps = gift.PaidStomps });
+                    carry.Enqueue(new GiftEffect { Slot = gift.Slot, Name = gift.Name, Avatar = gift.Avatar, PaidStomps = gift.PaidStomps, PaidStormHits = gift.PaidStormHits });
             }
             if (carry != null && carry.Count > 0)
             {
@@ -1796,6 +1796,14 @@ namespace ToyDash
             FootWarningSeconds, 1.33f, 2.10f, 2.80f, 3.45f, 4.05f, 4.60f, 5.10f, 5.56f,
             6.56f, 7.36f, 8.03f, 8.59f, 9.04f, 9.40f, 9.68f, 9.90f, 10.06f, 12.61f, 14.24f
         };
+        // Reserve the outer hits first. The fivefold finale absorbs integer rounding.
+        private static int MainFootShare(int total, int hit)
+        {
+            int main = total - StormHits * StormPoints;
+            int regular = main / (FootHits.Length + 4);
+            return hit == FootHits.Length ? main - regular * (FootHits.Length - 1) : regular;
+        }
+
         private const int SkyKick = 9;
         private const float SkyDropTime = .22f;
         internal static bool IsOwnerKick(int hit) => hit >= 1 && hit <= SkyKick;
@@ -1897,6 +1905,7 @@ namespace ToyDash
 
         private void ReleaseOwnerFoot()
         {
+            FootDusk = Vector4.zero;
             EndFootStorm();
             if (player) player.ClearFootPress();
             if (orbit)
@@ -1923,9 +1932,19 @@ namespace ToyDash
             return position + side * (Mathf.Min(travel, 2f * penetration / reach) * weight);
         }
 
+        // Blend, impact glow, final wind-up, animation clock (frozen on pause).
+        internal Vector4 FootDusk { get; private set; }
+
         private void TickFoot(GiftEffect gift, Vector3 feet)
         {
             float age = gift.Age;
+            float introAge = age + FootLeadIn;
+            float finale = FootHits[^1];
+            float blend = Mathf.SmoothStep(0, 1, introAge / .3f)
+                * Mathf.SmoothStep(0, 1, (FootDuration - age) / (FootDuration - finale));
+            float charge = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(FootHits[^2], finale, age))
+                * Mathf.SmoothStep(1, 0, (age - finale) / .08f);
+            FootDusk = new Vector4(blend, 0, charge, introAge);
             float shoeScale = ShoeScale;
             footProjector.orthographicSize = (FootHalfLength + .1f) * shoeScale;
             Transform shoe = gift.Actors[1];
@@ -1973,17 +1992,13 @@ namespace ToyDash
                 int previousScore = Round.Score;
 #endif
                 int before = Round.SheepCount;
-                Round.PenalizeGiftHit(ToyGiftQueue.OwnerSheep / FootHits.Length);
+                Round.PenalizeGiftHit(MainFootShare(ToyGiftQueue.OwnerSheep, gift.StompIndex));
                 animatedLoss += Mathf.Max(0, before - Round.SheepCount);
 #if UNITY_EDITOR
                 LabFootContacts = gift.StompIndex;
                 LabFootScoreDelta = Round.Score - previousScore;
 #endif
-                // The final fivefold shoe delivers the remainder, including any rounding.
-                int mainPoints = ToyGiftQueue.OwnerPrice - StormHits * StormPoints;
-                int regular = mainPoints / (FootHits.Length + 4);
-                int points = gift.StompIndex == FootHits.Length
-                    ? mainPoints - regular * (FootHits.Length - 1) : regular;
+                int points = MainFootShare(ToyGiftQueue.OwnerPrice, gift.StompIndex);
                 Vector3 screen = view ? view.WorldToScreenPoint(feet + Vector3.up * .8f) : Vector3.zero;
                 FlyGiftSheep(screen, true, before - Round.SheepCount);
                 OwnerFootImpact?.Invoke(gift.StompIndex, screen, points, gift.Name, gift.Avatar);
@@ -1991,6 +2006,8 @@ namespace ToyDash
             int count = gift.StompIndex;
             float elapsed = age - FootHits[count - 1];
             bool last = count == FootHits.Length;
+            float pulse = Mathf.SmoothStep(1, 0, elapsed / (last ? .54f : .22f));
+            FootDusk = new Vector4(blend, pulse * (last ? 1f : .32f), charge, introAge);
             bool kick = IsOwnerKick(count);
             bool nextKick = IsOwnerKick(count + 1);
             Vector3 right = Vector3.Cross(Vector3.up, ViewForward());
@@ -2004,12 +2021,13 @@ namespace ToyDash
                 player.DriveOwnerSlam(Mathf.Max(0, feet.y - target.y), remaining);
                 feet = player.FootPosition;
             }
+            float mainShake = 0f;
             if (impact)
             {
                 player.ReceiveOwnerFoot(launch);
                 feet = player.FootPosition;
                 gift.Root.position = gift.Origin = feet;
-                if (orbit) orbit.ShakeForOwnerFoot(last || count == SkyKick + 1 ? 1.25f : kick ? 1.05f : Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(.1f, .55f, interval)));
+                mainShake = last || count == SkyKick + 1 ? 1.25f : kick ? 1.05f : Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(.1f, .55f, interval));
                 if (feedbackAudio != null && (count == 1 || count == 5 || count == 9 || last))
                     feedbackAudio.PlayOneShot(ownerLaugh, .65f);
                 StompBurst(target, last ? 24f : 4f * shoeScale, Vector3.ProjectOnPlane(launch, Vector3.up).normalized);
@@ -2083,7 +2101,7 @@ namespace ToyDash
                     Matrix4x4.TRS(target, gift.Root.rotation, Vector3.one).inverse);
                 footWarning.SetFloat("_Progress", 1f - (interval - elapsed) / Mathf.Min(.5f, interval * .75f));
             }
-            TickFootStorm(gift, last ? gift.Origin : feet, last ? gift.Origin : target);
+            TickFootStorm(gift, last ? gift.Origin : feet, last ? gift.Origin : target, mainShake);
             DrawKickEffects(gift, feet, elapsed, interval, kick, nextKick, impact);
             if (age < FootDuration) return;
             ReleaseOwnerFoot();

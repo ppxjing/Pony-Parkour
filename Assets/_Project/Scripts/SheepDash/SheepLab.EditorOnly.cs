@@ -95,6 +95,19 @@ namespace ToyDash
             giftQueue.Dispatch(1000, slot => actual[slot]++);
             if (actual[5]!=200 || actual[6]!=200 || actual[11]!=300 || actual[12]!=10 || actual[15]!=1 || actual[16]!=1)
                 throw new Exception("Flock gift counts changed");
+
+            // A second show must wait for the in-game effect, even after the movie ends.
+            Send(ToyGiftQueue.CreatorSlot, 1, "Next");
+            giftQueue.DispatchViewer(8, Schedule, pass: ToyGiftQueue.Pass.Cinema, onIntro: StageIntro);
+            ExclusiveStarted(ToyGiftQueue.CreatorSlot);
+            ReserveExclusive();
+            if (reservedExclusive != ToyGiftQueue.CreatorSlot || plannedShow?.Value.name != "Next")
+                throw new Exception("Next creator intro was not reserved immediately");
+            arena.QueueSpectacleGift(17, "Train", null);
+            ExclusiveStarted(17);
+            ReserveExclusive();
+            if (plannedShow != null || BlockReason(2) == null || BlockReason(ToyGiftQueue.ParcelSlot) == null)
+                throw new Exception("Gift interrupted the train");
         }
 
         private readonly long[] executed = new long[ToyGiftQueue.Commands.Length], skipped = new long[ToyGiftQueue.Commands.Length];

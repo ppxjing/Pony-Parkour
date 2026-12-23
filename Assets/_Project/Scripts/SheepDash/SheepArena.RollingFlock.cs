@@ -8,8 +8,9 @@ namespace ToyDash
     {
         // Preserve the wool density of the five-height ball (480 * 6² / 5²).
         public const int ShellLimit = 691;
-        public const float MaxFlockDiameter = 15f;
-        const float MaxFlockRadius = MaxFlockDiameter * .5f;
+        public static float MaxFlockDiameter => Mathf.Lerp(10f, 15f,
+            Mathf.InverseLerp(SheepRound.MinGoal, SheepRound.MaxGoal, SheepRound.MaxSheep));
+        static float MaxFlockRadius => MaxFlockDiameter * .5f;
         const float CameraMaxRadiusInHeights = 2.5f;
         [SerializeField, Range(.5f, 2f)] float flockSizeMultiplier = 1f;
         [SerializeField, Range(-.3f, 2f)] float flockGap;
@@ -131,6 +132,19 @@ namespace ToyDash
             shellMesh.vertices = verts;
             shellMesh.RecalculateBounds();
             shellMesh.RecalculateNormals();
+            // Keep contact and slot dimensions from the original pose. Only swap the displayed mesh.
+            if (theme && theme.prey)
+            {
+                Destroy(shellMesh);
+                shellMesh=Instantiate(theme.prey);
+                var b=shellMesh.bounds;
+                var pointsOnSkin=shellMesh.vertices;
+                for(int i=0;i<pointsOnSkin.Length;i++)
+                    pointsOnSkin[i]=(pointsOnSkin[i]-b.center)/b.size.y;
+                shellMesh.vertices=pointsOnSkin;
+                shellMesh.RecalculateBounds();
+                if(shellMaterial) shellMaterial.SetFloat("_UsePaint",1);
+            }
             source.SetActive(false);
             DisposeCourierObject(source);
             ball = new GameObject("Rolling flock").transform;
@@ -167,12 +181,14 @@ namespace ToyDash
             }
         }
 
+        Material ShellSurface => theme && theme.prey ? theme.palette : wildModelMaterial;
+
         Transform ShellPart(Transform parent)
         {
             var go = new GameObject("Wool",typeof(MeshFilter),typeof(MeshRenderer));
             go.transform.SetParent(parent,false);
             go.GetComponent<MeshFilter>().sharedMesh = shellMesh;
-            go.GetComponent<MeshRenderer>().sharedMaterial = parent == ball && shellMaterial ? shellMaterial : wildModelMaterial;
+            go.GetComponent<MeshRenderer>().sharedMaterial = parent == ball && shellMaterial ? shellMaterial : ShellSurface;
             go.transform.localScale = Vector3.one * unitSize;
             return go.transform;
         }
@@ -397,7 +413,7 @@ namespace ToyDash
         }
 
         internal const float SlotFlightSeconds = .68f;
-        const float SpinFlightSeconds = .32f;
+        const float SpinFlightSeconds = .55f;
         internal const float PortalOpen = .26f, PortalClose = .32f;
         Material slotPortal;
         Mesh portalQuad;
@@ -420,9 +436,13 @@ namespace ToyDash
             internal int Delta, Lane;
             internal float Age;
             internal DiscoStage Concert;
-            internal float Interval => Concert ? Concert.StreamInterval : .85f / Mathf.Abs(Delta) + .00065f;
-            internal float Flight => Concert ? SlotFlightSeconds : SpinFlightSeconds;
-            internal float End => (Mathf.Abs(Delta)-1)*Interval + Flight;
+            // Keep the original last arrival. Overlap more flights within that window.
+            int Count => Mathf.Abs(Delta);
+            internal float End => Concert ? (Count-1)*Concert.StreamInterval + SlotFlightSeconds
+                : .32f + (Count-1)*(.85f / Count + .00065f);
+            internal float Flight => Concert ? SlotFlightSeconds : Mathf.Min(SpinFlightSeconds, End);
+            internal float Interval => Concert ? Concert.StreamInterval
+                : Count == 1 ? End : (End - Flight) / (Count - 1);
 
             // Gains touch the shell at arrival, losses at takeoff.
             internal int Pending
@@ -530,11 +550,11 @@ namespace ToyDash
                 DrawPortal(gain,1,lane);
                 DrawPortal(loss,-1,lane);
             }
-            var draw = new RenderParams(wildModelMaterial) { camera = view,
+            var draw = new RenderParams(ShellSurface) { camera = view,
                 shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off };
             bool instanced = SystemInfo.supportsInstancing;
-            if (instanced) wildModelMaterial.enableInstancing = true;
+            if (instanced) ShellSurface.enableInstancing = true;
             int used = 0;
             for (int w = slotWaves.Count-1; w >= 0; w--)
             {
@@ -573,7 +593,7 @@ namespace ToyDash
                     float width = extent*(.75f+.32f*z)*Mathf.Sin(p*Mathf.PI);
                     Vector3 coil = right*Mathf.Cos(angle) + (up*.36f-forward*.72f)*Mathf.Sin(angle);
                     Vector3 pos = Vector3.Lerp(rim,mouth,p) + coil*width;
-                    var rot = cameraTransform.rotation * Quaternion.Euler(18*z,180+65*x,360*p*z);
+                    var rot = cameraTransform.rotation * Quaternion.Euler(18*z,180+65*x,(wave.Concert ? 360f : 75f)*p*z);
                     var matrix = Matrix4x4.TRS(pos,rot,Vector3.one*sheepSize);
                     if (!instanced) { Graphics.RenderMesh(draw,shellMesh,0,matrix); continue; }
                     slotBatch[used++] = matrix;
@@ -1164,6 +1184,8 @@ namespace ToyDash
         {
             if (!HasContactBall) return false;
             float reach = collect ? radius : playerCapsule.bounds.extents.x;
+            // Wolves can bite the outer flock, retaining body reach for tiny balls.
+            if (wolfBite) reach = Mathf.Max(reach, radius);
             var delta = position - flockCenter;
             return InBallHeight(delta.y) &&
                 Vector3.ProjectOnPlane(delta,Vector3.up).sqrMagnitude <= (reach+targetRadius)*(reach+targetRadius)
