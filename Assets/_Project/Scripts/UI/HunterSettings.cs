@@ -12,6 +12,7 @@ namespace HunterOrPrey
 
         const string OutfitWinsKey = "forest-outfit-wins";
         const string OutfitKey = "forest-outfit";
+        internal const int ChristmasOutfit = 3;
         private static readonly int[] OutfitThresholds = { 0, 2, 3, 5 };
         internal static int WinsRequired(int index) => OutfitThresholds[index];
         private static bool Unlocked(int index) =>
@@ -31,8 +32,9 @@ namespace HunterOrPrey
             int wins = OutfitWins;
             if (wins >= OutfitThresholds[^1]) return 0;
             PlayerPrefs.SetInt(OutfitWinsKey, wins + 1);
-            PlayerPrefs.Save();
             int unlocked = System.Array.IndexOf(OutfitThresholds, wins + 1);
+            if (unlocked == ChristmasOutfit) PlayerPrefs.SetInt(OutfitKey, unlocked);
+            PlayerPrefs.Save();
             return unlocked > 0 ? unlocked : 0;
         }
 

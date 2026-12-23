@@ -1,0 +1,20 @@
+PASS unavailable at four wins
+PASS fifth win selects Noelle
+PASS later win respects manual selection
+started
+PASS Noelle model
+PASS Christmas trees 33 / 109
+PASS LOD coverage
+PASS Santa
+PASS Rudolph
+PASS Elf
+PASS spruces present
+PASS ball trim
+PASS ribbon hidden during scattered flock
+PASS ribbon returns with flock
+PASS reindeer night wolf
+PASS lamb hat hidden on wolf
+PASS lamb restored
+PASS classic forest after switching
+PASS original wolf restored
+DONE

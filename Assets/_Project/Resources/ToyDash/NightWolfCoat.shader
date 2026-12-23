@@ -17,6 +17,7 @@ Shader "ToyDash/NightWolfCoat"
             float4 pos : POSITION;
             float2 lookup : TEXCOORD0;
             float2 fur : TEXCOORD1;
+            half3 ornament : COLOR;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
         // Two rows per sample, followed by a duplicate first sample at each loop boundary.
@@ -59,7 +60,7 @@ Shader "ToyDash/NightWolfCoat"
             float _RushGlow, _SkyEyeFlash;
             float4 _StormTarget;
             half4 _LargeShadow, _LargeLight, _LargeTips, _LargeRim, _LargeEyes;
-            struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; half sponsor : TEXCOORD3; half element : TEXCOORD4; };
+            struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; half sponsor : TEXCOORD3; half element : TEXCOORD4; half3 ornament : COLOR; };
             Output vert(Input v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
@@ -69,6 +70,7 @@ Shader "ToyDash/NightWolfCoat"
                 o.pos = UnityObjectToClipPos(v.pos);
                 o.normal = mul((float3x3)UNITY_MATRIX_V, UnityObjectToWorldNormal(normal));
                 o.fur = v.fur;
+                o.ornament = v.ornament;
                 o.sponsor = UNITY_ACCESS_INSTANCED_PROP(Pose, _SponsorGlow);
                 o.element = UNITY_ACCESS_INSTANCED_PROP(Pose, _WolfElement);
                 o.ray = mul(unity_ObjectToWorld,v.pos).xyz - _WorldSpaceCameraPos;
@@ -88,6 +90,14 @@ Shader "ToyDash/NightWolfCoat"
                     clip(fade - noise - .00001);
                 }
                 half3 n = normalize(i.normal);
+                if (i.fur.x < 0)
+                {
+                    half3 trim = i.ornament;
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                        trim = GammaToLinearSpace(trim);
+                    #endif
+                    return half4(trim * (.68 + .54 * saturate(dot(n,half3(-.42,.74,.52)))) + BonkLight(i.ray,i.pos.xy,n.z),1);
+                }
                 half3 c = tex2D(_MainTex,i.fur).rgb * (.69 + .38 * saturate(dot(n,half3(-.42,.74,.52))));
                 c += half3(.15,.19,.31) * pow(1-saturate(n.z),3);
                 half rim = pow(1 - saturate(n.z), 2.4);

@@ -273,6 +273,7 @@ namespace ToyDash
                 view.gameObject.AddComponent<ToyDashColorGrade>();
             }
             SealFloorGaps();
+            LoadChristmas();
             if (orbit && arenaFloor) orbit.ConfigureRoomSightline(arenaFloor, forestGrove);
 
             // Sprint trail: colourful glow from the feet instead of behind the waist.
@@ -504,6 +505,7 @@ namespace ToyDash
             TickCreator();
             // Creator can reposition both the camera and the flock this frame.
             FrameDryer();
+            SyncChristmasRibbon();
             SyncWolves();
             DrawBonkOutline();
             PositionLikeChest();
@@ -1739,6 +1741,7 @@ namespace ToyDash
                 PathPhase = ((pathSequence++ * 157) & 255) / 256f,
                 NextPathUpdate = Time.time + Random.Range(0f, 0.25f)
             };
+            DressChristmasLamb(created);
             created.ApplyRoleScale(nightWhite ? 0f : preyScaleWeight, 0f);
             UpdatePreyHorns(created);
             if (register) flock.Add(created);
@@ -2979,6 +2982,7 @@ namespace ToyDash
                         if (immunityMaterials[i][j] != originalMaterials[i][j])
                             Destroy(immunityMaterials[i][j]);
             if (roomMusic) roomMusic.pitch = roomPitch;
+            ReleaseChristmas();
             Destroy(wolfMesh); Destroy(wolfMaterial); Destroy(wolfFrames);
             Destroy(hornMesh); Destroy(hornInk); Destroy(royalHornInk);
             Destroy(warningInk); Destroy(emberInk);

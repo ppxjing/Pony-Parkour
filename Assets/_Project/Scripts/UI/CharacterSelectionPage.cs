@@ -261,7 +261,7 @@ public sealed class SelectedPlayerCharacter : MonoBehaviour
         {
             1 => "Rowan",
             2 => "Moonfang",
-            3 => "Noelle",
+            HunterOrPrey.HunterSettings.ChristmasOutfit => "Noelle",
             _ => null
         };
         if (model == null) return;
