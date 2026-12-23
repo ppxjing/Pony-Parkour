@@ -146,6 +146,7 @@ public static class HunterStartPageVerifier
                 }
                 var portrait=panel.GetComponentsInChildren<RawImage>().Single(g=>g.name=="Shepherdess");
                 var outfits=new[]{"ForestOutfit0","ForestLocked","ForestLockedWolf","ForestNoelle"};
+                var requiredWins=new[]{0,2,3,5};
                 int first=Array.IndexOf(outfits,portrait.texture.name);
                 Require(first>=0,"saved outfit preview");
                 var nextOutfit=panel.GetComponentsInChildren<Button>().Single(t=>t.name=="Next outfit");
@@ -155,8 +156,8 @@ public static class HunterStartPageVerifier
                     nextOutfit.onClick.Invoke();
                     int index=(first+i)%outfits.Length;
                     Require(portrait.texture.name==outfits[index],"outfit preview order");
-                    if(index!=0) Require(portrait.material.GetFloat("_Required")== (index==3?5:index) &&
-                        portrait.material.GetFloat("_Earned")==Mathf.Clamp(PlayerPrefs.GetInt("forest-outfit-wins"),0,5),
+                    if(index!=0) Require(portrait.material.GetFloat("_Required")==requiredWins[index] &&
+                        portrait.material.GetFloat("_Earned")==Mathf.Clamp(PlayerPrefs.GetInt("forest-outfit-wins"),0,requiredWins[^1]),
                         "outfit unlock progress");
                 }
                 SessionState.SetInt(Key,2);

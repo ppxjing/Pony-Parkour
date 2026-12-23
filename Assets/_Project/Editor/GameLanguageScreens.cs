@@ -41,6 +41,7 @@ public static class GameLanguageScreens
         var slider=panel.GetComponentsInChildren<Slider>().Single(s=>s.name=="LikesPerBox");
         if(!panel.GetComponentsInChildren<Text>().Any(t=>t.text==(string)Call("T","Likes per box")))
             throw new Exception("Missing likes setting "+code);
+        panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Easy").onClick.Invoke();
         var night=panel.GetComponentsInChildren<Toggle>().Single(t=>t.name=="TimedNight");
         if(!panel.GetComponentsInChildren<Text>().Any(t=>t.text==(string)Call("T","Automatic night")))
             throw new Exception("Missing timed night toggle");
@@ -92,12 +93,20 @@ public static class GameLanguageScreens
         foreach(var key in new[]{"Easy","Normal","Hard"})
         {
             var button=root.GetComponentsInChildren<Button>().Single(b=>b.name==key);
-            if(button.GetComponentInChildren<Text>().text!=(string)Call("T",key=="Hard"?"Hell":key))
+            if(button.GetComponentInChildren<Text>().text!=(string)Call("T",key))
                 throw new Exception("Wrong difficulty label "+key);
             button.onClick.Invoke();
-            var night=root.GetComponentsInChildren<Toggle>().Single(t=>t.name=="TimedNight");
-            bool expected=PlayerPrefs.GetInt("forest-timed-night-"+key,
-                key=="Easy" ? 0 : PlayerPrefs.GetInt("forest-timed-night",1))!=0;
+            var night=root.GetComponentsInChildren<Toggle>(true).Single(t=>t.name=="TimedNight");
+            if(night.gameObject.activeInHierarchy!=(key=="Easy"))
+                throw new Exception("Wrong night toggle visibility "+key);
+            bool expected=key!="Easy" || PlayerPrefs.GetInt("forest-timed-night-"+key,1)!=0;
+            if(round==null)
+            {
+                int goal=Mathf.Clamp(PlayerPrefs.GetInt("forest-goal-"+key,key=="Easy"?3000:key=="Normal"?5000:8000),3000,20000);
+                if(root.GetComponentsInChildren<Slider>().Single(s=>s.name=="Goal").value!=goal || ToyDash.SheepRound.MaxSheep!=goal)
+                    throw new Exception("Incorrect goal "+key);
+                if(code=="zh-CN" && key=="Normal") Capture(root,"zh-CN-normal-setup");
+            }
             if(night.isOn!=expected || (round!=null && round.TimedNight!=expected))
                 throw new Exception("Wrong automatic night setting "+key);
             if(key=="Easy")
@@ -109,7 +118,7 @@ public static class GameLanguageScreens
                 if(!night.isOn || (round!=null && !round.TimedNight))
                     throw new Exception("Easy night opt-in ignored");
             }
-            if(arena && arena.NightWhiteCount!=(key=="Easy"?arena.DayPopulation:key=="Normal"?400:300))
+            if(arena && arena.NightWhiteCount!=(key=="Easy"?400:key=="Normal"?280:210))
                 throw new Exception("Night sheep population "+key);
             if(round!=null && (round.Difficulty.ToString()!=key || round.Status!=ToyDash.RoundStatus.Paused ||
                 round.Side!=ToyDash.Polarity.Chase || round.Score!=ToyDash.SheepRound.StartingSheep))
@@ -138,8 +147,11 @@ public static class GameLanguageScreens
             var r=new ToyDash.SheepRound();
             if(!r.TryStart(0,difficulty) || r.TryStart(0) || r.Difficulty!=difficulty)
                 throw new Exception("Difficulty changed during a round");
-            if(r.TimedNight!=(difficulty!=ToyDash.GameDifficulty.Easy))
+            if(!r.TimedNight)
                 throw new Exception("Incorrect night default "+difficulty);
+            r.SetTimedNight(false);
+            if(difficulty!=ToyDash.GameDifficulty.Easy && !r.TimedNight)
+                throw new Exception("Forced automatic night disabled "+difficulty);
             if(difficulty==ToyDash.GameDifficulty.Easy)
             {
                 r.Tick(ToyDash.SheepRound.PhaseSeconds+1);
@@ -196,7 +208,7 @@ public static class GameLanguageScreens
             void CheckOutfitName(int index)
             {
                 var labels=costume.transform.parent.GetComponentsInChildren<Text>();
-                string[] keys={"Outfit","Scarlet Dress, Silver Tail","Wolf Queen of Night","Christmas Noelle"};
+                string[] keys={"Shepherdess","Scarlet Dress, Silver Tail","Wolf King of the Night","Christmas Noelle"};
                 for(int i=0;i<keys.Length;i++)
                 {
                     string expected=(string)Call("T",keys[i]);
@@ -386,6 +398,9 @@ public static class GameLanguageScreens
             summary=type.GetField("rankedResults",members).GetValue(model);
             build.Invoke(model,new object[]{results,summary});
             Victory(2);
+            var rewardName=(Text)summary.GetType().GetField("Outfit").GetValue(summary);
+            if(rewardName.text!=(string)Call("T","Wolf King of the Night"))
+                throw new Exception("Incorrect wolf unlock name for "+code);
             Capture(board,code+"-ranked");
             Object.DestroyImmediate(host);
 

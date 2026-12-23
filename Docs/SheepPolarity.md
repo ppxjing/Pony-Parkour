@@ -30,7 +30,9 @@
 
 旧指令别名沿用原槽位，直播礼物 ID 和配置需联调核对。
 
-规则检查见 Tools/SheepPolarityChecks.cs，与 SheepRound.cs、ToyGiftQueue.cs 一起编译运行。场景回归入口 ToyDashRageSmoke.Run 供独立 Unity 批处理使用，运行后自动退出。
+森林难度和共用数值在 [GameBalance.cs](../Assets/_Project/Scripts/SheepDash/GameBalance.cs) 中修改。保存并等待 Unity 编译完成后重新开局。玩家保存过的目标和可选黑夜开关优先于默认值。
+
+规则检查见 Tools/SheepPolarityChecks.cs，与 GameBalance.cs、SheepRound.cs、ToyGiftQueue.cs 一起编译运行。场景回归入口 ToyDashRageSmoke.Run 供独立 Unity 批处理使用，运行后自动退出。
 
 ### 四项操作类礼物
 

@@ -305,7 +305,7 @@ namespace HunterOrPrey
             for(int i=0;i<3;i++)
             {
                 var choice=(GameDifficulty)i;
-                var labelKey=choice==GameDifficulty.Hard ? "Hell" : choice.ToString();
+                var labelKey=choice.ToString();
                 var button=Action(root,labelKey,x-35+i*142,y,140,27,()=>{
                     if(choice==current) return;
                     current=choice;
@@ -397,23 +397,27 @@ namespace HunterOrPrey
             Surface(tick.transform,"Short",-6,-2,11,4,Amber).rectTransform.localRotation=Quaternion.Euler(0,0,-45);
             Surface(tick.transform,"Long",4,1,20,4,Amber).rectTransform.localRotation=Quaternion.Euler(0,0,48);
             var round=pause ? pausedHud.PausedRound : null;
-            void ShowNight(bool enabled)
+            var nightRule=Surface(root,"Hairline",x,nightY-spacing/2,640,1,new Color32(187,187,141,74));
+            void ShowNight(GameDifficulty mode,bool enabled)
             {
+                row.gameObject.SetActive(GameBalance.For(mode).CanToggleNight);
+                nightRule.gameObject.SetActive(GameBalance.For(mode).CanToggleNight);
                 toggle.SetIsOnWithoutNotify(enabled);
                 tick.gameObject.SetActive(enabled);
             }
-            ShowNight(round?.TimedNight ?? HunterSettings.TimedNight);
+            System.Action<int> refreshGoal=null;
+            ShowNight(round?.Difficulty ?? HunterSettings.Difficulty,round?.TimedNight ?? HunterSettings.TimedNight);
             DifficultyRow(root,x,top+3*spacing,pause,choice=>{
                 bool enabled=HunterSettings.NightFor(choice);
-                ShowNight(enabled);
+                ShowNight(choice,enabled);
                 round?.SetTimedNight(enabled);
+                refreshGoal?.Invoke(HunterSettings.GoalFor(choice));
             });
             toggle.onValueChanged.AddListener(enabled=>{
                 tick.gameObject.SetActive(enabled);
                 round?.SetTimedNight(enabled);
                 if(Application.isPlaying) HunterSettings.SetTimedNight(enabled);
             });
-            Surface(root,"Hairline",x,nightY-spacing/2,640,1,new Color32(187,187,141,74));
             float boxY=top+spacing;
             Caption(root,"Likes per box",x-188,boxY,264,32).alignment=TextAnchor.MiddleLeft;
             var boxValue=Caption(root,"",x+270,boxY,108,29);
@@ -476,9 +480,9 @@ namespace HunterOrPrey
             MetalRule(root,-123,15,494,true);
             var card=Surface(root,"Flock options",-433,0,530,520,Color.clear).transform;
             outfitTitles=new[]{
-                Caption(card,"Outfit",0,250,510,36),
+                Caption(card,"Shepherdess",0,250,510,36),
                 Caption(card,"Scarlet Dress, Silver Tail",0,250,510,36),
-                Caption(card,"Wolf Queen of Night",0,250,510,36),
+                Caption(card,"Wolf King of the Night",0,250,510,36),
                 Caption(card,"Christmas Noelle",0,250,510,36)
             };
             foreach(var title in outfitTitles) title.color=Amber;
@@ -497,9 +501,13 @@ namespace HunterOrPrey
             slider.wholeNumbers=true;
             slider.minValue=SheepRound.MinGoal;
             slider.maxValue=SheepRound.MaxGoal;
-            slider.value=SheepRound.MaxSheep;
+            refreshGoal=value=>{
+                SheepRound.SetGoal(value);
+                slider.SetValueWithoutNotify(value);
+                number.text=value.ToString();
+            };
+            refreshGoal(HunterSettings.GoalFor(HunterSettings.Difficulty));
             Track(slider);
-            number.text=SheepRound.MaxSheep.ToString();
             slider.onValueChanged.AddListener(v=>{
                 number.text=((int)v).ToString();
                 HunterSettings.Goal((int)v);

@@ -17,7 +17,7 @@ public static class ToyDashSmoke
     private static readonly System.Collections.Generic.List<float> samples = new System.Collections.Generic.List<float>();
 
     private static int lastSampleFrame = -1;
-    private static Vector3[] positions = new Vector3[SheepRound.ChaseSheepCount];
+    private static Vector3[] positions = Array.Empty<Vector3>();
     private static long closePairs, agentSamples;
     private static int chaseStartScore;
     private static float nearest = float.PositiveInfinity;
@@ -181,8 +181,8 @@ public static class ToyDashSmoke
             if (now - chaseStarted < 8)
                 return;
 
-            Require(arena.LabTotal == SheepRound.ChaseSheepCount, $"Chase flock must total {SheepRound.ChaseSheepCount}");
-            Require(arena.LabAttackers == 40, "Expected 40 close attackers");
+            Require(arena.LabTotal - arena.LabNightWhites == arena.Round.ChaseCapacity, "Night wolf capacity");
+            Require(arena.LabAttackers > 0 && arena.LabAttackers <= arena.Round.BaseCloseWolfLimit, "Close attacker limit");
             Capture("chase");
             samples.Sort();
             float p95 = samples[(int)Math.Min(samples.Count - 1, Math.Ceiling(samples.Count * .95) - 1)];

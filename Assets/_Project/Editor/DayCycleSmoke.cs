@@ -13,6 +13,7 @@ public static class DayCycleSmoke
     static float slotFinished;
     static int sample;
     static float beforeImpact;
+    static int expectedBites;
     static float impactTime;
     static float catchTime;
     static float sampleStart;
@@ -138,11 +139,12 @@ public static class DayCycleSmoke
                 var wolf=GameObject.Find("Night Wolf");
                 Debug.Log("Night population "+a.WildCount);
                 float wolfScale = 3.2f * SheepArena.WolfModelScale / SheepArena.ShepherdModelScale;
-                if(a.WildCount-a.LabNightWhites!=SheepRound.ChaseSheepCount || !wolf || wolf.transform.localScale != Vector3.one * wolfScale ||
+                if(a.WildCount-a.LabNightWhites!=a.Round.ChaseCapacity || !wolf || wolf.transform.localScale != Vector3.one * wolfScale ||
                     !Mathf.Approximately(wolf.transform.localPosition.y, -.017f * wolfScale)) { Finish(12); return; }
                 var shell=GameObject.Find("Rolling flock").transform;
                 beforeImpact=shell.GetChild(0).localPosition.magnitude;
                 Capture("BeforeWolfHit");
+                expectedBites = Mathf.Min(a.Round.BaseCloseWolfLimit, SheepRound.WolvesPerWave);
                 a.LabTouchFlock(12);
             }
             if(f==41)
@@ -154,17 +156,17 @@ public static class DayCycleSmoke
                 Debug.Log($"Dropped sheep: {a.ActiveWolfDrops}");
                 impactTime=Time.time;
                 a.LabBlockRepeatHits();
-                if(a.ActiveWolfDrops!=0 || a.WildCount-a.LabNightWhites!=SheepRound.ChaseSheepCount) { Finish(18); return; }
+                if(a.ActiveWolfDrops!=0 || a.WildCount-a.LabNightWhites!=a.Round.ChaseCapacity) { Finish(18); return; }
                 Capture("WolfHit");
             }
-            // Twelve overlapping wolves can only land eight independent bites.
-            if(f==50 && a.Round.SheepCount!=1900-SheepRound.WolvesPerWave) { Finish(6); return; }
+            // Both close slots and the independent wave cap constrain a pile-up.
+            if(f==50 && a.Round.SheepCount!=1900-expectedBites) { Finish(6); return; }
             if(f==51)
             {
                 if(a.LabNightWhites!=a.NightWhiteCount) { Finish(21); return; }
                 a.LabTouchFlock(1, nightWhite:true);
             }
-            if(f==52 && a.Round.SheepCount!=1901-SheepRound.WolvesPerWave) { Finish(22); return; }
+            if(f==52 && a.Round.SheepCount!=1901-expectedBites) { Finish(22); return; }
             if(f==59) Capture("WolfRest");
             if(f==30 || f==60 || f==90)
             {

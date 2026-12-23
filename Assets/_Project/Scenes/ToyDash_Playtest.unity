@@ -221099,7 +221099,6 @@ MonoBehaviour:
   grazingRadius: 20
   fieldSheepOverride: 0
   nearbySheepOverride: 0
-  fleeNoticeDistance: 6
   contactPadding: 0.2
   animatedSheepModel: {fileID: 8817914737864239531, guid: 9827d2be568759f4db22685e52d79ea9, type: 3}
   sheepAnimator: {fileID: 9100000, guid: 999035a84064b344f9cbad73419ea242, type: 2}

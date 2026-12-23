@@ -458,7 +458,7 @@ public static class GameGiftScreens
             Invoke("DrawFlockCount",new SheepRound());
         }
         var phase=new SheepRound();
-        phase.TryStart(0);
+        phase.TryStart(0,GameDifficulty.Easy);
         phase.Tick(SheepRound.PhaseSeconds-1);
         phase.SetTimedNight(false);
         phase.Tick(SheepRound.PhaseSeconds+1);

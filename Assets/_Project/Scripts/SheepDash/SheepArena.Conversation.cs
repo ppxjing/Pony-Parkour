@@ -98,7 +98,7 @@ namespace ToyDash
                         if (!sheep.WasFleeing || !OnScreen(sheep, out _)) continue;
                         Vector3 offset = Vector3.ProjectOnPlane(sheep.Agent.transform.position - feet, Vector3.up);
                         float dot = Vector3.Dot(direction, offset.normalized);
-                        if (dot <= alignment || offset.sqrMagnitude > fleeNoticeDistance * fleeNoticeDistance) continue;
+                        if (dot <= alignment || offset.sqrMagnitude > AlertDistance * AlertDistance) continue;
                         alignment = dot;
                         best = sheep;
                     }

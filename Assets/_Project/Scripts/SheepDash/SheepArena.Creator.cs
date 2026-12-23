@@ -419,7 +419,7 @@ namespace ToyDash
         void PrepareRain()
         {
             rainNight=Round.Side==Polarity.Chase;
-            int cap=rainNight ? SheepRound.ChaseSheepCount : DayPopulation;
+            int cap=rainNight ? Round.BaseWolfCount : DayPopulation;
             rainGoal=Mathf.Max(0,2*cap-FloorCount()-rainStart);
             rainSites.Clear();
             if (rainNight && !wolfMesh) LoadWolf();
@@ -862,7 +862,7 @@ namespace ToyDash
                 {
                     if (player) camera.transform.SetPositionAndRotation(new Vector3(1,5.8f,.65f),Quaternion.Euler(23,0,0));
                     Round.EnterPhase(side);
-                    int cap=side==Polarity.Catch ? SheepRound.WildSheepCount : SheepRound.ChaseSheepCount;
+                    int cap=side==Polarity.Catch ? SheepRound.WildSheepCount : Round.BaseWolfCount;
                     for (int j=0;j<flock.Count;j++) flock[j].Visual.gameObject.SetActive(j<cap);
                     SyncWolves();
                     var queue = new ToyGiftQueue();

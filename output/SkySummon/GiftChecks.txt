@@ -1,0 +1,30 @@
+Bomb rain passed: locked targets, 10 airborne waves within 10 seconds
+Creator portrait, nickname and restoration passed
+Broom contact, outward sweep, return, count, resume and empty flock passed
+Courier arrivals and counts passed
+Goal-relative linear growth and 3000/5000/12345/20000 goals, cap, late gifts and countdown restart passed
+Flock intros passed: single interaction only, both sides, no carryover, original counts
+7776 five-dice outcomes passed at 2/3 payout
+Peel contact passed: flock edge, miss, airborne, 12 full-ball directions, empty flock and feet
+Gift splits and vacuum rewards passed
+Named wolf: empty flock, dodge, recoil and three bites across both phases passed. Legacy naming: 1/5/10/30 tiers, batch parity, separate expiry, 50 slots, oldest replacement and renewal
+Claw target passed: normal cap 250, round total 400-600, no consecutive repeats, remaining capacity
+Slot arrival, departure, completion and overlap passed
+Day/night, slot reversal, starting flock, overflow and victory passed
+Shadow clone cadence passed (0-9 seconds, ten total)
+Shadow clone handoff passed: 10 x 3, dark deferred, switch and duplicate
+Parcel scoring passed: both modes, empty/partial/full, overflow and duplicate after switch
+wake-1920x1080 portal passed, 3000 sheep and points once
+Complete 1920x1080, 29 locales, cumulative 1605 checks, 0 warnings
+wake-960x540 portal passed, 3000 sheep and points once
+Complete 960x540, 29 locales, cumulative 3301 checks, 0 warnings
+wake-1024x768 portal passed, 3000 sheep and points once
+Complete 1024x768, 29 locales, cumulative 4541 checks, 0 warnings
+wake-2560x1080 portal passed, 3000 sheep and points once
+Complete 2560x1080, 29 locales, cumulative 5773 checks, 0 warnings
+wake-1080x1920 portal passed, 3000 sheep and points once
+Complete 1080x1920, 29 locales, cumulative 7030 checks, 0 warnings
+wake-1366x768 portal passed, 3000 sheep and points once
+Complete 1366x768, 29 locales, cumulative 8262 checks, 0 warnings
+wake-2560x1440 portal passed, 3000 sheep and points once
+Complete 2560x1440, 29 locales, cumulative 9494 checks, 0 warnings

@@ -435,7 +435,7 @@ namespace ToyDash
                 if (s.CloseAttacker && !s.Pursuing || s.Pursuing && s.RecoverUntil > actionTime)
                     throw new InvalidOperationException("Invalid wolf pursuit state");
             }
-            if (active > PackLimit || frontRank > MaxCloseAttackers)
+            if (active > PackLimit || frontRank > selectedCloseLimit)
                 throw new InvalidOperationException($"Pack overflow {active}/{frontRank}");
         }
 
@@ -446,7 +446,7 @@ namespace ToyDash
             nextAttackSelection = 0;
             foreach (var sheep in flock)
             {
-                if (sheep.NightWhite != nightWhite || !sheep.Agent.isOnNavMesh) continue;
+                if (sheep.NightWhite != nightWhite || sheep.LargeWolf || !sheep.Agent.isOnNavMesh) continue;
                 if (!sheep.Agent.Warp(player.FootPosition)) continue;
                 sheep.MustSeparate=false;
                 sheep.PreviousPosition=player.FootPosition;

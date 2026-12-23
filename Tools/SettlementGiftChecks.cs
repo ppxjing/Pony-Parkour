@@ -1,4 +1,4 @@
-// Compile with SheepRound.cs and ToyGiftQueue.cs outside the editor.
+// Compile with GameBalance.cs, SheepRound.cs and ToyGiftQueue.cs outside the editor.
 using System;
 using System.Collections.Generic;
 using ToyDash;

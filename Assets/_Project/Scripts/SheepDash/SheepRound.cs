@@ -8,8 +8,10 @@ namespace ToyDash
 
     public sealed partial class SheepRound
     {
-        public const int StartingSheep = 10;
-        public const int MinGoal = 3000, DefaultGoal = 5000, MaxGoal = 20000;
+        public const int StartingSheep = GameBalance.StartingSheep;
+        public const int MinGoal = GameBalance.MinGoal, MaxGoal = GameBalance.MaxGoal;
+        public static int DefaultGoal => GameBalance.Normal.Goal;
+        public static int DefaultGoalFor(GameDifficulty mode) => GameBalance.For(mode).Goal;
         public static int MaxSheep { get; private set; } = DefaultGoal;
         public const int FlockLimit = int.MaxValue;
         public static int TargetScore => MaxSheep;
@@ -21,8 +23,28 @@ namespace ToyDash
         public string FlockText => $"{SheepCount} / {MaxSheep}";
         public bool IsComplete => Status == RoundStatus.Cleared || Status == RoundStatus.Failed || Status == RoundStatus.Ended;
         public const int WildSheepCount = 300;
-        public const int ChaseSheepCount = 100;
-        public int ChaseCapacity { get; private set; } = ChaseSheepCount;
+        // Night populations at starting flock, half goal and full goal.
+        // Keep reservations independent of the moving target, even if it drops below them.
+        private (int whites, int wolves, int close) NightPopulation
+        {
+            get
+            {
+                int goal = MaxSheep;
+                double progress = Math.Clamp(SheepCount, StartingSheep, goal);
+                double t = progress <= goal * .5
+                    ? (progress - StartingSheep) / (goal * .5 - StartingSheep)
+                    : (progress - goal * .5) / (goal * .5);
+                int Scale((int start, int mid, int end) band) => (int)Math.Round(
+                    progress <= goal * .5 ? band.start + (band.mid - band.start) * t : band.mid + (band.end - band.mid) * t);
+                var mode = Balance;
+                return (Scale(mode.Whites), Scale(mode.Wolves), Scale(mode.Close));
+            }
+        }
+        internal int NightWhiteTarget => NightPopulation.whites;
+        public int BaseWolfCount => NightPopulation.wolves;
+        public int BaseCloseWolfLimit => NightPopulation.close;
+        private int unavailableWolves;
+        public int ChaseCapacity => Math.Max(0, BaseWolfCount - unavailableWolves);
         public const decimal WaterGunPoints = 0.1m;
         public const int CannonShotPoints = 10, CannonCapacity = 5, CannonSheepPerHit = 1;
         public int ToyAmmo { get; private set; }
@@ -36,24 +58,24 @@ namespace ToyDash
 
         internal void ReserveDarkSheep(int count)
         {
-            if (Side == Polarity.Chase) ChaseCapacity = Math.Max(0, ChaseCapacity - count);
+            if (Side == Polarity.Chase && count > 0) unavailableWolves += Math.Min(count, ChaseCapacity);
         }
 
         // Weapon kills open temporary gaps. Gift reservations last for the whole chase.
         private readonly System.Collections.Generic.Queue<(double time,int count)> respawns = new();
-        public const int WolvesPerWave = 8;
-        public const float WolfWaveInterval = 1.5f;
-        private const float BiteWindow = .5f;
+        public const int WolvesPerWave = GameBalance.WolvesPerWave;
+        public static float WolfWaveInterval => GameBalance.Hard.Wave;
+        private const float BiteWindow = GameBalance.BiteWindow;
         private int waveHits;
         private double firstBite;
         internal bool WolfBitesOpen => waveHits == 0 || chaseTime - firstBite >= WaveInterval ||
             (waveHits < WolvesPerWave && chaseTime - firstBite < BiteWindow);
         private double chaseTime;
         // Count contacts once per wave, regardless of how many wolves reach the player.
-        private const double RepeatWaveSeconds = 6, RecoverySeconds = 10;
+        private const double RepeatWaveSeconds = GameBalance.RepeatWaveSeconds, RecoverySeconds = GameBalance.RecoverySeconds;
         private int wolfRelief;
         private double lastHitWave, nextRecovery;
-        internal int CloseWolfLimit => WolvesPerWave - 2 * wolfRelief;
+        internal int CloseWolfLimit => Math.Max(GameBalance.MinCloseWolves, BaseCloseWolfLimit - GameBalance.FewerWolvesPerLevel * wolfRelief);
 
         private void ResetWolfRelief()
         {
@@ -67,7 +89,7 @@ namespace ToyDash
             chaseTime=0;
             waveHits = 0;
             respawns.Clear();
-            ChaseCapacity=ChaseSheepCount;
+            unavailableWolves = 0;
         }
 
         public bool ResolveCannonHit(int hits)
@@ -83,11 +105,11 @@ namespace ToyDash
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || count <= 0) return;
             count = Math.Min(count, ChaseCapacity);
             if (count==0) return;
-            ChaseCapacity -= count;
-            respawns.Enqueue((chaseTime+1.5,count));
+            unavailableWolves += count;
+            respawns.Enqueue((chaseTime+GameBalance.RespawnSeconds,count));
             ChangeSheep((long)count*sheepPerHit);
         }
-        public const float WarningSeconds = 3f;
+        public const float WarningSeconds = GameBalance.WarningSeconds;
         public float SwitchRemaining { get; private set; }
         public float SwitchFeedback { get; private set; }
         public const float ImmunitySeconds = 0f;
@@ -102,7 +124,7 @@ namespace ToyDash
         public int Combo { get; private set; }
         public int Wins { get; private set; }
         public int FinishedRounds { get; private set; }
-        public const float SettlementSeconds = 10f;
+        public const float SettlementSeconds = GameBalance.SettlementSeconds;
         public float SettlementRemaining { get; private set; }
 
         public const int StartingBalanceLimit = 2000;
@@ -111,7 +133,7 @@ namespace ToyDash
         public decimal RunLead => RunTotal - CatchTotal;
         public decimal Darkness => StartingBalanceLimit + Math.Clamp(RunLead, -StartingBalanceLimit, StartingBalanceLimit);
         public const int PointerLimit = 6000;
-        public const int PhaseSeconds = 180;
+        public const int PhaseSeconds = GameBalance.PhaseSeconds;
         private double remaining;
         private double resumeTime;
         public bool TimedNight { get; private set; } = true;
@@ -119,7 +141,7 @@ namespace ToyDash
         public bool DayClockStopped => !TimedNight && Side==Polarity.Catch && resumeTime==0;
         public void SetTimedNight(bool enabled)
         {
-            TimedNight = enabled;
+            TimedNight = !Balance.CanToggleNight || enabled;
             if (DayClockStopped) ResetPhaseClock();
         }
         public float PhaseRemaining => (float)remaining;
@@ -228,11 +250,19 @@ namespace ToyDash
         }
 
         public GameDifficulty Difficulty { get; private set; } = GameDifficulty.Hard;
-        internal float FleeScale => Difficulty switch { GameDifficulty.Easy => .7f, GameDifficulty.Normal => .85f, _ => 1f };
-        internal float AlertScale => Difficulty switch { GameDifficulty.Easy => .5f, GameDifficulty.Normal => .75f, _ => 1f };
-        internal float PursuitScale => (Difficulty switch { GameDifficulty.Easy => .8f, GameDifficulty.Normal => .9f, _ => 1f })
-            * (1f - .05f * wolfRelief);
-        internal float WaveInterval => Difficulty switch { GameDifficulty.Easy => 2.5f, GameDifficulty.Normal => 2f, _ => WolfWaveInterval };
+        internal GameBalance.Mode Balance => GameBalance.For(Difficulty);
+        internal float FleeScale => Balance.Flee;
+        internal int LargeWolfTarget
+        {
+            get
+            {
+                var mode = Balance;
+                if (Side != Polarity.Chase || SheepCount < mode.First) return 0;
+                return Math.Min(mode.Cap, 1 + (SheepCount - mode.First) / GameBalance.SheepPerExtraWolf);
+            }
+        }
+        internal float PursuitScale => Balance.Pursuit * Math.Max(0f, 1f - GameBalance.SpeedLossPerLevel * wolfRelief);
+        internal float WaveInterval => Balance.Wave;
 
         public bool TryStart(int startingBalance, GameDifficulty difficulty = GameDifficulty.Hard)
         {
@@ -241,7 +271,7 @@ namespace ToyDash
                 return false;
 
             Difficulty = difficulty;
-            TimedNight = difficulty != GameDifficulty.Easy;
+            TimedNight = Balance.NightEnabled;
             Score = StartingSheep;
             FlockGiftAge = float.PositiveInfinity;
 
@@ -337,7 +367,7 @@ namespace ToyDash
                     nextRecovery += RecoverySeconds;
                 }
                 while (respawns.Count>0 && respawns.Peek().time<=chaseTime)
-                    ChaseCapacity+=respawns.Dequeue().count;
+                    unavailableWolves -= respawns.Dequeue().count;
             }
             if (ToyReload > 0)
             {
@@ -397,7 +427,7 @@ namespace ToyDash
             return true;
         }
 
-        public bool TryTakeHit(int damage = 1)
+        public bool TryTakeHit(int damage = GameBalance.WolfDamage)
         {
             if (Status != RoundStatus.Playing || Side != Polarity.Chase || SwitchRemaining > 0)
                 return false;
@@ -410,7 +440,7 @@ namespace ToyDash
             {
                 firstBite = chaseTime;
                 if (chaseTime - lastHitWave <= RepeatWaveSeconds)
-                    wolfRelief = Math.Min(2, wolfRelief + 1);
+                    wolfRelief = Math.Min(GameBalance.ReliefLevels, wolfRelief + 1);
                 lastHitWave = chaseTime;
                 nextRecovery = chaseTime + RecoverySeconds;
                 waveHits = 0;
@@ -426,6 +456,7 @@ namespace ToyDash
         {
             if (Status != RoundStatus.Paused || Difficulty == value) return;
             Difficulty = value;
+            SetTimedNight(Balance.NightEnabled);
             ResetWolfRelief();
         }
 

@@ -58,6 +58,7 @@ Shader "ToyDash/NightWolfCoat"
             #include "Bonk.cginc"
             float _RushGlow, _SkyEyeFlash;
             float4 _StormTarget;
+            half4 _LargeShadow, _LargeLight, _LargeTips, _LargeRim, _LargeEyes;
             struct Output { float4 pos : SV_POSITION; float2 fur : TEXCOORD1; half3 normal : TEXCOORD0; float3 ray : TEXCOORD2; half sponsor : TEXCOORD3; half element : TEXCOORD4; };
             Output vert(Input v)
             {
@@ -103,7 +104,16 @@ Shader "ToyDash/NightWolfCoat"
                 float2 q = iris/float2(5.8,4.1);
                 half glow = 1-smoothstep(.35,2.1,dot(q,q));
                 c += glow * half3(1,.19,.025) * (.76 + _RushGlow*.85);
-                if (i.element > .5)
+                if (i.element > 4.5)
+                {
+                    half value = saturate(dot(c,half3(.28,.57,.15)));
+                    // Ice-blue coat with silver tips and a bright silhouette at night.
+                    c = lerp(_LargeShadow.rgb, _LargeLight.rgb, smoothstep(.32,.96,value));
+                    c += _LargeTips.rgb * smoothstep(.72,1.,value);
+                    c += _LargeRim.rgb * rim;
+                    c = lerp(c,_LargeEyes.rgb,saturate(glow*1.6));
+                }
+                else if (i.element > .5)
                 {
                     float v = dot(c,half3(.28,.57,.15));
                     float pulse = .5+.5*sin(_Time.y*13 + i.fur.y*32);

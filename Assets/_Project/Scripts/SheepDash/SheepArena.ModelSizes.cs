@@ -97,16 +97,11 @@ namespace ToyDash
         }
 
         // Naturally replenished white sheep. Comment drops and wolf capacity are separate.
-        public int NightWhiteCount => Round.Difficulty switch
-        {
-            GameDifficulty.Easy => DayPopulation,
-            GameDifficulty.Normal => 400,
-            _ => 300
-        };
+        public int NightWhiteCount => Round.NightWhiteTarget;
 
         // 森林白天场地数量，填正整数，不改变得分和夜间狼数。
-        public const int FieldSheepCount = 500;   // 全场白羊，包含远处静止的羊
-        public const int NearbySheepCount = 205;  // 牧羊女周围活动的目标数，包含在全场数量内
+        public const int FieldSheepCount = GameBalance.FieldSheepCount;   // 全场白羊，包含远处静止的羊
+        public const int NearbySheepCount = GameBalance.NearbySheepCount;  // 牧羊女周围活动的目标数，包含在全场数量内
 
         // 运行时可以在 SheepArena 的 Inspector 临时试数值，0 表示沿用上面的设置。
         [UnityEngine.SerializeField, UnityEngine.Min(0)] private int fieldSheepOverride;

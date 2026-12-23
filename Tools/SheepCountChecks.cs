@@ -1,4 +1,4 @@
-// Compile alongside SheepRound.cs so gift entry points are exercised directly.
+// Compile alongside GameBalance.cs and SheepRound.cs so gift entry points are exercised directly.
 using System;
 using ToyDash;
 

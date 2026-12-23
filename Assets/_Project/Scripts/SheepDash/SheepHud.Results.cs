@@ -60,7 +60,7 @@ namespace ToyDash
                 Unlock.gameObject.SetActive(index > 0);
                 Outfit.gameObject.SetActive(index > 0);
                 if (index > 0)
-                    Outfit.text = GameLanguage.T(index == 1 ? "Scarlet Dress, Silver Tail" : index == 2 ? "Wolf Queen of Night" : "Christmas Noelle");
+                    Outfit.text = GameLanguage.T(index == 1 ? "Scarlet Dress, Silver Tail" : index == 2 ? "Wolf King of the Night" : "Christmas Noelle");
             }
         }
         private readonly ResultBoard compactResults = new(), rankedResults = new();

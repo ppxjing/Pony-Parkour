@@ -14,7 +14,7 @@ internal static class SheepGiftChecks
     {
         CheckCinematics();
         if (Array.IndexOf(args, "--cinematics-only") >= 0) return;
-        Test(SheepRound.WildSheepCount == 300 && SheepRound.ChaseSheepCount == 100, "300 catch sheep, 100 chase sheep");
+        Test(SheepRound.WildSheepCount == 300, "300 catch sheep outside the forest");
         var bubbleQueue = new ToyGiftQueue();
         Test(bubbleQueue.Enqueue("safety_bubble", 1, "First", null) &&
             bubbleQueue.Enqueue("Magic Feather", 10, "Trigger", "https://example.com/avatar.png"), "bubble aliases route to one effect");

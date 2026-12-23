@@ -8,11 +8,47 @@ namespace ToyDash
     {
         private sealed partial class Sheep
         {
+            public bool LargeWolf, LargeWolfShown;
             public MeshRenderer Wolf;
             public Transform StolenSheep;
             public bool StoleSheep;
             public Vector3 WolfPosition;
             public float WolfTime, WolfImpact, WolfIdleTime, WolfRunWeight;
+        }
+
+        // Promote ordinary pack members, never spawn extra agents or change sponsored wolves.
+        // Keep the same individuals through attack, retreat and recovery.
+        private void UpdateLargeWolves(Vector3 feet)
+        {
+            int remaining = Round.LargeWolfTarget;
+            foreach (var s in flock)
+            {
+                if (!s.LargeWolf) continue;
+                if (remaining > 0 && !s.NightWhite && s != king && !s.Boosted && !s.FromCreator)
+                {
+                    remaining--;
+                    continue;
+                }
+                s.LargeWolf = false;
+                s.NextPathUpdate = nextAttackSelection = 0;
+            }
+            while (remaining-- > 0)
+            {
+                Sheep nearest = null;
+                float best = float.PositiveInfinity;
+                foreach (var s in flock)
+                {
+                    if (s.LargeWolf || s.NightWhite || s == king || s.Boosted || s.FromCreator ||
+                        s.Trap != null || s.MagnetPull || s.BubbleBouncing || !s.Agent.isOnNavMesh) continue;
+                    float distance = (s.Agent.transform.position - feet).sqrMagnitude;
+                    if (distance >= best) continue;
+                    nearest = s;
+                    best = distance;
+                }
+                if (nearest == null) break;
+                nearest.LargeWolf = true;
+                nearest.NextPathUpdate = nextAttackSelection = 0;
+            }
         }
 
         void SyncIslandNavigation(Sheep sheep, bool wolf)
@@ -121,6 +157,11 @@ namespace ToyDash
             wolfMesh.UploadMeshData(true);
             wolfMaterial = new Material(Resources.Load<Shader>("ToyDash/NightWolfCoat")) { enableInstancing = true, mainTexture = Resources.Load<Texture2D>("ToyDash/NightWolfFur") };
             wolfMaterial.SetTexture("_Frames", wolfFrames);
+            wolfMaterial.SetVector("_LargeShadow", GameBalance.FurShadow);
+            wolfMaterial.SetVector("_LargeLight", GameBalance.FurLight);
+            wolfMaterial.SetVector("_LargeTips", GameBalance.FurTips);
+            wolfMaterial.SetVector("_LargeRim", GameBalance.FurRim);
+            wolfMaterial.SetVector("_LargeEyes", GameBalance.WolfEyes);
         }
 
         float WolfFrame(int clip, float time)
@@ -224,6 +265,14 @@ namespace ToyDash
                     s.WolfTime = s.PathPhase * wolfClips[Running].duration;
                     s.WolfPosition = s.Visual.position;
                 }
+                if (s.LargeWolfShown != s.LargeWolf)
+                {
+                    s.LargeWolfShown = s.LargeWolf;
+                    float scale = NightWolfScale * (s.LargeWolf ? GameBalance.LargeWolfScale : 1f);
+                    s.Wolf.transform.localScale = Vector3.one * scale;
+                    s.Wolf.transform.localPosition = Vector3.down * (IdlePawHeight * scale);
+                    s.Wolf.name = s.LargeWolf ? "Frost Wolf" : "Night Wolf";
+                }
                 // Keep the original skinned bounds available to targeting, names and gift effects.
                 s.Model.forceRenderingOff = night;
                 if (s.Horns) s.Horns.forceRenderingOff = night;
@@ -246,6 +295,7 @@ namespace ToyDash
                 float step = Vector3.ProjectOnPlane(pos - s.WolfPosition, Vector3.up).magnitude;
                 s.WolfPosition = pos;
                 wolfPose.SetVector(WolfPoseId, AnimateWolf(s, step / Time.deltaTime, Time.deltaTime));
+                wolfPose.SetFloat(WolfElement, s.LargeWolf ? 5f : 0f);
                 s.Wolf.SetPropertyBlock(wolfPose);
             }
             if (wolfMaterial)

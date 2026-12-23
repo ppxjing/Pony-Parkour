@@ -12,7 +12,7 @@ namespace HunterOrPrey
 
         const string OutfitWinsKey = "forest-outfit-wins";
         const string OutfitKey = "forest-outfit";
-        private static readonly int[] OutfitThresholds = { 0, 1, 2, 5 };
+        private static readonly int[] OutfitThresholds = { 0, 2, 3, 5 };
         internal static int WinsRequired(int index) => OutfitThresholds[index];
         private static bool Unlocked(int index) =>
             index >= 0 && index < OutfitThresholds.Length && OutfitWins >= WinsRequired(index);
@@ -48,13 +48,13 @@ namespace HunterOrPrey
         static string NightPreference(GameDifficulty difficulty) => NightKey+"-"+difficulty;
         internal static bool NightFor(GameDifficulty difficulty)
         {
-            // The legacy shared preference applies only to the original day/night modes.
-            int fallback = difficulty==GameDifficulty.Easy ? 0 : PlayerPrefs.GetInt(NightKey,1);
-            return PlayerPrefs.GetInt(NightPreference(difficulty),fallback)!=0;
+            var mode = GameBalance.For(difficulty);
+            return !mode.CanToggleNight || PlayerPrefs.GetInt(NightPreference(difficulty),mode.NightEnabled ? 1 : 0)!=0;
         }
         internal static bool TimedNight => NightFor(Difficulty);
         internal static void SetTimedNight(bool enabled)
         {
+            if (!GameBalance.For(Difficulty).CanToggleNight) return;
             PlayerPrefs.SetInt(NightPreference(Difficulty),enabled ? 1 : 0);
             PlayerPrefs.Save();
             LiveMetrics.Current?.SettingsChanged();
@@ -105,11 +105,16 @@ namespace HunterOrPrey
             LiveMetrics.Current?.DifficultyChanged(previous, value, paused ? "pause" : "setup");
         }
 
+        static string GoalPreference(GameDifficulty mode) => GoalKey+"-"+mode;
+        internal static int GoalFor(GameDifficulty mode) => Mathf.Clamp(
+            PlayerPrefs.GetInt(GoalPreference(mode), SheepRound.DefaultGoalFor(mode)),
+            SheepRound.MinGoal, SheepRound.MaxGoal);
+
         internal static void Goal(int value)
         {
             ToyDash.LiveMetrics.Current?.SettingsChanged();
             ToyDash.SheepRound.SetGoal(value);
-            PlayerPrefs.SetInt(GoalKey,ToyDash.SheepRound.MaxSheep);
+            PlayerPrefs.SetInt(GoalPreference(Difficulty),SheepRound.MaxSheep);
             PlayerPrefs.Save();
         }
         internal static float Music => Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, .65f));
@@ -118,7 +123,17 @@ namespace HunterOrPrey
         internal static void Apply()
         {
             LikesPerBox = Mathf.Clamp(PlayerPrefs.GetInt(LikesKey, DefaultLikes), MinLikes, MaxLikes);
-            ToyDash.SheepRound.SetGoal(PlayerPrefs.GetInt(GoalKey,ToyDash.SheepRound.DefaultGoal));
+            var mode = Difficulty;
+            if (Application.isPlaying && PlayerPrefs.HasKey(GoalKey))
+            {
+                int oldGoal = PlayerPrefs.GetInt(GoalKey);
+                const int legacyDefaultGoal = 5000;
+                if (oldGoal != legacyDefaultGoal && !PlayerPrefs.HasKey(GoalPreference(mode)))
+                    PlayerPrefs.SetInt(GoalPreference(mode),oldGoal);
+                PlayerPrefs.DeleteKey(GoalKey);
+                PlayerPrefs.Save();
+            }
+            SheepRound.SetGoal(GoalFor(mode));
             AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterKey, .8f));
             // Platform builds can omit quality levels, so match the saved preset by name.
             string preset = PlayerPrefs.GetString(QualityKey, "");

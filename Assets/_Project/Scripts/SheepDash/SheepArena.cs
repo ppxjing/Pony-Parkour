@@ -24,8 +24,13 @@ namespace ToyDash
         [SerializeField] private Transform islandShore;
         [SerializeField, Range(14f, 34f)] private float grazingRadius = 20f;
         internal Transform IslandShore => islandShore;
-        [SerializeField] private float fleeNoticeDistance = 6f;
-        private float AlertDistance => fleeNoticeDistance * Round.AlertScale;
+        private const float AlertDistance = GameBalance.AlertDistance;
+        private const int EarlyFlockLimit = GameBalance.EarlyFlockLimit;
+        private bool EarlyFlock => ForestActive && Round.SheepCount < EarlyFlockLimit;
+        private const float EarlyForwardChance = GameBalance.EarlyForwardChance;
+        private const float EscapeHopChance = GameBalance.EscapeHopChance;
+        private const int ForwardHopsPerSideHop = GameBalance.ForwardHopsPerSideHop;
+        private int forwardHopCredit;
         [SerializeField] private float contactPadding = 0.20f;
         private const int MaxFollowers = 50;
         [Header("Animated sheep (Assets/ToyDashSheep)")]
@@ -132,7 +137,7 @@ namespace ToyDash
         private NavMeshPath escapePath;
         private static readonly float[] CornerEscapeAngles = { 70f, -70f, 105f, -105f, 145f, -145f, 0f, 35f, -35f };
         private int escapeChecksRemaining;
-        private const float WhiteSheepSpeedScale = .8f;
+        private const float WhiteSheepSpeedScale = GameBalance.WhiteSheepSpeedScale;
         private float SheepSpeed => Mathf.Max(0f, player.MoveSpeed * .92f);
         private float RoamingJumpSpeed => Mathf.Max(0f, player.MoveSpeed - .01f * player.ArenaSpeedScale);
         [Tooltip("Fleeing (near the player) run speed as a fraction of the player's full running speed.")]
@@ -143,7 +148,7 @@ namespace ToyDash
         private static readonly float[] JumpAngles = { 0f, 25f, -25f };
         private int jumpChecksRemaining;
         private int spawnSector;
-        private const int MaxCloseAttackers = SheepRound.WolvesPerWave;
+        private int selectedCloseLimit;
         private const int PackLimit = 50;
         private const float WakeRange = 24f, SleepRange = 30f;
         private const float CarrySeconds = 2.6f, WolfReturnSeconds = 5f;
@@ -420,6 +425,7 @@ namespace ToyDash
             if (!Round.TryStart(startingBalance, HunterOrPrey.HunterSettings.Difficulty))
                 return false;
             Round.SetTimedNight(HunterOrPrey.HunterSettings.TimedNight);
+            forwardHopCredit = 0;
             activeTracks = null;
             UnlockedOutfit = 0;
 
@@ -587,7 +593,7 @@ namespace ToyDash
                     whites++;
                     if (animal.NaturalNightWhite) natural++;
                 }
-                // A paused difficulty change can lower the target during this night.
+                // Flock growth or a paused difficulty change can lower the target.
                 if (natural > NightWhiteCount)
                 {
                     int before = flock.Count;
@@ -656,11 +662,13 @@ namespace ToyDash
                     animal.BlockedUntil = 0;
                 }
             }
+            if (chasing || flipped) UpdateLargeWolves(feet);
             bool rescueActive = RescueActive();
             if (rescueWasActive && !rescueActive) rescueUntil = actionTime + 2f;
             rescueWasActive = rescueActive;
             bool newSkyGift = flockGiftSequence != Round.FlockGiftSequence;
-            if (chasing && !creatorActive && !toySeated && !fleeTrain && !disco && !frozen && (flipped || newSkyGift || cloneTargetsChanged || actionTime >= nextAttackSelection))
+            if (chasing && !creatorActive && !toySeated && !fleeTrain && !disco && !frozen &&
+                (flipped || newSkyGift || cloneTargetsChanged || selectedCloseLimit != Round.CloseWolfLimit || actionTime >= nextAttackSelection))
                 SelectAttackers(feet);
             if (newSkyGift)
             {
@@ -678,7 +686,7 @@ namespace ToyDash
                 Sheep sheep = flock[i];
                 bool wolf = chasing && !sheep.NightWhite;
                 Vector3 previousRun = sheep.StraightRun;
-                sheep.StraightRun = Vector3.zero;
+                if (sheep.JumpDuration <= 0 || wolf) sheep.StraightRun = Vector3.zero;
                 bool canCatch = catchPhase || (sheep.NightWhite && !disco);
                 if (sheep.RestingOutside && !sheep.ParcelFrozen)
                 {
@@ -760,7 +768,7 @@ namespace ToyDash
                 if (touching || magnetCatch)
                 {
                     int beforeHit = Round.SheepCount;
-                    if (!canCatch && Round.TryTakeHit(sheep == king ? 5 : 1))
+                    if (!canCatch && Round.TryTakeHit(sheep == king || sheep.LargeWolf ? GameBalance.LargeWolfDamage : GameBalance.WolfDamage))
                     {
                         sheep.WolfImpact = .36f;
                         Vector3 toward = Vector3.ProjectOnPlane(feet - sheepPosition, Vector3.up);
@@ -821,10 +829,10 @@ namespace ToyDash
                 Vector3 danger = feet;
                 bool dodgeBall = canCatch && !wolf && !follows && HasContactBall &&
                     TryBallThreat(sheepPosition, feet, out danger);
-                if (!dodgeBall && canCatch && !follows && !creatorActive && !fleeTrain && !toySeated && !vacuumRoot &&
+                if ((!dodgeBall || EarlyFlock) && canCatch && !wolf && !follows && !creatorActive && !fleeTrain && !toySeated && !vacuumRoot &&
                     sheep != king && sheep.JumpDuration <= 0 && sheep.Agent.isOnNavMesh &&
                     !sheep.Agent.isOnOffMeshLink && !sheep.Agent.isStopped &&
-                    RunStraightWhenClose(sheep, offset, previousRun))
+                    RunStraightWhenClose(sheep, sheepPosition - danger, previousRun))
                 {
                     AnimateSheep(sheep, false, feet);
                     sheep.PreviousPosition = sheepPosition;
@@ -1555,6 +1563,7 @@ namespace ToyDash
         {
             nextAttackSelection = actionTime + .12f;
             int closeLimit = Round.CloseWolfLimit;
+            selectedCloseLimit = closeLimit;
             if (preyClonePositions.Count == 0) PlanPursuit(feet);
             int count = 0;
             foreach (var sheep in flock)
@@ -1565,7 +1574,9 @@ namespace ToyDash
                 float distance = delta.sqrMagnitude;
                 // Keep existing runners slightly longer to avoid swapping at the boundary.
                 float range = sheep.Pursuing ? SleepRange : WakeRange;
-                if (distance > range * range) continue;
+                if (!sheep.LargeWolf && distance > range * range) continue;
+                // Keep large wolves pursuing without teleporting or adding close attack slots.
+                if (sheep.LargeWolf) distance = Mathf.Min(distance * .5f, 16f);
                 if (sheep.Pursuing) distance *= .85f;
                 if (sheep.CloseAttacker) distance *= .85f;
                 if (sheep.CloseAttacker && actionTime - sheep.ChaseSampleTime >= 1f)
@@ -1604,7 +1615,7 @@ namespace ToyDash
                 {
                     pursuitPath ??= new NavMeshPath();
                     int reachable = 0;
-                    for (int i = 0; i < Mathf.Min(count, 12) && reachable < closeLimit; i++)
+                    for (int i = 0; i < Mathf.Min(count, Mathf.Max(12, closeLimit + 4)) && reachable < closeLimit; i++)
                     {
                         var sheep = attackers[i];
                         var agent = sheep.Agent;
@@ -1908,7 +1919,10 @@ namespace ToyDash
                     sheep.Roaming = sheep.WasFleeing = sheep.Teasing = false;
                     agent.autoBraking = true;
                     agent.stoppingDistance = .05f;
-                    agent.speed = Mathf.Min(player.ArenaRunSpeed, player.SprintSpeed * 1.65f * ActionGiftSpeed(sheep));
+                    float chargeLimit = player.ArenaRunSpeed;
+                    if (!sheep.LargeWolf && sheep != king && Round.Balance.StrictPursuit)
+                        chargeLimit *= Round.PursuitScale;
+                    agent.speed = Mathf.Min(chargeLimit, player.SprintSpeed * 1.65f * ActionGiftSpeed(sheep));
                     if ((!agent.hasPath && !agent.pathPending) || (agent.destination-landing.position).sqrMagnitude > .04f)
                     {
                         // The short charge must not sit behind the whole flock's queued routes.
@@ -1959,7 +1973,8 @@ namespace ToyDash
                     float gap = Vector3.ProjectOnPlane(position - feet, Vector3.up).magnitude;
                     float catchUp = Mathf.InverseLerp(3f, 9f, gap);
                     // Match actual island movement, including the travel multiplier, even from a standstill.
-                    baseSpeed = player.ArenaRunSpeed * Mathf.Lerp(.98f, 1f, catchUp);
+                    baseSpeed = player.ArenaRunSpeed * (Round.Balance.StrictPursuit
+                        ? 1f : Mathf.Lerp(.98f, 1f, catchUp));
                 }
                 if (Round.Enraged) baseSpeed *= 1.1f;
             }
@@ -1969,8 +1984,10 @@ namespace ToyDash
             float speed = baseSpeed * ActionGiftSpeed(sheep) * (sheep.Boosted && !following ? .65f : 1f);
             if (chasing)
             {
-                speed = Mathf.Min(speed, player.ArenaRunSpeed);
-                if (sheep != king) speed *= Round.PursuitScale;
+                float limit = player.ArenaRunSpeed;
+                speed = Mathf.Min(speed, limit);
+                if (sheep != king)
+                    speed *= sheep.LargeWolf ? Mathf.Min(1f, GameBalance.LargeWolfSpeed * Round.PursuitScale) : Round.PursuitScale;
             }
             else if (!following && near) speed *= Round.FleeScale;
             agent.speed = speed;
@@ -2185,13 +2202,47 @@ namespace ToyDash
             sheep.RestUntil = Time.time + Random.Range(.3f, .8f);
         }
 
+        private Vector3 EscapeForward()
+        {
+            Vector3 travel = Vector3.ProjectOnPlane(player.PlanarVelocity, Vector3.up);
+            return travel.sqrMagnitude > .01f ? travel.normalized : player.transform.forward;
+        }
+
+        private bool TryEscapeHop(Sheep sheep, Vector3 direction, float speed)
+        {
+            if (!ForestActive || sheep.Boosted || sheep.MagnetPull || sheep.Trap != null ||
+                jumpChecksRemaining <= 0 || Time.time < sheep.NextJumpCheck || speed < 1f) return false;
+            bool forward = Vector3.Dot(direction, EscapeForward()) > .5f;
+            // Count successful takeoffs, not rolls. Allow two groups of forward hops
+            // to accumulate while a clear lateral landing is unavailable.
+            if (ForwardHopsPerSideHop <= 0 ? !forward :
+                forward ? forwardHopCredit >= 2 * ForwardHopsPerSideHop : forwardHopCredit < ForwardHopsPerSideHop)
+                return false;
+            sheep.NextJumpCheck = Time.time + Random.Range(GameBalance.HopCheckMin, GameBalance.HopCheckMax);
+            if (Random.value >= EscapeHopChance) return false;
+            jumpChecksRemaining--;
+            var agent = sheep.Agent;
+            var start = agent.nextPosition;
+            const float flight = GameBalance.HopSeconds;
+            var lift = Vector3.up * GameBalance.HopHeight;
+            var target = start + direction * (speed * flight);
+            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+            if (!NavMesh.SamplePosition(target, out var end, .4f, filter) ||
+                agent.Raycast(end.position, out _) || !HasLandingSpace(sheep, end.position) ||
+                !JumpArcIsClear(start, end.position, lift)) return false;
+            BeginSheepJump(sheep, start, end.position, direction, flight, lift);
+            forwardHopCredit += forward ? 1 : -ForwardHopsPerSideHop;
+            sheep.NextJumpCheck = Time.time + GameBalance.HopCooldown;
+            return true;
+        }
+
         private bool RunStraightWhenClose(Sheep sheep, Vector3 offset, Vector3 previousRun)
         {
             if (Mathf.Abs(offset.y) > .8f) return false;
             offset.y = 0f;
             // Keep the heading through small changes in distance at the edge of the catch approach.
             bool entering = previousRun == Vector3.zero;
-            float range = entering ? 3f : 3.5f;
+            float range = EarlyFlock ? AlertDistance : entering ? 3f : 3.5f;
             if (offset.sqrMagnitude > range * range || offset.sqrMagnitude < .0001f) return false;
 
             var agent = sheep.Agent;
@@ -2201,13 +2252,27 @@ namespace ToyDash
                 sheep.Roaming = sheep.Teasing = sheep.WasFleeing = false;
                 sheep.FleeStallTime = 0f;
             }
-            sheep.StraightRun = entering ? offset.normalized : previousRun;
+            Vector3 heading = entering ? offset.normalized : previousRun;
+            if (entering && EarlyFlock)
+            {
+                // Roll once per encounter, including threats measured from the ball surface.
+                Vector3 travel = EscapeForward();
+                Vector3 side = Vector3.Cross(Vector3.up, travel);
+                heading = Random.value < EarlyForwardChance ? travel : (Vector3.Dot(side, heading) < 0 ? -side : side);
+            }
+            sheep.StraightRun = heading;
             sheep.NextPathUpdate = Time.time;
             float speed = SheepRunSpeed * WhiteSheepSpeedScale * Round.FleeScale *
                 ActionGiftSpeed(sheep) * (sheep.Boosted ? .65f : 1f);
-            // Override local avoidance and stop before a wall instead of sliding along it.
-            Vector3 ahead = agent.nextPosition + sheep.StraightRun * (speed * Time.deltaTime + .1f);
-            agent.velocity = agent.Raycast(ahead, out _) ? Vector3.zero : sheep.StraightRun * speed;
+            if (TryEscapeHop(sheep, heading, speed)) return true;
+            Vector3 ahead = agent.nextPosition + heading * (speed * Time.deltaTime + .1f);
+            if (agent.Raycast(ahead, out _))
+            {
+                // Let the existing path planner find a detour at the edge of the mesh.
+                sheep.NextPathUpdate = 0;
+                return false;
+            }
+            agent.velocity = heading * speed;
             return true;
         }
 
@@ -2288,6 +2353,8 @@ namespace ToyDash
                 }
             }
 
+            if (dodgeBall && best != position && TryEscapeHop(sheep,
+                Vector3.ProjectOnPlane(best - position, Vector3.up).normalized, agent.speed)) return;
             if (best != position && (!agent.hasPath || (agent.destination - best).sqrMagnitude > .16f))
                 agent.SetDestination(best);
         }
@@ -2364,7 +2431,7 @@ namespace ToyDash
 
         private bool TryStartRoamingJump(Sheep sheep, Vector3 start, Vector3 playerFeet)
         {
-            if (jumpChecksRemaining <= 0 || Time.time < sheep.NextJumpCheck ||
+            if (upperSpawnSites.Count == 0 || jumpChecksRemaining <= 0 || Time.time < sheep.NextJumpCheck ||
                 (Mathf.Abs(start.y - playerFeet.y) <= .8f &&
                  Vector3.ProjectOnPlane(start - playerFeet, Vector3.up).sqrMagnitude <= 9f))
                 return false;
