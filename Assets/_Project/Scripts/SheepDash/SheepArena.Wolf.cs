@@ -135,9 +135,11 @@ namespace ToyDash
             int width = reader.ReadInt32();
             var triangles = new int[reader.ReadInt32()];
             var fur = new Vector2[width];
+            var lookup = new Vector2[width];
             for (int i = 0; i < width; i++)
             {
                 fur[i] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
+                lookup[i].x = (i + .5f) / width;
             }
             for (int i = 0; i < triangles.Length; i++) triangles[i] = reader.ReadUInt16();
             int rows = 0;
@@ -146,19 +148,11 @@ namespace ToyDash
                 wolfClips[i] = (rows, reader.ReadInt32(), reader.ReadSingle());
                 rows += wolfClips[i].count + 1;
             }
-            var samples = reader.ReadBytes(width * rows * 16);
-            Color32[] colors = null;
-            if (christmasLambs != null)
-                samples = AddReindeerFrames(samples, rows, ref fur, ref triangles, out colors);
-            width = fur.Length;
-            var lookup = new Vector2[width];
-            for (int i = 0; i < width; i++) lookup[i].x = (i + .5f) / width;
             wolfFrames = new Texture2D(width, rows*2, TextureFormat.RGBAHalf, false, true)
                 { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            wolfFrames.LoadRawTextureData(samples);
+            wolfFrames.LoadRawTextureData(reader.ReadBytes(width * rows * 16));
             wolfFrames.Apply(false, true);
             wolfMesh = new Mesh { name = "Night Wolf", vertices = new Vector3[width], uv2 = fur, uv = lookup, triangles = triangles };
-            if (colors != null) wolfMesh.colors32 = colors;
             wolfMesh.bounds = new Bounds(Vector3.up * .19f, new Vector3(.56f, .84f, 1.3f));
             wolfMesh.UploadMeshData(true);
             wolfMaterial = new Material(Resources.Load<Shader>("ToyDash/NightWolfCoat")) { enableInstancing = true, mainTexture = Resources.Load<Texture2D>("ToyDash/NightWolfFur") };
@@ -256,6 +250,7 @@ namespace ToyDash
             {
                 if (!s.Model || !s.Visual) return;
                 bool night = wolfPhase && !s.NightWhite;
+                // Hide the lamb's hat and scarf whenever its fleece is hidden.
                 if (s.ChristmasWear)
                     s.ChristmasWear.enabled = !night && !s.Dressed && s.Model.enabled && s.Model.gameObject.activeInHierarchy;
                 if (!s.Wolf)

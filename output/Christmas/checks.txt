@@ -12,7 +12,8 @@ PASS spruces present
 PASS ball trim
 PASS ribbon hidden during scattered flock
 PASS ribbon returns with flock
-PASS reindeer night wolf
+PASS original night wolves with Noelle equipped
+PASS original wolf animation only
 PASS lamb hat hidden on wolf
 PASS lamb restored
 PASS classic forest after switching

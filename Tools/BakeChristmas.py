@@ -1,4 +1,4 @@
-"""Bake the user-supplied Christmas/Models GLBs. Requires numpy, scipy and pymeshlab.
+"""Bake the user-supplied Christmas/Models GLBs. Requires numpy and pymeshlab.
 Usage: python Tools/BakeChristmas.py D:/Christmas_Assets/Christmas/Models
 The game supplies the animated animals, spruce trunks and rolling flock.
 """
@@ -7,7 +7,7 @@ import pymeshlab
 import json, struct
 from pathlib import Path
 import numpy as np
-from scipy.spatial.transform import Rotation
+
 
 class GLB:
     def __init__(self, path):
@@ -89,38 +89,6 @@ def write_mesh(out, source, name, indices, ratio):
     print(name, len(p), len(t))
 
 
-def write_wolf(source):
-    model = GLB(source/'Wolf_Reindeer.glb')
-    p, n, t, c, nodes = collect(model, [0,1], .19)
-    # GLB weights identify the exact source frame (including every loop seam).
-    anim = model.data['animations'][0]
-    tracks = {(ch['target']['node'], ch['target']['path']):
-              model.read(anim['samplers'][ch['sampler']]['output']) for ch in anim['channels']}
-    weights = tracks[2, 'weights'].reshape(len(tracks[0, 'translation']), -1)
-    keys = np.r_[0, weights.argmax(axis=0)]
-    assert np.all(weights[keys[1:], np.arange(len(keys)-1)] == 1)
-    with (DEST/'NightWolf.bytes').open('rb') as wolf:
-        width, count = struct.unpack('<ii', wolf.read(8))
-        assert width+len(p) <= 4096
-        wolf.seek(width*8 + count*2, 1)
-        assert sum(struct.unpack('<if', wolf.read(8))[0]+1 for _ in range(5)) == len(keys)
-    # Append columns to the same position/normal texture sampled for idle,
-    # running, attack and shadows. Wolf coordinates are already in game axes.
-    frames = np.zeros((len(keys),2,len(p),4), dtype='<f2')
-    for node in [0,1]:
-        mask = nodes == node
-        r = Rotation.from_quat(tracks[node,'rotation'][keys]).as_matrix()
-        translation = tracks[node,'translation'][keys,None,:]
-        frames[:,0,mask,:3] = (p[mask] @ r.transpose(0,2,1) + translation)*.1
-        frames[:,1,mask,:3] = n[mask] @ r.transpose(0,2,1)
-    with (DEST/'ChristmasWolf.bytes').open('wb') as out:
-        out.write(struct.pack('<iii',len(p), t.size, len(keys)))
-        out.write(c.tobytes())
-        out.write(t.astype('<u2').tobytes())
-        out.write(frames.tobytes())
-    print('Wolf_Reindeer',len(p),len(t),len(keys))
-
-
 if __name__ == '__main__':
     source = Path(sys.argv[1])
     with (DEST/'Christmas.bytes').open('wb') as out:
@@ -129,4 +97,3 @@ if __name__ == '__main__':
         write_mesh(out, source, 'Flock_Trim', [0,1], 1)
         write_mesh(out, source, 'Spruce_NorthStar', range(5), .37)
         write_mesh(out, source, 'Spruce_NorthStar', range(4), .075)
-    write_wolf(source)
