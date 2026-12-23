@@ -151,7 +151,7 @@ namespace ToyDash
         private RectTransform footBadge;
         private int footFaceVersion;
         private int lastFootCombo;
-        private string footFaceUrl;
+        private string footFaceUrl, footFaceName;
         private Material footOverlay;
 
         private System.Collections.IEnumerator FetchFootFace(string url,int version)
@@ -160,6 +160,7 @@ namespace ToyDash
             req.timeout=5;
             yield return req.SendWebRequest();
             if (version!=footFaceVersion || !footFace || req.result!=UnityEngine.Networking.UnityWebRequest.Result.Success) yield break;
+            if (footFace.texture) Destroy(footFace.texture);
             footFace.texture=UnityEngine.Networking.DownloadHandlerTexture.GetContent(req);
             footFace.enabled=true;
         }
@@ -180,7 +181,7 @@ namespace ToyDash
                     footLines.gameObject.SetActive(false);
                     footBadge.gameObject.SetActive(false);
                     footFaceVersion++;
-                    footFaceUrl=null;
+                    footFaceUrl=footFaceName=null;
                     if (footFace.texture) Destroy(footFace.texture);
                     footFace.texture=null;
                     footFace.enabled=false;
@@ -218,11 +219,12 @@ namespace ToyDash
             footBadge.gameObject.SetActive(true);
             footOverlay.SetFloat("_Beat",t);
             footOverlay.SetFloat("_Pulse",arena.FootPulse);
-            if (footFaceUrl!=arena.FootAvatar)
+            if (footFaceUrl!=arena.FootAvatar || footFaceName!=arena.FootSender)
             {
                 if (footFace.texture) Destroy(footFace.texture);
-                footFace.texture=null;
-                footFace.enabled=false;
+                footFaceName=arena.FootSender;
+                footFace.texture=SheepArena.ViewerInitial(footFaceName);
+                footFace.enabled=footFace.texture;
                 footFaceVersion++;
                 footFaceUrl=arena.FootAvatar;
                 if (System.Uri.TryCreate(footFaceUrl,System.UriKind.Absolute,out var u) && u.Scheme=="https")
@@ -239,7 +241,7 @@ namespace ToyDash
         private void OnDestroy()
         {
             if (monument) Destroy(monument.gameObject);
-            if (skyPhoto) Destroy(skyPhoto);
+            ReleaseSkyPhoto();
             if (arena) arena.Round.SheepCountChanged -= DrawFlockCount;
             if (arena) arena.GiftStarted -= TrackEffect;
             if (arena) arena.GiftStarted -= AdvanceReceipt;

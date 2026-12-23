@@ -80,6 +80,8 @@ namespace ToyDash
         }
 
         private float concertDepth;
+        private static readonly Vector3 ConcertFocus = Vector3.up * 13f;
+        private Quaternion concertTilt;
         private Terrain concertTerrain;
         private readonly System.Collections.Generic.List<Renderer> concertTrees = new();
 
@@ -107,12 +109,21 @@ namespace ToyDash
         private Vector3 PositionConcert(Transform stage, Vector3 origin)
         {
             // Choose an open aisle once. Neither the towers nor the camera follow the player into furniture.
-            concertDepth = Mathf.Max(45f, 68f / view.aspect);
+            // Reserve the full reward up front so the runway stays fixed during the drops.
+            float initial = unitSize * .5f;
+            float finalRadius = initial + (FlockRadius(Round.FlockCount + ToyGiftQueue.OwnerSheep) - initial) * flockSizeMultiplier;
+            float showRadius = Mathf.Clamp(Mathf.Max(this.radius, finalRadius), 0f, MaxFlockRadius);
+            float showScale = showRadius / 5.5f;
+            concertDepth = Mathf.Max(57f, 68f / view.aspect);
+            concertTilt = Quaternion.Euler(32f, 0, 0);
             const float runway = DiscoStage.DanceMark;
             if (ForestActive)
             {
                 // Lock the set and its camera together before the first reward arrives.
-                float scale = GiftModelScale * Mathf.Min(.54f, 19f / concertDepth) * WorldGiftScale;
+                // Keep the dance mark inside the south bank. Look over larger flocks from above.
+                const float maxRunwayScale = .85f;
+                float scale = Mathf.Min(maxRunwayScale, Mathf.Max(GiftModelScale * Mathf.Min(.54f, 19f / concertDepth), showScale));
+                concertTilt = Quaternion.Euler(Mathf.Lerp(32f, 46f, Mathf.InverseLerp(5.5f, 9f, showRadius / scale)), 0, 0);
                 // Keep even the back of the mirror ball (z=9, radius 7.5 plus tiles)
                 // on the camera side of the enlarged fountain monument.
                 const float monumentClearance = 6f, stageRear = 17f;
@@ -124,6 +135,7 @@ namespace ToyDash
             }
             var center = roomBounds.center;
             center.y = roomFloorY ?? origin.y;
+            var cameraOffset = ConcertFocus - concertTilt * Vector3.forward * concertDepth;
             // Mesh-only props (books, shelves) can block the view without a physics collider.
             var scenery = new System.Collections.Generic.List<Bounds>();
             foreach (var prop in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
@@ -144,23 +156,25 @@ namespace ToyDash
             Vector3 danceSpot = playerStart;
             for (int size=0;size<5;size++)
             {
-                float scale = .58f - .058f*size;
+                float scale = Mathf.Max(.58f, showScale) - .058f*size;
                 for (int turn=0;turn<4;turn++)
                 {
                     var aim = Quaternion.Euler(0,90*turn,0);
+                    var cameraAim = aim * concertTilt;
                     for (int x=-2;x<=2;x++)
                     for (int z=-2;z<=2;z++)
                     {
-                        var spot = center + aim * new Vector3(x*3,0,concertDepth*scale*.42f+z*3);
+                        var spot = center + aim * new Vector3(x*3,0,-cameraOffset.z*scale*.42f+z*3);
                         float cost = size*3 + .04f*Vector3.Distance(origin,spot);
                         if (cost>=best) continue;
                         // Reserve space for the full hop and two tapered sections of the viewing frustum.
                         for (int part=0; part<3 && cost<best;part++)
                         {
                             float length = (concertDepth-6)/2;
-                            var offset = part==0 ? new Vector3(0,16,2) : new Vector3(0,17,-6-length*(part-.5f));
+                            var offset = part==0 ? new Vector3(0,16,2) :
+                                ConcertFocus - concertTilt * Vector3.forward * (6 + length*(part-.5f));
                             var half = part==0 ? new Vector3(36,15.6f,8) : new Vector3(part==1?30:15,part==1?16.8f:9,length/2);
-                            int n = Physics.OverlapBoxNonAlloc(spot+aim*offset*scale,half*scale,hits,aim,
+                            int n = Physics.OverlapBoxNonAlloc(spot+aim*offset*scale,half*scale,hits,part==0 ? aim : cameraAim,
                                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                             for (int i=0;i<n;i++)
                             {
@@ -176,10 +190,13 @@ namespace ToyDash
                             Vector3 local = Quaternion.Inverse(aim)*(box.center-spot)/scale;
                             Vector3 ext = box.extents/scale;
                             if ((turn&1)!=0) (ext.x,ext.z)=(ext.z,ext.x);
+                            local = Quaternion.Inverse(concertTilt) * (local - ConcertFocus);
+                            var up = concertTilt * Vector3.up;
+                            ext = new Vector3(ext.x, up.y*ext.y + up.z*ext.z, up.z*ext.y + up.y*ext.z);
                             if (local.z-ext.z>10 || local.z+ext.z < -concertDepth) continue;
                             float fraction = Mathf.Clamp01((local.z+ext.z+concertDepth)/(concertDepth-3));
                             if (Mathf.Abs(local.x)-ext.x>36*fraction+.35f ||
-                                Mathf.Abs(local.y-17)-ext.y>17*fraction+.35f) continue;
+                                Mathf.Abs(local.y)-ext.y>17*fraction+.35f) continue;
                             cost+=120+Mathf.Min(100,box.size.sqrMagnitude);
                             if (cost>=best) break;
                         }
@@ -190,7 +207,7 @@ namespace ToyDash
                         var feet = floor.position + Vector3.up * .03f;
                         var bottom = feet + Vector3.up * radius;
                         var top = feet + Vector3.up * (height - radius);
-                        var cameraPoint = spot + aim * new Vector3(0,17,-concertDepth) * scale;
+                        var cameraPoint = spot + aim * cameraOffset * scale;
                         int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, hits,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                         bool blocked = false;
@@ -219,7 +236,8 @@ namespace ToyDash
         {
             if (!orbit || usingClaw) return;
             var stage = disco.transform;
-            orbit.FrameConcert(stage.TransformPoint(disco.Kick,17,0),stage.rotation,concertDepth*stage.localScale.x);
+            orbit.FrameConcert(stage.TransformPoint(ConcertFocus + Vector3.right * disco.Kick),
+                stage.rotation * concertTilt, concertDepth * stage.localScale.x);
             view.fieldOfView = BaseFov;
             if (discoHud) discoHud.PositionDiscoReceipt(disco.LeaderVisible
                 ? view.WorldToViewportPoint(disco.HeadAnchor) : default);
@@ -338,7 +356,7 @@ namespace ToyDash
             concertTrees.Clear();
             if (discoHud) discoHud.PositionDiscoReceipt(default);
             if (!orbit || orbit.StageBlend <= 0) return;
-            orbit.DistanceOverride = previousDistance;
+            orbit.DistanceOverride = Mathf.Max(previousDistance, cameraBaseDistance + radius * flockZoom);
             orbit.StageBlend = 0;
             orbit.SnapToTarget();
             if (view) view.fieldOfView = BaseFov;

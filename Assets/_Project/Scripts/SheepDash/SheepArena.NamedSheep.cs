@@ -40,7 +40,7 @@ namespace ToyDash
             internal string Viewer, Nickname, AvatarUrl;
             internal float BoostSeconds, NameSeconds;
             internal bool Boosted => BoostSeconds > 0;
-            internal Texture2D Portrait;
+            internal Texture Portrait;
             internal int NamedCount;
             internal long CatchOrder;
         }
@@ -250,7 +250,16 @@ namespace ToyDash
                     var forward = ViewForward();
                     var side = Vector3.Cross(Vector3.up, forward) * flank;
                     var entry = forward * 6f + side * 1.9f;
-                    root.transform.position = player.FootPosition + GiftFlankOffset(player.FootPosition, entry, side, 1.4f + 3.5f * (WorldGiftScale - 1f));
+                    float scale = WorldGiftScale;
+                    var feet = player.FootPosition;
+                    if (HasContactBall && request.Count < FireCount)
+                    {
+                        // Measure the run-up from the ball, so its forward offset cannot consume it.
+                        var center = Vector3.ProjectOnPlane(ball.position - feet, Vector3.up);
+                        var start = center + side * (radius + 2.4f * scale) + forward * (6f * scale);
+                        entry = Vector3.Lerp(entry, start, WolfFlankBlend);
+                    }
+                    root.transform.position = feet + GiftFlankOffset(feet, entry, side, 1.4f + 3.5f * (scale - 1f));
                     root.GetComponent<MeshFilter>().sharedMesh = wolfMesh;
                     wolf = new Sheep { Visual = root.transform, Wolf = root.GetComponent<MeshRenderer>(), Pursuing = true, Flank = flank };
                     wolf.Wolf.sharedMaterial = wolfMaterial;
@@ -296,6 +305,8 @@ namespace ToyDash
         const float WolfRetreat = .64f;
         const float WolfWindup = .24f;
         const float WolfLeap = .26f;
+        float WolfFlankBlend => HasContactBall ? Mathf.SmoothStep(0, 1,
+            Mathf.InverseLerp(1f, GiftReferenceDiameter * .5f, radius)) : 0;
 
         private void ChaseBall(Sheep wolf, float dt)
         {
@@ -348,7 +359,7 @@ namespace ToyDash
                 float u = Mathf.InverseLerp(.19f, 1, t);
                 var away = (wolf.ExitDirection + forward * .62f + side * .3f).normalized;
                 tr.position = wolf.Launch + away * (2.18f * strideScale * u * (2-u))
-                    + Vector3.up * (.46f * 4*u*(1-u)) + forward * (.65f * Mathf.Sin(u*Mathf.PI));
+                    + (Vector3.up * (.46f * 4*u*(1-u)) + forward * (.65f * Mathf.Sin(u*Mathf.PI))) * strideScale;
                 pitch = 19 * (1 - Mathf.SmoothStep(0,1,u*3)) - 14 * Mathf.Sin(2 * Mathf.PI * u);
                 if (wolf.DamageLeft == 0)
                 {
@@ -361,13 +372,29 @@ namespace ToyDash
                 wolf.PursuitTime += dt;
                 if (wolf.Strike <= 0)
                 {
-                    float flankBlend = Mathf.InverseLerp(1f, 3f, strideScale);
-                    var approach = (side + forward * Mathf.Lerp(1.04f, .16f, flankBlend)).normalized;
-                    var staging = target + GiftFlankOffset(target, approach * (reach + 1.4f * strideScale),
-                        side, .6f + 6f * flankBlend);
+                    float flankBlend = WolfFlankBlend;
+                    var approach = (side + forward * 1.04f).normalized * (reach + 1.4f * strideScale);
+                    var flank = side * (radius + 1.85f * strideScale) + forward * (1.5f * strideScale);
+                    var staging = target + GiftOffset(target, Vector3.Lerp(approach, flank, flankBlend), .6f * strideScale);
                     speed = (Mathf.Max(9f, 10f * player.ArenaSpeedScale) + wolf.PursuitTime * 9) * strideScale;
-                    tr.position = Vector3.MoveTowards(tr.position, staging, speed*dt);
-                    if ((tr.position-staging).sqrMagnitude < .16f || wolf.PursuitTime > 1.2f)
+                    // Cross on the camera side between bites instead of cutting through the flock.
+                    var next = staging;
+                    if (flankBlend > 0 && Vector3.Dot(offset, side) < 0)
+                    {
+                        var around = target - forward * (radius + .35f * strideScale);
+                        next = Vector3.Lerp(staging, around, flankBlend);
+                        if ((tr.position-next).sqrMagnitude <= speed*speed*dt*dt) next = staging;
+                    }
+                    tr.position = Vector3.MoveTowards(tr.position, next, speed*dt);
+                    if (flankBlend > 0 && Vector3.Dot(tr.position - target, forward) < 0)
+                    {
+                        // Follow the near rim without dipping below the camera at mid-crossing.
+                        var delta = tr.position - target;
+                        float rim = radius + .35f * strideScale;
+                        if (delta.sqrMagnitude < rim * rim)
+                            tr.position = target + delta.normalized * rim;
+                    }
+                    if ((tr.position-staging).sqrMagnitude < .16f * strideScale * strideScale || wolf.PursuitTime > 1.2f)
                     {
                         wolf.Strike = WolfWindup + WolfLeap;
                         wolf.Launch = tr.position;
@@ -382,7 +409,7 @@ namespace ToyDash
                     if (wolf.Strike > WolfLeap)
                     {
                         squash = Mathf.Sin(Mathf.PI * (wolf.Strike-WolfLeap)/WolfWindup);
-                        tr.position = wolf.Launch + wolf.ExitDirection * (.34f * squash);
+                        tr.position = wolf.Launch + wolf.ExitDirection * (.34f * squash * strideScale);
                         pitch = 10 * squash;
                     }
                     else
@@ -391,7 +418,7 @@ namespace ToyDash
                         // Keep tracking through the leap. Only the last few frames commit to a point.
                         if (t < .82f || wolf.Strike == 0 && wolf.PursuitTime > 1.6f)
                             wolf.Aim = target + wolf.ExitDirection * reach;
-                        tr.position = Vector3.Lerp(wolf.Launch, wolf.Aim, t) + Vector3.up * (1.65f*t*(1-t));
+                        tr.position = Vector3.Lerp(wolf.Launch, wolf.Aim, t) + Vector3.up * (1.65f*t*(1-t)*strideScale);
                         pitch = Mathf.Lerp(-13, 19, Mathf.SmoothStep(0,1,t));
                         speed = 7;
                         if (wolf.Strike == 0)
@@ -475,7 +502,8 @@ namespace ToyDash
             var tag = new GameObject("Viewer costume").transform;
             tag.SetParent(sheep.Visual, false);
             sheep.NameTag = tag;
-            if (!sheep.Portrait && System.Uri.TryCreate(request.Avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
+            sheep.Portrait = ViewerInitial(request.Nickname);
+            if (System.Uri.TryCreate(request.Avatar, System.UriKind.Absolute, out var uri) && uri.Scheme == "https")
                 StartCoroutine(LoadNamedPortrait(sheep, tag, request.Avatar));
         }
 
@@ -484,6 +512,7 @@ namespace ToyDash
             using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url, true);
             yield return request.SendWebRequest();
             if (!tag || sheep.NameTag != tag || request.result != UnityEngine.Networking.UnityWebRequest.Result.Success) yield break;
+            if (sheep.Portrait) Destroy(sheep.Portrait);
             sheep.Portrait = UnityEngine.Networking.DownloadHandlerTexture.GetContent(request);
         }
 
@@ -624,9 +653,8 @@ namespace ToyDash
             DrawToyStation();
             DrawDanceHint();
             DrawClawHud();
-            DrawGiftPortraits();
+            DrawGiftPortraits(bananas: false);
             DrawCourierFaces();
-            DrawVacuumHud();
             DrawParcelHint();
         }
     }

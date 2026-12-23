@@ -43,7 +43,7 @@ namespace ToyDash
                     OwnerBusy || TrainsBusy,
                 HairDryerSlot => Drying,
                 BubbleSlot => BubbleBatchBusy || DiscoPlaying,
-                PalmSlot => pendingPalms.Count >= 4 || !ball || radius <= 0 || OwnerBusy || DiscoPlaying,
+                PalmSlot => pendingPalms.Count >= 4 || OwnerBusy || DiscoPlaying,
                 17 => TrainsBusy,
                 _ => false
             };
@@ -75,6 +75,7 @@ namespace ToyDash
 
 #if UNITY_EDITOR
         public bool LabPremium => PremiumActive;
+        public bool LabPalmInFlight => palmStrikes.Exists(s => !s.Hit);
         public bool LabFieldBusy => dryerModel || parcels.Count > 0 || TrainsBusy;
         public bool LabFieldOverlap => DryerStriking && parcels.Count > 0 && spectacle.Exists(g => g.Slot == 17);
         public float LabPlayerX => player.FootPosition.x;

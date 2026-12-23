@@ -405,6 +405,18 @@ namespace ToyDash
         float portalSplit, portalClock;
         sealed class SlotWave
         {
+            internal const int VisibleLimit = 36;
+            // The in-flight samples wrap as sheep leave. Reserve one extra slot for the last sheep.
+            private (int id, float size)[] departures;
+            internal float DepartureSize(int index, int stride, float size)
+            {
+                departures ??= new (int, float)[VisibleLimit + 2];
+                int slot = index == -Delta - 1 ? VisibleLimit + 1 : index / stride % (VisibleLimit + 1);
+                ref var sample = ref departures[slot];
+                if (sample.id != index + 1) sample = (index + 1, size);
+                return sample.size;
+            }
+
             internal int Delta, Lane;
             internal float Age;
             internal DiscoStage Concert;
@@ -451,7 +463,8 @@ namespace ToyDash
             if (delta < 0) animatedLoss -= delta;
         }
 
-        // A continuous stream per cabinet. Only evaluate sheep currently in flight.
+        internal const float SpinHeight = .809f, SpinSpacing = .32f;
+        // Only evaluate sheep currently in flight.
         void DrawSlotWaves(float dt)
         {
             if (slotWaves.Count == 0 || !view || !ball) return;
@@ -476,26 +489,28 @@ namespace ToyDash
                 float open = Mathf.Clamp01(1+wave.Age/PortalOpen);
                 float close = Mathf.Clamp01(1+(wave.End-wave.Age)/PortalClose);
                 float strength = (1-(1-open)*(1-open))*Mathf.SmoothStep(0,1,close);
-                if (!wave.Concert) spin = Mathf.Max(spin,strength);
+                if (!wave.Concert) spin = 1;
                 if (wave.Delta > 0) gain = Mathf.Max(gain,strength);
                 else loss = Mathf.Max(loss,strength);
             }
             portalClock += dt;
-            float height = .734f + .075f*spin;
+            float height = Mathf.Lerp(.734f,SpinHeight,spin);
             Vector3 sky = view.ViewportToWorldPoint(new Vector3(.5f,height,portalDepth));
             float span = Vector3.Distance(sky,view.ViewportToWorldPoint(new Vector3(.5f,height-.5f,portalDepth)))
                 * Mathf.Min(1f,view.aspect);
             portalSplit = Mathf.MoveTowards(portalSplit,Mathf.Min(gain,loss),dt*6);
-            Vector3 offset = right*(span*.43f*portalSplit);
-            float extent = span*(.54f-.105f*portalSplit);
-            void DrawPortal(float strength, float direction)
+            Vector3 offset = right*(span*Mathf.Lerp(.43f,.15f,spin)*portalSplit);
+            float extent = span*Mathf.Lerp(.54f-.105f*portalSplit,.39f-.15f*portalSplit,spin);
+            Vector3 Mouth(int lane,float direction) =>
+                sky + right*(span*SpinSpacing*lane*spin) - offset*direction;
+            void DrawPortal(float strength, float direction, int lane)
             {
                 if (strength <= 0) return;
                 portalProps.SetVector("_Flow",new Vector4(portalClock,direction,strength,spin));
                 var settings = new RenderParams(slotPortal) { camera=view, matProps=portalProps,
                     shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off,
                     lightProbeUsage=UnityEngine.Rendering.LightProbeUsage.Off };
-                Vector3 origin = sky-offset*direction;
+                Vector3 origin = Mouth(lane,direction);
                 var matrix = Matrix4x4.TRS(origin,cameraTransform.rotation,
                     Vector3.one*(2*extent*strength));
                 Graphics.RenderMesh(settings,portalQuad,0,matrix);
@@ -509,8 +524,12 @@ namespace ToyDash
                     Quaternion.LookRotation(forward,axis),new Vector3(extent*2.35f,axis.magnitude,1));
                 Graphics.RenderMesh(settings,portalQuad,0,strip);
             }
-            DrawPortal(gain,1);
-            DrawPortal(loss,-1);
+            int lanes = spin > 0 ? 1 : 0;
+            for (int lane = -lanes; lane <= lanes; lane++)
+            {
+                DrawPortal(gain,1,lane);
+                DrawPortal(loss,-1,lane);
+            }
             var draw = new RenderParams(wildModelMaterial) { camera = view,
                 shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off };
@@ -525,7 +544,7 @@ namespace ToyDash
                 float interval = wave.Interval;
                 // Sample dense streams at fixed indices so models never pop between frames.
                 // The full wave still drives the count, including the last arrival.
-                int stride = Mathf.Max(1, Mathf.CeilToInt(flight / (interval * 36f)));
+                int stride = Mathf.Max(1, Mathf.CeilToInt(flight / (interval * SlotWave.VisibleLimit)));
                 float age = wave.Age;
                 if (!wave.Concert) wave.Age += dt;
                 if (age >= wave.End+PortalClose) { slotWaves.RemoveAt(w); continue; }
@@ -535,12 +554,15 @@ namespace ToyDash
                 int end = Mathf.Min(total, Mathf.FloorToInt(age/interval)+1);
                 float direction = wave.Delta > 0 ? 1 : -1;
                 // Let full-size models cross behind the dark core at its lower edge.
-                Vector3 mouth = sky-offset*direction-up*(portalSheepSize*.56f);
-                Vector3 intoPortal = view.orthographic ? forward : (mouth-cameraTransform.position).normalized;
-                mouth += intoPortal*portalSheepSize;
                 for (int j = first; j < end; j++)
                 {
                     if (j % stride != 0 && j != total-1) continue;
+                    float sheepSize = wave.Delta < 0 ? wave.DepartureSize(j, stride, ShellSize) : portalSheepSize;
+                    // Distribute visible models, even when the sampling stride is divisible by three.
+                    int lane = wave.Concert ? 0 : (j / stride + wave.Lane) % 3 - 1;
+                    Vector3 mouth = Mouth(lane,direction) - up * (sheepSize * .56f);
+                    Vector3 intoPortal = view.orthographic ? forward : (mouth-cameraTransform.position).normalized;
+                    mouth += intoPortal * sheepSize;
                     float t = Mathf.Clamp01((age-j*interval)/flight);
                     float p = wave.Delta > 0 ? 1-t : t;
                     float seed = j/(float)stride + wave.Lane*371.3f;
@@ -552,7 +574,7 @@ namespace ToyDash
                     Vector3 coil = right*Mathf.Cos(angle) + (up*.36f-forward*.72f)*Mathf.Sin(angle);
                     Vector3 pos = Vector3.Lerp(rim,mouth,p) + coil*width;
                     var rot = cameraTransform.rotation * Quaternion.Euler(18*z,180+65*x,360*p*z);
-                    var matrix = Matrix4x4.TRS(pos,rot,Vector3.one*portalSheepSize);
+                    var matrix = Matrix4x4.TRS(pos,rot,Vector3.one*sheepSize);
                     if (!instanced) { Graphics.RenderMesh(draw,shellMesh,0,matrix); continue; }
                     slotBatch[used++] = matrix;
                     if (used < slotBatch.Length) continue;
@@ -635,8 +657,7 @@ namespace ToyDash
                 orbit.DistanceOverride = Mathf.Lerp(orbit.DistanceOverride, distance, 1-Mathf.Exp(-zoom*dt));
             }
             // Keep the score and shell layout current without covering the claw camera.
-            bool coversStage = disco && !DiscoEncore && radius > 5f * disco.transform.localScale.x;
-            ball.gameObject.SetActive(count > 0 && !usingClaw && !coversStage);
+            ball.gameObject.SetActive(count > 0 && !usingClaw);
             bool canJump = ball.gameObject.activeSelf && !MiniGame && !RocketViewActive;
             bool slipping = canJump && player.BananaAirborne;
             bool slipStart = slipping && !bananaRolling;
@@ -873,6 +894,11 @@ namespace ToyDash
         bool trainLoss;
         Vector3 trainBallAxis;
 
+        // Keep small flocks at the usual speed and scale horizontal travel with the visible ball.
+        float TrainPushSpeed => ball && ball.gameObject.activeInHierarchy
+            ? Mathf.Lerp(6f, 15f, Mathf.InverseLerp(2f, MaxFlockRadius, radius))
+            : 6f;
+
         void StrikeTrainBall(Express train, Vector3 direction)
         {
             if (!ball || !ball.gameObject.activeSelf || radius <= 0) return;
@@ -992,7 +1018,7 @@ namespace ToyDash
                 float arc = kick && hit != SkyKick ? 150f : 350f;
                 var dir = Quaternion.AngleAxis((spread - .5f) * arc, Vector3.up) * heading;
                 bit.Origin = center + (dir * .86f + Vector3.up * .47f) * shell;
-                bit.Size = (1.9f + .55f * power) * Mathf.Sqrt(size);
+                bit.Size = ShellSize;
                 bit.Flight = .95f + .42f * power;
                 bit.Lift = (hit == SkyKick ? 8f : 3f) + size * (1.1f + 1.8f * power);
                 float distance = (8f + 6f * size) * (.8f + .65f * power);
@@ -1010,7 +1036,7 @@ namespace ToyDash
                 if (!bit.Part) bit.Part=ShellPart(transform);
                 bit.Part.gameObject.SetActive(true);
                 bit.Age=bit.Flight=0;
-                bit.Size = 1.35f;
+                bit.Size = ShellSize;
                 bit.Part.rotation=Quaternion.identity;
                 bit.PalmSide = i == 0 ? palmSide : -palmSide;
                 if (bit.PalmTrail) bit.PalmTrail.enabled = palmSide != 0;
@@ -1018,12 +1044,12 @@ namespace ToyDash
                 {
                     // Clear the top of the flock, then fall past its silhouette on screen.
                     float side = view.WorldToViewportPoint(ball.position).x > .5f ? -1f : 1f;
-                    bit.Origin = ball.position + Vector3.up * (radius + .35f * unitSize);
+                    bit.Origin = ball.position + Vector3.up * (radius + .35f * bit.Size);
                     bit.Flight = 1.4f;
                     // The shepherd jumps too. Keep the sheep above the rising flock at mid-flight.
                     bit.Lift = player.BananaJumpHeight + radius + 1.35f;
                     bit.Travel = view.transform.right * (side * (1.55f * radius + 1.4f))
-                        - Vector3.up * (2f * radius + .35f * unitSize);
+                        - Vector3.up * (2f * radius + .35f * bit.Size);
                     continue;
                 }
                 if (palmSide != 0)
@@ -1035,7 +1061,7 @@ namespace ToyDash
                         trail.startColor = new Color(1f, .96f, .72f, 1f);
                         trail.endColor = new Color(1f, .62f, .13f, 0f);
                     }
-                    bit.PalmTrail.startWidth = unitSize * .72f;
+                    bit.PalmTrail.startWidth = bit.Size * .72f;
                     // Keep the exit relative to the screen even during camera shake.
                     var start = ball.position + (view.transform.right * (.5f * bit.PalmSide)
                         - view.transform.forward - Vector3.up * .55f) * radius;
@@ -1084,6 +1110,8 @@ namespace ToyDash
                 bit.Age+=dt;
                 float t=Mathf.Clamp01(bit.Age/(bit.Flight > 0 ? bit.Flight : .36f));
                 if (t>=1) { bit.Part.gameObject.SetActive(false); continue; }
+                // Use the uncompressed shell size at release, even if later hits shrink the ball.
+                bit.Part.localScale = Vector3.one * bit.Size * (1f - Mathf.SmoothStep(0, 1, (t - .75f) / .25f));
                 if (bit.PalmSide != 0)
                 {
                     if (!view) { bit.Part.gameObject.SetActive(false); continue; }
@@ -1091,7 +1119,6 @@ namespace ToyDash
                     bit.Part.position = PalmFlightPoint(bit.Origin, side, t);
                     bit.Part.rotation = view.transform.rotation * Quaternion.Euler(0, -90f*side, 0)
                         * Quaternion.Euler(540f*t, 0, 0);
-                    bit.Part.localScale = Vector3.one * unitSize;
                     // Sample the same arc in the current camera so shake cannot bend the trail.
                     var trail = bit.PalmTrail;
                     trail.SetPosition(0, bit.Part.position);
@@ -1107,12 +1134,10 @@ namespace ToyDash
                 {
                     bit.Part.position = bit.Origin + bit.Travel * t + Vector3.up * (4f*t*(1f-t)*bit.Lift);
                     bit.Part.rotation = Quaternion.Euler(540f*t, i*137.5f, 360f*t);
-                    bit.Part.localScale = Vector3.one * unitSize * bit.Size * (1f - Mathf.SmoothStep(0,1,(t-.65f)/.35f));
                     continue;
                 }
                 bit.Part.position = Vector3.Lerp(bit.Origin,bit.Origin + bit.Travel,t)
                     + Vector3.up*(.52f*Mathf.Sin(t*Mathf.PI));
-                bit.Part.localScale=Vector3.one*unitSize*(1-t*t);
             }
         }
 

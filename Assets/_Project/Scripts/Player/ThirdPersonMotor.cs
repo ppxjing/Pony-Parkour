@@ -686,9 +686,9 @@ if (!isActiveAndEnabled) return;
             return Vector3.ClampMagnitude(prediction, actual.magnitude * seconds);
         }
 
-        internal bool TryReceiveTrainHit(Vector3 push, float height, bool finale)
+        internal bool TryReceiveTrainHit(Vector3 push, float height, bool finale, float pushSpeed)
         {
-            if (!TryReceiveGiftGust(push, height)) return false;
+            if (!TryReceiveGiftGust(push, height, pushSpeed)) return false;
             trainFlipStart = Time.time;
             if (finale && height > .5f)
             {
@@ -699,14 +699,14 @@ if (!isActiveAndEnabled) return;
             return true;
         }
 
-        internal bool TryReceiveGiftGust(Vector3 direction, float height)
+        internal bool TryReceiveGiftGust(Vector3 direction, float height, float pushSpeed = 6f)
         {
             if (!isActiveAndEnabled || controller == null || !controller.enabled) return false;
             CancelSlip();
             if (IsSprinting) EndSprint();
             horizontalVelocity = Vector3.zero;
             float lift = Mathf.Sqrt(2f * Mathf.Abs(gravity) * height);
-            LaunchFromSupport(direction * 6f + Vector3.up * Mathf.Max(verticalVelocity, lift));
+            LaunchFromSupport(direction * pushSpeed + Vector3.up * Mathf.Max(verticalVelocity, lift));
             racerControlLockUntil = Mathf.Max(racerControlLockUntil, Time.time + .22f);
             return true;
         }

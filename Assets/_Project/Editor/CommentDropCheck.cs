@@ -142,7 +142,8 @@ static class CommentDropCheck
         for (int hit = 1; hit <= 3; hit++)
         {
             float previous = Field<float>("starsStarted");
-            Require(hit == 1 ? hud.ReceiveLiveComment(" aDd ") : Batch(2, hit == 2 ? " add " : " aDdShEeP "), "receive");
+            Require(hit == 1 ? hud.ReceiveLiveComment(" rUn ") :
+                hit == 2 ? Batch(2, "RUN!", "RUN") : Batch(2, " aDdShEeP "), "receive");
             float start = Time.time;
             while (Field<float>("starsStarted") == previous || !GameObject.Find("Comment stars"))
             {
@@ -251,11 +252,13 @@ static class CommentDropCheck
         Require(nightBonk && Pending == 0 && round.ChaseCapacity == capacity, "unchanged wolf count");
         recording = false;
         Debug.Log($"COMMENT day={day}+5, night ADD=11, wolf capacity={capacity}, pending={Pending}");
-        Require(hud.ReceiveLiveComment("RUN"), "RUN");
+        decimal nightDarkness = round.Darkness;
+        Require(Batch(2, " run ") && Pending == 2, "RUN batch");
+        for (int f = 0; f < 120 && Pending > 0; f++) yield return null;
+        Require(Pending == 0 && round.ChaseCapacity == capacity && round.Darkness == nightDarkness, "night RUN");
+        Require(hud.ReceiveLiveComment("CATCH"), "CATCH");
         yield return null;
-        Require(round.Darkness == before + 1 && hud.ReceiveLiveComment("CATCH"), "CATCH");
-        yield return null;
-        Require(round.Darkness == before && Pending == 0, "directional comments");
+        Require(round.Darkness == nightDarkness - 1 && Pending == 0, "directional comments");
         Require(Batch(100), "reset batch");
         for (int i = 0; i < 40 && rig.localScale.y > rest.y * .21f; i++) yield return null;
         Require(rig.localScale.y < rest.y * .21f, "end while flat");

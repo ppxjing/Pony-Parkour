@@ -465,7 +465,7 @@ namespace ToyDash
 #endif
         private void OnDisable()
         {
-            if (countdownRoot) countdownRoot.gameObject.SetActive(false);
+            if (countdownRoot) SetSettlementVisible(false);
             StopGiftVideo();
 #if UNITY_EDITOR || TOYDASH_GIFT_TEST
             if (GiftPanelOpen) ShowGiftPanel(false);

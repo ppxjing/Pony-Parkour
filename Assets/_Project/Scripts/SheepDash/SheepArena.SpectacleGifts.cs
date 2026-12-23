@@ -18,7 +18,7 @@ namespace ToyDash
             internal Vector3 Muzzle, Landing;
             internal bool RocketLanded;
             internal RainBomb[] Bombs;
-            internal float WaveRadius;
+            internal float WaveRadius, ImpactRadius, ImpactTime;
             internal int WavesDropped, SheepBudget;
             internal bool Warning;
             internal int RocketMinimum, RocketMaximum;
@@ -309,7 +309,7 @@ namespace ToyDash
             SpectacleStarted?.Invoke(slot, gift.Name);
         }
 
-        private const int CloneCount = 10, SheepPerClone = 3; // Cargo capacity is independent of the gift price.
+        private const int CloneCount = 3, SheepPerClone = 10; // Cargo capacity is independent of the gift price.
         private const float CloneInterval = 1f, ClonePursuit = 9f, CloneRange = 25f;
 
         private static int ClonesDue(float age) =>
@@ -414,8 +414,58 @@ namespace ToyDash
                 screen.y > .08f && screen.y < .90f;
         }
 
-        private static Vector3 CloneCarryPoint(int index) => index == 2 ? new Vector3(0, .46f, .1f)
-            : new Vector3(index == 0 ? -.13f : .13f, .26f, .12f);
+        private static Vector3 CloneCarryPoint(int index)
+        {
+            // Four staggered rows, filled from the arms upward.
+            int row = index < 4 ? 0 : index < 7 ? 1 : index < 9 ? 2 : 3;
+            int first = row * (9 - row) / 2;
+            float column = index - first - (3 - row) * .5f;
+            return new Vector3(column * .26f, .26f + row * .2f, .2f + row * .035f);
+        }
+
+        private static Quaternion CloneSheepFacing(float x) =>
+            Quaternion.Euler(0, x < 0 ? -110f : 110f, 0);
+
+        readonly RaycastHit[] cloneWallHits = new RaycastHit[32];
+        int? cloneAirWall;
+
+        // Shore segments share the default layer with props that clones can jump over.
+        private Vector3 CloneLane(Vector3 feet, Vector3 offset, Vector3 side)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float length = offset.magnitude;
+                if (length < .001f) break;
+                var direction = offset / length;
+                int count = Physics.RaycastNonAlloc(feet + Vector3.up * .45f, direction, cloneWallHits,
+                    length + .4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float nearest = float.PositiveInfinity;
+                Vector3 normal = default;
+                for (int j = 0; j < count; j++)
+                {
+                    var hit = cloneWallHits[j];
+                    if (hit.distance >= nearest || (hit.collider.gameObject.layer != (cloneAirWall ??= LayerMask.NameToLayer("AirWall")) &&
+                        (!islandShore || !hit.collider.transform.IsChildOf(islandShore)))) continue;
+                    nearest = hit.distance;
+                    normal = hit.normal;
+                }
+                if (float.IsInfinity(nearest)) break;
+                float travel = Mathf.Max(0, nearest - .4f);
+                offset = direction * travel;
+                if (pass == 0)
+                {
+                    var tangent = Vector3.Cross(Vector3.up, normal).normalized;
+                    if (Vector3.Dot(tangent, side) < 0) tangent = -tangent;
+                    offset += (tangent + normal * .25f).normalized * (length - travel);
+                }
+            }
+            if (!islandShore && roomBounds.size.x > 1 && roomBounds.size.z > 1)
+            {
+                offset.x = Mathf.Clamp(feet.x + offset.x, roomBounds.min.x + .4f, roomBounds.max.x - .4f) - feet.x;
+                offset.z = Mathf.Clamp(feet.z + offset.z, roomBounds.min.z + .4f, roomBounds.max.z - .4f) - feet.z;
+            }
+            return offset;
+        }
 
         private bool TickClones(GiftEffect gift, Vector3 feet, float dt)
         {
@@ -446,8 +496,10 @@ namespace ToyDash
                 float age = gift.Age - i * CloneInterval;
                 var animation = gift.CloneAnimations[i];
                 var lane = CloneOffset(i) * pathScale;
-                var offset = GiftFlankOffset(feet, basis * lane, basis * Vector3.right * Mathf.Sign(lane.x),
+                var side = basis * Vector3.right * Mathf.Sign(lane.x);
+                var offset = GiftFlankOffset(feet, basis * lane, side,
                     (.65f + i % 3 * .16f) * pathScale + (pathScale - 1f) * 3f);
+                offset = CloneLane(feet, offset, side);
                 var lead = feet + offset;
                 float launchTime = .32f + .15f * (pathScale - 1f);
                 if (age < launchTime)
@@ -515,8 +567,9 @@ namespace ToyDash
                 if (stride.sqrMagnitude > .000001f) actor.rotation = Quaternion.LookRotation(stride);
                 Vector3 step = before + stride;
                 // Probe the actual top surface, including props without a baked navigation mesh.
-                if (Physics.Raycast(step + Vector3.up * .35f, Vector3.down, out var floor, 100f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && floor.normal.y > .45f)
+                bool grounded = Physics.Raycast(step + Vector3.up * .35f, Vector3.down, out var floor, 100f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && floor.normal.y > .45f;
+                if (grounded)
                 {
                     if (!gift.Dropping[i] && before.y - floor.point.y > .45f)
                     {
@@ -543,17 +596,24 @@ namespace ToyDash
                     animation.AnimateClone(speed, hopping || gift.Dropping[i]);
                 }
                 if (cargo != null && animation) animation.HoldSheep();
-                if (!InCloneView(actor.position, feet, forward))
+                bool recall = gift.Age >= gift.RecallTimes[i];
+                bool visible = InCloneView(actor.position, feet, forward);
+                if (!grounded || (!visible && Vector3.Dot(lead - feet, forward) >= .65f))
                 {
                     // Reappear on visible ground after a camera snap or a blocked path.
                     gift.Targets[i] = null;
                     route.RefreshAt = 0;
-                    actor.position = NavMesh.SamplePosition(lead, out var reset, 3f, NavMesh.AllAreas) &&
-                        InCloneView(reset.position, feet, forward) ? reset.position : lead;
+                    actor.position = lead;
+                    if (NavMesh.SamplePosition(lead, out var reset, 3f, NavMesh.AllAreas) &&
+                        InCloneView(reset.position, feet, forward))
+                    {
+                        var delta = Vector3.ProjectOnPlane(reset.position - feet, Vector3.up);
+                        if (CloneLane(feet, delta, side) == delta) actor.position = reset.position;
+                    }
                     gift.Dropping[i] = false;
-                    if (!InCloneView(actor.position, feet, forward)) continue;
+                    visible = InCloneView(actor.position, feet, forward);
                 }
-                bool recall = gift.Age >= gift.RecallTimes[i];
+                if (!recall && !visible) continue;
                 if (gift.Dropping[i] && !recall) continue;
                 var hit = NearestGiftSheep(actor.position, recall ? 6f : 1.2f, feet, forward);
                 // At a ledge the backing agent may need nearby mesh. Show the pickup at the echo.
@@ -577,7 +637,7 @@ namespace ToyDash
                 var model = hit.Visual;
                 model.SetParent(actor, true);
                 model.localPosition = CloneCarryPoint(index);
-                model.localRotation = Quaternion.Euler(0, 90, 0);
+                model.localRotation = CloneSheepFacing(model.localPosition.x);
                 model.localScale *= (chasing ? .3f : .5f) * (cloneScale / 1.68f);
                 if (hit.Animator) hit.Animator.speed = 0;
             }
@@ -617,7 +677,7 @@ namespace ToyDash
             {
                 delivery.Start = actor.position;
                 delivery.Started = gift.Age;
-                delivery.Duration = Mathf.Clamp(Vector3.Distance(actor.position, feet) / 8f, .65f, 1.35f);
+                delivery.Duration = Mathf.Clamp(Vector3.Distance(actor.position, feet) / 8f, 1.35f, 1.75f);
             }
             float t = Mathf.Clamp01((gift.Age - delivery.Started) / delivery.Duration);
             var heading = Vector3.ProjectOnPlane(feet - delivery.Start, Vector3.up);
@@ -637,12 +697,20 @@ namespace ToyDash
             var target = ball && ball.gameObject.activeSelf && radius > 0f
                 ? ball.position + (towardCamera + Vector3.up * .45f).normalized * radius
                 : feet + player.transform.forward * unitSize + Vector3.up * (unitSize * .5f);
+            // Keep all four rows visible on the return, then toss the top sheep first.
+            var pileRight = Vector3.ProjectOnPlane(right, Vector3.up).normalized;
+            var pileRotation = Quaternion.LookRotation(Vector3.Cross(pileRight, Vector3.up));
             for (int j = 0; j < delivery.Count; j++)
             {
-                float u = Mathf.InverseLerp(.55f + j * .055f, 1f, t);
-                var start = actor.TransformPoint(CloneCarryPoint(j));
-                var arc = Vector3.up * (.65f + radius * .32f) + right * ((j - 1) * .42f);
-                delivery.Animals[j].Visual.position = Vector3.Lerp(start, target, u) + arc * (4f * u * (1f - u));
+                var point = CloneCarryPoint(j);
+                float delay = (delivery.Count - 1 - j) * .018f;
+                float u = Mathf.InverseLerp(.54f + delay, .83f + delay, t);
+                var start = actor.position + (actor.forward * point.z + pileRight * point.x
+                    + Vector3.up * point.y) * actor.localScale.y;
+                var arc = Vector3.up * (.65f + radius * .32f + point.y * .4f) + right * (point.x * 2f);
+                delivery.Animals[j].Visual.SetPositionAndRotation(
+                    Vector3.Lerp(start, target, u) + arc * (4f * u * (1f - u)),
+                    pileRotation * CloneSheepFacing(point.x));
             }
             if (t < 1f) return;
             ShowFlockCatchAt(target);
@@ -752,15 +820,15 @@ namespace ToyDash
 
         private const int RainWaves = 10, BombsPerWave = 10;
         private const float RainDuration = 10f, RainWarning = .74f, BlastRadius = 1.85f;
-        // Last impact at 9.29s leaves room for the .55s particles.
-        private const float RainInterval = .95f;
+        // Last impact at 9.29s leaves .71s before the gift ends.
+        private const float RainInterval = .95f, RainBurstDuration = .68f;
 
         private sealed class RainBomb
         {
             public Transform Body;
             public Renderer Guide;
             public Renderer[] Explosion;
-            public Vector3 Target, Approach;
+            public Vector3 Target, Approach, ImpactPoint;
         }
 
         private static int BombWaveDamage(int waveIndex) =>
@@ -793,15 +861,12 @@ namespace ToyDash
         private void TickBombRain(GiftEffect gift, Vector3 feet)
         {
             float waveStart = gift.WavesDropped * RainInterval;
-            if (gift.WavesDropped >= RainWaves || gift.Age < waveStart)
-            {
-                DrawRainExplosion(gift, gift.Age - (waveStart - RainInterval) - RainWarning);
-                return;
-            }
+            // The next warning starts only .21s after impact. Keep the old burst in place.
+            if (gift.WavesDropped > 0) DrawRainExplosion(gift, gift.Age - gift.ImpactTime);
+            if (gift.WavesDropped >= RainWaves || gift.Age < waveStart) return;
 
             if (!gift.Warning)
             {
-                DrawRainExplosion(gift, float.PositiveInfinity);
                 // Lock the surface once, even if the previous blast launched the player.
                 var center = player.IsGrounded ? feet : GroundBelowPlayer(feet, gift.Origin);
                 gift.Origin = center;
@@ -855,6 +920,7 @@ namespace ToyDash
                 }
                 bomb.Guide.enabled = false;
                 bomb.Body.gameObject.SetActive(false);
+                bomb.ImpactPoint = bomb.Target;
                 EmitActionBurst(bomb.Target + Vector3.up*.25f, new Color(1,.35f,.02f), 14, Vector3.up*4);
                 var delta = hitPosition - bomb.Target;
                 if (Mathf.Abs(delta.y) > 1.6f) continue;
@@ -866,6 +932,8 @@ namespace ToyDash
             if (t < 1) return;
             gift.Warning = false;
             gift.WavesDropped++;
+            gift.ImpactRadius = gift.WaveRadius;
+            gift.ImpactTime = gift.Age;
             DrawRainExplosion(gift, 0);
             feedbackAudio?.PlayRainBlast(rocketBoom);
             if (closest > gift.WaveRadius * gift.WaveRadius || ProtectionSeconds > 0) return;
@@ -882,17 +950,25 @@ namespace ToyDash
 
         private void DrawRainExplosion(GiftEffect gift, float elapsed)
         {
+            // Use the scale locked at warning time, even if the hit shrinks the flock.
+            float scale = gift.ImpactRadius / BlastRadius;
+            float growth = Mathf.InverseLerp(1f, MaxFlockDiameter / GiftReferenceDiameter, scale);
+            float burstScale = Mathf.Lerp(1f, 1.6f, growth);
+            // Open quickly, linger on the fiery part of the shader, then dissipate.
+            float blastAge = elapsed < .1f ? elapsed * 2.5f :
+                elapsed < .4f ? Mathf.Lerp(.25f, .47f, (elapsed - .1f) / .3f) :
+                Mathf.Lerp(.47f, 1f, Mathf.InverseLerp(.4f, RainBurstDuration, elapsed));
             foreach (var bomb in gift.Bombs)
             for (int i = 0; i < bomb.Explosion.Length; i++)
             {
                 var layer = bomb.Explosion[i];
                 bool wave = i == (int)BurstLayer.Wave;
                 bool flash = i == (int)BurstLayer.Flash;
-                float age = Mathf.Clamp01(elapsed / (flash ? .12f : wave ? .34f : .44f));
+                float age = flash ? elapsed / .2f : wave ? elapsed / .36f : blastAge;
                 layer.enabled = age < 1;
                 if (!layer.enabled) continue;
-                float size = gift.WaveRadius * (wave ? 2.4f : flash ? 1.2f : 2.6f);
-                var pos = bomb.Target + Vector3.up * (wave ? .06f : .55f + age * .85f);
+                float size = gift.ImpactRadius * (wave ? 2.4f : burstScale * (flash ? 1.2f : 2.6f));
+                var pos = bomb.ImpactPoint + Vector3.up * (wave ? .06f : (.55f + age * .85f) * scale * burstScale);
                 layer.transform.SetPositionAndRotation(pos, wave ? Quaternion.Euler(90,0,0) : view.transform.rotation);
                 layer.transform.localScale = Vector3.one * size * Mathf.SmoothStep(.65f, 1f, age * 4);
                 burstProperties.SetVector(RocketBeat, new Vector4(age, i, 1, 0));
@@ -1510,7 +1586,7 @@ namespace ToyDash
                         0 => 1.5f, 1 => 2f, < 5 => 2.5f, _ => 3f
                     };
                     float height = Mathf.Min(TrainHeadroom(feet), Mathf.Max(.85f, apex - Mathf.Max(0, localFeet.y)));
-                    if (player.TryReceiveTrainHit(push, height, train.Finale))
+                    if (player.TryReceiveTrainHit(push, height, train.Finale, TrainPushSpeed))
                     {
                         train.Hit = trainHasHit = true;
                         train.Touching = true;
@@ -1652,7 +1728,7 @@ namespace ToyDash
                         // rather than adding another full launch to the current flight.
                         float lift = Mathf.Max(.25f, 2.6f - Mathf.Max(0f, local.y));
                         if (!train.Touching && player.TrainFlip >= 1f &&
-                            player.TryReceiveTrainHit(away, Mathf.Min(lift, TrainHeadroom(feet)), false))
+                            player.TryReceiveTrainHit(away, Mathf.Min(lift, TrainHeadroom(feet)), false, TrainPushSpeed))
                         {
                             TrainImpact(feet, away, true);
                             PlayContactFeedback(false, feet, false);

@@ -6,6 +6,47 @@ using UnityEngine;
 
 internal static class SheepLabChecks
 {
+    internal static IEnumerator<string> Palm(SheepArena a, SheepHud h)
+    {
+        // Keep screenshot readback time out of the next animation step.
+        Time.captureFramerate = 30;
+        h.LabRestart();
+        while (a.WildCount < 10) yield return "Starting palm check";
+        const int slot = 26;
+        int total = 0;
+        foreach (var (start, gifts, expected) in new[] { (0, 1, 0), (0, 3, 0), (0, 1, 1), (1, 1, 0) })
+        {
+            a.Round.LabSetSheep(start);
+            yield return "Preparing palm target";
+            if (!h.ReceiveLiveGift("Palm", gifts, "QA", null, "palm"))
+                throw new Exception("Palm rejected");
+            total += gifts;
+            float deadline = Time.time + 4;
+            bool caught = false;
+            while (h.LabDone(slot) < total && Time.time < deadline)
+            {
+                if (expected == 1 && !caught && a.LabPalmInFlight)
+                {
+                    a.Round.LabSetSheep(1);
+                    caught = true;
+                }
+                yield return "Waiting for palm";
+            }
+            if (total == 1)
+            {
+                ToyDashSmoke.Capture("empty-palm");
+                float rebound = Time.time + .13f;
+                while (Time.time < rebound) yield return "Palm impact";
+                ToyDashSmoke.Capture("empty-palm-flat");
+            }
+            if (h.LabDone(slot) != total || h.LabWaiting != 0 || a.Round.SheepCount != expected)
+                throw new Exception($"Palm done={h.LabDone(slot)}/{total} waiting={h.LabWaiting} sheep={a.Round.SheepCount}/{expected}");
+            Debug.Log($"PALM PASS start={start} gifts={gifts} caught={caught} sheep={expected}");
+            float until = Time.time + .85f;
+            while (Time.time < until) yield return "Palm recovery";
+        }
+    }
+
     internal static IEnumerator<string> GiftMix(SheepArena a, SheepHud h)
     {
         int total = 0, failures = 0;
@@ -749,11 +790,11 @@ internal static class SheepLabChecks
         var initialDarkness = r.Darkness;
         Require(h.ReceiveLiveComment(" rUn ") && !h.ReceiveLiveComment("888") && !h.ReceiveLiveComment("6") && !h.ReceiveLiveComment("8") && !h.ReceiveLiveComment("2016") && !h.ReceiveLiveComment("I have 8 cats") && !h.ReceiveLiveComment("6 8") && !h.ReceiveLiveComment("hello"),
             "英文指令忽略大小写和首尾空格，数字及普通消息不触发");
-        yield return "评论黑化";
-        Require(r.Darkness == initialDarkness + 1, "评论黑化恰好一点");
+        yield return "RUN 空投";
+        Require(r.Darkness == initialDarkness, "RUN 加羊不改变黑化值");
         Require(h.ReceiveLiveComment("CATCH"), "评论净化接收");
         yield return "评论净化";
-        Require(r.Darkness == initialDarkness, "评论净化恰好一点");
+        Require(r.Darkness == initialDarkness - 1, "评论净化恰好一点");
         r.LabSetSheep(1000);
         Require(h.ReceiveLiveGift("hunter_dice", 1, "Hunter Tester", null) &&
             h.ReceiveLiveGift("prey_dice", 10, "Prey Tester", null), "骰子单送和十连入队");

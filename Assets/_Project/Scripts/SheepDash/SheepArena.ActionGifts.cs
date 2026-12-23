@@ -122,7 +122,7 @@ namespace ToyDash
         private sealed class PalmHand
         {
             public Transform Root, Flash;
-            public string Avatar;
+            public string Avatar, Sender;
             public GiftPortrait Badge;
             public Renderer Ink;
             public Vector3 Direction;
@@ -133,19 +133,20 @@ namespace ToyDash
         {
             public PalmHand First, Second;
             public float Age;
-            public bool Hit;
+            public bool Hit, AimAtShepherd;
+            public Vector3 Target;
             public int Count => Second == null ? 1 : 2;
         }
 
         private readonly List<PalmStrike> palmStrikes = new();
         private MaterialPropertyBlock palmProperties;
         private Material glovePaint, palmInk;
-        private readonly List<string> pendingPalms = new();
+        private readonly List<(string avatar, string sender)> pendingPalms = new();
         private float nextPalm, lastPalmSide, lastPalmHit = float.NegativeInfinity;
         private const float PalmContact = .45f;
         private bool PalmsBusy => pendingPalms.Count > 0 || palmStrikes.Count > 0;
 
-        internal void BeginPalm(string avatar) => pendingPalms.Add(avatar);
+        internal void BeginPalm(string avatar, string sender) => pendingPalms.Add((avatar, sender));
 
         private PalmHand MakeHand(float side)
         {
@@ -156,11 +157,11 @@ namespace ToyDash
             glove.transform.localRotation = Quaternion.Euler(0, 90, 0);
             glove.GetComponentInChildren<Renderer>().sharedMaterial = glovePaint;
             var flash = DeliveryQuad(transform, palmInk, "Palm brush and clouds");
-            var avatar = pendingPalms[0];
+            var (avatar, sender) = pendingPalms[0];
             pendingPalms.RemoveAt(0);
-            var badge = CreateGiftPortrait(avatar);
+            var badge = CreateGiftPortrait(avatar, sender);
             badge.Targets.Add(root);
-            return new PalmHand { Avatar = avatar, Badge = badge, Root = root, Flash = flash, Ink = flash.GetComponent<Renderer>(),
+            return new PalmHand { Avatar = avatar, Sender = sender, Badge = badge, Root = root, Flash = flash, Ink = flash.GetComponent<Renderer>(),
                 Side = side, Direction = Vector3.Cross(Vector3.up, ViewForward()).normalized * side };
         }
 
@@ -179,8 +180,8 @@ namespace ToyDash
             foreach (var strike in palmStrikes)
             {
                 if (!resetCounts && !strike.Hit) {
-                    pendingPalms.Add(strike.First.Avatar);
-                    if (strike.Second != null) pendingPalms.Add(strike.Second.Avatar);
+                    pendingPalms.Add((strike.First.Avatar, strike.First.Sender));
+                    if (strike.Second != null) pendingPalms.Add((strike.Second.Avatar, strike.Second.Sender));
                 }
                 RemoveHand(strike.First);
                 RemoveHand(strike.Second);
@@ -209,18 +210,19 @@ namespace ToyDash
             return new Vector3(width, 1f - .74f * press, width);
         }
 
-        private void DrawHand(PalmHand hand, float age, float dt, bool hit)
+        private void DrawHand(PalmHand hand, PalmStrike strike, float dt, bool hit)
         {
             if (hand == null) return;
+            float age = strike.Age;
+            var target = strike.Target;
             float t = age - PalmContact;
             var root = hand.Root;
             if (hit)
             {
                 float fade = Mathf.Clamp01((t - .08f) / .23f);
                 float recoil = 1f - (1f - fade) * (1f - fade);
-                var top = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
-                root.position = top + (Vector3.up * (.18f + .85f * recoil) - hand.Direction * (.42f + .32f * recoil)) * hand.Size;
-                hand.Flash.position = top - view.transform.forward * (.5f * hand.Size);
+                root.position = target + (Vector3.up * (.18f + .85f * recoil) - hand.Direction * (.42f + .32f * recoil)) * hand.Size;
+                hand.Flash.position = target - view.transform.forward * (.5f * hand.Size);
                 root.Rotate(Vector3.forward, -dt * 240f * recoil, Space.Self);
                 root.localScale = Vector3.one * (hand.Size * (1 - fade * fade));
             }
@@ -235,8 +237,8 @@ namespace ToyDash
                 float height = Mathf.Lerp(1.25f + .65f * windup - wide * 1.4f, .18f, swing);
                 float reach = Mathf.Lerp(1.05f + .50f * windup + wide * 1.35f, .42f, swing);
                 float tilt = Mathf.Lerp(-45f + 30f * windup - wide * 34f, -90f, swing);
-                float size = hand.Size = Mathf.Max(.35f * GiftModelScale, radius * Mathf.Lerp(.48f, .27f, wide));
-                var target = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
+                float size = hand.Size = strike.AimAtShepherd ? .35f * GiftModelScale :
+                    Mathf.Max(.35f * GiftModelScale, radius * Mathf.Lerp(.48f, .27f, wide));
                 root.localScale = Vector3.one * (size * Mathf.SmoothStep(0, 1, age / .16f));
                 root.position = target + (Vector3.up * height - hand.Direction * reach) * size;
                 root.rotation = Quaternion.LookRotation(Vector3.Cross(hand.Direction, Vector3.up))
@@ -256,6 +258,11 @@ namespace ToyDash
         {
             strike.Age = PalmContact;
             strike.Hit = true;
+            if (strike.AimAtShepherd)
+            {
+                if (CanBonk) StartBonkStars();
+                return;
+            }
             lastPalmHit = actionTime;
             // Both hands in a paired strike share one impact.
             int before = Round.SheepCount;
@@ -273,7 +280,7 @@ namespace ToyDash
         {
             // Keep excess gifts in the dispatcher while impacts are blocked.
             if (!HoldFieldStarts && !MiniGame && !PremiumActive && !OwnerBusy &&
-                pendingPalms.Count > 0 && actionTime >= nextPalm && palmStrikes.Count < 7 && ball && radius > 0)
+                pendingPalms.Count > 0 && actionTime >= nextPalm && palmStrikes.Count < 7 && player && view)
             {
                 int mode = Random.Range(0, pendingPalms.Count >= 2 ? 3 : 2);
                 if (lastPalmSide == 0) lastPalmSide = Random.value < .5f ? -1 : 1;
@@ -289,6 +296,14 @@ namespace ToyDash
             {
                 var strike = palmStrikes[i];
                 bool recovering = strike.Hit;
+                // Never redirect an empty-handed swing to a newly caught sheep.
+                // Keep the last contact point during recoil if the flock disappears.
+                if (!recovering && (!HasContactBall || radius <= 0)) strike.AimAtShepherd = true;
+                if (strike.AimAtShepherd)
+                    strike.Target = player.FootPosition + Vector3.up *
+                        (SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y));
+                else if (ball && radius > 0)
+                    strike.Target = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
                 strike.Age += dt;
                 if (!strike.Hit && strike.Age >= PalmContact)
                 {
@@ -300,8 +315,8 @@ namespace ToyDash
                     LabApplied[PalmSlot] += strike.Count;
 #endif
                 }
-                DrawHand(strike.First, strike.Age, dt, recovering);
-                DrawHand(strike.Second, strike.Age, dt, recovering);
+                DrawHand(strike.First, strike, dt, recovering);
+                DrawHand(strike.Second, strike, dt, recovering);
                 if (strike.Age < PalmContact + .5f) continue;
                 RemoveHand(strike.First);
                 RemoveHand(strike.Second);

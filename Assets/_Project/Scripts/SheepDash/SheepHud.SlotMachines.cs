@@ -75,6 +75,75 @@ namespace ToyDash
         private readonly RawImage[,] glints = new RawImage[3,12];
         private readonly List<Material> stagePaints = new();
         private Image slotShade;
+        private readonly RawImage[] followSpots = new RawImage[3];
+        private readonly Vector4[] spotPoses = new Vector4[3];
+        private readonly Vector3[] slotCanvasCorners = new Vector3[4];
+
+        private void CoverSlotCanvas(RectTransform layer)
+        {
+            // Include all four corners even during the non-uniform squash and rotation.
+            var parent = layer.parent;
+            Vector2 min = parent.InverseTransformPoint(slotCanvasCorners[0]);
+            Vector2 max = min;
+            for (int k = 1; k < 4; k++)
+            {
+                Vector2 p = parent.InverseTransformPoint(slotCanvasCorners[k]);
+                min = Vector2.Min(min,p);
+                max = Vector2.Max(max,p);
+            }
+            layer.localPosition = (min+max)*.5f;
+            layer.sizeDelta = max-min+Vector2.one*8;
+        }
+
+        private void LightSpin(int slot, SlotMachine machine, Vector2 screen, Vector2 center, float result, bool sheepSpin, int active)
+        {
+            var plate = machinePlates[slot].rectTransform;
+            float age = machine.Age;
+            float fade = Mathf.Clamp01(age*4)*Mathf.Clamp01((2.58f-result)*7);
+            float shortSide = Mathf.Min(screen.x,screen.y);
+            var lights = followSpots[slot];
+            lights.enabled = sheepSpin && fade > .01f && plate.localScale.x > .01f;
+            if (!lights.enabled) return;
+            Vector2 Local(float x,float y) => plate.InverseTransformPoint(
+                gameplay.transform.TransformPoint(center+new Vector2(x,y)));
+            var rect = lights.rectTransform;
+            CoverSlotCanvas(rect);
+            var material = lights.material;
+            // Overlay canvases batch vertices in canvas space. UVs stay local to our quad.
+            material.SetVector("_CabinetRect",new Vector4(rect.localPosition.x,rect.localPosition.y,
+                rect.rect.width,rect.rect.height));
+            material.SetVector("_Show",new Vector4(fade,active==1 ? .4f : .08f,
+                machine.Slot == ToyGiftQueue.GainSpin ? 1 : 0,Mathf.Clamp01((result+.1f)*5)));
+            for (int j = 0; j < 3; j++)
+            {
+                bool locked = j < machine.Revealed;
+                float beat = age-ReelStop(j);
+                float phase = age*3.85f + j*2.0944f;
+                Vector2 sweep = Local(.4f*screen.x*Mathf.Sin(phase),
+                    .32f*screen.y*Mathf.Sin(phase*1.36f+.6f*j));
+                Vector2 end = sweep;
+                float radius = shortSide*.125f/plate.localScale.x;
+                if (locked)
+                {
+                    // Use this cabinet's pose before the next render reuses the lamb models.
+                    var uv = cabinetCamera.WorldToViewportPoint(lambs[j].TransformPoint(0,.025f,-.16f));
+                    end = new Vector2((uv.x-.5f)*StageAspect,uv.y-.5f)*458;
+                    var portal = Local((j-1)*SheepArena.SpinSpacing*shortSide,(SheepArena.SpinHeight-.5f)*screen.y);
+                    float handoff = Mathf.SmoothStep(0,1,(result-2.32f)/.21f);
+                    end = Vector2.Lerp(end,portal,handoff);
+                    radius = Mathf.Lerp(42+6*Pulse(beat,.24f),radius*.62f,handoff);
+                }
+                else if (beat > -.12f)
+                {
+                    var door = cabinetCamera.WorldToViewportPoint(cabinetModel.transform.TransformPoint((j-1)*.76f,0,-.7f));
+                    float travel = Mathf.SmoothStep(0,1,1+beat/.12f);
+                    end = Vector2.Lerp(sweep,new Vector2((door.x-.5f)*StageAspect,door.y-.5f)*458,travel);
+                    radius = Mathf.Lerp(radius,42,travel);
+                }
+                spotPoses[j] = new Vector4(end.x,end.y,radius,locked ? Mathf.Clamp01(1-beat/.24f) : -1);
+            }
+            material.SetVectorArray("_Spots",spotPoses);
+        }
         private Texture2D burstTexture;
         private Texture2D beamTexture;
         private readonly RawImage[,] stageBeams = new RawImage[3,4];
@@ -569,6 +638,10 @@ namespace ToyDash
                     Place(cabinet.rectTransform, 0, 0, 458 * StageAspect, 458);
                     cabinet.texture = cabinetFrames[i];
                 }
+                var spots = followSpots[i] = Artwork(plate.transform,Texture2D.whiteTexture,"Theatre followspots");
+                spots.material = new Material(Resources.Load<Shader>("ToyDash/SpinLights"));
+                stagePaints.Add(spots.material);
+                spots.enabled = false;
                 for (int side = 0; side < 2; side++)
                 {
                     var ribbon = silk[i,side] = Artwork(plate.transform, Resources.Load<Texture2D>("ToyDash/SlotMachine/Silk"), "Silk streamer");
@@ -750,8 +823,8 @@ namespace ToyDash
             // Keep three simultaneous cabinets, their ribbons and names inside the side HUD columns.
             if (active == 3) scale = Mathf.Min(scale, (screen.x - 480f) / (3f * 381f));
             Vector2 center = gameplay.transform.InverseTransformPoint(slotCanvas.transform.TransformPoint(((RectTransform)slotCanvas.transform).rect.center));
-            slotShade.rectTransform.sizeDelta = screen;
-            slotShade.rectTransform.anchoredPosition = center;
+            ((RectTransform)slotCanvas.transform).GetWorldCorners(slotCanvasCorners);
+            CoverSlotCanvas(slotShade.rectTransform);
             for (int i = 0; i < machines.Length; i++)
             {
                 var machine = machines[i];
@@ -832,8 +905,11 @@ namespace ToyDash
                 }
                 float glow = machine.ResultShown ? Mathf.Exp(-Mathf.Abs(revealTime) * (celebration ? .53f : .86f)) :
                     .65f * Mathf.Exp(-elapsed * 6) + .35f * windUp;
+                bool sheepSpin = machine.Slot is ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin;
                 for (int j = 0; j < 4; j++)
                 {
+                    stageBeams[i,j].enabled = !sheepSpin;
+                    if (sheepSpin) continue;
                     float sweep = Mathf.Sin(machine.Age * 3.1f + j / 2 * 2.3f);
                     float tilt = (j % 2 == 0 ? -1 : 1) * (Mathf.Lerp(16 + 25 * sweep, 36, windUp) - 48 * winPulse);
                     stageBeams[i,j].rectTransform.localRotation = Quaternion.Euler(0,0,tilt);
@@ -851,7 +927,7 @@ namespace ToyDash
                     glints[i,j].enabled = Mathf.Abs(sparkY) > 60 && Mathf.Abs(sparkX) > 70;
                     Place(glints[i,j].rectTransform, 16 + sparkX, sparkY, size, size);
                 }
-                bursts[i].color = new Color(1,1,1,glow);
+                bursts[i].color = new Color(1,1,1,glow * (sheepSpin ? .56f : 1));
                 bursts[i].rectTransform.localRotation = Quaternion.Euler(0,0,machine.Age * 18);
                 float rayScale = Mathf.Lerp(.72f,1.25f,Mathf.Clamp01(elapsed * 4)) + .42f * winPulse - .32f * windUp;
                 float fan = machine.ResultShown && active == 1 ? Mathf.SmoothStep(0, 1, elapsed / .18f) : 0;
@@ -868,13 +944,16 @@ namespace ToyDash
                 float zoom = .11f * Pulse(machine.Age - .12f,.24f) + .075f * impact - .13f * windUp;
                 zoom += (machine.Triple ? .125f : .14f) * winPulse;
                 if (celebration) zoom -= .13f * Pulse(revealTime+.24f,.24f);
-                float sizeFactor = scale * entry * (1 - exit) * (1 + room * zoom);
+                // Clear the middle spotlight above the roof before the last reel lands.
+                float settle = sheepSpin && active == 1 ? Mathf.SmoothStep(0,1,(machine.Age-ReelStop(1)+.3f)/.42f) : 0;
+                float sizeFactor = scale * entry * (1 - exit) * (1 + room * zoom) * (1-.13f*settle);
                 plate.rectTransform.localScale = new Vector3(1 + .065f * slam * room, 1 - .16f * slam, 1) * sizeFactor;
                 float x = (order++ - (active - 1) * .5f) * 381f * scale;
                 float y = 48f - (screen.y - 96f) * .075f + scale * (-93 * (1-entry) - 18 * slam - 8 * windUp
                     + 14 * Pulse(machine.Age - .09f, .28f) + 6 * impact - 72 * exit
                     - (doubled ? 14 * Pulse(revealTime,.42f) : 0));
-                plate.rectTransform.anchoredPosition = center + new Vector2(x,y);
+                plate.rectTransform.anchoredPosition = center + new Vector2(x,y-screen.y*.062f*settle);
+                LightSpin(i,machine,screen,center,revealTime,sheepSpin,active);
                 float scoreScale = celebration && !doubled ? .65f + .14f*Pulse(elapsed,.31f) : machine.ResultShown
                     ? 1 - (doubled ? .35f : .67f) * Mathf.Clamp01(1 - revealTime / .09f) + (doubled ? .32f : .19f) * Pulse(revealTime - .06f,.18f)
                     : (1 + .55f * impact) / 3f;

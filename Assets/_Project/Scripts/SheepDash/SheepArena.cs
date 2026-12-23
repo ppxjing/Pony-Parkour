@@ -27,7 +27,6 @@ namespace ToyDash
         private const float AlertDistance = GameBalance.AlertDistance;
         private const int EarlyFlockLimit = GameBalance.EarlyFlockLimit;
         private bool EarlyFlock => ForestActive && Round.SheepCount < EarlyFlockLimit;
-        private const float EarlyForwardChance = GameBalance.EarlyForwardChance;
         private const float EscapeHopChance = GameBalance.EscapeHopChance;
         private const int ForwardHopsPerSideHop = GameBalance.ForwardHopsPerSideHop;
         private int forwardHopCredit;
@@ -314,28 +313,41 @@ namespace ToyDash
 
         private AudioSource roomMusic;
         private readonly List<AudioClip> nightTracks = new List<AudioClip>();
-        private readonly List<AudioClip> dayTracks = new List<AudioClip>();
+        private AudioClip dayTrack;
+        private int dayResumeSample;
         private readonly List<AudioClip> remainingTracks = new List<AudioClip>();
         private readonly System.Random musicRandom = new System.Random();
-        private static string lastDayOpening, lastNightOpening;
-        private List<AudioClip> activeTracks;
+        private static string lastNightOpening;
         private float roomPitch;
+
+        private void PlayDayMusic(int sample)
+        {
+            roomMusic.clip = dayTrack;
+            roomMusic.loop = true;
+            roomMusic.timeSamples = sample;
+            roomMusic.Play();
+        }
 
         private void SelectRoomMusic(bool prey)
         {
-            var tracks = prey && nightTracks.Count > 0 ? nightTracks : dayTracks;
-            if (tracks.Count == 0) return;
-            bool opening = activeTracks != tracks;
-            if (!opening && (roomMusic.isPlaying || AudioListener.pause)) return;
-            activeTracks = tracks;
-            bool night = tracks == nightTracks;
-            string lastOpening = night ? lastNightOpening : lastDayOpening;
+            if (!prey || nightTracks.Count == 0)
+            {
+                if (dayTrack && roomMusic.clip != dayTrack) PlayDayMusic(dayResumeSample);
+                return;
+            }
+
+            bool opening = roomMusic.clip == dayTrack;
+            if (opening)
+                dayResumeSample = roomMusic.timeSamples;
+            else if (roomMusic.isPlaying || AudioListener.pause)
+                return;
+
             string exclude = null;
             if (opening || remainingTracks.Count == 0)
             {
                 remainingTracks.Clear();
-                remainingTracks.AddRange(tracks);
-                exclude = opening ? lastOpening : roomMusic.clip.name;
+                remainingTracks.AddRange(nightTracks);
+                exclude = opening ? lastNightOpening : roomMusic.clip.name;
             }
 
             // Skip one index for this draw only, keeping the track available later.
@@ -343,11 +355,7 @@ namespace ToyDash
                 ? remainingTracks.FindIndex(track => track.name == exclude) : -1;
             int index = musicRandom.Next(remainingTracks.Count - (skip >= 0 ? 1 : 0));
             if (skip >= 0 && index >= skip) index++;
-            if (opening)
-            {
-                if (night) lastNightOpening = remainingTracks[index].name;
-                else lastDayOpening = remainingTracks[index].name;
-            }
+            if (opening) lastNightOpening = remainingTracks[index].name;
             roomMusic.loop = false;
             roomMusic.clip = remainingTracks[index];
             remainingTracks.RemoveAt(index);
@@ -374,8 +382,7 @@ namespace ToyDash
             if (roomMusic)
             {
                 roomPitch = roomMusic.pitch;
-                if (roomMusic.clip) dayTracks.Add(roomMusic.clip);
-                LoadTracks(dayTracks, "SkyeCuillin", "AchaidhCheide", "FolkRound", "MasteroftheFeast");
+                dayTrack = roomMusic.clip;
                 LoadTracks(nightTracks, "Simulacra", "FiveArmies", "TheEscalation", "ClashDefiant");
             }
             feedbackAudio.Bind(roomMusic);
@@ -427,7 +434,7 @@ namespace ToyDash
                 return false;
             Round.SetTimedNight(HunterOrPrey.HunterSettings.TimedNight);
             forwardHopCredit = 0;
-            activeTracks = null;
+            if (roomMusic && dayTrack) PlayDayMusic(0);
             UnlockedOutfit = 0;
 
             foreach (Sheep sheep in flock)
@@ -505,11 +512,13 @@ namespace ToyDash
             TickCreator();
             // Creator can reposition both the camera and the flock this frame.
             FrameDryer();
+            SyncChristmasLambs();
             SyncChristmasRibbon();
             SyncWolves();
             DrawBonkOutline();
             PositionLikeChest();
             ShowBallBonk();
+            DrawGiftPortraits(bananas: true);
         }
 
         private void TickArena()
@@ -1729,6 +1738,7 @@ namespace ToyDash
             agent.acceleration = 30f;
             var created = new Sheep
             {
+                ChristmasRoot = (model as SkinnedMeshRenderer)?.rootBone,
                 NightWhite = nightWhite,
                 Traversal = agent.gameObject.AddComponent<NavMeshLinkTraversal>(),
 #if UNITY_EDITOR
@@ -1741,7 +1751,6 @@ namespace ToyDash
                 PathPhase = ((pathSequence++ * 157) & 255) / 256f,
                 NextPathUpdate = Time.time + Random.Range(0f, 0.25f)
             };
-            DressChristmasLamb(created);
             created.ApplyRoleScale(nightWhite ? 0f : preyScaleWeight, 0f);
             UpdatePreyHorns(created);
             if (register) flock.Add(created);
@@ -2216,10 +2225,8 @@ namespace ToyDash
             if (!ForestActive || sheep.Boosted || sheep.MagnetPull || sheep.Trap != null ||
                 jumpChecksRemaining <= 0 || Time.time < sheep.NextJumpCheck || speed < 1f) return false;
             bool forward = Vector3.Dot(direction, EscapeForward()) > .5f;
-            // Count successful takeoffs, not rolls. Allow two groups of forward hops
-            // to accumulate while a clear lateral landing is unavailable.
-            if (ForwardHopsPerSideHop <= 0 ? !forward :
-                forward ? forwardHopCredit >= 2 * ForwardHopsPerSideHop : forwardHopCredit < ForwardHopsPerSideHop)
+            // Straight runs may never use a side hop. Keep forward hops available.
+            if (!forward && (ForwardHopsPerSideHop <= 0 || forwardHopCredit < ForwardHopsPerSideHop))
                 return false;
             sheep.NextJumpCheck = Time.time + Random.Range(GameBalance.HopCheckMin, GameBalance.HopCheckMax);
             if (Random.value >= EscapeHopChance) return false;
@@ -2234,7 +2241,8 @@ namespace ToyDash
                 agent.Raycast(end.position, out _) || !HasLandingSpace(sheep, end.position) ||
                 !JumpArcIsClear(start, end.position, lift)) return false;
             BeginSheepJump(sheep, start, end.position, direction, flight, lift);
-            forwardHopCredit += forward ? 1 : -ForwardHopsPerSideHop;
+            forwardHopCredit = forward ? Mathf.Min(forwardHopCredit + 1, 2 * ForwardHopsPerSideHop)
+                : forwardHopCredit - ForwardHopsPerSideHop;
             sheep.NextJumpCheck = Time.time + GameBalance.HopCooldown;
             return true;
         }
@@ -2245,7 +2253,7 @@ namespace ToyDash
             offset.y = 0f;
             // Keep the heading through small changes in distance at the edge of the catch approach.
             bool entering = previousRun == Vector3.zero;
-            float range = EarlyFlock ? AlertDistance : entering ? 3f : 3.5f;
+            float range = entering ? AlertDistance : AlertDistance + .5f;
             if (offset.sqrMagnitude > range * range || offset.sqrMagnitude < .0001f) return false;
 
             var agent = sheep.Agent;
@@ -2255,13 +2263,12 @@ namespace ToyDash
                 sheep.Roaming = sheep.Teasing = sheep.WasFleeing = false;
                 sheep.FleeStallTime = 0f;
             }
-            Vector3 heading = entering ? offset.normalized : previousRun;
-            if (entering && EarlyFlock)
+            Vector3 heading = previousRun;
+            if (entering)
             {
-                // Roll once per encounter, including threats measured from the ball surface.
+                // Keep the approach direction unless it would send the sheep back toward the player.
                 Vector3 travel = EscapeForward();
-                Vector3 side = Vector3.Cross(Vector3.up, travel);
-                heading = Random.value < EarlyForwardChance ? travel : (Vector3.Dot(side, heading) < 0 ? -side : side);
+                heading = Vector3.Dot(travel, offset) >= 0f ? travel : offset.normalized;
             }
             sheep.StraightRun = heading;
             sheep.NextPathUpdate = Time.time;

@@ -133,7 +133,7 @@ namespace ToyDash
                 {
                     if(!t) return;
                     if(key.StartsWith("WASD:")) t.text=$"WASD · {T("Move")}    |    {T("Mouse")} · {T("Look around")}\nSpace · {T("Jump")}\n{T("Bring all {0} sheep home!")}";
-                    else if(key=="Comment add") t.text=T("Comment add").Replace("add","<color=#76EFCB>add</color>");
+                    else if(key=="Comment ADD to add a sheep") t.text=T(key).Replace("ADD","<color=#76EFCB>ADD</color>");
                     else if(key=="QUIT GAME?") t.text=T("Quit game")+"?";
                     else if(key=="Set Up Next Round") t.text=T("Next round");
                     else t.text=T(key);
@@ -148,7 +148,7 @@ namespace ToyDash
                     t.resizeTextMaxSize=34;
                     t.lineSpacing=.90f;
                 }
-                if(codes[selected]=="my" && key is ("Comment add" or "to add sheep or wolves")) t.resizeTextMaxSize=34;
+                if(codes[selected]=="my" && key=="Comment ADD to add a sheep") t.resizeTextMaxSize=34;
                 if(key=="Sound Effects") t.rectTransform.sizeDelta-=new Vector2(12,0);
 
             }
@@ -163,12 +163,13 @@ namespace ToyDash
             t.resizeTextForBestFit=true;
             t.resizeTextMinSize=Math.Min(t.resizeTextMaxSize,10);
         }
-        internal static void Bind(Text label,string key)
+        internal static void Bind(Text label,string key,Action afterTranslate=null)
         {
             void Translate()
             {
                 label.text=T(key);
                 Fit(label);
+                afterTranslate?.Invoke();
             }
             Translate();
             refresh.Add((label,Translate));

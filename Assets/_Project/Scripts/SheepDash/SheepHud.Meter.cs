@@ -42,8 +42,8 @@ namespace ToyDash
             }
             if (slot == ToyGiftQueue.ParcelSlot) { arena.QueueParcelGroup(); return; }
             if (slot == ToyGiftQueue.VacuumSlot) { arena.QueueVacuum(name, avatar); return; }
-            if (slot == ToyGiftQueue.PalmSlot) { arena.BeginPalm(avatar); return; }
-            if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(avatar); return; }
+            if (slot == ToyGiftQueue.PalmSlot) { arena.BeginPalm(avatar, name); return; }
+            if (slot == ToyGiftQueue.BananaSlot) { arena.DropBanana(avatar, name); return; }
             if (slot == 2)
             {
                 arena.QueueNamedSheep(viewerId, name, avatar);

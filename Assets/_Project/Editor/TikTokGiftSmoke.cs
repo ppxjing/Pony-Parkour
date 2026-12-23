@@ -339,16 +339,17 @@ internal static class TikTokGiftSmoke
                 Debug.Log("TT LIKES 602");
                 phase = 2;
             }
-            if (phase == 2 && arena.Round.CatchTotal == 18 && arena.Round.RunTotal == 19)
+            // Only the two legacy PREY comments score. The 17 RUNs queue sheep.
+            if (phase == 2 && arena.Round.CatchTotal == 18 && arena.Round.RunTotal == 2)
             {
                 RenderFrame("comments-and-chest");
                 phase = 3;
             }
             if (phase == 3 && hud.LabLikeBoxes == 0 && hud.LabLikeRemainder == 2 &&
-                arena.Round.CatchTotal == 18 && arena.Round.RunTotal == 19 &&
+                arena.Round.CatchTotal == 18 && arena.Round.RunTotal == 2 &&
                 arena.Round.CatchGiftScore == 0 && arena.Round.RunGiftScore == 0 && arena.Gifts.TotalCoins == 0)
             {
-                Debug.Log("TT AUDIENCE PASS likes=602 catch=18 run=19 coins=0");
+                Debug.Log("TT AUDIENCE PASS likes=602 catch=18 run=2 coins=0");
                 EditorApplication.update -= Tick;
                 EditorApplication.Exit(0);
             }

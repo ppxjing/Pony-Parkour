@@ -113,38 +113,64 @@ namespace ToyDash
         }
 
         private readonly List<GiftPortrait> giftPortraits = new();
+        private Material peelPortraitMaterial;
+        private Mesh peelPortraitQuad;
+        private MaterialPropertyBlock peelPortraitProperties;
 
         private void ClearBananaPortraits()
         {
             foreach (var gift in giftPortraits)
                 if (gift.Portrait) Destroy(gift.Portrait);
             giftPortraits.Clear();
+            if (peelPortraitMaterial) Destroy(peelPortraitMaterial);
         }
 
-        private void DrawGiftPortraits()
+        private void DrawGiftPortraits(bool bananas)
         {
-            if (!view || giftPortraits.Count == 0 || Event.current.type != EventType.Repaint) return;
+            if (!view || giftPortraits.Count == 0 || SheepHud.CinematicPlaying) return;
+            if (!bananas && Event.current.type != EventType.Repaint) return;
             if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
             float maxSize = Mathf.Clamp(Screen.height * .044f, 24f, 72f);
-            // Project a 0.25-unit portrait with the same perspective as the peel.
-            float projectedDiameter = .25f * view.pixelHeight * .5f * view.projectionMatrix.m11;
+            float focalPixels = view.pixelHeight * .5f * view.projectionMatrix.m11;
             foreach (var gift in giftPortraits)
             {
+                if (gift.IsBanana != bananas) continue;
                 var face = gift.Portrait ? gift.Portrait : defaultViewerPortrait;
                 if (!face) continue;
+                if (bananas)
+                {
+                    if (!peelPortraitMaterial)
+                    {
+                        peelPortraitMaterial = new Material(Resources.Load<Shader>("ToyDash/PeelPortrait"));
+                        peelPortraitQuad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                        peelPortraitProperties = new MaterialPropertyBlock();
+                    }
+                    peelPortraitProperties.SetTexture("_MainTex", face);
+                }
                 foreach (var peel in gift.Targets)
                 {
                     if (!peel) continue;
-                    var point = view.WorldToScreenPoint(peel.position + Vector3.up * .65f);
+                    var anchor = peel.position + Vector3.up * .65f;
+                    var point = view.WorldToScreenPoint(anchor);
                     if (point.z <= view.nearClipPlane || point.z >= view.farClipPlane) continue;
-                    float size = gift.IsBanana ? Mathf.Min(maxSize, projectedDiameter / point.z) : maxSize;
+                    if (bananas)
+                    {
+                        // Keep the lower edge at the peel anchor and let scene depth occlude the face.
+                        float diameter = Mathf.Min(.25f, maxSize * point.z / focalPixels);
+                        var center = anchor + view.transform.up * (diameter * .5f);
+                        var settings = new RenderParams(peelPortraitMaterial) { camera = view, matProps = peelPortraitProperties };
+                        Graphics.RenderMesh(settings, peelPortraitQuad, 0,
+                            Matrix4x4.TRS(center, view.transform.rotation, Vector3.one * diameter));
+                        continue;
+                    }
+                    float size = maxSize;
                     var rect = new Rect(point.x - size / 2, Screen.height - point.y - size, size, size);
                     GUI.DrawTexture(rect, face, ScaleMode.ScaleAndCrop, true, 0, Color.white, 0, size / 2);
                 }
             }
         }
 
-        private GiftPortrait CreateGiftPortrait(string avatar, string sender = null)
+        private GiftPortrait CreateGiftPortrait(string avatar, string sender)
         {
             var gift = new GiftPortrait();
             giftPortraits.Add(gift);
@@ -158,10 +184,10 @@ namespace ToyDash
             return gift;
         }
 
-        internal void DropBanana(string avatar)
+        internal void DropBanana(string avatar, string sender)
         {
             if (!TryBananaLanding(out var target)) { LiveMetrics.Current?.Failed(ToyGiftQueue.BananaSlot); return; }
-            var gift = CreateGiftPortrait(avatar);
+            var gift = CreateGiftPortrait(avatar, sender);
             gift.IsBanana = true;
             LiveMetrics.Current?.Started(ToyGiftQueue.BananaSlot);
 #if UNITY_EDITOR

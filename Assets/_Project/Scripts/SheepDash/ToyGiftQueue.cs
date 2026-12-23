@@ -7,8 +7,8 @@ namespace ToyDash
     {
         // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
-            "Hammer", "Sheep Delivery", "Summon a Wolf", "Sheep Bubble", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Clone Catchers", "Tornado",
-            "Purify Flock M", "Darken Flock M", "Bomb Rain", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Train Crash", "Owner Hand", "Giant Stomp", "Banana Slip", "Sweep Sheep Away", "Sheep Charge", "Parcel Trap", "Sheep Grabber", "Sheep Disco Party", "Giant Slap", "Enter Daytime", "Enter Night", "Creator Descends", "Sheep Gain Spin", "Sheep Loss Spin"
+            "Hammer", "Sheep Delivery", "Summon a Wolf", "Bubble Blast", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Clone Catchers", "Tornado",
+            "Purify Flock M", "Darken Flock M", "Airstrike", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Train Crash", "Owner Hand", "Titan Trample", "Banana Slip", "Sweep Sheep Away", "Mega Sheepdozer", "Parcel Trap", "Sheep Grabber", "Party Overload", "Giant Slap", "Enter Daytime", "Enter Night", "Be Their God", "Sheep Gain Spin", "Sheep Loss Spin"
         };
         public static readonly string[] Commands = {
             "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",

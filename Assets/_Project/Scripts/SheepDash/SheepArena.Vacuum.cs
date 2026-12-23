@@ -929,21 +929,6 @@ namespace ToyDash
         static string CenterRule => GameLanguage.T("Closest to center wins when time runs out");
         static string EqualRule => GameLanguage.T("Host wins at equal distance");
 
-        private void DrawVacuumHud()
-        {
-            if (!vacuumRoot || vacuumSeconds<=0 || !view || Event.current.type != EventType.Repaint) return;
-            hudUnit = Mathf.Min(Screen.width/780f,Screen.height/920f);
-            duelText ??= new GUIStyle(GUI.skin.label) { alignment=TextAnchor.MiddleCenter,
-                fontStyle=FontStyle.Bold, padding=new RectOffset(), wordWrap=false, richText=false,
-                clipping=TextClipping.Clip };
-            duelText.font = GameLanguage.Font;
-            float top = Screen.height/hudUnit-110;
-            DuelPanel(DuelBox(-50,top,100,70),new Color(.03f,.08f,.16f,.9f));
-            DuelLabel(DuelBox(-50,top+4,100,60),Mathf.CeilToInt(vacuumSeconds).ToString(),36,vacuumSeconds<=3?Color.red:Color.white);
-
-
-        }
-
         void DrawDuelDrivers()
         {
             float u = hudUnit;

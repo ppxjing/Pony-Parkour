@@ -13,7 +13,7 @@ namespace ToyDash
         private Transform dryerModel;
         private AudioSource dryerSound;
         private int dryerLost, displaced, gustStartCount;
-        private float dryerAge, gustRadius;
+        private float dryerAge, gustRadius, gustSheepSize;
         private Vector3 gustCenter;
         private bool gustApplied;
         private readonly Pose[] shellPoses = new Pose[ShellLimit];
@@ -146,6 +146,7 @@ namespace ToyDash
             gustApplied = true;
             if (Application.isPlaying) dryerSound.Play();
             gustRadius = Mathf.Max(.55f,radius);
+            gustSheepSize = ShellSize;
             gustCenter = ball && ball.gameObject.activeSelf ? ball.position :
                 player ? player.FootPosition + Vector3.up*gustRadius : transform.position;
             var right = DryerRight;
@@ -163,6 +164,7 @@ namespace ToyDash
             for (int i=0;i<dryerLost;i++)
             {
                 var part = blownAway[i] = ShellPart(dryerModel);
+                part.localScale = Vector3.one * gustSheepSize;
                 part.position = gustOrigins[(before-1-i)%ShellLimit];
             }
         }
@@ -196,7 +198,7 @@ namespace ToyDash
                 var origin = gustOrigins[index];
                 part.position = origin + follow + dir*((gustRadius+6)*t) + Vector3.up*(t*(2+i%3-3*t));
                 part.rotation = Quaternion.AngleAxis(620*t,Vector3.Cross(Vector3.up,dir));
-                part.localScale = Vector3.one*unitSize*(1-Ramp(.55f,1,t));
+                part.localScale = Vector3.one * gustSheepSize * (1-Ramp(.75f,1,t));
             }
             if (!ball || !ball.gameObject.activeSelf || age>=2.6f) return;
             displaced = visibleWool;

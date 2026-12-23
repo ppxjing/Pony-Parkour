@@ -132,14 +132,11 @@ namespace ToyDash
             Layout(phaseReminder,0,12,1100,148);
             // Enlarge the whole guide so the icons and progress track follow the text.
             var commentPanel=(RectTransform)commentCommand.transform.parent;
-            commentPanel.gameObject.SetActive(false);
             commentPanel.localScale=likePanel.localScale=Vector3.one*1.14f;
             commentPanel.anchoredPosition=new Vector2(-564,-201);
             likePanel.anchoredPosition=new Vector2(-564,-278);
-            Layout(commentCommand,-56,0,226,94);
-            Layout(commentEffect,113,0,408,94);
-            commentCommand.alignment=TextAnchor.MiddleRight;
-            commentEffect.alignment=TextAnchor.MiddleLeft;
+            Layout(commentCommand,64,0,708,94);
+            commentCommand.alignment=TextAnchor.MiddleLeft;
             Layout(likes,70,11,256,80);
             Detail(commentCommand.transform.parent,"Comment outline",-148,0,43,43,cream).texture=LineIcon(false);
             Detail(likePanel,"Heart outline",-148,11,43,43,cream).texture=LineIcon(true);
@@ -153,11 +150,11 @@ namespace ToyDash
             var unit=GameLanguage.Plate(group,"Sheep",222,15,78,62,39,Color.clear);
             unit.color=cream;
             unit.fontStyle=FontStyle.Normal;
-            foreach(var t in new[]{countTitle,count,flockTarget,phaseName,phaseReminder,addedTitle,removedTitle,commentCommand,commentEffect,likes,likeTitle})
+            foreach(var t in new[]{countTitle,count,flockTarget,phaseName,phaseReminder,addedTitle,removedTitle,commentCommand,likes,likeTitle})
             {
                 t.color=cream;
                 t.fontStyle=t==addedTitle || t==removedTitle || t==commentCommand ||
-                    t==commentEffect || t==likes || t==likeTitle ? FontStyle.Bold : FontStyle.Normal;
+                    t==likes || t==likeTitle ? FontStyle.Bold : FontStyle.Normal;
                 t.fontSize=t.resizeTextMaxSize=t==count?94:t==flockTarget?72:t==phaseName?51:t==phaseReminder?58:t==countTitle?60:t==likeTitle?26:53;
                 GameLanguage.Fit(t);
                 var edge=t.GetComponent<Shadow>();
@@ -185,11 +182,30 @@ namespace ToyDash
                 if(title==addedTitle) Detail(sign.transform,"Plus",0,0,5,26,sign.color);
             }
             likeTitle.rectTransform.localScale=Vector3.one;
-            likeTitle.rectTransform.anchoredPosition=new Vector2(-30,0);
-            likeTitle.rectTransform.sizeDelta=new Vector2(96,46);
+            likeTitle.alignment=TextAnchor.MiddleLeft;
+            GameLanguage.Bind(likeTitle,"Like to open a mystery box",LayoutLikeProgress);
             if(likeFill.parent.TryGetComponent<Graphic>(out var track) && track.name=="LikeTrack")
                 track.color=new Color(1,.96f,.83f,.44f);
             likeFill.GetComponent<Graphic>().color=gold;
+        }
+
+        void LayoutLikeProgress()
+        {
+            // Start beside the heart and reserve the whole counter width even at 299 / 300.
+            const float left=-115, gap=10;
+            float width=Mathf.Clamp(Mathf.Ceil(likeTitle.preferredWidth)+4,136,310);
+            var titleParent=(RectTransform)likeTitle.transform.parent;
+            titleParent.anchoredPosition=new Vector2(left+width/2,11);
+            likeTitle.rectTransform.anchoredPosition=Vector2.zero;
+            likeTitle.rectTransform.sizeDelta=new Vector2(width,38);
+            float counterWidth=likes.rectTransform.rect.width*likes.rectTransform.localScale.x;
+            likes.rectTransform.anchoredPosition=new Vector2(left+width+gap+counterWidth/2,11);
+            float total=width+gap+counterWidth;
+            var track=(RectTransform)likePanel.Find("LikeTrack");
+            track.anchoredPosition=new Vector2(left+total/2,track.anchoredPosition.y);
+            track.sizeDelta=new Vector2(total,track.sizeDelta.y);
+            likeFill.anchoredPosition=new Vector2(left+3,likeFill.anchoredPosition.y);
+            likeFill.sizeDelta=new Vector2(total-6,likeFill.sizeDelta.y);
         }
 
         const float OpeningDuration = 3.22f;
@@ -202,6 +218,14 @@ namespace ToyDash
         Text openingMessage;
         Font openingFont;
         readonly RectTransform[] glints = new RectTransform[8];
+
+        internal RawImage CreateSettlementShade()
+        {
+            var shade = Detail(count.transform.parent,"Settlement score shade",0,12,850,137,Color.white);
+            shade.texture = SoftShade();
+            shade.transform.SetAsFirstSibling();
+            return shade;
+        }
 
         internal void StartOpening()
         {
@@ -328,14 +352,12 @@ namespace ToyDash
             countTitle.text="CAUGHT";
             addedTitle.text="Sheep Added";
             removedTitle.text="Sheep Removed";
-            commentCommand.text="Comment add";
-            commentEffect.text="to add sheep or wolves";
-            likeTitle.text="Likes";
+            commentCommand.text="Comment ADD to add a sheep";
         }
 
         public RectTransform clock, clockHand, leftReceipts;
         public Text phaseName, phaseTime, phaseReminder;
-        public Text addedTitle, removedTitle, commentCommand, commentEffect, likeTitle;
+        public Text addedTitle, removedTitle, commentCommand, likeTitle;
         public Text count, flockTarget, countTitle, likes;
         public RawImage plate, shepherdess, sheep, pinLight;
         public RectTransform pin, pursuit;

@@ -225,7 +225,7 @@ namespace ToyDash
                     throw new InvalidOperationException("Rain impact off schedule");
             }
             if (gift.WavesDropped != 10 || gift.Warning || gift.Bombs[0].Explosion[1].enabled ||
-                RainDuration > 10f || RainDuration < 9 * RainInterval + RainWarning + .55f)
+                RainDuration > 10f || RainDuration < 9 * RainInterval + RainWarning + RainBurstDuration)
                 throw new InvalidOperationException("Rain must finish within ten seconds");
 
             Round.TryStart(0);
@@ -248,6 +248,23 @@ namespace ToyDash
             TickBombRain(gift, airborne);
             if (Round.SheepCount != 100 - BombWaveDamage(1))
                 throw new InvalidOperationException("Airborne follow-up must hit exactly once");
+            DrawRainExplosion(gift, .12f);
+            var layers = gift.Bombs[0].Explosion;
+            var blast = layers[(int)BurstLayer.Blast].transform;
+            if (blast.lossyScale.x < 4f * expectedRadius ||
+                blast.position.y - gift.Bombs[0].Target.y < 3f ||
+                !Mathf.Approximately(layers[(int)BurstLayer.Wave].transform.lossyScale.x, 2.4f * expectedRadius))
+                throw new InvalidOperationException("Full flock rain burst or ground ring lost its locked scale");
+            var impact = gift.Bombs[0].Target;
+            gift.Age = gift.ImpactTime + .4f;
+            TickBombRain(gift, airborne);
+            if (!gift.Warning || !gift.Bombs[0].Guide.enabled || !layers[(int)BurstLayer.Blast].enabled ||
+                blast.lossyScale.x < 4f * expectedRadius || Mathf.Abs(blast.position.x - impact.x) > .01f)
+                throw new InvalidOperationException("Next rain warning interrupted or moved the previous blast");
+            gift.Age = gift.ImpactTime + .7f;
+            TickBombRain(gift, airborne);
+            if (layers[(int)BurstLayer.Blast].enabled || !gift.Warning)
+                throw new InvalidOperationException("Rain burst failed to fade before the next hit");
         }
 
         public void LabCheckPeelContact()
@@ -509,7 +526,7 @@ namespace ToyDash
             {
                 if (gift.Slot != 9) continue;
                 groups++;
-                if (gift.Launched != Math.Min(10, 1 + Mathf.FloorToInt(gift.Age)))
+                if (gift.Launched != ClonesDue(gift.Age))
                     throw new InvalidOperationException("Unexpected clone launch count");
                 foreach (var actor in gift.Actors) if (actor) active++;
             }

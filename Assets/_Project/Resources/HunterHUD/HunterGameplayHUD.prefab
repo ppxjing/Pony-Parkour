@@ -64,7 +64,6 @@ MonoBehaviour:
   addedTitle: {fileID: 7341297394120793258}
   removedTitle: {fileID: 1850640635671593672}
   commentCommand: {fileID: 5395119529764346908}
-  commentEffect: {fileID: 5677644940353644835}
   likeTitle: {fileID: 9025200607245129652}
   count: {fileID: 8422409248381262853}
   flockTarget: {fileID: 3257646767290224875}
@@ -2448,7 +2447,6 @@ RectTransform:
   m_Children:
   - {fileID: 4875178219662412276}
   - {fileID: 9031516418379898019}
-  - {fileID: 2544967027469558477}
   m_Father: {fileID: 6057377952566822753}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
@@ -4563,8 +4561,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 13.5}
-  m_SizeDelta: {x: 652, y: 72}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 652, y: 94}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &3261796976544837820
 CanvasRenderer:
@@ -4607,7 +4605,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u8BC4\u8BBA add"
+  m_Text: "\u8BC4\u8BBA ADD \u52A0\u7F8A"
 --- !u!1 &3048750212985032185
 GameObject:
   m_ObjectHideFlags: 0
@@ -6767,85 +6765,6 @@ MonoBehaviour:
     y: 0
     width: 1
     height: 1
---- !u!1 &4102890526288347776
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2544967027469558477}
-  - component: {fileID: 3352240146029585524}
-  - component: {fileID: 5677644940353644835}
-  m_Layer: 0
-  m_Name: Comment effect
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &2544967027469558477
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4102890526288347776}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 8086800003009512245}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: -13.5}
-  m_SizeDelta: {x: 652, y: 72}
-  m_Pivot: {x: 0.5, y: 0.5}
---- !u!222 &3352240146029585524
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4102890526288347776}
-  m_CullTransparentMesh: 1
---- !u!114 &5677644940353644835
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4102890526288347776}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
-  m_Material: {fileID: 0}
-  m_Color: {r: 0.06666667, g: 0.047058824, b: 0.0627451, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
-    m_FontSize: 46
-    m_FontStyle: 1
-    m_BestFit: 1
-    m_MinSize: 20
-    m_MaxSize: 46
-    m_Alignment: 4
-    m_AlignByGeometry: 0
-    m_RichText: 1
-    m_HorizontalOverflow: 0
-    m_VerticalOverflow: 0
-    m_LineSpacing: 1
-  m_Text: "\u52A0\u7F8A\u6216\u52A0\u72FC"
 --- !u!1 &4131866778668665037
 GameObject:
   m_ObjectHideFlags: 0
@@ -7951,7 +7870,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u70B9\u8D5E"
+  m_Text: "\u70B9\u8D5E\u5F00\u76F2\u76D2"
 --- !u!1 &4870685444631029883
 GameObject:
   m_ObjectHideFlags: 0

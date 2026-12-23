@@ -17,6 +17,7 @@ namespace ToyDash
         {
             public Mesh Undressed;
             public Transform Halo;
+            public Transform ChristmasRoot;
             public MeshRenderer ChristmasWear;
             public bool Dressed;
         }
@@ -87,13 +88,15 @@ namespace ToyDash
             s.Halo.localScale = Vector3.one * s.VisualSize;
         }
 
-        // Snapshot the outfit once. Earning Noelle during settlement should not
-        // change the active round or leave a mixed flock in the victory shot.
+        // The grove and lambs are seasonal. Only Noelle gets the ball ribbon.
         Mesh[] christmasLambs;
         Mesh christmasRibbon, christmasSpruce, christmasSpruceFar;
         Material christmasFabric, christmasRibbonFabric;
         MeshRenderer ribbonRenderer;
         int nextChristmasLamb;
+        const int ChristmasLambLimit = 100;
+        readonly Vector3[] christmasSites = new Vector3[ChristmasLambLimit];
+        bool showChristmasRibbon;
         const float ChristmasTreeFraction = .30f;
 
         // Tools/BakeChristmas.py exports only the ornaments, in local game units.
@@ -132,14 +135,14 @@ namespace ToyDash
 
         void LoadChristmas()
         {
-            if (HunterOrPrey.HunterSettings.SelectedOutfit != HunterOrPrey.HunterSettings.ChristmasOutfit) return;
+            showChristmasRibbon = HunterOrPrey.HunterSettings.SelectedOutfit == HunterOrPrey.HunterSettings.ChristmasOutfit;
             using var reader = new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("ToyDash/Christmas").bytes));
             christmasLambs = new[] { ReadOrnament(reader,"Santa"), ReadOrnament(reader,"Rudolph"), ReadOrnament(reader,"Elf") };
             christmasRibbon = ReadOrnament(reader, "Flock ribbon");
             christmasSpruce = ReadOrnament(reader, "North Star");
             christmasSpruceFar = ReadOrnament(reader, "North Star distant");
             christmasFabric = new Material(Resources.Load<Shader>("ToyDash/ChristmasFabric")) { enableInstancing = true };
-            christmasRibbonFabric = new Material(christmasFabric);
+            if (showChristmasRibbon) christmasRibbonFabric = new Material(christmasFabric);
             if (!forestGrove) return;
 
             var trees = Array.FindAll(forestGrove.GetComponentsInChildren<LODGroup>(),
@@ -182,16 +185,62 @@ namespace ToyDash
             group.SetLODs(levels);
         }
 
-        void DressChristmasLamb(Sheep s)
+        void SyncChristmasLambs()
         {
-            if (christmasLambs == null || !(s.Model is SkinnedMeshRenderer skin) || !skin.rootBone) return;
-            s.ChristmasWear = AttachOrnament(skin.rootBone, christmasLambs[nextChristmasLamb], christmasFabric);
-            nextChristmasLamb = (nextChristmasLamb+1) % christmasLambs.Length;
+            if (christmasLambs == null) return;
+            bool hunting = Round.Side == Polarity.Chase;
+            bool Eligible(Sheep s) => !s.Follows && !s.Dressed && (!hunting || s.NightWhite)
+                && s.ChristmasRoot;
+
+            int wild = 0, wearing = 0;
+            foreach (var s in flock)
+            {
+                if (!Eligible(s)) continue;
+                wild++;
+                if (s.ChristmasWear) wearing++;
+            }
+            int target = Math.Min(ChristmasLambLimit, wild / 5);
+            // Preserve existing outfits as the herd moves. Only fill vacant slots.
+            int used = 0;
+            foreach (var s in flock)
+            {
+                if (!s.ChristmasWear) continue;
+                if (!Eligible(s) || used >= target)
+                {
+                    s.ChristmasWear.enabled = false;
+                    Destroy(s.ChristmasWear.gameObject);
+                    s.ChristmasWear = null;
+                    continue;
+                }
+                if (wearing < target) christmasSites[used] = s.Visual.position;
+                used++;
+            }
+            while (used < target)
+            {
+                Sheep best = null;
+                float farthest = -1f;
+                foreach (var s in flock)
+                {
+                    if (s.ChristmasWear || !Eligible(s)) continue;
+                    var point = s.Visual.position;
+                    float nearest = float.PositiveInfinity;
+                    for (int i = 0; i < used && nearest > farthest; i++)
+                        nearest = Mathf.Min(nearest, DistanceOnGround(point, christmasSites[i]));
+                    if (nearest <= farthest) continue;
+                    farthest = nearest;
+                    best = s;
+                }
+                if (best == null) break;
+                var root = best.ChristmasRoot;
+                best.ChristmasWear = AttachOrnament(root, christmasLambs[nextChristmasLamb], christmasFabric);
+                nextChristmasLamb = (nextChristmasLamb + 1) % christmasLambs.Length;
+                christmasSites[used++] = best.Visual.position;
+            }
         }
 
         void SyncChristmasRibbon()
         {
-            if (!christmasRibbon || !ball || !ball.gameObject.activeSelf) return;
+            if (!showChristmasRibbon || !christmasRibbon || !ball || !ball.gameObject.activeSelf) return;
             if (!ribbonRenderer) ribbonRenderer = AttachOrnament(ball, christmasRibbon, christmasRibbonFabric);
             ribbonRenderer.enabled = displaced == 0 && Round.FlockCount > 1;
             ribbonRenderer.transform.localScale = Vector3.one * (radius / .407f);

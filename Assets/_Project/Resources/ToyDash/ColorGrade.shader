@@ -31,7 +31,7 @@ Shader "Hidden/ToyDash/ColorGrade"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float4x4 _SeaCamera;
             float2 _SeaFrustum;
-            float _DeepSea, _ForestNight;
+            float _DeepSea, _ForestNight, _CreatorOverview;
             float4 _WorldFlip;
             float4 _Renewal;
 
@@ -291,6 +291,7 @@ Shader "Hidden/ToyDash/ColorGrade"
                                 + sin(world.z*.51 - world.x*.12 - _Time.y*.26);
                     float low = 1-smoothstep(.3,5,world.y+drift*.72);
                     float mist = smoothstep(9,44,depth)*(.46+.43*low);
+                    mist *= 1 - .92 * _CreatorOverview;
                     mist *= 1-step(_ProjectionParams.z*.999,depth);
                     half rim = smoothstep(.18,1.45,dot(edge,edge));
                     half3 cold = max(0,color.rgb-half3(.006,.012,.092)) * half3(.86,.97,.96);

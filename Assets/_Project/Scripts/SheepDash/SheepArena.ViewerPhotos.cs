@@ -9,7 +9,7 @@ namespace ToyDash
     {
         // Use the same text element as the ranks. Render once so world badges and UI
         // can share the layout without a CPU readback or an extra camera.
-        static Texture ViewerInitial(string sender)
+        internal static Texture ViewerInitial(string sender)
         {
             if (string.IsNullOrWhiteSpace(sender)) return null;
             string initial = System.Globalization.StringInfo.GetNextTextElement(sender.Trim()).ToUpperInvariant();

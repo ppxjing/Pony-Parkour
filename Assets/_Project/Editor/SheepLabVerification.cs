@@ -96,6 +96,12 @@ internal static class SheepLabVerification
         RunFieldParallel();
     }
 
+    public static void RunPalm()
+    {
+        SessionState.SetBool("ToyDash.Lab.Palm", true);
+        RunFieldParallel();
+    }
+
     public static void RunGiftMix()
     {
         SessionState.SetBool("ToyDash.Lab.Mix", true);
@@ -157,6 +163,7 @@ internal static class SheepLabVerification
             checks ??= SessionState.GetBool("ToyDash.Lab.BurstSuite", false) ? BurstSuite(a,h) :
                 SessionState.GetBool("ToyDash.Lab.PanelDrain", false) ? PanelChecks(a,h) :
                 SessionState.GetBool("ToyDash.Lab.Drain", false) ? SheepLabChecks.QueueDrain(a,h) :
+                SessionState.GetBool("ToyDash.Lab.Palm", false) ? SheepLabChecks.Palm(a,h) :
                 SessionState.GetBool("ToyDash.Lab.Mix", false) ? SheepLabChecks.GiftMix(a,h) :
                 SessionState.GetBool(FieldKey,false) ? SheepLabChecks.FieldParallel(a,h) :
                 SessionState.GetBool(StressKey,false) ? SheepLabChecks.Stress(a,h,SessionState.GetInt("ToyDash.Lab.StressMode",5),Debug.Log,SessionState.GetInt("ToyDash.Lab.ComparisonSlots",0)) :

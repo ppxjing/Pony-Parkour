@@ -48,6 +48,7 @@ namespace ToyDash
                 float forestNight = arena && arena.ForestActive && !arena.DiscoPlaying
                     ? Mathf.SmoothStep(0, 1, blend) * (1 - sea) : 0f;
                 material.SetFloat("_ForestNight", forestNight);
+                material.SetFloat("_CreatorOverview", arena ? arena.CreatorOverview : 0);
                 if (sea > 0 || flipAge < 1.55f || forestNight > 0 || skyActive)
                 {
                     addedDepth = (lens.depthTextureMode & DepthTextureMode.Depth) == 0;

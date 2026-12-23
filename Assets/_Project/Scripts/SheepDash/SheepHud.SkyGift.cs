@@ -19,9 +19,10 @@ namespace ToyDash
         readonly RawImage[] skyBits = new RawImage[24];
         readonly RawImage[] skyPieces = new RawImage[10];
         Text skyName, skyAction, skyCount;
-        Texture2D skyPhoto, skyDefault;
+        Texture skyPhoto;
+        Texture2D skyDefault;
         Coroutine skyDownload;
-        string skyViewer, skyUrl;
+        string skyViewer, skyUrl, skyPortraitName;
         bool skyDay, skyBlock;
         RawImage skyRipple;
         int skyCombo;
@@ -134,6 +135,14 @@ namespace ToyDash
             skyLayer.gameObject.SetActive(false);
         }
 
+        void ReleaseSkyPhoto()
+        {
+            if (!skyPhoto) return;
+            if (Application.isPlaying) Destroy(skyPhoto);
+            else DestroyImmediate(skyPhoto);
+            skyPhoto=null;
+        }
+
         IEnumerator LoadSkyPhoto(string url)
         {
             using var request=UnityWebRequestTexture.GetTexture(url,true);
@@ -141,6 +150,7 @@ namespace ToyDash
             yield return request.SendWebRequest();
             skyDownload=null;
             if (request.result!=UnityWebRequest.Result.Success || skyUrl!=url) yield break;
+            ReleaseSkyPhoto();
             skyPhoto=DownloadHandlerTexture.GetContent(request);
             skyFace.texture=skyPhoto;
         }
@@ -171,12 +181,14 @@ namespace ToyDash
             skyBadge.texture=skyFlight.texture=day ? sunArt : moonArt;
             skyRival.texture=day ? moonArt : sunArt;
             foreach (var piece in skyPieces) piece.texture=skyRival.texture;
-            if (skyUrl!=url)
+            if (skyUrl!=url || skyPortraitName!=viewer)
             {
                 if (skyDownload!=null) StopCoroutine(skyDownload);
                 skyDownload=null;
-                if (skyPhoto) Destroy(skyPhoto);
-                skyFace.texture=skyDefault;
+                ReleaseSkyPhoto();
+                skyPortraitName=viewer;
+                skyPhoto=SheepArena.ViewerInitial(viewer);
+                skyFace.texture=skyPhoto ? skyPhoto : skyDefault;
                 skyUrl=url;
                 if (Application.isPlaying && !string.IsNullOrEmpty(url))
                     skyDownload=StartCoroutine(LoadSkyPhoto(url));

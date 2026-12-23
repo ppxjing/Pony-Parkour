@@ -7,6 +7,9 @@ namespace ToyDash
     {
         private RectTransform countdownRoot;
         private Text digit, verdict, appeal;
+        private Canvas settlementCounter;
+        private RawImage settlementShade;
+        private Text settlementScore;
         private Material countdownInk;
         private AudioSource countdownAudio;
         private AudioClip countdownSlam;
@@ -51,6 +54,18 @@ namespace ToyDash
             GameLanguage.Fit(verdict);
             GameLanguage.Fit(appeal);
             appeal.color = Color.white;
+            // Keep the live counter dock and its safe-area positioning above the dimmer.
+            var row = score.transform.parent;
+            settlementCounter = row.gameObject.AddComponent<Canvas>();
+            settlementShade = clockView.CreateSettlementShade();
+            settlementScore = BoardLabel(row, "", -6, 13, 144, 76, 66);
+            settlementScore.gameObject.name = "Settlement sheep count";
+            settlementScore.alignByGeometry = true;
+            settlementScore.fontStyle = FontStyle.Bold;
+            var stroke = settlementScore.gameObject.AddComponent<Outline>();
+            stroke.effectColor = new Color32(4, 26, 26, 255);
+            stroke.effectDistance = new Vector2(3, -3);
+
             countdownAudio = layer.gameObject.AddComponent<AudioSource>();
             countdownAudio.playOnAwake = false;
             countdownAudio.clip = countdownSlam = MakeCountdownSlam();
@@ -96,14 +111,24 @@ namespace ToyDash
             if (remaining <= 0 || round.Status != RoundStatus.Playing || CinematicPlaying ||
                 Time.timeScale <= 0 || blocked)
             {
-                if (countdownRoot && countdownRoot.gameObject.activeSelf) countdownRoot.gameObject.SetActive(false);
+                if (countdownRoot && countdownRoot.gameObject.activeSelf) SetSettlementVisible(false);
                 if (remaining <= 0 || blocked) struckSecond = 0;
                 return;
             }
-            if (!countdownRoot) BuildCountdown();
-            if (!countdownRoot.gameObject.activeSelf) countdownRoot.gameObject.SetActive(true);
+            if (!countdownRoot || !countdownRoot.gameObject.activeSelf) SetSettlementVisible(true);
             DrawSettlement(remaining, round.SheepCount >= SheepRound.MaxSheep,
                 presentedSlot < 0 && !arena.MiniGame && !arena.PremiumActive);
+        }
+
+        private void SetSettlementVisible(bool visible)
+        {
+            if (!countdownRoot) BuildCountdown();
+            countdownRoot.gameObject.SetActive(visible);
+            settlementCounter.overrideSorting = visible;
+            if (visible) settlementCounter.sortingOrder = countdownRoot.GetComponent<Canvas>().sortingOrder + 1;
+            settlementShade.enabled = settlementScore.enabled = visible;
+            score.enabled = !visible;
+            if (clockView) clockView.commentCommand.transform.parent.gameObject.SetActive(!visible);
         }
 
         private void DrawSettlement(float remaining, bool full, bool available)
@@ -116,9 +141,12 @@ namespace ToyDash
                 verdict.text = full ? GameLanguage.T("Victory countdown") : GameLanguage.T("Defeat countdown");
                 verdict.color = full ? new Color32(255,225,95,255) : new Color32(255,109,83,255);
             }
+            settlementScore.font = score.font;
+            settlementScore.text = score.text;
+            settlementScore.color = verdict.color;
             // A counter accepted before expiry gets time to finish even in the final second.
             appeal.text = available
-                ? (full ? GameLanguage.T("Send Random Sheep Loss to prevent victory") : GameLanguage.T("Send Sheep Disco Party to add sheep and avoid defeat"))
+                ? (full ? GameLanguage.T("Send Random Sheep Loss to prevent victory") : GameLanguage.T("Send Party Overload to add sheep and avoid defeat"))
                 : (full ? FullCountdownRule : GameLanguage.T("Catch one sheep to stop the countdown"));
             float age = seconds - remaining;
             float after = Mathf.Max(0, age - Landing);

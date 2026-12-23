@@ -238,6 +238,11 @@ namespace ToyDash
             if (orbit) orbit.ShakeForOwnerFoot(.14f);
             if (!commentBoing) commentBoing = MakeContactSound("Hat spring", 155, 1050, .29f);
             feedbackAudio.PlayOneShot(commentBoing, .31f, 0, 1.16f);
+            StartBonkStars();
+        }
+
+        void StartBonkStars()
+        {
             if (!bonkStars)
             {
                 bonkStars = new GameObject("Comment stars").transform;

@@ -97,27 +97,27 @@ public static class GameLanguageScreens
                 throw new Exception("Wrong difficulty label "+key);
             button.onClick.Invoke();
             var night=root.GetComponentsInChildren<Toggle>(true).Single(t=>t.name=="TimedNight");
-            if(night.gameObject.activeInHierarchy!=(key=="Easy"))
+            if(!night.gameObject.activeInHierarchy || !night.IsInteractable())
                 throw new Exception("Wrong night toggle visibility "+key);
-            bool expected=key!="Easy" || PlayerPrefs.GetInt("forest-timed-night-"+key,1)!=0;
+            bool expected=PlayerPrefs.GetInt("forest-timed-night-"+key,1)!=0;
             if(round==null)
             {
                 int goal=Mathf.Clamp(PlayerPrefs.GetInt("forest-goal-"+key,key=="Easy"?3000:key=="Normal"?5000:8000),3000,20000);
                 if(root.GetComponentsInChildren<Slider>().Single(s=>s.name=="Goal").value!=goal || ToyDash.SheepRound.MaxSheep!=goal)
                     throw new Exception("Incorrect goal "+key);
-                if(code=="zh-CN" && key=="Normal") Capture(root,"zh-CN-normal-setup");
             }
             if(night.isOn!=expected || (round!=null && round.TimedNight!=expected))
                 throw new Exception("Wrong automatic night setting "+key);
-            if(key=="Easy")
+            if(code=="zh-CN")
+                Capture(root,"zh-CN-"+key.ToLowerInvariant()+(round==null?"-setup":"-pause"));
+            foreach(bool enabled in new[]{false,true})
             {
-                if(code=="zh-CN")
-                    Capture(root,round==null?"zh-CN-easy-setup":"zh-CN-easy-pause");
-                night.isOn=true;
+                night.isOn=enabled;
                 button.onClick.Invoke();
-                if(!night.isOn || (round!=null && !round.TimedNight))
-                    throw new Exception("Easy night opt-in ignored");
+                if(night.isOn!=enabled || (round!=null && round.TimedNight!=enabled))
+                    throw new Exception("Night toggle ignored "+key);
             }
+            night.isOn=expected;
             if(arena && arena.NightWhiteCount!=(key=="Easy"?400:key=="Normal"?280:210))
                 throw new Exception("Night sheep population "+key);
             if(round!=null && (round.Difficulty.ToString()!=key || round.Status!=ToyDash.RoundStatus.Paused ||
@@ -150,16 +150,13 @@ public static class GameLanguageScreens
             if(!r.TimedNight)
                 throw new Exception("Incorrect night default "+difficulty);
             r.SetTimedNight(false);
-            if(difficulty!=ToyDash.GameDifficulty.Easy && !r.TimedNight)
-                throw new Exception("Forced automatic night disabled "+difficulty);
-            if(difficulty==ToyDash.GameDifficulty.Easy)
-            {
-                r.Tick(ToyDash.SheepRound.PhaseSeconds+1);
-                if(!r.DayClockStopped || r.Side!=ToyDash.Polarity.Catch) throw new Exception("Easy automatic night");
-                r.SetTimedNight(true);
-                r.Tick(1);
-                if(r.PhaseRemaining!=ToyDash.SheepRound.PhaseSeconds-1) throw new Exception("Easy night timer");
-            }
+            r.Tick(ToyDash.SheepRound.PhaseSeconds+1);
+            if(!r.DayClockStopped || r.Side!=ToyDash.Polarity.Catch)
+                throw new Exception("Automatic night still active "+difficulty);
+            r.SetTimedNight(true);
+            r.Tick(1);
+            if(r.PhaseRemaining!=ToyDash.SheepRound.PhaseSeconds-1)
+                throw new Exception("Night timer failed to restart "+difficulty);
             r.EnterPhase(ToyDash.Polarity.Chase);
             for(int hit=0;hit<8;hit++)
                 if(!r.TryTakeHit()) throw new Exception("Early wave cap "+difficulty);

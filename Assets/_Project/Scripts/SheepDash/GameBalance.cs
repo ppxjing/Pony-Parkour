@@ -14,12 +14,12 @@ namespace ToyDash
             whites: (400, 300, 200), wolves: (60, 100, 140), close: (2, 4, 6));
 
         internal static readonly Mode Normal = new Mode(
-            goal: 5000, night: Night.Required, flee: 1f, pursuit: .90f,
+            goal: 5000, night: Night.OptionalOn, flee: 1f, pursuit: .90f,
             wave: 2f, first: 200, cap: 4,
             whites: (280, 200, 120), wolves: (100, 150, 200), close: (4, 8, 14));
 
         internal static readonly Mode Hard = new Mode(
-            goal: 8000, night: Night.Required, flee: 0.95f, pursuit: .95f,
+            goal: 8000, night: Night.OptionalOn, flee: 0.95f, pursuit: .95f,
             wave: 1.5f, first: 100, cap: 5,
             whites: (210, 150, 90), wolves: (110, 150, 210), close: (8, 12, 18),
             strictPursuit: true); // 困难模式短冲刺也受追击倍率限制，近距离不再额外减速
@@ -37,8 +37,7 @@ namespace ToyDash
         internal const int NearbySheepCount = 205;   // 其中近身活动的数量
         internal const float AlertDistance = 4f;     // 警戒距离（米）
         internal const float WhiteSheepSpeedScale = .8f; // 白羊基础速度倍率，逃跑时再乘 flee
-        internal const int EarlyFlockLimit = 100;    // 低于此羊数时使用前逃概率
-        internal const float EarlyForwardChance = .8f;
+        internal const int EarlyFlockLimit = 100;    // 森林中低于此羊数时遇到滚球也直跑
         internal const float EscapeHopChance = .30f; // 满足起跳条件时的概率
         internal const int ForwardHopsPerSideHop = 4; // 每几次前跳允许一次侧跳，0 表示只前跳
         internal const float HopSeconds = .48f, HopHeight = .72f;

@@ -74,7 +74,7 @@ namespace ToyDash
             string command = message.Trim();
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
             if (command.Equals("CATCH", ignoreCase) || command.Equals("HUNTER", ignoreCase)) return 1;
-            if (command.Equals("RUN", ignoreCase) || command.Equals("PREY", ignoreCase)) return -1;
+            if (command.Equals("PREY", ignoreCase)) return -1;
             return 0;
         }
 
@@ -89,6 +89,7 @@ namespace ToyDash
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
             instruction = instruction.Trim();
             static bool IsAddSheep(string command) =>
+                string.Equals(command, "RUN", System.StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(command, "ADD", System.StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(command, "AddSheep", System.StringComparison.OrdinalIgnoreCase);
             if (IsAddSheep(instruction) ||
