@@ -63,6 +63,10 @@ namespace ToyDash
             if (shellMaterial) chargeLeader.sharedMaterial = shellMaterial;
             chargeColors ??= new MaterialPropertyBlock();
             chargeColors.SetVector("_Shepherd", Vector4.zero);
+        }
+
+        void CreateOceanSender(string avatar)
+        {
             chargeSender = CreateGiftPortrait(avatar, vacuumName);
             if (!gainBadge) return;
             if (!defaultViewerPortrait) defaultViewerPortrait = Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
@@ -275,7 +279,7 @@ namespace ToyDash
 
         void ShowChargeGain(int amount,bool final)
         {
-            if (amount<=0 || !view) return;
+            if (amount<0 || !view) return;
             if (!gainBadge)
             {
                 var layer = new GameObject("Charge gain",typeof(RectTransform),typeof(Canvas));
@@ -339,6 +343,13 @@ namespace ToyDash
             float y = Mathf.Clamp(target.y-.09f,.23f,.43f);
             gainBadge.anchorMin = gainBadge.anchorMax = new Vector2(x,y);
             gainBadge.anchoredPosition = Vector2.zero;
+            if (chargeTag && chargeSender != null)
+            {
+                chargeFace.texture = chargeSender.Portrait ? chargeSender.Portrait : defaultViewerPortrait;
+                chargeTag.localScale = Vector3.one * scale;
+                chargeTag.anchorMin = chargeTag.anchorMax = new Vector2(x,y);
+                chargeTag.anchoredPosition = Vector2.up * (66 * scale);
+            }
         }
     }
 }

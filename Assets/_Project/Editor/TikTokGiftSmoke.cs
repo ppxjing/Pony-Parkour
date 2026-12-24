@@ -339,7 +339,7 @@ internal static class TikTokGiftSmoke
                 Debug.Log("TT LIKES 602");
                 phase = 2;
             }
-            // Only the two legacy PREY comments score. The 17 RUNs queue sheep.
+            // Only the two legacy PREY comments score. RUN events trigger kicks.
             if (phase == 2 && arena.Round.CatchTotal == 18 && arena.Round.RunTotal == 2)
             {
                 RenderFrame("comments-and-chest");

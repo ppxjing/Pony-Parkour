@@ -25,7 +25,7 @@ namespace ToyDash
         void TickNightHowl()
         {
             bool paused = Round.Status == RoundStatus.Paused || SheepHud.CinematicPlaying || Time.deltaTime <= 0;
-            if (Round.Side != Polarity.Chase || (Round.Status != RoundStatus.Playing && Round.Status != RoundStatus.Paused))
+            if (marchFrame || Round.Side != Polarity.Chase || (Round.Status != RoundStatus.Playing && Round.Status != RoundStatus.Paused))
             {
                 if (nightHowling && howl) howl.Stop();
                 nightHowling = howlPaused = false;

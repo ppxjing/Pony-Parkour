@@ -190,6 +190,8 @@ namespace ToyDash
                     machines[i].ResultShown=false;
                     carry.Add(machines[i]);
                 }
+                else if (machines[i]?.Announced==true)
+                    LiveMetrics.Current?.Done(machines[i].Slot,interrupted:true,tag:machines[i]);
                 machines[i] = null;
                 if (machinePlates[i]) machinePlates[i].gameObject.SetActive(false);
             }
@@ -213,7 +215,14 @@ namespace ToyDash
             lastSpectacleSlot = slot;
             lastSpectacleSender = name;
             spectacleToastUntil = Time.time + 2.2f;
-            string controls = slot == 13 ? "   ·   "+GameLanguage.T("Dodge the bombs!") : "";
+            Place(spectacleToast.rectTransform, 0, slot == 13 ? -252 : 150, 510, 32);
+            if (slot == 13 && !spectacleToast.TryGetComponent<Outline>(out _))
+            {
+                var outline = spectacleToast.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(.08f, .036f, .02f, .92f);
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            string controls = slot == 13 ? "   ·   "+GameLanguage.T("Dodge the lava!") : "";
             string combo = spectacleCombo > 1 ? $"  ×{spectacleCombo}" : "";
             spectacleToast.text = $"{AudienceName(name)}  ·  {GameLanguage.T(ToyGiftQueue.Effects[slot])}{combo}{controls}";
             spectacleToast.color = new Color(1f, .83f, .38f);
@@ -240,7 +249,7 @@ namespace ToyDash
             if (!machine.Announced)
             {
                 var notice = playback[machine.Slot]?.First?.Value;
-                LiveMetrics.Current?.Started(machine.Slot);
+                LiveMetrics.Current?.Started(machine.Slot,tag:machine);
                 AdvanceReceipt(machine.Slot, 1);
                 machine.Announced = true;
                 if (notice != null)
@@ -271,6 +280,7 @@ namespace ToyDash
         readonly RawImage[] giantImages = new RawImage[GiantRows*GiantPerHand];
         readonly Material[] giantAuras = new Material[GiantRows*GiantPerHand];
         readonly DiceCup[] giantCups = new DiceCup[GiantRows];
+        Mesh numberedCrownMesh;
         MaterialPropertyBlock giantProperties;
         readonly GameObject[] giantPrefabs = new GameObject[2];
         Text tableCombo;
@@ -349,6 +359,9 @@ namespace ToyDash
                 if(!model)
                 {
                     model=giantModels[i]=Instantiate(prefab,diceCamera.transform,false).transform;
+                    var filter=model.GetComponent<MeshFilter>();
+                    if(!numberedCrownMesh) numberedCrownMesh=CrownDie.CreateNumberedMesh(filter.sharedMesh);
+                    filter.sharedMesh=numberedCrownMesh;
                     model.gameObject.layer=DicePreviewLayer;
                     model.localPosition=DiceCellPosition(i%AtlasColumns,2+i/AtlasColumns);
                     model.localScale=Vector3.one*1.12f;
@@ -384,15 +397,17 @@ namespace ToyDash
                 float bounce=t<FirstContact ? 1-Mathf.Pow(t/FirstContact,2) :
                     .94f*left*Mathf.Abs(Mathf.Sin((t-FirstContact)*2*Mathf.PI/(1-FirstContact)));
                 float impact=Pulse(elapsed-GiantRoll*FirstContact+.06f,.18f);
-                int bit=1<<face;
-                bool match=((hand.Gold|hand.Cyan)&bit)!=0;
+                int group=result<0 ? 0 : DieGroup(face,hand.Gold,hand.Cyan);
+                bool match=group>0;
                 float win=Pulse(result,.36f)*(match ? 1 : .35f);
                 float ripple=match ? Pulse(result-.24f-j*.063f,.24f) : 0;
                 var axis=new Vector3(.75f,(dark?-1:1)*(.8f+j*.31f),.46f).normalized;
                 model.localRotation=Quaternion.AngleAxis((670+93*j)*left*left,axis)*
                     Quaternion.Euler(0,0,(DiceMiddle-j)*3)*Quaternion.Inverse(CrownDie.Faces[face]);
                 giantProperties.SetFloat("_Flash",impact*.56f+win+.6f*ripple);
-                giantProperties.SetFloat("_Combo",match && result>=0 ? ((hand.Cyan&bit)!=0 ? 2 : 1) : 0);
+                giantProperties.SetFloat("_Combo",group);
+                giantProperties.SetFloat("_FaceValue",CrownDie.Values[face]);
+                giantAuras[i].SetFloat("_Combo",group);
                 giantProperties.SetFloat("_Royal",hand.Slot==14 ? SheepRound.PointerLimit/(5f*DicePerGift) : 0);
                 model.GetComponent<MeshRenderer>().SetPropertyBlock(giantProperties);
                 pivot.anchoredPosition=new Vector2((j-DiceMiddle)*92*(1-reach*reach),
@@ -493,7 +508,7 @@ namespace ToyDash
                 if (machine.Slot is ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin)
                 {
                     int before = round.SheepCount;
-                    round.ApplyGiftSheep((int)-machine.Points);
+                    round.ApplyGiftDelta(machine.Slot, (int)-machine.Points,machine);
                     arena.FlySlotSheep(round.SheepCount - before, i);
                 }
                 else if (machine.Points != 0)
@@ -505,7 +520,7 @@ namespace ToyDash
                     flight.Label.gameObject.SetActive(true);
                     DrawFlight(flight, side);
                 }
-                LiveMetrics.Current?.Done(machine.Slot, points: machine.Points);
+                LiveMetrics.Current?.Done(machine.Slot, points: machine.Points,tag:machine);
 #if UNITY_EDITOR
                 executed[machine.Slot]++;
 #endif

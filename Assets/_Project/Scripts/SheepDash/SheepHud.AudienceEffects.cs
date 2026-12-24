@@ -9,6 +9,7 @@ namespace ToyDash
         const int DicePerGift = 5, DicePerSide = 2, DiceColumns = DicePerGift * DicePerSide;
         const int DiceMiddle = DicePerGift / 2;
         const int DiceCells = DiceColumns * 2;
+        readonly SheepArena.DiceTicket[] diceTickets = new SheepArena.DiceTicket[DiceCells];
         readonly Text[] diceTiles = new Text[DiceCells];
         readonly RawImage[] diceNamePlates = new RawImage[DiceCells];
         readonly (int slot, string name, string avatar, int face)[] diceRolls =
@@ -95,15 +96,16 @@ namespace ToyDash
             if (count < 1 || string.IsNullOrWhiteSpace(instruction)) return false;
             const System.StringComparison ignoreCase = System.StringComparison.OrdinalIgnoreCase;
             instruction = instruction.Trim();
-            static bool IsAddSheep(string command) =>
+            static bool IsKick(string command) =>
                 string.Equals(command, "RUN", System.StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(command, "KICK", System.StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(command, "ADD", System.StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(command, "AddSheep", System.StringComparison.OrdinalIgnoreCase);
-            if (IsAddSheep(instruction) ||
+            if (IsKick(instruction) ||
                 ((instruction.Equals("AudienceComment", ignoreCase) || instruction.Equals("web_comment", ignoreCase)) &&
-                 IsAddSheep(text?.Trim())))
+                 IsKick(text?.Trim())))
             {
-                if (!arena || !arena.QueueCommentAnimals(count)) return false;
+                if (!arena || !arena.QueueCommentKicks(count)) return false;
                 if (live) LiveMetrics.Current?.Comment(0, count, viewer);
                 return true;
             }
@@ -226,6 +228,11 @@ namespace ToyDash
             ClearDiceModels();
             pendingPurifyComments = pendingRageComments = displayedPurify = displayedRage = 0;
             diceCount = 0;
+            for(int i=0;i<diceTickets.Length;i++)
+            {
+                diceTickets[i]?.Finish(true);
+                diceTickets[i]=null;
+            }
             System.Array.Clear(diceThrows, 0, diceThrows.Length);
             System.Array.Clear(diceRolls, 0, diceRolls.Length);
             commentSeconds = 0f;
@@ -300,7 +307,11 @@ namespace ToyDash
             DrawCup(first+DiceMiddle,diceThrows[first+DiceMiddle]);
             diceCount+=DicePerGift;
             RegisterThrow(false);
-            LiveMetrics.Current?.Started(slot);
+            if (LiveMetrics.Current!=null)
+            {
+                diceTickets[first]=new SheepArena.DiceTicket { slot=slot, remaining=1 };
+                LiveMetrics.Current.Started(slot,tag:diceTickets[first]);
+            }
             AdvanceReceipt(slot,1);
             arena.GiftCue(slot);
         }
@@ -331,18 +342,16 @@ namespace ToyDash
                 {
                     diceThrows[i].resolved=true;
                     diceThrows[i].bonus=bonus;
-                    int bit=1<<diceRolls[i].face;
-                    if((hand.gold & bit)!=0) OutlineDie(i,new Color32(255,183,66,255));
-                    if((hand.cyan & bit)!=0) OutlineDie(i,new Color32(66,202,232,255));
+                    SetDieResult(i,hand.gold,hand.cyan);
                     if(i==middle || !diceModels[i]) ShowDiceSender(i);
                 }
                 int points=hand.points;
-                int delta=arena.QueueDiceRun(side==0 ? points : -points,row);
+                int delta=arena.QueueDiceRun(side==0 ? points : -points,row,diceTickets[first]);
+                diceTickets[first]=null;
                 var flight=flights[side,ButtonFlights+row];
                 string amount=delta.ToString("+0;-0;0",System.Globalization.CultureInfo.InvariantCulture);
                 ShowDiceHandBurst(first,flight.Label,amount,hand.tenths,hand.key);
                 for(int j=first;j<first+DicePerGift;j++) diceGroups[j].transform.SetAsLastSibling();
-                LiveMetrics.Current?.Done(gift.slot,points:delta);
 #if UNITY_EDITOR
                 executed[gift.slot]++;
 #endif

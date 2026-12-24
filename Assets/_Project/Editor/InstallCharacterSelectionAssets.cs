@@ -1,18 +1,13 @@
 using UnityEditor;
 using UnityEngine;
 
-[InitializeOnLoad]
+// Install archived characters only when explicitly requested.
 public static class InstallCharacterSelectionAssets
 {
     private const string SourceRoot = "Assets/_Project/Prefabs/Player";
-    private const string TargetRoot = "Assets/_Project/Resources/PlayerCharacters";
-    private const string PrefabRoot = "Assets/_Project/Resources/PlayerCharacterPrefabs";
+    private const string TargetRoot = "Assets/_Project/LegacyAdventure/PlayerCharacters";
+    private const string PrefabRoot = "Assets/_Project/LegacyAdventure/PlayerCharacterPrefabs";
     private static bool running;
-
-    static InstallCharacterSelectionAssets()
-    {
-        EditorApplication.delayCall += Install;
-    }
 
     [MenuItem("Tools/Adventure/Install Character Selection Assets")]
     public static void Install()
@@ -21,7 +16,7 @@ public static class InstallCharacterSelectionAssets
         running = true;
         try
         {
-            EnsureFolder("Assets/_Project/Resources");
+            EnsureFolder("Assets/_Project/LegacyAdventure");
             EnsureFolder(TargetRoot);
             EnsureFolder(PrefabRoot);
             MoveCharacter("flowerhorse");
@@ -32,10 +27,10 @@ public static class InstallCharacterSelectionAssets
             CreateVisualPrefab("horse", "horse.fbx");
             RepairCharacterMaterials();
 
-            ConfigureSprite("Assets/_Project/Resources/UI/character-select-bg.png");
-            ConfigureSprite("Assets/_Project/Resources/UI/Characters/flowerhorse.png");
-            ConfigureSprite("Assets/_Project/Resources/UI/Characters/flowerhorse-b.png");
-            ConfigureSprite("Assets/_Project/Resources/UI/Characters/horse.png");
+            ConfigureSprite("Assets/_Project/LegacyAdventure/UI/character-select-bg.png");
+            ConfigureSprite("Assets/_Project/LegacyAdventure/UI/Characters/flowerhorse.png");
+            ConfigureSprite("Assets/_Project/LegacyAdventure/UI/Characters/flowerhorse-b.png");
+            ConfigureSprite("Assets/_Project/LegacyAdventure/UI/Characters/horse.png");
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("Character selection assets installed: flowerhorse, flowerhorse_b, horse.");

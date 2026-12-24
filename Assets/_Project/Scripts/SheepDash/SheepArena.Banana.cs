@@ -104,12 +104,15 @@ namespace ToyDash
         }
 
         private const int PeelsPerGift = 3, PeelCapacity = 32;
+        // Only untriggered traps occupy landing slots. A triggered peel can finish its flip.
+        private readonly List<(GiftPortrait gift, Transform root)> livePeels = new(PeelCapacity);
         private const float PeelLifetime = 60f;
         private sealed class GiftPortrait
         {
             internal readonly List<Transform> Targets = new(PeelsPerGift);
             internal Texture Portrait;
-            internal bool IsBanana;
+            internal bool IsBanana, Replaced;
+            internal float ProtectedUntil;
         }
 
         private readonly List<GiftPortrait> giftPortraits = new();
@@ -122,6 +125,7 @@ namespace ToyDash
             foreach (var gift in giftPortraits)
                 if (gift.Portrait) Destroy(gift.Portrait);
             giftPortraits.Clear();
+            livePeels.Clear();
             if (peelPortraitMaterial) Destroy(peelPortraitMaterial);
         }
 
@@ -187,14 +191,34 @@ namespace ToyDash
         internal void DropBanana(string avatar, string sender)
         {
             if (!TryBananaLanding(out var target)) { LiveMetrics.Current?.Failed(ToyGiftQueue.BananaSlot); return; }
+            ReservePeelSlots();
             var gift = CreateGiftPortrait(avatar, sender);
             gift.IsBanana = true;
-            LiveMetrics.Current?.Started(ToyGiftQueue.BananaSlot);
+            gift.ProtectedUntil = actionTime + PeelFallSeconds + PeelBounceSeconds + .5f;
+            LiveMetrics.Current?.Started(ToyGiftQueue.BananaSlot, tag:gift);
 #if UNITY_EDITOR
             LabApplied[ToyGiftQueue.BananaSlot] += 1;
 #endif
             bananaLandingUntil = Time.time + PeelFallSeconds + PeelBounceSeconds;
             for (int i = 0; i < PeelsPerGift; i++) SpawnPeel(gift, target);
+        }
+
+        // All three slots must be ready before accepting a gift. Contact removes a peel from this FIFO.
+        private bool CanReservePeels(float now)
+        {
+            int needed = livePeels.Count + PeelsPerGift - PeelCapacity;
+            return needed <= 0 || livePeels[needed - 1].gift.ProtectedUntil <= now;
+        }
+
+        private void ReservePeelSlots()
+        {
+            while (livePeels.Count + PeelsPerGift > PeelCapacity)
+            {
+                var oldest = livePeels[0];
+                oldest.gift.Replaced = true;
+                LiveMetrics.Current?.PeelReplaced();
+                RemovePeel(oldest.gift, oldest.root);
+            }
         }
 
         private void SpawnPeel(GiftPortrait gift, Vector3 target)
@@ -213,6 +237,7 @@ namespace ToyDash
             root.SetParent(anchor, true);
             bananaRoots.Add(anchor, root);
             gift.Targets.Add(root);
+            livePeels.Add((gift, root));
             StartCoroutine(TrackBanana(gift, root, model.transform, target, width));
         }
 
@@ -428,7 +453,7 @@ namespace ToyDash
             }
             var odor = AddPeelOdor(model);
             bool landed = false;
-            while (root)
+            while (root && root.parent.gameObject.activeSelf)
             {
                 // A placed trap keeps its lifetime while the player cannot use the field.
                 bool suspended = Round.Status != RoundStatus.Playing || (!marchFrame && (HoldFieldStarts || PremiumActive)) || MiniGame;
@@ -465,10 +490,11 @@ namespace ToyDash
                     break;
                 yield return null;
             }
-            if (!root) yield break;
+            if (!root || !root.parent.gameObject.activeSelf) yield break;
+            livePeels.Remove((gift, root));
             odor.gameObject.SetActive(false);
             int before = Round.SheepCount;
-            Round.PenalizeGiftHit(1);
+            Round.ApplyGiftDelta(ToyGiftQueue.BananaSlot, -1, gift);
             if (Round.SheepCount < before && ball && view)
             {
                 animatedLoss++;
@@ -492,17 +518,18 @@ namespace ToyDash
 
         private void RemovePeel(GiftPortrait gift, Transform root)
         {
-            gift?.Targets.Remove(root);
-            if (gift != null && gift.Targets.Count == 0 && giftPortraits.Remove(gift))
+            if (!gift.Targets.Remove(root)) return;
+            livePeels.Remove((gift, root));
+            if (gift.Targets.Count == 0 && giftPortraits.Remove(gift))
             {
-                if (gift.Portrait) Destroy(gift.Portrait);
-                LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot);
+                if (gift.Portrait) DisposeCourierObject(gift.Portrait);
+                LiveMetrics.Current?.Done(ToyGiftQueue.BananaSlot, interrupted: gift.Replaced, tag:gift, replaced:gift.Replaced);
             }
             if (!root) return;
             var anchor = root.parent;
             bananaRoots.Remove(anchor);
             anchor.gameObject.SetActive(false);
-            Destroy(anchor.gameObject);
+            DisposeCourierObject(anchor.gameObject);
         }
 
         private IEnumerator AnimateBananaReaction(Transform effect)

@@ -104,19 +104,22 @@ namespace Adventure.Player
             transform.localPosition = pivot + Vector3.Scale(bonkRestPosition - pivot, factor);
         }
 
-        // Sample the hat after the crouch so a passenger stays seated even while running.
-        internal Vector3 PoseCommentBonk(float crouch, float wobble, float height)
+        internal Vector3 KickDirection;
+
+        void PoseKicked()
         {
-            if (!head || !hips || !animator || !animator.enabled)
-                return motor.FootPosition + Vector3.up * height;
-            PoseFlock(true, crouch, 0);
-            if (spine) spine.Rotate(yawSource.forward, 16f * wobble, Space.World);
-            head.Rotate(yawSource.right, -32f * crouch, Space.World);
-            head.Rotate(yawSource.forward, -25f * wobble, Space.World);
-            if (leftArm) leftArm.Rotate(yawSource.forward, 40f * wobble, Space.World);
-            if (rightArm) rightArm.Rotate(yawSource.forward, 40f * wobble, Space.World);
-            float vertical = bonkDeformed ? transform.localScale.y / bonkRestScale.y : 1;
-            return head.position + Vector3.up * (.18f * height * vertical);
+            float snap = Mathf.Exp(-6f * airborneFor);
+            Vector3 axis = Vector3.Cross(Vector3.up, KickDirection);
+            hips.Rotate(axis, 22 + 21 * snap, Space.World);
+            if (spine) spine.Rotate(axis, -24 - 20 * snap, Space.World);
+            if (head) head.Rotate(axis, -14 * snap, Space.World);
+            float flail = 17 * Mathf.Sin(airborneFor * 18);
+            if (leftArm) leftArm.Rotate(yawSource.forward, -108 - flail, Space.World);
+            if (rightArm) rightArm.Rotate(yawSource.forward, 108 - flail, Space.World);
+            if (leftLeg) leftLeg.Rotate(yawSource.right, -48 + flail, Space.World);
+            if (rightLeg) rightLeg.Rotate(yawSource.right, -17 - flail, Space.World);
+            if (leftShin) leftShin.Rotate(yawSource.right, 68, Space.World);
+            if (rightShin) rightShin.Rotate(yawSource.right, 49, Space.World);
         }
 
         // Used on a temporary visual without a motor, before baking the shared rider mesh.
@@ -189,7 +192,7 @@ namespace Adventure.Player
 
             int state;
             float playSpeed = 1f;
-            if (motor.WatchingCreator || RidingVacuum || motor.BananaAirborne || FlockPose) state = IdleState;
+            if (motor.Kicked || motor.WatchingCreator || RidingVacuum || motor.BananaAirborne || FlockPose) state = IdleState;
             else if (motor.Swimming)
             {
                 state = IdleState;
@@ -216,7 +219,7 @@ namespace Adventure.Player
                 playSpeed = Mathf.Clamp(speed / Mathf.Max(.1f, motor.MoveSpeed) * 1.5f, .7f, 1.7f);
             }
 
-            if (!motor.WatchingCreator && Dancing && state == IdleState && !RidingVacuum && !motor.BananaAirborne && !motor.Swimming)
+            if (!motor.Kicked && !motor.WatchingCreator && Dancing && state == IdleState && !RidingVacuum && !motor.BananaAirborne && !motor.Swimming)
             {
                 var clip = animator.GetCurrentAnimatorStateInfo(0);
                 if (clip.shortNameHash == DanceStates[danceIndex] && !animator.IsInTransition(0) &&
@@ -286,9 +289,20 @@ namespace Adventure.Player
                 return;
             }
             if (!motor || !motor.enabled || !animator || !animator.enabled || !hips || Time.deltaTime <= 0) return;
-            if (motor.BlastPhase < 1f)
+            if (motor.LavaPhase < 1f)
             {
-                PoseBombBlast(motor.BlastPhase);
+                // Kick the hips sideways first. Limbs trail and open up before landing.
+                float t=motor.LavaPhase;
+                float flail=Mathf.Sin(Mathf.PI*Mathf.Pow(t,.65f));
+                Vector3 impactAxis=motor.LavaAxis;
+                hips.Rotate(impactAxis,-105f*flail,Space.World);
+                hips.Rotate(yawSource.up,35f*flail,Space.World);
+                if(spine) spine.Rotate(impactAxis,-24f*flail,Space.World);
+                if(leftArm) leftArm.Rotate(yawSource.forward,-103f*flail,Space.World);
+                if(rightArm) rightArm.Rotate(yawSource.forward,121f*flail,Space.World);
+                if(leftLeg) leftLeg.Rotate(yawSource.right,-52f*flail,Space.World);
+                if(rightLeg) rightLeg.Rotate(yawSource.right,38f*flail,Space.World);
+                if(leftShin) leftShin.Rotate(yawSource.right,76f*flail,Space.World);
                 return;
             }
             if (motor.TrainFlip < 1f || motor.BananaAirborne || motor.BananaSlowRemaining > 0f)
@@ -296,6 +310,7 @@ namespace Adventure.Player
                 PoseAirFlip();
                 return;
             }
+            if (motor.Kicked) { PoseKicked(); return; }
             if (Dancing && current == DanceStates[danceIndex])
             {
                 hips.Rotate(yawSource.forward, 8 * DanceSway, Space.World);
@@ -336,26 +351,6 @@ namespace Adventure.Player
             float kick = Mathf.Sin(stroke * 2) * 18f * swimBlend;
             if (leftLeg) leftLeg.Rotate(axis, kick, Space.World);
             if (rightLeg) rightLeg.Rotate(axis, -kick, Space.World);
-        }
-
-        private void PoseBombBlast(float phase)
-        {
-            // Splay on launch, tumble off-axis, then open up before landing.
-            float weight = Mathf.SmoothStep(0, 1, phase * 12) * Mathf.SmoothStep(0, 1, (1 - phase) * 8);
-            float kick = Mathf.Sin(phase * 8 * Mathf.PI) * weight;
-            float tuck = Mathf.Sin(phase * Mathf.PI);
-            Vector3 axis = yawSource.right;
-            hips.Rotate(axis, -720f * Mathf.SmoothStep(0, 1, phase), Space.World);
-            hips.Rotate(yawSource.forward, 38f * tuck + 9f * kick, Space.World);
-            axis = hips.right;
-            if (spine) spine.Rotate(axis, 24f * tuck, Space.World);
-            if (head) head.Rotate(axis, -18f * weight + 12f * kick, Space.World);
-            if (leftLeg) leftLeg.Rotate(axis, -52f * tuck + 48f * kick, Space.World);
-            if (rightLeg) rightLeg.Rotate(axis, -52f * tuck - 48f * kick, Space.World);
-            if (leftShin) leftShin.Rotate(axis, 60f * weight - 40f * kick, Space.World);
-            if (rightShin) rightShin.Rotate(axis, 60f * weight + 40f * kick, Space.World);
-            if (leftArm) leftArm.Rotate(hips.forward, -105f * weight - 38f * kick, Space.World);
-            if (rightArm) rightArm.Rotate(hips.forward, 105f * weight - 38f * kick, Space.World);
         }
 
         private void PoseAirFlip()

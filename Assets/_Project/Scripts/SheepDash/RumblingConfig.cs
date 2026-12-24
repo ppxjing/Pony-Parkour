@@ -12,9 +12,17 @@ namespace ToyDash
         internal const float SideCut = .43f, FaceCut = .70f, ReturnLead = .8f;
         internal const float DustRange = 55, ContactRadius = 5, FootRadius = 2.8f, RecoilCooldown = .65f;
         internal const float StepJitter = .29f;
-        internal const int WhiteSurvivors = 20, WolfSurvivors = 10;
+        internal const float WaveSeconds = .9f, WaveHeight = 1.65f, WaveHalfWidth = .85f;
+        // Reach the far corner between steps even when neighbouring giants land out of sync.
+        internal static float WaveReach(float spacing)
+        {
+            float across = spacing*.5f + FootRadius;
+            float along = Speed*(StepSeconds*.5f + StepJitter);
+            return UnityEngine.Mathf.Sqrt(across*across + along*along) + WaveHalfWidth;
+        }
+        internal const int WhiteSurvivors = 20;
         internal const int Hits = Rows*2, PulsesPerHit = 5, MinLoss = 2500, MaxLoss = 3200;
         internal const float PulseSeconds = StepSeconds/PulsesPerHit;
-        internal const float LaunchRiseSpeed = 23, LaunchSpeed = 22, PeakHeight = 16;
+        internal const float LaunchRiseSpeed = 23, LaunchSpeed = 5, PeakHeight = 16;
     }
 }

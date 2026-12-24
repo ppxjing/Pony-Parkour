@@ -3,7 +3,7 @@ Shader "ToyDash/Dice Preview"
     Properties
     {
         _MainTex ("Dice Texture", 2D) = "white" {}
-        _ComboOutline ("Combo outline", Color) = (0,0,0,0)
+        _Combo ("Group", Float) = 0
     }
     SubShader
     {
@@ -17,27 +17,23 @@ Shader "ToyDash/Dice Preview"
             sampler2D _MainTex;
             float3 _FaceCenter, _FaceSize;
             float _Dark;
-            float4 _ComboOutline;
+            float _Combo;
             float3 _ComboFace;
 
             // Project onto the settled face even where the mesh curves onto another side.
-            float3 Inlay(float3 body, float3 p)
+            float3 Inlay(float3 p)
             {
                 float3 up = abs(_ComboFace.y) > .5 ? float3(0,0,1) : float3(0,1,0);
                 float2 xy = float2(dot(p,cross(up,-_ComboFace)), dot(p,up));
                 float2 q = abs(xy) - .378;
                 float depth = .122 - length(max(q,0)) - min(max(q.x,q.y),0);
-                float3 metal = _ComboOutline.rgb;
-                float sweep = dot(xy, float2(.91,.42)) - .84 * sin(_Time.y * 2.8 + metal.r);
-                float glint = exp2(-95 * sweep * sweep);
-                float reflection = .53 + .32 * sin(12 * xy.x + 7 * xy.y) + .25 * xy.y;
-                float ridge = exp2(-abs(depth - .025) * 68);
-                float3 enamel = metal * (.38 + reflection + .54 * ridge);
-                enamel += float3(1,.98,.88) * (ridge * .43 + glint * .94);
-                enamel *= .48 + .52 * smoothstep(.002,.016,depth);
-                body *= .72 + .28 * smoothstep(.054,.071,depth);
-                body += metal * .22 * exp2(-abs(depth - .06) * 15);
-                return lerp(enamel, body, smoothstep(.044,.055,depth));
+                float3 tint = lerp(float3(0,.91,1),float3(1,.30,.035),_Dark);
+                float stripe = xy.y-xy.x*.8;
+                float gloss = .18*smoothstep(.02,.04,stripe)*(1-smoothstep(.27,.3,stripe));
+                gloss += .12*(1-smoothstep(-.37,-.35,stripe));
+                float rim = exp2(-abs(depth-.036)*70);
+                float3 face = tint*(.9+.21*xy.y)+gloss+.18*exp2(-depth*9);
+                return lerp(tint*.48,face,smoothstep(0,.04,depth))+rim*1.6;
             }
 
             struct Varyings
@@ -89,21 +85,13 @@ Shader "ToyDash/Dice Preview"
                 float ink = abs(tex2D(_MainTex, uv).r - (1-_Dark));
                 ink *= 1 - smoothstep(.38, .405, max(abs(offset.x),abs(offset.y)));
                 float rim = pow(1 - saturate(dot(n,eye)), 2);
-                float3 tint = lerp(float3(1,.65,.22),float3(.66,.2,1),_Dark);
-                float3 ceramic = float3(1,.96,.91) * (.63 + diffuse * .37);
-                float3 obsidian = float3(.055,.035,.085) + diffuse * .055;
-                float3 body = lerp(ceramic,obsidian,_Dark) + tint * rim * .66 + flare * .32;
-                if (_ComboOutline.a > 0)
+                // Rolling and unmatched dice share the same graphite finish.
+                float3 body = float3(.08,.11,.13)+.055*diffuse+.19*flare+.12*rim;
+                float3 pip = float3(.82,.82,.85);
+                if (_Combo > 0)
                 {
-                    float band = dot(p,float3(.85,.38,.65)) - .84*sin(_Time.y*4);
-                    float shine = exp2(-92*band*band);
-                    float3 gold = lerp(float3(.92,.32,.012),float3(1,.84,.28),saturate(diffuse+rim));
-                    body = Inlay(gold+shine*float3(.55,.63,.48),p);
-                }
-                float3 pip = lerp(float3(.025,.018,.03),float3(1,.98,1),_Dark);
-                if (_ComboOutline.a > 0 && ink > 0)
-                {
-                    pip = lerp(float3(.15,.03,.006),float3(.09,.012,.18),_Dark);
+                    body = Inlay(p);
+                    pip = float3(.012,.019,.03);
                 }
                 float3 color = lerp(body,pip,ink);
                 return fixed4(saturate(color), 1);

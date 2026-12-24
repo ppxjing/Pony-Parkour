@@ -5,7 +5,7 @@ using UnityEngine;
 public static class InstallCharacterCardArtwork
 {
     private const string Source = @"C:\Users\Linaeve\Desktop\三款花纹坐骑选择卡牌界面.png";
-    private const string Destination = "Assets/_Project/Resources/UI/character-select-cards.png";
+    private const string Destination = "Assets/_Project/LegacyAdventure/UI/character-select-cards.png";
 
     [MenuItem("Toy Dash/UI/Install Character Card Artwork")]
     public static void Install()

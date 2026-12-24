@@ -20,9 +20,9 @@ public static class InstallKitchenRace
 
         string[] modelPaths =
         {
-            "Assets/_Project/Resources/RacerModels/elephant/elephant.fbx",
-            "Assets/_Project/Resources/RacerModels/giraff/giraff.fbx",
-            "Assets/_Project/Resources/RacerModels/rabbit/r.fbx"
+            "Assets/_Project/LegacyAdventure/RacerModels/elephant/elephant.fbx",
+            "Assets/_Project/LegacyAdventure/RacerModels/giraff/giraff.fbx",
+            "Assets/_Project/LegacyAdventure/RacerModels/rabbit/r.fbx"
         };
         if (System.Array.Exists(modelPaths, path => AssetDatabase.LoadAssetAtPath<GameObject>(path) == null))
             throw new System.InvalidOperationException("One or more AI animal FBX assets could not be loaded.");

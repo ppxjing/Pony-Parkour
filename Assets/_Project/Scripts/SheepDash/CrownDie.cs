@@ -5,8 +5,23 @@ namespace ToyDash
     // Face orientation is shared by the mesh baker and the roll animator.
     public static class CrownDie
     {
-        public static readonly int[] Values = {17, 100, 39, 90, 40, 80, 41, 72, 42, 58, 43, 30};
+        public static readonly int[] Values = {13, 75, 29, 68, 30, 60, 31, 55, 32, 44, 33, 22};
         public static readonly Quaternion[] Faces = BuildFaces();
+
+        // CrownDieBaker emits the same number of vertices per face in Faces order.
+        // Keep the existing UV2 layer tags and update just the numerals on a shared runtime copy.
+        internal static Mesh CreateNumberedMesh(Mesh source)
+        {
+            var data = source.uv2;
+            int stride = data.Length / Values.Length;
+            if (stride == 0 || stride * Values.Length != data.Length)
+                throw new System.InvalidOperationException("Unexpected crown die face layout");
+            for (int i = 0; i < data.Length; i++)
+                data[i].x = Values[i / stride];
+            var mesh = Object.Instantiate(source);
+            mesh.uv2 = data;
+            return mesh;
+        }
 
         static Quaternion[] BuildFaces()
         {

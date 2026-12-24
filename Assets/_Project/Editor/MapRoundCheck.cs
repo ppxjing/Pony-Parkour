@@ -10,9 +10,11 @@ using System.Linq;
 public static class MapRoundCheck
 {
     const string Key="MapRoundCheck.Run";
-    static readonly string[] choices={"Antarctica","Egypt","Japan","Korea","USA","Forest","Random map"};
+    static readonly string[] choices=HunterStartPageController.MapSelectionEnabled
+        ? new[]{"Antarctica","Egypt","Japan","Korea","USA","Forest","Random map"}
+        : new[]{"Forest","Forest"};
     static int index,phase,frame=-1,after;
-    static double start;
+    static double start, setupReadyAt;
     static string label;
     static MapRoundCheck() { if(SessionState.GetBool(Key,false)) EditorApplication.update+=Tick; }
     public static void Run()
@@ -44,10 +46,21 @@ public static class MapRoundCheck
             if(phase==0)
             {
                 var page=Object.FindFirstObjectByType<HunterStartPageController>();
-                if(!page) return;
-                if(index==0)
-                    page.GetComponentsInChildren<Button>().Single(b=>b.name=="Start game").onClick.Invoke();
+                if(!page || page.gameObject.scene.name!=HunterStartPageController.SetupScene) return;
+                var play=page.GetComponentsInChildren<Button>().Single(b=>b.name=="Start game");
+                if(!play.IsInteractable()) throw new System.Exception("Start game disabled");
+                // Wait past the scene transition delay to catch automatic restarts.
+                if(setupReadyAt==0) setupReadyAt=EditorApplication.timeSinceStartup+0.5;
+                if(EditorApplication.timeSinceStartup<setupReadyAt) return;
+                setupReadyAt=0;
+                play.onClick.Invoke();
                 var maps=page.transform.Find("Maps");
+                if(!HunterStartPageController.MapSelectionEnabled)
+                {
+                    if(maps && maps.gameObject.activeInHierarchy) throw new System.Exception("Unexpected map page");
+                    phase=1;
+                    return;
+                }
                 if(!maps || !maps.gameObject.activeInHierarchy) throw new System.Exception("Map page missing");
                 Debug.Log("MAP CHECK select "+choices[index]);
                 maps.GetComponentsInChildren<Button>().Single(b=>b.name==choices[index]).onClick.Invoke();

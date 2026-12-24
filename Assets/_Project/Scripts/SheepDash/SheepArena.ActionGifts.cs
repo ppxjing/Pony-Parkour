@@ -108,6 +108,10 @@ namespace ToyDash
             System.Array.Clear(pillowStarted, 0, pillowStarted.Length);
             System.Array.Clear(gustEnds, 0, gustEnds.Length);
             ClearDryer(keepProgress: !resetCounts);
+            // Peels can survive a round transition, but their gameplay clock restarts at zero.
+            if (!resetCounts)
+                foreach (var gift in giftPortraits)
+                    if (gift.IsBanana) gift.ProtectedUntil = Mathf.Max(0, gift.ProtectedUntil - actionTime);
             lastHammerEnd = actionTime = nextGust = nextAttackSelection = rescueUntil = starGuardUntil = 0;
             rescueWasActive = false;
             lastGust = -10f;
@@ -144,6 +148,8 @@ namespace ToyDash
         private readonly List<(string avatar, string sender)> pendingPalms = new();
         private float nextPalm, lastPalmSide, lastPalmHit = float.NegativeInfinity;
         private const float PalmContact = .45f;
+        private const float PalmHold = .08f, PalmFade = .23f;
+        private PalmStrike soundingPalm;
         private bool PalmsBusy => pendingPalms.Count > 0 || palmStrikes.Count > 0;
 
         internal void BeginPalm(string avatar, string sender) => pendingPalms.Add((avatar, sender));
@@ -176,6 +182,8 @@ namespace ToyDash
 
         private void ResetPalms(bool resetCounts)
         {
+            feedbackAudio?.StopPalm();
+            soundingPalm = null;
             if (resetCounts) pendingPalms.Clear();
             foreach (var strike in palmStrikes)
             {
@@ -219,7 +227,7 @@ namespace ToyDash
             var root = hand.Root;
             if (hit)
             {
-                float fade = Mathf.Clamp01((t - .08f) / .23f);
+                float fade = Mathf.Clamp01((t - PalmHold) / PalmFade);
                 float recoil = 1f - (1f - fade) * (1f - fade);
                 root.position = target + (Vector3.up * (.18f + .85f * recoil) - hand.Direction * (.42f + .32f * recoil)) * hand.Size;
                 hand.Flash.position = target - view.transform.forward * (.5f * hand.Size);
@@ -267,7 +275,7 @@ namespace ToyDash
             // Both hands in a paired strike share one impact.
             int before = Round.SheepCount;
             if (before <= 0) return;
-            Round.PenalizeGiftHit(strike.Count);
+            Round.ApplyGiftDelta(PalmSlot, -strike.Count, strike);
             int lost = before - Round.SheepCount;
             if (lost > 0 && view)
             {
@@ -307,7 +315,9 @@ namespace ToyDash
                 strike.Age += dt;
                 if (!strike.Hit && strike.Age >= PalmContact)
                 {
+                    LiveMetrics.Current?.Started(PalmSlot,strike.Count,tag:strike);
                     ResolvePalmContact(strike);
+                    soundingPalm = strike;
                     GiftCue(PalmSlot);
                     GiftStarted?.Invoke(PalmSlot, strike.Count);
                     if (orbit) orbit.ShakeForStomp();
@@ -317,10 +327,15 @@ namespace ToyDash
                 }
                 DrawHand(strike.First, strike, dt, recovering);
                 DrawHand(strike.Second, strike, dt, recovering);
+                if (strike == soundingPalm && strike.Age >= PalmContact + PalmHold + PalmFade)
+                {
+                    feedbackAudio.StopPalm();
+                    soundingPalm = null;
+                }
                 if (strike.Age < PalmContact + .5f) continue;
                 RemoveHand(strike.First);
                 RemoveHand(strike.Second);
-                LiveMetrics.Current?.Done(PalmSlot, strike.Count);
+                LiveMetrics.Current?.Done(PalmSlot, strike.Count, tag:strike);
                 palmStrikes.RemoveAt(i--);
             }
         }
@@ -1104,7 +1119,7 @@ namespace ToyDash
                 var batch = pendingPillowCombos.Dequeue();
                 PreviewPillow(batch >= 50);
                 trackedPillows = batch;
-                Round.PenalizeGiftHit((int)System.Math.Min(int.MaxValue,(long)ToyGiftQueue.PillowPrice*batch));
+                Round.ApplyGiftDelta(PillowSlot, -(int)System.Math.Min(int.MaxValue,(long)ToyGiftQueue.PillowPrice*batch));
                 actionDone[PillowSlot] += batch;
                 GiftStarted?.Invoke(PillowSlot, batch);
             }
@@ -1339,7 +1354,7 @@ namespace ToyDash
                 if (!pillowHit[i] && elapsed >= .32f)
                 {
                     pillowHit[i] = true;
-                    Round.PenalizeGiftHit(ToyGiftQueue.PillowPrice);
+                    Round.ApplyGiftDelta(PillowSlot, -ToyGiftQueue.PillowPrice);
                     ScatterDown(center - camera.forward * .12f, 7, true);
                 }
                 float impact = Mathf.Max(0f, elapsed - .32f);

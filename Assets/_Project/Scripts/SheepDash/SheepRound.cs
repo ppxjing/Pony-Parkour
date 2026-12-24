@@ -346,10 +346,15 @@ namespace ToyDash
 
         public float Predict(double rate) => PhaseRemaining;
 
-        internal void InterruptSettlement()
+        internal event Action<float, int?> SettlementRestarted;
+        internal void InterruptSettlement(int? paidSlot = null)
         {
             if (Status == RoundStatus.Playing && SettlementRemaining > 0)
+            {
+                float previous = SettlementRemaining;
                 SettlementRemaining = SettlementSeconds;
+                if (previous < SettlementSeconds) SettlementRestarted?.Invoke(previous, paidSlot);
+            }
         }
 
         public void Tick(float elapsed, bool holdSettlement = false, bool holdPhaseClock = false)

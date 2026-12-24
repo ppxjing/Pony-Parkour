@@ -37,8 +37,8 @@ public static class GiftRankChecks
         if (Score(0) != 3 || Score(1) != 0 || Score(2) != 23)
             throw new Exception("Incorrect carried gift ranks");
         // The live protocol still credits legacy gifts hidden from the lab panel.
-        int[] prices = { 0,1,10,10,10,10,10,20,20,30,0,100,100,299,199,1000,1000,500,0,
-            3000,1,30,299,500,500,3000,1,100,100,1000,399,399 };
+        int[] prices = { 0,1,10,10,10,10,10,20,20,30,0,100,100,399,199,1000,1000,500,0,
+            3000,1,30,399,500,500,3000,1,100,100,1000,299,299 };
         if (prices.Length != ToyGiftQueue.Commands.Length) throw new Exception("Update live price coverage");
         for (int slot = 0; slot < ToyGiftQueue.Commands.Length; slot++)
         {

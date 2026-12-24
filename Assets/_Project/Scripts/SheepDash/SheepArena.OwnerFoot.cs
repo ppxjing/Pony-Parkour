@@ -588,7 +588,7 @@ namespace ToyDash
             if (index < gift.PaidStormHits) return;
             gift.PaidStormHits = index + 1;
             int before = Round.SheepCount;
-            Round.PenalizeGiftHit(StormPoints);
+            Round.ApplyGiftDelta(gift.Slot, -StormPoints,gift.MetricTag);
             int lost = Mathf.Max(0, before - Round.SheepCount);
             animatedLoss += lost;
 #if UNITY_EDITOR

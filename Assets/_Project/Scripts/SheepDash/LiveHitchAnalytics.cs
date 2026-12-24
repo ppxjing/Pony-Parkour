@@ -209,7 +209,7 @@ internal sealed class LiveHitchAnalytics : MonoBehaviour
         else if (Bridge && Bridge.Authenticated)
         {
             StartLive();
-            LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble, Bridge.HostKey, Bridge.HostProfile);
+            LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble, Bridge.HostKey, Bridge.HostProfile, Bridge.GameId);
         }
     }
 
@@ -223,7 +223,8 @@ internal sealed class LiveHitchAnalytics : MonoBehaviour
 
     private void QueueMetric(string session, string json)
     {
-        if (outbox.Count >= 256) outbox.Dequeue();
+        // A session can settle all gift pairs plus buyer summaries together.
+        if (outbox.Count >= 2048) { outbox.Dequeue(); LiveMetrics.Current?.LostRow(); }
         outbox.Enqueue((session, json));
     }
 
@@ -233,7 +234,7 @@ internal sealed class LiveHitchAnalytics : MonoBehaviour
         LiveMetrics.Stop(reason);
         if (!instance) return;
         instance.flushRequested = true;
-        instance.Drain(256);
+        instance.Drain(instance.outbox.Count);
     }
 
     private void Drain(int budget)

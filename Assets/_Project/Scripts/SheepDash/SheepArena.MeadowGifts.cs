@@ -6,8 +6,20 @@ namespace ToyDash
     public sealed partial class SheepArena
     {
         const float DiceStride = .135f, DiceTravel = .78f;
+        internal sealed class DiceTicket
+        {
+            internal int slot, remaining, points;
+            internal void Finish(bool cancel)
+            {
+                if (remaining<=0) return;
+                if (!cancel && --remaining>0) return;
+                remaining=0;
+                LiveMetrics.Current?.Done(slot,points:points,interrupted:cancel,tag:this);
+            }
+        }
         sealed class DiceRunner
         {
+            internal DiceTicket ticket;
             public Transform root;
             public Animator animator;
             public float start, nextSpark;
@@ -31,19 +43,25 @@ namespace ToyDash
             return false;
         }
 
-        internal int QueueDiceRun(int delta,int track=0)
+        internal int QueueDiceRun(int delta,int track=0,DiceTicket ticket=null)
         {
             bool incoming = delta > 0;
             // Play the full roll. Only sheep available at resolution can be charged.
             int count = incoming ? Round.PreviewSheepDelta(delta) : -delta;
             int loss = incoming ? 0 : Mathf.Clamp(Round.SheepCount - reservedDepartures, 0, count);
             reservedDepartures += loss;
+            if (ticket!=null)
+            {
+                ticket.remaining=Mathf.Max(1,count);
+                ticket.points=incoming ? count : -loss;
+                if(count==0) ticket.Finish(false);
+            }
             // Each trip moves one sheep. Spread large gifts over parallel lanes.
             int lanes=Mathf.Clamp((count+6)/7,2,6);
             float stride=lanes==2 ? DiceStride : .075f/lanes;
             for (int i=0; i<count; i++)
                 diceRuns.Add(new DiceRunner {
-                    start=actionTime+i*stride,
+                    ticket=ticket, start=actionTime+i*stride,
                     reserved=i<loss,
                     row=i%lanes+(track-1)*lanes, track=track, incoming=incoming,
                     travel=lanes==2 ? DiceTravel : .55f, scale=2.6f/(lanes+.6f)
@@ -98,7 +116,10 @@ namespace ToyDash
         void ClearDiceRuns()
         {
             foreach (var run in diceRuns)
+            {
+                run.ticket?.Finish(true);
                 if (run.root) DisposeCourierObject(run.root.gameObject);
+            }
             diceRuns.Clear();
             while (idleDiceSheep.Count>0) DisposeCourierObject(idleDiceSheep.Pop().root.gameObject);
             reservedDepartures=0;
@@ -128,7 +149,7 @@ namespace ToyDash
                 {
                     run.reserved=false;
                     reservedDepartures--;
-                    if(Round.TryScoreGiftDefeat(-1))
+                    if(Round.ApplyGiftDelta(8, -1,run.ticket))
                     {
                         suppressWolfBurst=true;
                         left=true;
@@ -155,11 +176,12 @@ namespace ToyDash
                 if(t<1) continue;
                 if(add)
                 {
-                    Round.ApplyGiftSheep(1);
+                    Round.ApplyGiftDelta(7, 1,run.ticket);
                     arrived=true;
                 }
                 run.root.gameObject.SetActive(false);
                 idleDiceSheep.Push(run);
+                run.ticket?.Finish(false);
                 diceRuns.RemoveAt(i);
             }
             if(left) SlamFlock(1,center+cam.right*radius*.82f);

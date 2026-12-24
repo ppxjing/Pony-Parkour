@@ -240,8 +240,7 @@ namespace ToyDash
         {
             if (!christmasRibbon || !ball || !ball.gameObject.activeSelf) return;
             if (!ribbonRenderer) ribbonRenderer = AttachOrnament(ball, christmasRibbon, christmasRibbonFabric);
-            ribbonRenderer.enabled = displaced == 0 && Round.FlockCount > 1 &&
-                !commentDrops.Exists(d => d.OnBall && BallFlight(d.Age) < .4f);
+            ribbonRenderer.enabled = displaced == 0 && Round.FlockCount > 1;
             ribbonRenderer.transform.localScale = Vector3.one * (radius / .407f);
             if (shellMaterial) christmasRibbonFabric.SetVector(ShepherdProperty, shellMaterial.GetVector(ShepherdProperty));
         }

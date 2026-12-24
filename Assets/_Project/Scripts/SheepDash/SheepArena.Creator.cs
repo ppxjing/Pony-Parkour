@@ -272,6 +272,7 @@ namespace ToyDash
 
         void EndCreator(bool completed = false)
         {
+            if (creatorActive) LiveMetrics.Current?.Done(ToyGiftQueue.CreatorSlot,interrupted:!completed);
             if (creatorGround) creatorGround.drawTreesAndFoliage = true;
             if (creatorCanopy!=null)
                 foreach(var spruce in creatorCanopy) spruce?.Release();

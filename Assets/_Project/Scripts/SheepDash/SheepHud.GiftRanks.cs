@@ -36,7 +36,10 @@ namespace ToyDash
             }
             long coins = checked((long)price * count);
             if (arena.Round.Status is RoundStatus.Playing or RoundStatus.Paused)
+            {
+                LiveMetrics.Current?.RankCredit(arena.Gifts,slot,id,category,coins,Time.realtimeSinceStartupAsDouble);
                 arena.Gifts.Credit(id, name, avatar, category, coins);
+            }
             else
                 nextRoundCredits.Enqueue((id, name, avatar, category, coins));
         }

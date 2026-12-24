@@ -101,18 +101,8 @@ namespace ToyDash
 
         bool OnChargeGround(int column,float z) => z>=laneStart[column] && z<=laneEnd[column];
 
-        // Pay once, independent of how many agents the charge happens to cross.
-        static int AwardCharge(SheepRound round)
-        {
-            int before = round.SheepCount;
-            round.ApplyVacuumScore(ToyGiftQueue.VacuumPrice);
-            return round.SheepCount-before;
-        }
-
-
         readonly Transform[] chargers = new Transform[ChargeSize];
         float chargeFrom, chargeTo, chargeSpacing;
-        readonly List<(Transform target, Vector3 start, Vector3 scale, float time)> chargeFlights = new();
         int vacuumCount;
         float ChargeWidth => ChargeSize * LaneSpacing * .5f;
 
@@ -122,25 +112,26 @@ namespace ToyDash
             var sender = vacuumQueue.Dequeue();
             vacuumName = sender.name;
             GiftStarted?.Invoke(ToyGiftQueue.VacuumSlot,1);
-            vacuumRoot = new GameObject("Sheep Charge").transform;
-            vacuumRoot.SetParent(transform,true);
-            var forward = Vector3.ProjectOnPlane(player.GiftFacing*Vector3.forward,Vector3.up).normalized;
-            vacuumRoot.SetPositionAndRotation(player.FootPosition,Quaternion.LookRotation(forward));
-            chargeSpacing = Mathf.Max(.55f, NormalSheepDepth * ForestScale * 1.55f);
-            MeasureCharge();
-            chargeFrom = chargeTo = ChargeStart;
-            discSize = ChargeWidth;
+            vacuumRoot = new GameObject("Ocean World").transform;
+            vacuumRoot.SetParent(transform, true);
             ClearGain();
             duelAge = 0;
-            vacuumSeconds = chargeDuration;
-            vacuumCount = woolLanded = woolLaunched = 0;
-            duelPayout = AwardCharge(Round);
-            ShowChargeGain(duelPayout,false);
+            duelPayout = vacuumCount = oceanDue = 0;
+            oceanTarget = driftRandom.Next(SheepProtectionBubble.MinCatch, SheepProtectionBubble.MaxCatch + 1);
+            vacuumSeconds = chargeDuration = oceanDuration = flockFlight = ProtectionSeconds =
+                BubbleFlightSeconds = SheepProtectionBubble.OceanSeconds;
             if (!ball) BuildShell();
-            for (int i=0;i<ChargeSize;i++)
-                chargers[i] = ShellPart(vacuumRoot);
-            MountChargeRiders(sender.avatar);
-            PrepareTrail();
+            EnsureBubbleEffects();
+            reefOrigin = player.FootPosition + Vector3.up * (Adventure.Player.ThirdPersonMotor.BubbleRiseHeight + Mathf.Max(1f, radius));
+            if (orbit) orbit.OceanView = true;
+#if UNITY_EDITOR
+            LabScenePulls = 0;
+#endif
+            bubbleBirth = Time.time;
+            dentTime = float.NegativeInfinity;
+            player.SetBubbleFlight(true, manual: true, startingBubble: true);
+            ShowChargeGain(0,false);
+            CreateOceanSender(sender.avatar);
             GiftCue(ToyGiftQueue.VacuumSlot);
         }
 
@@ -149,27 +140,6 @@ namespace ToyDash
             Vector3 local = SweepFrame.InverseTransformPoint(position);
             return Mathf.Abs(local.x) <= ChargeWidth && local.z >= chargeFrom && local.z <= chargeTo &&
                 OnChargeGround(ChargeColumn(local.x),local.z);
-        }
-
-        bool TryVacuum(Sheep sheep, Vector3 pos)
-        {
-            if (!vacuumRoot || duelAge-Time.deltaTime >= chargeDuration || !InCharge(pos) ||
-                sheep.Follows || sheep.Trap != null || sheep.HammerReserved || sheep.StarReserved ||
-                sheep.Boosted || driftingFlock.ContainsKey(sheep) || sheep.MagnetPull || sheep.BubbleBouncing ||
-                Mathf.Abs(pos.y-ChargeFloor(pos)) > chargeSpacing*2) return false;
-            var visual = sheep.Visual;
-            if (Round.Side == Polarity.Chase && !sheep.NightWhite)
-            {
-                // The same agent represents a wolf at night. Return white wool to the ball.
-                visual = ShellPart(vacuumRoot);
-                visual.position = pos+Vector3.up*unitSize;
-            }
-            visual.SetParent(vacuumRoot,true);
-            chargeFlights.Add((visual,visual.position,visual.localScale,duelAge));
-            RemoveGiftSheep(sheep);
-            vacuumCount++;
-            woolLaunched++;
-            return true;
         }
 
         Terrain meadow;
@@ -410,82 +380,50 @@ namespace ToyDash
             SeatRider(0);
         }
 
+        // Allow the whole quota before the flock descends out of reach.
+        static int OceanDue(int target, float elapsed) =>
+            Mathf.FloorToInt(target * Mathf.Clamp01(elapsed / (SheepProtectionBubble.OceanSeconds - OceanLandingSeconds)));
+
+        // Give nearby sheep a head start, then gradually fill only the missing slots.
+        static int OceanEffectDue(int target, float elapsed)
+        {
+            const float lead = 2f;
+            float end = SheepProtectionBubble.OceanSeconds - OceanLandingSeconds;
+            return Mathf.FloorToInt(target * Mathf.InverseLerp(lead, end, elapsed));
+        }
+
         void TickVacuum()
         {
             if (!vacuumRoot)
             {
-                if (vacuumQueue.Count==0 || !view) return;
-                if (trailRoot) return;
+                if (!view || vacuumQueue.Count == 0 || oceanPulls.Count > 0) return;
+                if (trailRoot || TryGetBlasterState(out _, out _)) return;
                 BeginVacuum();
             }
-            float dt = Time.deltaTime;
-            duelAge += dt;
-            vacuumSeconds = Mathf.Max(0,chargeDuration-duelAge);
-
-            if (duelAge-dt < chargeDuration)
+            duelAge = Mathf.Min(oceanDuration, duelAge + Time.deltaTime);
+            vacuumSeconds = ProtectionSeconds = BubbleFlightSeconds = flockFlight = oceanDuration - duelAge;
+            oceanDue = OceanDue(oceanTarget, duelAge);
+            if (flockFlight > 0) TickOcean(Time.deltaTime);
+            else vacuumCount += CollectOceanSheep(oceanDue - vacuumCount);
+            int minimum = OceanEffectDue(oceanTarget, duelAge);
+            while (vacuumCount < minimum)
             {
-                float t = Mathf.Min(1,duelAge/chargeDuration);
-                chargeFrom = chargeTo;
-                chargeTo = Mathf.Lerp(ChargeStart,chargeEnd,t);
-                for (int i=0;i<ChargeSize;i++)
-                {
-                    var runner = chargers[i];
-                    int column = (2*i+1)*ChargeScale;
-                    bool onLand = OnChargeGround(column,chargeTo);
-                    if (runner.gameObject.activeSelf!=onLand) runner.gameObject.SetActive(onLand);
-                    if (!onLand) continue;
-                    float phase = duelAge*10+i*.72f;
-                    Vector3 p = vacuumRoot.TransformPoint(new Vector3((i-ChargeSize/2)*LaneSpacing,0,chargeTo));
-                    p.y = ChargeFloor(p)+LaneSpacing*(.51f+.13f*Mathf.Abs(Mathf.Sin(phase)));
-                    runner.position = p;
-                    runner.localRotation = Quaternion.Euler(12*Mathf.Cos(phase),0,4*Mathf.Sin(phase));
-                    runner.localScale = Vector3.one*LaneSpacing*1.38f*Mathf.SmoothStep(0,1,(laneEnd[column]-chargeTo)/LaneSpacing)*Mathf.SmoothStep(0,1,duelAge/.22f);
-                }
-                Trample();
-                SprayHooves(dt);
+                StartOceanPull(playerCapsule.bounds.center, null, effect: true);
+                vacuumCount++;
             }
-            UpdateChargeLeader();
-            int landed = woolLanded;
-            for (int i=chargeFlights.Count-1;i>=0;i--)
+            // Flights reserve slots immediately. Credit them only once they reach the player.
+            int delta = vacuumCount - oceanPulls.Count - duelPayout;
+            if (delta > 0 && Round.ApplyGiftDelta(ToyGiftQueue.VacuumSlot, delta))
             {
-                var (target,start,size,time) = chargeFlights[i];
-                float t = Mathf.Clamp01((duelAge-time)/WoolFlight);
-                if (!target || t>=1)
-                {
-                    if (target) Destroy(target.gameObject);
-                    chargeFlights.RemoveAt(i);
-                    woolLanded++;
-                    continue;
-                }
-                // Ease into the visible foreground, then land on the near side of the moving flock.
-                Vector3 center = ball.gameObject.activeSelf ? ball.position : player.FootPosition+Vector3.up*unitSize;
-                Vector3 right = view.transform.right;
-                float side = Vector3.Dot(start-center,right) >= 0 ? 1 : -1;
-                Vector3 near = (view.transform.position-center).normalized;
-                var rim = (near*.65f + right*(side*.58f) + Vector3.up*.52f).normalized;
-                Vector3 end = center+rim*radius;
-                float distance = Vector3.Distance(start,end);
-                float lift = Mathf.Min(6f,chargeSpacing*1.8f+distance*.12f);
-                var approach = end+right*(side*chargeSpacing*1.45f)+Vector3.up*chargeSpacing;
-                float u = 1-t;
-                target.position = start*(u*u*u)+approach*(3*u*t)+end*(t*t*t)
-                    +Vector3.up*(lift*4*t*u*u);
-                // Keep the captured sheep's normal world size. Perspective supplies the growth.
-                target.localScale = size;
+                duelPayout += delta;
+                ShowChargeGain(duelPayout,false);
+                if (duelPayout / 5 != (duelPayout - delta) / 5) PlayCatchSound();
             }
-            if (landed!=woolLanded)
-            {
-                woolVelocity = 4;
-                PlayCatchSound();
-            }
-            if (duelAge>=chargeDuration+WoolFlight+.1f)
-            {
-                restoreAfter = RecoveryDuration;
-                FinishVacuum();
-            }
+            if (flockFlight <= 0) FinishVacuum();
         }
 
 #if UNITY_EDITOR
+        public int LabOceanTarget => oceanTarget;
         public int VacuumCollected => vacuumCount;
         public int VacuumPoints => duelPayout;
         public float PreviewChargeEnd => chargeEnd;
@@ -747,7 +685,7 @@ namespace ToyDash
             // Give control back before nearby wolves can bite on the release frame.
             shockwaveGrace = Mathf.Max(shockwaveGrace,.65f);
             int change = duelPayout;
-            ShowChargeGain(change,true);
+            ShowChargeGain(change, true);
             LiveMetrics.Current?.Done(ToyGiftQueue.VacuumSlot, points: change);
             if (change != 0 && view)
             {
@@ -764,7 +702,8 @@ namespace ToyDash
         {
             if (!vacuumRoot) return;
 
-            chargeFlights.Clear();
+            EndOcean();
+
             ClearChargeRiders();
             Destroy(vacuumRoot.gameObject);
             vacuumRoot = null;
@@ -773,6 +712,7 @@ namespace ToyDash
 
         private void ResetVacuum(bool keepWaiting = false)
         {
+            ClearOceanPulls();
             if (vacuumRoot) LiveMetrics.Current?.Done(ToyGiftQueue.VacuumSlot, interrupted: true);
             ClearGain();
             RestoreTrail();

@@ -8,7 +8,7 @@ using UnityEngine.Profiling;
 namespace ToyDash
 {
     // Main thread only. Never serialize raw platform identifiers.
-    internal sealed class LiveMetrics
+    internal sealed partial class LiveMetrics
     {
         private const string DirtyKey = "hunter.live.unclosed";
         internal static LiveMetrics Current { get; private set; }
@@ -26,13 +26,25 @@ namespace ToyDash
         private double roundStart, sample, hunter, prey;
         private Polarity side;
         private SheepRound currentRound;
-        private readonly HashSet<string> senders = new(), catchers = new(), runners = new(), adders = new(), participants = new();
+        private readonly Dictionary<string, (int slot, double at)> lastGift = new(StringComparer.Ordinal);
+        private readonly Dictionary<(int from, int to), long> switchesByGift = new();
+        private readonly HashSet<string> catchers = new(), runners = new(), adders = new(), participants = new();
         private long copies, coins, unpriced, missingSender, catchCount, runCount, addCount, missingCommenter, likes;
         private double lastEnd, lastSettings;
         private string lastResult, screen = "menu", phase = "none";
-        private bool opening, settingsDirty;
+        private bool opening, settingsDirty, visitedSetup;
+        private int previousGoal;
+        private HunterOrPrey.MapId previousMap;
+        private string lastTrigger, closeSource;
+        private int? platformCode;
+        internal void ConfirmQuit() => closeSource = "quit_button";
+        internal void PlatformDisconnect(int code)
+        {
+            closeSource = "platform_disconnect";
+            platformCode = code;
+        }
 
-        internal void Comment(int side, int count, string viewer)
+        internal void Comment(int side, int count, string viewer, double? at=null)
         {
             if (!connected || closed || count <= 0) return;
             if (side > 0) catchCount += count;
@@ -41,6 +53,7 @@ namespace ToyDash
             if (string.IsNullOrWhiteSpace(viewer)) { missingCommenter += count; return; }
             (side > 0 ? catchers : side < 0 ? runners : adders).Add(viewer);
             participants.Add(viewer);
+            if (!lastGift.ContainsKey(viewer)) commenters.TryAdd(viewer,(side,at ?? Now));
         }
 
         internal void Likes(int count) => likes += count;
@@ -49,7 +62,7 @@ namespace ToyDash
         {
             Row("audience", new {
                 gift_copies = copies, gift_coins = coins, unpriced_copies = unpriced,
-                gift_senders = senders.Count, missing_sender_copies = missingSender,
+                gift_senders = lastGift.Count, missing_sender_copies = missingSender,
                 catch_count = catchCount, run_count = runCount, catch_users = catchers.Count,
                 run_users = runners.Count, add_count = addCount, add_users = adders.Count, command_users = participants.Count,
                 missing_commenter_count = missingCommenter, likes
@@ -66,6 +79,12 @@ namespace ToyDash
         internal void Screen(string value)
         {
             if (value == screen) return;
+            if (connected && !closed)
+            {
+                double at=Now;
+                Row("page",new { from=screen,to=value,elapsed_s=Math.Max(0,at-pageAt),connected_s=at-connectedAt });
+                pageAt=at;
+            }
             if (screen == "controls") Row("controls", new { opened = false });
             screen = value;
             if (screen == "controls") Row("controls", new { opened = true });
@@ -73,7 +92,16 @@ namespace ToyDash
 
         internal void Scene(string name, double now)
         {
-            if (playing) FinishRound("interrupted", now);
+            if (playing)
+            {
+                if (currentRound.IsComplete) Round(currentRound, now);
+                else FinishRound("interrupted", now, name switch {
+                    "HunterRoundSettings" => "return_setup", "HunterStartPage" => "return_menu",
+                    "ToyDash_Playtest" => "reload_game", _ => "scene_change"
+                });
+            }
+            if (name == "HunterRoundSettings") visitedSetup = true;
+            if (name=="ToyDash_Playtest" && loading>=0) Funnel("scene_loaded",now);
             phase = "none";
             Screen(name == "HunterRoundSettings" ? "setup" : name == "ToyDash_Playtest" ? "game" : "menu");
         }
@@ -82,7 +110,13 @@ namespace ToyDash
         internal void DifficultyChanged(GameDifficulty previous, GameDifficulty selected, string source)
         {
             SettingsChanged();
-            if (source == "pause" && playing) roundDifficulty = selected;
+            if (source == "pause" && playing)
+            {
+                double at = probe ? contextAt : Now;
+                ObserveContext(at);
+                roundDifficulty = selected;
+                ObserveContext(at);
+            }
             if (!closed) Row("difficulty_change", new { previous = previous.ToString(), difficulty = selected.ToString(), source });
         }
 
@@ -127,6 +161,7 @@ namespace ToyDash
             Current = null;
             Application.logMessageReceived -= m.Log;
             if (reason != null && LiveHitchAnalytics.Share) m.Close(reason, Now);
+            else m.DetachCountdown();
             PlayerPrefs.DeleteKey(DirtyKey);
             PlayerPrefs.Save();
         }
@@ -145,7 +180,7 @@ namespace ToyDash
                     kind, seq = ++seq, round = playing ? roundId : 0, is_test = probe, data
                 }));
             }
-            catch (Exception e) { Debug.LogWarning("Live metrics: " + e.GetType().Name); }
+            catch (Exception e) { emitErrors++; Debug.LogWarning("Live metrics: " + e.GetType().Name); }
         }
 
         internal static string HostKey(string gameId, string playId)
@@ -156,20 +191,36 @@ namespace ToyDash
             return "v1_" + BitConverter.ToString(hash.ComputeHash(bytes), 0, 16).Replace("-", "").ToLowerInvariant();
         }
 
-        internal void Connected(double now, string hostKey = null, LiveHostProfile profile = null)
+        // CDN query strings can carry temporary access signatures.
+        internal static string HostAvatarUrl(string value)
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+                uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0 ||
+                uri.Host.Length == 0 || uri.AbsolutePath == "/") return null;
+            return uri.GetLeftPart(UriPartial.Path);
+        }
+
+        internal void Connected(double now, string hostKey = null, LiveHostProfile profile = null, string gameId = null)
         {
             if (connected || closed) return;
             connected = true;
-            connectedAt = window = lastFrame = now;
+            pageAt = connectedAt = window = lastFrame = now;
             firstMemory = Memory();
-            Row("connected", new { auth_ms = (now - launch) * 1000, host_key = hostKey,
-                host_info_present = profile != null, host_region = profile?.Region,
+            Row("connected", new { analysis_version=2, auth_ms = (now - launch) * 1000, host_key = hostKey,
+                game_id = gameId,
+                host_user_key = string.IsNullOrWhiteSpace(gameId) ? null : HostKey("user:" + gameId, profile?.UserId),
+                room_key = string.IsNullOrWhiteSpace(gameId) ? null : HostKey("room:" + gameId, profile?.RoomId),
+                host_info_present = profile?.HasUserInfo == true, host_region = profile?.Region,
                 host_has_avatar = profile?.AvatarUrl != null,
+                host_avatar_url = HostAvatarUrl(profile?.AvatarUrl),
                 host_nickname = profile?.Nickname,
                 version = probe ? "test" : Application.version, language = probe ? "en" : GameLanguage.Code });
             if (!probe) Scene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, now);
             Settings(now);
         }
+
+        private string CloseTrigger(string reason) =>
+            reason == "quit" ? closeSource ?? "application_quit" : reason;
 
         internal void Close(string reason, double now)
         {
@@ -177,12 +228,13 @@ namespace ToyDash
             if (playing)
             {
                 if (currentRound.IsComplete) Round(currentRound, now);
-                else FinishRound("interrupted", now);
+                else FinishRound("interrupted", now, CloseTrigger(reason));
             }
+            if (loading>=0 || clicked>=0) Funnel("abandoned",now);
             if (settingsDirty) Settings(now);
             closed = true;
             Flush(now, true);
-            Row("session_end", new { reason, screen, phase, elapsed_s = now - launch, connected_s = connected ? now - connectedAt : 0 });
+            Row("session_end", new { reason, expected_rows=seq+1, quiet_s=now-(lastConnectionGift<0?connectedAt:lastConnectionGift), total_coins=coins, total_copies=copies, last_page_s=Math.Max(0,now-pageAt), trigger = CloseTrigger(reason), platform_code = platformCode, screen, phase, last_result = lastResult, last_trigger = lastTrigger, after_round_s = lastResult == null ? (double?)null : now - lastEnd, elapsed_s = now - launch, connected_s = connected ? now - connectedAt : 0 });
         }
 
         private static double Memory() => Profiler.GetTotalAllocatedMemoryLong() / 1048576d;
@@ -230,48 +282,89 @@ namespace ToyDash
 
         private void FlushGifts(double now, bool final)
         {
+            FlushAnalysis(now, final);
             for (int i = 0; i < gifts.Length; i++)
             {
                 var g = gifts[i];
                 g.Expire(now);
+                if (g.purchaseDirty)
+                {
+                    Row("gift_purchase", new {
+                        key = ToyGiftQueue.Commands[i], gift_name = GiftName(i),
+                        combo_seconds = SheepRound.ComboWindowSeconds,
+                        first_buyers = g.firstBuyers, entry_buyers = g.entryBuyers,
+                        repeat_buyers = g.repeatBuyers, repeat_orders = g.repeatOrders,
+                        combo_buyers = g.comboBuyers, combo_requests = g.comboRequests,
+                        combo_extra_copies = g.comboExtra, multi_requests = g.multiRequests,
+                        switch_in = g.switchIn, switch_out = g.switchOut, switch_buyers = g.switchBuyers,
+                        unknown_requests = g.unknownRequests, unknown_copies = g.unknownCopies
+                    });
+                    g.ResetPurchases();
+                }
                 if (!g.dirty && (!final || g.pending + g.active == 0)) continue;
                 Row("gift", new {
-                    key = ToyGiftQueue.Commands[i], g.coins, g.unpriced,
+                    key = ToyGiftQueue.Commands[i], gift_name = GiftName(i), g.coins, g.unpriced,
+                    request_count = g.requestCount, max_combo = g.maxCombo,
+                    peak_1s = g.peak1, peak_10s = g.peak10,
+                    unique_senders = g.bySender.Count, max_sender_copies = g.maxSenderCopies,
+                    blocked_seconds = Math.Round(g.blocked, 3), dice_full_seconds = Math.Round(g.diceFull, 3),
                     g.samples, score_before_sum = g.before, score_after_sum = g.after,
                     side_changes = g.sideChanges, g.received, g.queued, g.dispatched, g.started, g.finished,
-                    g.failed, g.duplicates, g.overdue, g.pending, g.active, g.interrupted, g.points,
+                    g.failed, g.duplicates, g.overdue, overdue_combo = g.overdueCombo, overdue_unknown = g.overdueUnknown, replaced_peels = g.replacedPeels, g.pending, g.active, g.interrupted, g.points,
                     max_wait_ms = g.maxWait, max_handler_ms = g.maxHandler, max_start_wait_ms = g.maxStartWait, asset_retries = g.assetRetries, final
                 });
                 g.ResetWindow();
             }
+            foreach (var pair in switchesByGift)
+                Row("gift_switch", new {
+                    from_key = ToyGiftQueue.Commands[pair.Key.from], to_key = ToyGiftQueue.Commands[pair.Key.to],
+                    from_name = GiftName(pair.Key.from), to_name = GiftName(pair.Key.to),
+                    transitions = pair.Value
+                });
+            switchesByGift.Clear();
         }
 
         internal void Round(SheepRound r, double now, bool video = false, bool mini = false, string startSource = "observed")
         {
             if (!connected || closed || r == null) return;
+            if (playing && (r != currentRound || r.Status == RoundStatus.Setup))
+                FinishRound("interrupted", now, r != currentRound ? "round_replaced" : "round_reset");
             phase = video ? "video" : mini ? "minigame" : r.IsComplete ? "results" :
                 r.Status == RoundStatus.Paused ? "paused" : r.SettlementRemaining > 0 ? "countdown" :
                 r.Side == Polarity.Catch ? "hunter" : "prey";
             if (r.Status != RoundStatus.Paused) Screen(r.IsComplete && !video ? "results" : "game");
-            if (playing && (r != currentRound || r.Status == RoundStatus.Setup))
-                FinishRound("interrupted", now);
             if (!playing)
             {
                 if (r.Status != RoundStatus.Playing && r.Status != RoundStatus.Paused) return;
                 FlushGifts(now, false);
                 playing = true;
                 currentRound = r;
+                var map = HunterOrPrey.RoundMap.Current;
+                bool difficultyChanged = roundId > 0 && r.Difficulty != roundDifficulty;
+                bool goalChanged = roundId > 0 && SheepRound.MaxSheep != previousGoal;
+                bool mapChanged = roundId > 0 && map != previousMap;
+                previousGoal = SheepRound.MaxSheep;
+                previousMap = map;
                 roundDifficulty = r.Difficulty;
                 roundId++;
-                roundStart = sample = now;
+                paceAt = roundStart = sample = now;
+                Funnel("started",now);
+                outfit = probe ? 0 : HunterOrPrey.HunterSettings.SelectedOutfit;
+                contextAt = now;
                 side = r.Side;
                 hunter = prey = 0;
                 switches = reversals = lead = 0;
                 if (settingsDirty) Settings(now);
                 Row("round_start", new { difficulty = roundDifficulty.ToString(), source = startSource, mode = side.ToString(), score = r.Score, goal = SheepRound.MaxSheep,
                     connected_s = now - connectedAt, launch_s = now - launch, previous_result = lastResult,
+                    previous_trigger = lastTrigger, via_setup = visitedSetup, map = map.ToString(),
+                    difficulty_changed = difficultyChanged, goal_changed = goalChanged, map_changed = mapChanged,
                     replay_s = lastResult == null ? (double?)null : now - lastEnd });
+                visitedSetup = false;
+                BeginCountdownTracking(now);
             }
+            Pace(now);
+            ObserveContext(now);
             Accumulate(now);
             paused = r.Status == RoundStatus.Paused;
             if (side != r.Side) { switches++; side = r.Side; }
@@ -297,29 +390,85 @@ namespace ToyDash
             sample = now;
         }
 
-        private void FinishRound(string result, double now)
+        private void FinishRound(string result, double now, string trigger = null)
         {
             Accumulate(now);
             Opening(false);
+            EndCountdownTracking(now, result);
+            EndBehaviour(now,result);
+            EndContext(now);
             lastEnd = now;
             lastResult = result;
+            lastTrigger = trigger ?? (result == "Ended" ? "end_round" : "settlement");
             FlushGifts(now, false);
-            Row("round_end", new { difficulty = roundDifficulty.ToString(), result, duration_s = now - roundStart, hunter_s = hunter, prey_s = prey,
+            Row("round_end", new { difficulty = roundDifficulty.ToString(), result, trigger = lastTrigger, screen, phase, duration_s = now - roundStart, hunter_s = hunter, prey_s = prey,
                 switches, reversals, score, light, dark });
             playing = paused = false;
             currentRound = null;
         }
 
         // Pending quantities are aged in one-second buckets. A slow gift stays eligible to play.
+        [Flags]
+        private enum Buyer : byte { Seen = 1, Repeat = 2, Combo = 4, Switched = 8 }
+
+        // Buyer flags survive minute/round flushes. Only aggregate increments leave the client.
         private sealed class Gift
         {
+            internal readonly Dictionary<string, Buyer> buyers = new(StringComparer.Ordinal);
+            internal bool purchaseDirty;
+            internal long firstBuyers, entryBuyers, repeatBuyers, repeatOrders, comboBuyers, comboRequests,
+                comboExtra, multiRequests, switchIn, switchOut, switchBuyers, unknownRequests, unknownCopies;
+
+            internal void ResetPurchases()
+            {
+                firstBuyers = entryBuyers = repeatBuyers = repeatOrders = comboBuyers = comboRequests =
+                    comboExtra = multiRequests = switchIn = switchOut = switchBuyers = unknownRequests = unknownCopies = 0;
+                purchaseDirty = false;
+            }
+
+            internal readonly Dictionary<string,long> bySender = new(StringComparer.Ordinal);
+            internal long requestCount, maxSenderCopies, peak1, peak10;
+            internal int maxCombo, blockedFrame = -1;
+            internal double blocked, diceFull;
+            private readonly Queue<(double time,int copies)> recent1 = new(), recent10 = new();
+            private long sum1, sum10;
+
+            // Peaks belong to the window of the last arrival. Keep the lookback across flushes.
+            private static long Roll(Queue<(double time,int copies)> arrivals, ref long sum,
+                double now, int seconds, int copies)
+            {
+                while (arrivals.Count > 0 && now - arrivals.Peek().time >= seconds)
+                    sum -= arrivals.Dequeue().copies;
+                arrivals.Enqueue((now, copies));
+                return sum += copies;
+            }
+
+            internal void RecordArrival(int count, double now, string viewer)
+            {
+                requestCount++;
+                maxCombo = Math.Max(maxCombo, count);
+                peak1 = Math.Max(peak1, Roll(recent1, ref sum1, now, 1, count));
+                peak10 = Math.Max(peak10, Roll(recent10, ref sum10, now, 10, count));
+                if (string.IsNullOrWhiteSpace(viewer)) return;
+                bySender.TryGetValue(viewer, out long previous);
+                bySender[viewer] = previous + count;
+                maxSenderCopies = Math.Max(maxSenderCopies, previous + count);
+            }
+
             internal bool dirty;
             internal long received, queued, dispatched, started, finished, failed, duplicates, overdue,
-                pending, active, interrupted, points, assetRetries;
+                pending, active, interrupted, points, assetRetries, replacedPeels;
             internal long coins, unpriced, samples, before, after, sideChanges;
             internal int sampleRound, startScore;
             internal Polarity startSide;
             internal float maxWait, maxHandler, maxStartWait;
+            internal long overdueCombo, overdueUnknown;
+            // Half-open FIFO offsets, retained only until started or first counted overdue.
+            private readonly Queue<(long start,long end,bool unknown)> extras = new();
+            internal void MarkTail(int n, bool unknown)
+            {
+                if (n > 0) extras.Enqueue((total - n, total, unknown));
+            }
             private long expired;
             private double oldestExpired = -1;
             private readonly Queue<(double time,long end)> ages = new();
@@ -351,6 +500,14 @@ namespace ToyDash
                     var group = ages.Dequeue();
                     long end = group.end;
                     long count = Math.Max(0, end - Math.Max(consumed, expired));
+                    long begin = Math.Max(consumed, expired);
+                    while (extras.Count > 0 && extras.Peek().end <= end)
+                    {
+                        var range = extras.Dequeue();
+                        long part = Math.Max(0, range.end - Math.Max(range.start, begin));
+                        if (range.unknown) overdueUnknown += part;
+                        else overdueCombo += part;
+                    }
                     expired = end;
                     if (count > 0)
                     {
@@ -372,14 +529,19 @@ namespace ToyDash
                 }
                 pending -= count;
                 consumed += count;
+                while (extras.Count > 0 && extras.Peek().end <= consumed) extras.Dequeue();
                 dirty |= count != 0;
                 return count;
             }
 
             internal void ResetWindow()
             {
+                bySender.Clear();
+                requestCount = maxSenderCopies = peak1 = peak10 = 0;
+                maxCombo = 0;
+                blocked = diceFull = 0;
                 received = queued = dispatched = started = finished = failed = duplicates = overdue = 0;
-                interrupted = points = assetRetries = 0;
+                interrupted = points = assetRetries = replacedPeels = overdueCombo = overdueUnknown = 0;
                 coins = unpriced = samples = before = after = sideChanges = 0;
                 maxWait = maxHandler = maxStartWait = 0;
                 dirty = false;
@@ -393,6 +555,7 @@ namespace ToyDash
             if (slot < 0) return;
             var g = gifts[slot];
             g.dirty = true;
+            if (duplicate) repeatRequests++; else requestUnits+=Math.Max(0,count);
             if (duplicate) g.duplicates++;
             else g.received += Math.Max(0, count);
         }
@@ -402,8 +565,64 @@ namespace ToyDash
             rejected++;
             if (slot < 0) return;
             var g = gifts[slot];
+            rejectedUnits+=Math.Max(0,count);
             g.failed += Math.Max(0, count);
             g.dirty = true;
+        }
+
+        private void TrackPurchase(int slot, int count, double now, string viewer, int price)
+        {
+            var gift = gifts[slot];
+            gift.purchaseDirty = true;
+            bool anonymous = string.IsNullOrWhiteSpace(viewer);
+            bool known = lastGift.TryGetValue(viewer ?? string.Empty, out var last);
+            bool changed = known && last.slot != slot;
+            bool continued = known && !changed && now - last.at <= SheepRound.ComboWindowSeconds;
+            AnalyzeArrival(slot, count, now, anonymous ? null : viewer, price, known ? last.slot : -1, continued);
+            if (anonymous)
+            {
+                missingSender += count;
+                gift.unknownRequests++;
+                gift.unknownCopies += count;
+                gift.MarkTail(count, true);
+                return;
+            }
+
+            if (!known) gift.entryBuyers++;
+            if (changed)
+            {
+                var source = gifts[last.slot];
+                source.purchaseDirty = true;
+                source.switchOut++;
+                source.buyers.TryGetValue(viewer, out var flags);
+                if ((flags & Buyer.Switched) == 0) source.switchBuyers++;
+                source.buyers[viewer] = flags | Buyer.Switched;
+                gift.switchIn++;
+                var pair = (last.slot, slot);
+                switchesByGift.TryGetValue(pair, out long previous);
+                switchesByGift[pair] = previous + 1;
+            }
+
+            gift.buyers.TryGetValue(viewer, out var buyer);
+            if (continued) gift.comboRequests++;
+            else if ((buyer & Buyer.Seen) == 0) gift.firstBuyers++;
+            else
+            {
+                gift.repeatOrders++;
+                if ((buyer & Buyer.Repeat) == 0) gift.repeatBuyers++;
+                buyer |= Buyer.Repeat;
+            }
+            if (count > 1) gift.multiRequests++;
+            if (continued || count > 1)
+            {
+                if ((buyer & Buyer.Combo) == 0) gift.comboBuyers++;
+                int extra = continued ? count : count - 1;
+                gift.comboExtra += extra;
+                gift.MarkTail(extra, false);
+                buyer |= Buyer.Combo;
+            }
+            gift.buyers[viewer] = buyer | Buyer.Seen;
+            lastGift[viewer] = (slot, now);
         }
 
         internal void Enqueue(int slot, int count, double now, string viewer = null)
@@ -411,6 +630,7 @@ namespace ToyDash
             if (!connected || closed || count <= 0) return;
             var g = gifts[slot];
             g.Add(count, now);
+            g.RecordArrival(count, now, viewer);
             int price = SheepHud.GiftPrice(slot);
             if (price > 0)
             {
@@ -419,13 +639,24 @@ namespace ToyDash
                 g.coins += value;
             }
             else { unpriced += count; g.unpriced += count; }
-            if (string.IsNullOrWhiteSpace(viewer)) missingSender += count;
-            else senders.Add(viewer);
+            TrackPurchase(slot, count, now, viewer, price);
             if (copies == 0)
-                Row("first_gift", new { key = ToyGiftQueue.Commands[slot], connected_s = now - connectedAt,
+                Row("first_gift", new { key = ToyGiftQueue.Commands[slot], gift_name = GiftName(slot), connected_s = now - connectedAt,
                     round_s = playing ? now - roundStart : (double?)null });
             copies += count;
         }
+        // The scheduler may revisit the same lane many times during one frame.
+        internal void Blocked(int slot, int frame, double seconds, bool diceFull)
+        {
+            if (!connected || closed || seconds <= 0) return;
+            var g = gifts[slot];
+            if (g.pending <= 0 || g.blockedFrame == frame) return;
+            g.blockedFrame = frame;
+            if (diceFull) g.diceFull += seconds;
+            else g.blocked += seconds;
+            g.dirty = true;
+        }
+
         internal void Dispatch(int slot, int count, float wait, float handler)
         {
             var g = gifts[slot];
@@ -434,10 +665,13 @@ namespace ToyDash
             g.maxHandler = Math.Max(g.maxHandler, handler);
             g.dirty = true;
         }
-        internal void Started(int slot, int count = 1, double? at = null)
+        internal void Started(int slot, int count = 1, double? at = null, object tag=null)
         {
             var g = gifts[slot];
-            long n = g.Take(count, at ?? Now, true);
+            double time = at ?? Now;
+            long n = g.Take(count, time, true);
+            MatchCopies(slot,n,tag,true);
+            ConsumeOrders(slot, n, time, true);
             if (n == 0) return;
             // Only match a single isolated copy of this type within one round.
             g.sampleRound = playing && g.active == 0 && n == 1 ? roundId : 0;
@@ -449,10 +683,17 @@ namespace ToyDash
             g.active += n;
             g.started += n;
         }
-        internal void Done(int slot, int count = 1, long points = 0, bool interrupted = false)
+        internal void PeelReplaced()
+        {
+            var gift = gifts[ToyGiftQueue.BananaSlot];
+            gift.replacedPeels++;
+            gift.dirty = true;
+        }
+
+        internal void Done(int slot, int count = 1, long points = 0, bool interrupted = false, object tag=null, bool replaced=false, double? at=null)
         {
             var g = gifts[slot];
-            long n = Math.Min(g.active, count);
+            long n = FinishCopies(slot,Math.Min(g.active,count),tag,interrupted,replaced,at ?? Now);
             if (n == 0) return;
             if (!interrupted && playing && g.sampleRound == roundId)
             {
@@ -471,7 +712,10 @@ namespace ToyDash
         internal void Failed(int slot, int count = 1)
         {
             var g = gifts[slot];
-            g.failed += g.Take(count, Now);
+            long n = g.Take(count, Now);
+            MatchCopies(slot,n,null,false);
+            ConsumeOrders(slot, n, Now, false);
+            g.failed += n;
         }
         internal void Instant(int slot, int n = 1)
         {

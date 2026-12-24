@@ -16,6 +16,7 @@ namespace ToyDash
         private int struckSecond, visibleSecond;
         private static string FullCountdownRule => GameLanguage.T("Countdown stops below {0} sheep");
         private bool fullFlock;
+        private Vector2? likePositionBeforeCountdown;
         private const float Landing = .13f;
 
         private void BuildCountdown()
@@ -108,8 +109,10 @@ namespace ToyDash
                 HudEffectsBusy(giftsOnly: true));
             bool blocked = arena.SettlementBlocked;
             if (blocked) round.InterruptSettlement();
-            if (remaining <= 0 || round.Status != RoundStatus.Playing || CinematicPlaying ||
-                Time.timeScale <= 0 || blocked)
+            bool visible = remaining > 0 && round.Status == RoundStatus.Playing &&
+                !CinematicPlaying && Time.timeScale > 0 && !blocked;
+            LiveMetrics.Current?.CountdownHud(round, visible, Time.realtimeSinceStartupAsDouble);
+            if (!visible)
             {
                 if (countdownRoot && countdownRoot.gameObject.activeSelf) SetSettlementVisible(false);
                 if (remaining <= 0 || blocked) struckSecond = 0;
@@ -123,6 +126,15 @@ namespace ToyDash
         private void SetSettlementVisible(bool visible)
         {
             if (!countdownRoot) BuildCountdown();
+            if (likePanel)
+            {
+                if (visible) likePositionBeforeCountdown ??= likePanel.anchoredPosition;
+                else if (likePositionBeforeCountdown.HasValue)
+                {
+                    likePanel.anchoredPosition = likePositionBeforeCountdown.Value;
+                    likePositionBeforeCountdown = null;
+                }
+            }
             countdownRoot.gameObject.SetActive(visible);
             settlementCounter.overrideSorting = visible;
             if (visible) settlementCounter.sortingOrder = countdownRoot.GetComponent<Canvas>().sortingOrder + 1;
@@ -146,7 +158,7 @@ namespace ToyDash
             settlementScore.color = verdict.color;
             // A counter accepted before expiry gets time to finish even in the final second.
             appeal.text = available
-                ? (full ? GameLanguage.T("Send Random Sheep Loss to prevent victory") : GameLanguage.T("Send Party Overload to add sheep and avoid defeat"))
+                ? (full ? GameLanguage.T("Send Random Sheep Loss to prevent victory") : GameLanguage.T("Send Party Sheep Overload to add sheep and avoid defeat"))
                 : (full ? FullCountdownRule : GameLanguage.T("Catch one sheep to stop the countdown"));
             float age = seconds - remaining;
             float after = Mathf.Max(0, age - Landing);
@@ -162,6 +174,10 @@ namespace ToyDash
             float punch = Mathf.Exp(-after * 11);
             float squash = punch * Mathf.Cos(after * 36) * fall;
             float scale = Mathf.Min(countdownRoot.rect.height / 720, countdownRoot.rect.width / 1280);
+            // Keep the like counter clear of the two-line gift appeal on portrait canvases.
+            if (likePanel && likePositionBeforeCountdown.HasValue)
+                likePanel.anchoredPosition = likePositionBeforeCountdown.Value +
+                    (countdownRoot.rect.height > countdownRoot.rect.width ? Vector2.down * 110f : Vector2.zero);
             float settle = Mathf.SmoothStep(0, 1, (after - .16f) / .48f);
             float zoom = (urgent ? .86f : .76f) * (1.27f - .27f * fall) * (1 - .57f * settle);
             if (visibleSecond != seconds) { visibleSecond = seconds; digit.text = seconds.ToString(); }

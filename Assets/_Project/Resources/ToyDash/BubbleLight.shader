@@ -12,12 +12,15 @@ Shader "ToyDash/Bubble Light"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float _Ocean;
+            float _CatchRadius;
             float4 _Surge;
             struct Input { float4 vertex:POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
             struct Varying { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 world:TEXCOORD1; float4 color:COLOR; };
             Varying vert(Input v)
             {
                 Varying o;
+                // Project the built-in sphere's vertices onto the exact catch radius.
+                if (_CatchRadius > 0) v.vertex.xyz = normalize(v.vertex.xyz) * .5;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.world = mul(unity_ObjectToWorld,v.vertex).xyz;
                 o.color = v.color;
@@ -26,6 +29,23 @@ Shader "ToyDash/Bubble Light"
             }
             float4 frag(Varying i):SV_Target
             {
+                if (_CatchRadius > 0)
+                {
+                    float3 center = mul(unity_ObjectToWorld, float4(0,0,0,1)).xyz;
+                    float3 eye = _WorldSpaceCameraPos - center;
+                    float fade = smoothstep(0, 1.6, length(eye) - _CatchRadius);
+                    float3 p = i.world - center;
+                    float facing = dot(normalize(p), normalize(eye - p));
+                    // The same material draws two-sided water quads. Hide the far hemisphere here.
+                    clip(facing);
+                    float rim = 1 - smoothstep(.025, .23, facing);
+                    float glow = pow(1 - saturate(facing), 3);
+                    float t = _Time.y * 1.4;
+                    float flow = sin(p.x * 2 + t) + cos(p.z * 2.3 - t) + sin(p.y * 3 - t * 1.2);
+                    float lace = 1 - smoothstep(0, .32, abs(flow));
+                    float alpha = .36 * rim + .14 * glow + lace * (.018 + .18 * glow);
+                    return float4(.18, .78, 1, alpha * fade * _Ocean);
+                }
                 if (_Surge.x > 0)
                 {
                     float2 p = i.uv * (_Surge.x + .5);
@@ -40,7 +60,7 @@ Shader "ToyDash/Bubble Light"
                     float spray = saturate(noise - .32) * (1 - smoothstep(0,.6,abs(wake + .3)));
                     float3 light = float3(.13,.9,1) * glow * .52
                                  + float3(.8,1,1) * crest + float3(.46,.73,1) * (foam + spray);
-                    return float4(light, .85 * (1 - smoothstep(.72,1,t)));
+                    return float4(light, .31 * (1 - smoothstep(.72,1,t)));
                 }
                 if (_Ocean > 0)
                 {

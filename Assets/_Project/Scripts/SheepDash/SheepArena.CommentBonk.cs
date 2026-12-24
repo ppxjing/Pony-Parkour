@@ -1,87 +1,118 @@
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace ToyDash
 {
     public sealed partial class SheepArena
     {
-        // Only one animal can sit on the hat at a time. Extra drops still join the flock.
-        // Leave the hat just before the shepherdess starts springing back at +.39s.
-        const float BonkHit = .38f, BonkRelease = BonkHit + .36f;
-        float nextBonk;
-        bool pendingBonk;
+        Courier kicker;
+        int pendingKicks;
+        float kickStart, kickFloor;
+        bool struck, kickStars;
+        const float Contact = .34f;
+
+        internal bool QueueCommentKicks(int count)
+        {
+            if (Round.Status != RoundStatus.Playing || count < 1) return false;
+            pendingKicks = (int)System.Math.Min(3L, pendingKicks + (long)count);
+            return true;
+        }
+
+        void TickCommentKick()
+        {
+            TickBonkStars();
+            bool active = kicker != null && kicker.Body.gameObject.activeSelf;
+            if (!CanBonk || player.Swimming || player.WatchingCreator)
+            {
+                if (active) kicker.Body.gameObject.SetActive(false);
+                FocusComment(false);
+                return;
+            }
+            if (!active)
+            {
+                if (pendingKicks == 0 || !player.CanReceiveKick) return;
+                if (kicker == null)
+                {
+                    kicker = new Courier { Body = new GameObject("Comment kicker").transform, Side = 1 };
+                    kicker.Body.SetParent(transform, false);
+                    BuildCourierBody(kicker, true);
+                }
+                kicker.Body.gameObject.SetActive(true);
+                kicker.Side *= -1;
+                kickStart = actionTime;
+                struck = false;
+            }
+            float age = actionTime - kickStart;
+            if (age >= .79f && struck)
+            {
+                kicker.Body.gameObject.SetActive(false);
+                FocusComment(false);
+                return;
+            }
+            FocusComment(true);
+            float h = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);
+            var away = Vector3.ProjectOnPlane(view.transform.right, Vector3.up).normalized * kicker.Side;
+            var feet = player.FootPosition;
+            if (!struck)
+            {
+                kickFloor = feet.y;
+                if (!player.CanReceiveKick)
+                {
+                    kicker.Body.gameObject.SetActive(false);
+                    FocusComment(false);
+                    return;
+                }
+                if (age >= Contact)
+                {
+                    struck = true;
+                    pendingKicks--;
+                    shepherdPose.KickDirection = -away;
+                    player.KickRequested = true;
+                    if (orbit) orbit.ShakeForOwnerFoot(.14f);
+                    PlayCommentSpring();
+                    StartBonkStars(true);
+                    var spark = new ParticleSystem.EmitParams {
+                        position = feet + (Vector3.up * .4f + away * .16f) * h,
+                        startColor = new Color(1,.76f,.12f), startLifetime = .24f, startSize = h * .09f };
+                    for (int i=0; i<12; i++)
+                    {
+                        spark.velocity = view.transform.rotation * PeelDirection(i/12f) * (h * 2);
+                        feedbackBurst.Emit(spark,1);
+                    }
+                }
+            }
+            feet.y = kickFloor;
+            float enter = Mathf.SmoothStep(0,1,age/.27f);
+            float exit = Mathf.SmoothStep(0,1,(age-.49f)/.30f);
+            float swing = Mathf.SmoothStep(0,1,(age-.22f)/.12f) - Mathf.SmoothStep(0,1,(age-.41f)/.16f);
+            float wind = Mathf.Sin(Mathf.PI * Mathf.Clamp01(age/.29f));
+            float stride = Mathf.Sin(age*35) * (1-enter+exit);
+            var c = kicker;
+            float size = WorldGiftScale;
+            float scale = h * .78f * size;
+            c.Body.localScale = Vector3.one * (scale * Mathf.SmoothStep(0,1,age/.11f) * (1-exit));
+            var facing = Quaternion.LookRotation(away) * Quaternion.Euler(19*swing-12*wind,0,0);
+            var hip = feet + away * (h * (.16f + size * (.52f + 1.12f*(1-enter+exit)))) +
+                Vector3.up * (scale * (.29f+.09f*Mathf.Abs(stride)+.12f*swing));
+            c.Body.SetPositionAndRotation(hip - facing * Vector3.up * (.29f*c.Body.localScale.y), facing);
+            Limb(c.Left,new(-.12f,.29f,0),new(-.12f,.06f,.14f*stride),.19f);
+            // Keep the enlarged courier's foot at the shepherdess's waist.
+            var target = new Vector3(.12f,.19f,-.72f);
+            if (size > 1f && swing > 0f)
+                target = c.Body.InverseTransformPoint(feet + (Vector3.up * .4f + away * .16f) * h);
+            var toe = Vector3.Lerp(new(.12f,.08f+.13f*wind,.31f*wind-.16f*stride),target,swing);
+            Limb(c.Right,new(.12f,.29f,0),toe,.21f);
+            AimCourierArm(c,0,new(-.14f,.59f+.35f*swing,.22f*swing));
+            AimCourierArm(c,1,new(.14f,.66f+.16f*wind,-.27f*swing));
+        }
+
         AudioClip commentBoing;
         Transform bonkStars;
         float starsStarted;
         static readonly int BonkFocus = Shader.PropertyToID("_BonkFocus");
-        static readonly int BonkRider = Shader.PropertyToID("_BonkRider");
-        readonly LineRenderer[] bonkTrails = new LineRenderer[4];
         Shader focusShader, originalWool, originalTeam, originalChase;
         bool focusingBonk;
-        Material bonkInk;
-        CommandBuffer bonkOutline;
-        Camera outlineCamera;
-        const CameraEvent OutlineEvent = CameraEvent.BeforeImageEffects;
-        static readonly int Silhouette = Shader.PropertyToID("_BonkSilhouette");
-        static readonly int DistanceRow = Shader.PropertyToID("_BonkDistanceRow");
-
-        void ReleaseBonkOutline()
-        {
-            if (bonkOutline == null) return;
-            if (outlineCamera) outlineCamera.RemoveCommandBuffer(OutlineEvent, bonkOutline);
-            bonkOutline.Release();
-            bonkOutline = null;
-            outlineCamera = null;
-        }
-
-        // Outline only the sheep performing the hat drop.
-        void DrawBonkOutline()
-        {
-            if (!focusingBonk || !view || !isActiveAndEnabled)
-            {
-                ReleaseBonkOutline();
-                return;
-            }
-            if (!bonkInk)
-            {
-                var shader = Resources.Load<Shader>("ToyDash/BonkOutline");
-                if (!shader || !shader.isSupported) return;
-                bonkInk = new Material(shader);
-            }
-            if (outlineCamera != view)
-            {
-                ReleaseBonkOutline();
-                outlineCamera = view;
-                bonkOutline = new CommandBuffer { name = "Comment animal outline" };
-                view.AddCommandBuffer(OutlineEvent, bonkOutline);
-            }
-            var cmd = bonkOutline;
-            cmd.Clear();
-            // Keep the stroke proportional to the short edge in landscape and portrait.
-            float aspect = Mathf.Clamp(view.aspect, .25f, 4f);
-            int w = Mathf.RoundToInt(360 * Mathf.Max(1, aspect));
-            int h = Mathf.RoundToInt(360 * Mathf.Max(1, 1/aspect));
-            bonkInk.SetVector("_BonkStep", new Vector4(1f/w,1f/h,0,0));
-            cmd.GetTemporaryRT(Silhouette, w, h, 0, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            cmd.GetTemporaryRT(DistanceRow, w, h, 0, FilterMode.Point, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            cmd.SetRenderTarget(Silhouette);
-            cmd.ClearRenderTarget(false,true,Color.clear);
-            foreach (var drop in commentDrops)
-            {
-                if (!drop.Bonk) continue;
-                var s = drop.Animal;
-                if (s.Model && s.Model.enabled) cmd.DrawRenderer(s.Model, bonkInk, 0, 0);
-            }
-            cmd.Blit(Silhouette, DistanceRow, bonkInk, 1);
-            cmd.Blit(DistanceRow, Silhouette, bonkInk, 2);
-            cmd.Blit(Silhouette, BuiltinRenderTextureType.CameraTarget, bonkInk, 3);
-            cmd.ReleaseTemporaryRT(DistanceRow);
-            cmd.ReleaseTemporaryRT(Silhouette);
-        }
-
         void FocusComment(bool active)
         {
-            if (!active) ReleaseBonkOutline();
             if (!active && !focusingBonk) return;
             if (active && !focusingBonk)
             {
@@ -108,30 +139,11 @@ namespace ToyDash
             wildModelMaterial.shader = originalWool;
             teamModelMaterial.shader = originalTeam;
             chaseModelMaterial.shader = originalChase;
-            foreach (var line in bonkTrails) if (line) line.enabled = false;
-        }
-
-        void DrawBonkTrails(Vector3 position, float height, float fall)
-        {
-            for (int i = 0; i < bonkTrails.Length; i++)
-            {
-                var line = bonkTrails[i];
-                if (!line) line = bonkTrails[i] = PeelLine(transform, 2, .024f, 0);
-                line.enabled = fall < 1;
-                if (!line.enabled) continue;
-                line.useWorldSpace = true;
-                line.startWidth = height * .06f;
-                float side = (i < 2 ? -1 : 1) * (.57f + .14f * (i%2));
-                var start = position + view.transform.right * (side * height)
-                    + Vector3.up * height * (.23f + .26f*(i%2));
-                line.SetPosition(0, start);
-                line.SetPosition(1, start + Vector3.up * height * (.74f + .4f*fall - .28f*(i%2)));
-            }
         }
 
         bool CanBonk => shepherdPose && player.enabled && !FlockPoseBlocked && !MiniGame &&
             !PremiumActive && !shepherdPose.FlockPose && !RocketViewActive &&
-            player.TrainFlip >= 1f && player.BlastPhase >= 1f && player.BananaSlowRemaining <= 0;
+            player.TrainFlip >= 1f && player.BananaSlowRemaining <= 0;
 
         Vector3 bonkBallScale = Vector3.one;
         Vector3 beforeBonkScale, beforeBonkPosition;
@@ -166,109 +178,10 @@ namespace ToyDash
             RestoreBallBonk();
             if (shepherdPose) shepherdPose.ResetBonkShape();
             FocusComment(false);
-            pendingBonk = false;
-            nextBonk = 0;
+            pendingKicks = 0;
+            if (player) player.KickRequested = false;
+            if (kicker != null) kicker.Body.gameObject.SetActive(false);
             if (bonkStars) bonkStars.gameObject.SetActive(false);
-        }
-
-        void BeginCommentBonk(CommentDrop drop)
-        {
-            pendingBonk = false;
-            nextBonk = actionTime + (drop.OnBall ? .24f : .82f);
-            drop.Bonk = true;
-            var paint = new MaterialPropertyBlock();
-            paint.SetFloat(BonkRider, 1);
-            if (drop.Animal.Model) drop.Animal.Model.SetPropertyBlock(paint);
-            drop.Side = Vector3.Dot(drop.Ground - player.FootPosition, view.transform.right) > 0 ? 1 : -1;
-            if (!drop.OnBall) PoseCommentDrop(drop, 0);
-        }
-
-        const float BallHit = .46f, BallRelease = BallHit + .13f;
-        static float BallFlight(float age) => Mathf.Clamp01((age - BallRelease) / .86f);
-
-        void PoseBallDrops()
-        {
-            for (int i = 0; i < commentDrops.Count; i++)
-            {
-                var drop = commentDrops[i];
-                if (drop.OnBall) PoseCommentDrop(drop, BallFlight(drop.Age));
-            }
-        }
-
-        void PoseCommentDrop(CommentDrop drop, float flight)
-        {
-            var animal = drop.Animal;
-            var root = animal.Agent.transform;
-            float height = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);
-            float hit = drop.OnBall ? BallHit : BonkHit;
-            float hitAge = drop.Age - hit;
-            float fall = Mathf.Clamp01(drop.Age / hit);
-            float squash = Mathf.SmoothStep(0, 1, hitAge / .065f) *
-                           Mathf.SmoothStep(1, 0, (hitAge - .14f) / .16f);
-            float sway = Mathf.Sin(hitAge * 24f) * squash;
-            if (drop.OnBall && flight == 0)
-            {
-                // Track the visible crown through rolling and squash, then launch in world space.
-                if (HasContactBall)
-                {
-                    drop.Launch = ball.position + Vector3.up * (radius * palmSquash.localScale.y);
-                    drop.BallRadius = radius;
-                }
-                root.position = drop.Launch + Vector3.up * (drop.BallRadius * .34f * (1 - fall * fall));
-                if (hitAge >= 0 && hitAge < Time.deltaTime)
-                {
-                    CommentSparkles(drop.Launch, true);
-                    PlayCommentSpring();
-                }
-            }
-            else if (flight == 0)
-            {
-                if (hitAge >= 0 && hitAge < Time.deltaTime && CanBonk) BonkImpact();
-                var hat = CanBonk
-                    ? shepherdPose.PoseCommentBonk(squash * .24f, sway, height)
-                    : player.FootPosition + Vector3.up * height;
-                drop.Launch = hat + Vector3.up * (height * .035f);
-                root.position = drop.Launch + Vector3.up * (height * 1.14f * (1 - fall * fall * fall));
-                DrawBonkTrails(root.position, height, CanBonk ? fall : 1);
-            }
-            else
-            {
-                // Release in world space so running away doesn't drag the landing target.
-                float arc = drop.OnBall ? drop.BallRadius * .96f : height * 1.36f;
-                root.position = Vector3.Lerp(drop.Launch, drop.Ground, flight) +
-                    Vector3.up * (4 * flight * (1 - flight) * arc);
-            }
-
-            var toCamera = Vector3.ProjectOnPlane(view.transform.position - drop.Launch, Vector3.up);
-            var facing = toCamera.sqrMagnitude > .001f ? Quaternion.LookRotation(toCamera) : Quaternion.identity;
-            // Show the face through impact, then tumble once clear of the hat.
-            float tumble = Mathf.InverseLerp(.18f, 1, flight);
-            float roll = drop.Side * (6 * (1 - fall) + 360 * Mathf.SmoothStep(0, 1, tumble)) + 6 * sway;
-            float elevation = Mathf.Atan2(view.transform.position.y - root.position.y, toCamera.magnitude);
-            float pitch = -Mathf.Clamp(elevation * Mathf.Rad2Deg, 0, 24);
-            animal.Visual.rotation = facing * Quaternion.Euler(pitch * (1 - flight), drop.Side * 15, roll);
-
-            float modelHeight = NormalSheepDepth;
-            // The camera backs away from a large flock. Keep the gag legible at that distance.
-            float depth = view.WorldToViewportPoint(drop.Launch).z;
-            float readableHeight = Mathf.Clamp(depth * .30f, height, height * 2.25f);
-            if (drop.OnBall) readableHeight = drop.BallRadius * .38f;
-            float seatScale = readableHeight * (.48f * 1.8f) /
-                              Mathf.Max(.001f, modelHeight * Mathf.Abs(root.lossyScale.y));
-            float shrink = drop.OnBall ? Mathf.InverseLerp(.38f, 1, flight) : flight;
-            float scale = Mathf.SmoothStep(seatScale, animal.VisualSize, shrink);
-            float flat = squash * .13f;
-            animal.Visual.localScale = new Vector3(1 + flat, 1 - flat, 1 + flat) * scale;
-            // Roll about the belly instead of the hooves.
-            animal.Visual.position = root.position + (Vector3.up - animal.Visual.up) *
-                (.5f * modelHeight * Mathf.Abs(animal.Visual.lossyScale.y) * Mathf.Sin(Mathf.PI * flight));
-        }
-
-        void BonkImpact()
-        {
-            if (orbit) orbit.ShakeForOwnerFoot(.14f);
-            PlayCommentSpring();
-            StartBonkStars();
         }
 
         void PlayCommentSpring()
@@ -277,7 +190,7 @@ namespace ToyDash
             feedbackAudio.PlayOneShot(commentBoing, .31f, 0, 1.16f);
         }
 
-        void StartBonkStars()
+        void StartBonkStars(bool fromKick = false)
         {
             if (!bonkStars)
             {
@@ -290,6 +203,7 @@ namespace ToyDash
                     AddFlatStar(star);
                 }
             }
+            kickStars = fromKick;
             starsStarted = actionTime;
             bonkStars.gameObject.SetActive(true);
             TickBonkStars();
@@ -312,7 +226,8 @@ namespace ToyDash
                            Mathf.SmoothStep(1, 0, (age - .535f) / .105f);
             flat += .25f * Mathf.SmoothStep(0, 1, (age - .64f) / .04f) *
                     Mathf.SmoothStep(1, 0, (age - .68f) / .07f);
-            shepherdPose.ShapeBonk(flat, spring);
+            if (kickStars) flat = spring = 0;
+            else shepherdPose.ShapeBonk(flat, spring);
             float spread = 1 + .9f * flat - .27f * spring;
             bonkBallScale = new Vector3(spread, 1 - .84f * flat + .65f * spring, spread);
             float h = SelectedPlayerCharacter.ShepherdHeight * Mathf.Abs(player.transform.lossyScale.y);

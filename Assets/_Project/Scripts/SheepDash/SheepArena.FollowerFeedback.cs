@@ -59,6 +59,7 @@ namespace ToyDash
         // Reuse one accent even if several sheep touch the shepherd in the same frame.
         private Vector3 HitCenter => player.FootPosition + Vector3.up * .95f;
 
+        private bool trainContactFlash;
         private void ShowContactFlash(Vector3 origin, int damage, bool trainHit = false, bool sponsored = false, bool wolfBite = false)
         {
             if (!view) return;
@@ -91,6 +92,7 @@ namespace ToyDash
             flashStart = Time.time;
             flashOrigin = origin;
             sponsorFlash = sponsored;
+            trainContactFlash = trainHit;
             flashDamage = damage;
             flashIsHit = hit;
             contactFlash.texture = hit ? hitRays : catchRing;
@@ -111,7 +113,7 @@ namespace ToyDash
         {
             if (orbit)
             {
-                Vector4 pulse = ContactScreen;
+                Vector4 pulse = trainContactFlash ? Vector4.zero : ContactScreen;
                 float phase = Mathf.Clamp01(pulse.z * 1.55f);
                 float kick = Mathf.Sin(phase * Mathf.PI * 2) * (1 - phase) * (1 - phase);
                 orbit.ContactTilt = pulse.w < 0

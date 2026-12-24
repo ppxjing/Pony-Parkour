@@ -8,7 +8,7 @@ namespace ToyDash
         // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
             "Hammer", "Sheep Delivery", "Summon a Wolf", "Bubble Blast", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Clone Catchers", "Tornado",
-            "Purify Flock M", "Darken Flock M", "Airstrike", "Lucky Giant Dice", "Purify Flock L", "Darken Flock L", "Train Crash", "Owner Hand", "Earthshaker", "Banana Slip", "Sweep Sheep Away", "Mega Sheepdozer", "Parcel Trap", "Sheep Grabber", "Party Overload", "Giant Slap", "Enter Daytime", "Enter Night", "Be Their God", "Giant Dice +Sheep", "Giant Dice -Sheep"
+            "Purify Flock M", "Darken Flock M", "Lava Inferno", "Lucky Giant Dice", "Purify Flock L", "Darken Flock L", "Train Crash", "Owner Hand", "Titan Trample", "Banana Slip", "Sweep Sheep Away", "Deep Sea Sheep Catch", "Parcel Trap", "Sheep Grabber", "Party Sheep Overload", "Giant Slap", "Summon Daytime", "Summon Night", "Be Their God", "Sheep Gain Pro Max", "Sheep Loss Pro Max"
         };
         public static readonly string[] Commands = {
             "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",
@@ -22,7 +22,7 @@ namespace ToyDash
         };
         internal const int DaySlot = 27, NightSlot = 28, CreatorSlot = 29;
         public const int GainSpin = 30, LossSpin = 31;
-        internal const int SpinPrice = 399;
+        internal const int SpinPrice = 299;
         internal const int PalmSlot = 26, WakeSlot = 25, ClawSlot = 24, ParcelSlot = 23, VacuumSlot = 22, HairDryerSlot = 21, BananaSlot = 20, HammerSlot = 0, StarSlot = 1, BubbleSlot = 3, PillowSlot = 4, TornadoSlot = 10;
         private static readonly Dictionary<string, int> routes = BuildRoutes();
         private sealed class Batch
@@ -84,11 +84,11 @@ namespace ToyDash
 
         internal const int TrainPrice = 500, ClawPrice = 500, OwnerPrice = 3000, OwnerSheep = OwnerPrice;
         internal const int PillowPrice = 10, BubblePrice = 10, WolfPrice = 10, ParcelPrice = 500;
-        internal const int RainPrice = 299, VacuumPrice = 299, SkillSpread = 50;
+        internal const int RainPrice = 399, VacuumPrice = 399, SkillSpread = 50;
 
         internal static int Share(int total, int index, int steps) =>
             total * (index + 1) / steps - total * index / steps;
-        internal const int MaxBubbleCombo = SheepProtectionBubble.OceanThreshold;
+        internal const int MaxBubbleCombo = 20;
 
         // One FIFO per price, shared by the intake and the playback backlog.
         // Only cinematics compete for the same exclusive resource.
@@ -177,6 +177,8 @@ namespace ToyDash
             map["StarAccelerator"] = StarSlot;
             map["PurifyFlock"] = 5;
             map["DarkenFlock"] = 6;
+            map["VolcanoWorld"] = map["火山世界"] = 13;
+            map["MegaSheepdozer"] = map["OceanWorld"] = map["海洋世界"] = VacuumSlot;
             map["BumperVacuum"] = VacuumSlot;
             map["Owner'sFoot"] = 19;
             map["Owner’sFoot"] = 19;
@@ -225,7 +227,14 @@ namespace ToyDash
             map["Clones"] = 13;
             map["MeteorCrash"] = 17;
             map["StrawSpotlight"] = 19;
-            map["Titan Trample"] = 19; map["OwnerFoot"] = 19;
+            // Resolve the renamed catalog entries alongside previous titles and stable commands.
+            map["EnterDaytime"] = DaySlot;
+            map["GiantDice+Sheep"] = GainSpin;
+            map["GiantDice-Sheep"] = LossSpin;
+            map["PartyOverload"] = WakeSlot;
+            foreach (int slot in new[] { DaySlot, NightSlot, VacuumSlot, 13, GainSpin, LossSpin, WakeSlot, 19 })
+                map[Effects[slot].Replace(" ", "")] = slot;
+            map["Earthshaker"] = 19; map["OwnerFoot"] = 19;
             for (int i = 0; i < Commands.Length; i++)
             {
                 if (Commands[i].Length == 0) continue;

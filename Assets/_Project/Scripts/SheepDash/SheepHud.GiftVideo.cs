@@ -369,7 +369,7 @@ namespace ToyDash
             else if (slot == ToyGiftQueue.CreatorSlot)
             {
                 arena.BeginCreator(presentedGift.name, presentedGift.avatar);
-                LiveMetrics.Current?.Instant(slot, 1);
+                LiveMetrics.Current?.Started(slot, 1);
 #if UNITY_EDITOR
                 executed[slot]++;
 #endif

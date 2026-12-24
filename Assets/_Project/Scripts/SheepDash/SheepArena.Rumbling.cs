@@ -26,6 +26,9 @@ namespace ToyDash
         Transform marchHead;
 #if UNITY_EDITOR
         public int LabMarchBallOnlyHits { get; private set; }
+        public bool LabMarchActive => marchFrame;
+        public bool LabVisibleWolf => flock.Exists(s => s.Wolf && s.Wolf.enabled && s.Wolf.gameObject.activeInHierarchy)
+            || namedSheep.Exists(s => s.Visual.gameObject.activeInHierarchy || (s.Plate && s.Plate.gameObject.activeInHierarchy));
 #endif
         float marchAdvance, nextRecoil;
         Vector3 previousBallCenter, previousPlayerCenter, priorMarchFeet;
@@ -82,14 +85,14 @@ namespace ToyDash
         }
         bool marchRuins;
         float marchDepth, marchDuration, marchWidth, marchWall, marchFarClip;
-        int marchBeat, marchHits, pendingRows, hitRows, largeSurvivors;
+        int marchBeat, marchHits, pendingRows, hitRows;
         bool burntField;
         float previousMarchZ, nextMarchPulse;
         internal int MarchLoss { get; private set; }
         internal float MarchLossAge => marchFrame ? FootClock-lastMarchLoss : float.PositiveInfinity;
         float lastMarchLoss;
         readonly HashSet<Sheep> marchProtected = new();
-        internal bool MarchAllows(int slot) => marchFrame && (slot is 2 or 7 or 8 or
+        internal bool MarchAllows(int slot) => marchFrame && (slot is 7 or 8 or
             ToyGiftQueue.DaySlot or ToyGiftQueue.NightSlot or ToyGiftQueue.PalmSlot or
             ToyGiftQueue.BananaSlot or ToyGiftQueue.GainSpin or ToyGiftQueue.LossSpin);
 
@@ -99,6 +102,8 @@ namespace ToyDash
             if (toySeated) LeaveToyStation();
             Round.EnterPhase(Polarity.Chase);
             gift.Root = marchFrame = GiftRoot("Earthshaker");
+            ResetKing();
+            SetGiftWolvesVisible(false);
             var facing = -ViewForward();
             var heading = Mathf.Abs(facing.x)>Mathf.Abs(facing.z)
                 ? Vector3.right*Mathf.Sign(facing.x) : Vector3.forward*Mathf.Sign(facing.z);
@@ -125,6 +130,7 @@ namespace ToyDash
             chargeFrom = chargeTo = ChargeStart;
             PrepareTrail();
             BuildMarchHorizon();
+            BeginMarchWaves();
             marchDuration = (marchDepth + chargeEnd + (Rows-1)*RowGap + (Columns-1)*ExitSpacing)/Speed;
             marchWall = marchFrame.InverseTransformPoint(roomBounds.center).z -
                 Mathf.Abs(heading.x)*roomBounds.extents.x - Mathf.Abs(heading.z)*roomBounds.extents.z;
@@ -182,7 +188,6 @@ namespace ToyDash
             nextMarchPulse=0;
             hitRows=(1<<marchHits)-1;
             previousMarchZ = marchFrame.InverseTransformPoint(player.FootPosition).z + marchDepth - marchAdvance;
-            largeSurvivors = Round.LargeWolfTarget;
             burntField = false;
             marchProtected.Clear();
 #if UNITY_EDITOR
@@ -258,16 +263,18 @@ namespace ToyDash
                 if (z < -marchDepth) continue;
                 float range = (feet-point).sqrMagnitude;
                 if (impact) nearest = Mathf.Min(nearest,Mathf.Sqrt(range));
+                if (landed && (range<waveRangeSq || (front<marchWall && z>=front-RowGap*2)))
+                {
+                    var toe = planted==giant.leftFoot ? giant.leftToe : giant.rightToe;
+                    var landing = toe ? (planted.position+toe.position)*.5f : planted.position;
+                    landing.y = MarchFloor(landing);
+                    StartMarchWave(landing,time,range<DustRange*DustRange);
+                }
                 if (range > DustRange*DustRange) { giant.touching=giant.tracked=false; continue; }
                 ResolveMarchContact(giant,playerBounds,hasBall,center,time,ref deepest,ref separation);
-                if (landed)
-                {
-                    var heel = planted.position;
-                    heel.y = MarchFloor(heel);
-                    MarchDust(heel,true);
-                }
                 if (smoke) MarchDust(point,false);
             }
+            TickMarchWaves(time,feet,hasBall,center);
             // Triggers alone do not separate overlapping meshes. Sweep the motor out
             // of the deepest overlap, respecting the arena walls even during cooldown.
             if (deepest>0 && playerCapsule.enabled)
@@ -295,7 +302,7 @@ namespace ToyDash
                 int bit=pendingRows & -pendingRows;
                 pendingRows &= ~bit;
                 hitRows |= bit;
-                // Damage follows the march beat. Only actual contact launches the flock.
+                // Direct contacts and pressure waves launch independently of the score.
                 if (gift.MarchPulses==marchHits*PulsesPerHit) nextMarchPulse=time;
                 gift.PaidStomps = FootCombo = ++marchHits;
                 OwnerFootImpact?.Invoke(marchHits,Vector3.zero,
@@ -406,16 +413,26 @@ namespace ToyDash
                 deepest=depth;
                 separation=(away.sqrMagnitude>.5f ? away : direction)*Mathf.Min(depth+.03f,1.5f);
             }
-            if (!entry || time<nextRecoil || !player.isActiveAndEnabled || !playerCapsule.enabled) return;
-            float altitude=Mathf.Max(0,player.FootPosition.y-MarchFloor(hero));
+            if (entry) LaunchFromMarch(direction,time,ballHit,heroHit,false);
+        }
+
+        void LaunchFromMarch(Vector3 direction,float time,bool ballHit,bool heroHit,bool wave)
+        {
+            if (time<nextRecoil || !player.isActiveAndEnabled || !playerCapsule.enabled) return;
+            float altitude=Mathf.Max(0,player.FootPosition.y-MarchFloor(player.FootPosition));
             float lift=LaunchRiseSpeed*Mathf.Sqrt(Mathf.Clamp01(1-altitude/PeakHeight));
-            player.ReceiveOwnerFoot(direction*LaunchSpeed+Vector3.up*lift);
+            var kick=direction*LaunchSpeed+Vector3.up*lift;
+            player.ReceiveOwnerFoot(kick);
+            // Eject visible shell sheep immediately, without another debit to the flock.
+            if (HasContactBall && shellMesh)
+                SpawnFlockDrops(Mathf.Min(24,Round.FlockCount),kick,march:true);
             nextRecoil=time+RecoilCooldown;
             feedbackAudio?.MarchImpact();
             if (orbit) orbit.ShakeForOwnerFoot(1.05f);
 #if UNITY_EDITOR
             if (ballHit && !heroHit) LabMarchBallOnlyHits++;
-            Debug.Log($"March launch at {time}, ball={ballHit}, player={heroHit}, lift={lift}, altitude={altitude}");
+            if (wave) LabMarchWaveHits++;
+            Debug.Log($"March launch at {time}, wave={wave}, ball={ballHit}, player={heroHit}, lift={lift}, altitude={altitude}");
 #endif
         }
 
@@ -514,12 +531,11 @@ namespace ToyDash
 
         void SweepWildlife()
         {
-            int whites=0, wolves=0;
+            int whites=0;
             foreach (var animal in flock)
             {
                 if (animal.Follows || animal.FromCreator || animal.Boosted || animal.NameTag || animal==king) continue;
-                if (animal.NightWhite || Round.Side==Polarity.Catch) whites++;
-                else wolves++;
+                whites++;
             }
             for (int i=flock.Count-1;i>=0;i--)
             {
@@ -528,7 +544,7 @@ namespace ToyDash
                     sheep.FromCreator || sheep.BubbleBouncing || marchProtected.Contains(sheep)) continue;
                 var p=sheep.Agent.transform.position;
                 if (!MarchScorched(p)) continue;
-                if (sheep.LargeWolf || sheep.Boosted || sheep.NameTag || sheep==king)
+                if (sheep.Boosted || sheep.NameTag)
                 {
                     marchProtected.Add(sheep);
                     if (sheep.Agent.isOnNavMesh && NavMesh.SamplePosition(p+marchFrame.forward*4,out var hit,2,
@@ -536,19 +552,11 @@ namespace ToyDash
                         sheep.Agent.Warp(hit.position);
                     continue;
                 }
-                if (sheep.NightWhite || Round.Side==Polarity.Catch)
-                {
-                    if (whites<=WhiteSurvivors) continue;
-                    whites--;
-                }
-                else
-                {
-                    if (wolves<=WolfSurvivors) continue;
-                    wolves--;
-                }
+                if (whites<=WhiteSurvivors) continue;
+                whites--;
                 if (chargeDirt) chargeDirt.Emit(new ParticleSystem.EmitParams {
                     position=p,velocity=Vector3.up*8+marchFrame.forward*4,startSize=.7f,startLifetime=.7f,
-                    startColor=sheep.NightWhite || Round.Side==Polarity.Catch ? Color.white : Color.gray
+                    startColor=Color.white
                 },3);
                 RemoveGiftSheep(sheep);
             }
@@ -556,11 +564,14 @@ namespace ToyDash
 
         void EndMarch(GiftEffect gift)
         {
+            EndMarchWaves();
             if (gift.Root) { gift.Root.gameObject.SetActive(false); Destroy(gift.Root.gameObject); }
             if (marchHorizon) Destroy(marchHorizon);
             marchHead=null;
             if (marchFire) marchFire.Stop();
             marchFrame=null;
+            SetGiftWolvesVisible(true);
+            nextAttackSelection=0;
             marchers.Clear();
             marchProtected.Clear();
             feedbackAudio?.EndMarchMusic();

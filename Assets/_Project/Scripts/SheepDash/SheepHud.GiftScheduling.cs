@@ -17,7 +17,7 @@ namespace ToyDash
         internal bool SettlementHudBusy { get; set; }
         // Wait for queued work without closing the lanes that must dispatch it.
         internal bool SettlementBlocked => Round.SettlementRemaining > 0 &&
-            (SettlementHudBusy || MiniGame || PremiumActive || FieldBusy ||
+            (SettlementHudBusy || MiniGame || PremiumActive || FieldBusy || oceanPulls.Count > 0 ||
              pendingParcelGroups > 0 || pendingPillowCombos.Count > 0 || pendingPalms.Count > 0 ||
              cloneGifts.Count > 0 || blasterGifts.Count > 0 || namingQueue.Count > 0 || namedSheep.Count > 0 ||
              rideRemaining > 0 || dropRemaining > 0 || (poseSheep && poseSheep.activeSelf) ||
@@ -50,20 +50,22 @@ namespace ToyDash
             };
         }
 
+        internal const string FieldOccupied = "Field busy", ControlOccupied = "Another control effect is active",
+            AwaitPlayer = "Waiting for the shepherdess to return", AwaitOwner = "Waiting for the owner to finish";
         internal string GiftBlock(int slot)
         {
-            if (creatorActive || (slot == CreatorSlot && (MiniGame || PremiumActive || FieldBusy))) return "Field busy";
+            if (creatorActive || (slot == CreatorSlot && (MiniGame || PremiumActive || FieldBusy))) return FieldOccupied;
             if (ChannelOf(slot) == Channel.Control)
             {
-                if (ConflictsWithGift(slot)) return "Another control effect is active";
+                if (ConflictsWithGift(slot)) return ControlOccupied;
                 if (!view || !player || !roomFloorY.HasValue) return "Arena not ready";
             }
             return slot switch
             {
 
-                BananaSlot when MiniGame => "Waiting for the shepherdess to return",
-                BananaSlot when !player || bananaRoots.Count + PeelsPerGift > PeelCapacity || !TryBananaLanding(out _) => "Waiting for a banana peel landing spot",
-                18 when DiscoPlaying || palmStrikes.Count > 0 || giantGifts.Count >= 4 => "Waiting for the owner to finish",
+                BananaSlot when MiniGame => AwaitPlayer,
+                BananaSlot when !player || !CanReservePeels(actionTime) || !TryBananaLanding(out _) => "Waiting for a banana peel landing spot",
+                18 when DiscoPlaying || palmStrikes.Count > 0 || giantGifts.Count >= 4 => AwaitOwner,
                 ParcelSlot when pendingParcelGroups >= ParcelCapacityInScene => "Waiting for a delivery spot",
                 9 when cloneGifts.Count >= 30 => "Clones queued",
                 13 when blasterGifts.Count > 0 => "Support queued",
@@ -261,10 +263,21 @@ namespace ToyDash
             }
         }
 
+        private const string AwaitDice = "Waiting for dice", AwaitPremium = "Waiting for the premium gift to finish",
+            AwaitEvent = "Waiting for the current event to end";
+
+        private void RecordGiftWait(int slot, string reason)
+        {
+            if (giftQueue.Pending[slot] <= 0) return;
+            if (reason is AwaitDice or AwaitPremium or AwaitEvent or SheepArena.FieldOccupied
+                or SheepArena.ControlOccupied or SheepArena.AwaitPlayer or SheepArena.AwaitOwner)
+                LiveMetrics.Current?.Blocked(slot, Time.frameCount, Time.unscaledDeltaTime, reason == AwaitDice);
+        }
+
         private string BlockReason(int slot)
         {
             if (ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts && !arena.MarchAllows(slot))
-                return "Waiting for the premium gift to finish";
+                return AwaitPremium;
             int lane = Array.IndexOf(pushSlots, slot);
             if (ChannelOf(slot) != Channel.Cinema && PushLaneFull(lane)) return "Waiting for a push slot";
             var request = warmup[slot];
@@ -283,12 +296,12 @@ namespace ToyDash
                     return "Assets not ready. Retrying soon.";
                 }
             }
-            if (slot == VacuumSlot && reservedExclusive != slot) return "Waiting for the current event to end";
+            if (slot == VacuumSlot && reservedExclusive != slot) return AwaitEvent;
             if (ChannelOf(slot) == Channel.Control || slot == 18)
             {
                 if ((presentedSlot >= 0 && presentedSlot != 17) || (presentedSlot == 17 && slot == VacuumSlot) ||
                     (reservedExclusive >= 0 && reservedExclusive != slot))
-                    return "Waiting for the current event to end";
+                    return AwaitEvent;
             }
             if (ChannelOf(slot) == Channel.Cinema)
             {
@@ -297,8 +310,8 @@ namespace ToyDash
                     return "Waiting for playback";
                 return null; // Scene conflicts are checked at handoff, never while staging.
             }
-            if (ChannelOf(slot) == Channel.Random && waitingMachines.Count >= 16) return "Waiting for dice";
-            if (slot is 7 or 8 && FreeDiceRow(slot - 7) < 0) return "Waiting for dice";
+            if (ChannelOf(slot) == Channel.Random && waitingMachines.Count >= 16) return AwaitDice;
+            if (slot is 7 or 8 && FreeDiceRow(slot - 7) < 0) return AwaitDice;
             return arena.GiftBlock(slot);
         }
 
@@ -312,12 +325,18 @@ namespace ToyDash
                 Channel.Control => 4, Channel.Cinema => 8, Channel.Random => 4,
                 Channel.Scene => 24, Channel.Boost => 8, _ => 64
             };
-            if (channelUsed[(int)channel] >= limit || retryAt[slot] > Time.unscaledTime) return false;
+            if (channelUsed[(int)channel] >= limit) return false;
+            if (retryAt[slot] > Time.unscaledTime)
+            {
+                RecordGiftWait(slot, blockedBy[slot]);
+                return false;
+            }
             if (blockedBy[slot] != null) retryCount++;
             string reason = blockedBy[slot] = BlockReason(slot);
             if (reason != null)
             {
                 retryAt[slot] = Time.unscaledTime + .1f;
+                RecordGiftWait(slot, reason);
                 return false;
             }
             if (slot == VacuumSlot) { MarkServed(slot); ExclusiveStarted(slot); }

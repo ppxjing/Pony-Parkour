@@ -43,9 +43,7 @@ namespace HunterOrPrey
 
         private void Start()
         {
-            if (!IsSetup) return;
-            if (ToyDash.SheepHud.HasPendingReplay) ShowMaps();
-            else OpenSettings();
+            if (IsSetup) OpenSettings();
         }
 
         internal Transform SettingsLayout => qualityValue.transform.parent;
@@ -114,6 +112,7 @@ namespace HunterOrPrey
         public void StartGame()
         {
             if (leaving) return;
+            ToyDash.LiveMetrics.Current?.Funnel(IsSetup ? "start_click" : "enter_setup",Time.realtimeSinceStartupAsDouble);
             if (IsSetup) ShowMaps();
             else Navigate(SetupScene);
         }
@@ -122,7 +121,11 @@ namespace HunterOrPrey
         {
             if (leaving) return;
             if (Application.CanStreamedLevelBeLoaded(target)) StartCoroutine(LoadAfterClick(target));
-            else Debug.LogError("Missing scene in Build Settings: " + target, this);
+            else
+            {
+                ToyDash.LiveMetrics.Current?.Funnel("missing_scene",Time.realtimeSinceStartupAsDouble);
+                Debug.LogError("Missing scene in Build Settings: " + target, this);
+            }
         }
 
         private IEnumerator LoadAfterClick(string target)
@@ -226,6 +229,7 @@ namespace HunterOrPrey
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
+            ToyDash.LiveMetrics.Current?.ConfirmQuit();
             Application.Quit();
 #endif
         }

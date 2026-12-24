@@ -41,8 +41,8 @@ def validate(rows):
                     raise ValueError(f"Invalid format string {n} {code}")
                 if sorted(re.findall(r"\{\d+\}", text)) != sorted(re.findall(r"\{\d+\}", key)):
                     raise ValueError(f"Placeholder mismatch {n} {code}")
-            if row[0] == "Comment ADD to add a sheep" and len(re.findall(r"\bADD\b", value)) != 1:
-                raise ValueError(f"Expected one ADD command {n} {code}")
+            if row[0] == "Comment KICK to send the streamer flying" and len(re.findall(r"(?<![a-zA-Z0-9_])KICK(?![a-zA-Z0-9_])", value)) != 1:
+                raise ValueError(f"Expected one KICK command {n} {code}")
     refs = set()
     for source in (PROJECT / "Scripts").rglob("*.cs"):
         text = source.read_text(encoding="utf-8-sig")

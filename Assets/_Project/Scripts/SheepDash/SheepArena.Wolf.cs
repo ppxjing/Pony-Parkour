@@ -20,9 +20,7 @@ namespace ToyDash
         // Keep the same individuals through attack, retreat and recovery.
         private void UpdateLargeWolves(Vector3 feet)
         {
-            int remaining = Round.LargeWolfTarget;
-            if (marchFrame && Round.Side==Polarity.Chase)
-                remaining=largeSurvivors=Mathf.Max(remaining,largeSurvivors);
+            int remaining = marchFrame ? 0 : Round.LargeWolfTarget;
             foreach (var s in flock)
             {
                 if (!s.LargeWolf) continue;

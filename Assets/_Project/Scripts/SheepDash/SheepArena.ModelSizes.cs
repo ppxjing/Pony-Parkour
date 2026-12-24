@@ -89,14 +89,12 @@ namespace ToyDash
             foreach (var box in parcels) ScaleGift(box.Root);
             foreach (var gift in spectacle)
             {
-                if (gift.Bombs != null)
-                    foreach (var bomb in gift.Bombs) ScaleGift(bomb.Body);
                 if (gift.Slot == 9 && gift.Actors != null)
                     foreach (var clone in gift.Actors) ScaleGift(clone);
             }
         }
 
-        // Naturally replenished white sheep. Comment drops and wolf capacity are separate.
+        // Naturally replenished white sheep. Wolf capacity is separate.
         public int NightWhiteCount => Round.NightWhiteTarget;
 
         // 森林白天场地数量，填正整数，不改变得分和夜间狼数。

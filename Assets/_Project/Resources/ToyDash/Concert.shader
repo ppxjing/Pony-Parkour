@@ -15,6 +15,14 @@ Shader "ToyDash/Concert" {
    float2 p=i.uv*2-1;
    float3 c=_Color.rgb;
    float r=length(p);
+   if(_Mode>3.5){
+     float2 grid=i.uv*float2(18,10);
+     float2 f=abs(frac(grid)-.5);
+     float tile=1-smoothstep(.39,.5,max(f.x,f.y));
+     float seed=frac(dot(floor(grid),float2(.618,.427)));
+     float3 facet=lerp(float3(.04,.7,1),float3(1,.06,.64),seed);
+     return float4(.04+tile*(facet*(.35+seed)+step(.87,seed)),1);
+   }
    if(_Mode>2.5){
 
      float stripe=1-smoothstep(.37,.46,abs(p.x));

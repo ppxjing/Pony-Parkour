@@ -21,6 +21,8 @@ Shader "Hidden/ToyDash/ColorGrade"
 
             sampler2D _MainTex;
             float _Saturation, _Night, _Midnight;
+            float _TrainFlash;
+            float4 _TrainHit;
             float4 _Storm;
             float4 _FootDusk;
             float _Exposure, _ShadowLift;
@@ -32,7 +34,8 @@ Shader "Hidden/ToyDash/ColorGrade"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float4x4 _SeaCamera;
             float2 _SeaFrustum;
-            float _DeepSea, _ForestNight, _CreatorOverview;
+            float _DeepSea, _SeaFocus, _ForestNight, _CreatorOverview;
+            float4 _Volcano;
             float4 _WorldFlip;
             float4 _Renewal;
 
@@ -180,6 +183,54 @@ Shader "Hidden/ToyDash/ColorGrade"
                 }
                 return lerp(scene,col,fade);
             }
+            float AshNoise(float2 p)
+            {
+                float2 f=frac(p), k=floor(p);
+                f=f*f*(3-2*f);
+                return lerp(lerp(Seed(k),Seed(k+float2(1,0)),f.x),
+                            lerp(Seed(k+float2(0,1)),Seed(k+1),f.x),f.y);
+            }
+
+            half3 Caldera(half3 scene, float2 uv)
+            {
+                #if UNITY_UV_STARTS_AT_TOP
+                    if (_MainTex_TexelSize.y < 0) uv.y=1-uv.y;
+                #endif
+                float z=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
+                float3 ray=mul((float3x3)_SeaCamera,float3((uv*2-1)*_SeaFrustum,-1));
+                float3 w=_SeaCamera._m03_m13_m23+ray*min(z,90);
+                float time=_Volcano.y;
+                float2 st=w.xz*.27;
+                float drift=AshNoise(st*1.3)+.48*AshNoise(st*4.4);
+                float river=abs(sin(dot(st,float2(.73,.58))+drift*3.8));
+                float lava=1-smoothstep(.02,.19,river);
+                float ground=(1-smoothstep(.12,.67,abs(w.y-_Volcano.z)))*smoothstep(5,11,z);
+                float hot=smoothstep(.13,.53,scene.r-scene.g);
+                float molten=smoothstep(.73,.95,scene.r)*smoothstep(.2,.56,scene.g-scene.b);
+                hot=max(hot,molten);
+                float white=smoothstep(.38,.85,min(scene.g,scene.b));
+                float focus=1-smoothstep(4,12,z);
+                float mask=saturate(1-max(hot,white*focus));
+                float luma=dot(scene,float3(.26,.61,.13));
+                half3 basalt=half3(.092,.045,.083)+half3(.63,.32,.32)*luma+scene*half3(.39,.14,.22);
+                half3 c=lerp(scene,basalt,mask*.92);
+                c+=molten*half3(.09,.06,0);
+                c+=ground*mask*half3(1,.21,.012)*(lava*(.58+.27*sin(time*3+drift*9))+.29*exp(-river*3));
+                float haze=smoothstep(9,48,z);
+                float smoke=AshNoise(ray.xz*3+ray.y*5+float2(.08,.13)*time);
+                float glow=saturate(.82-abs(normalize(ray).y+.07)*1.9+smoke*.38);
+                half3 sky=lerp(half3(.14,.044,.105),half3(.95,.23,.045),glow*glow);
+                c=lerp(c,sky,haze*(.66+.3*smoke)*(1-.6*hot));
+                // Wind-blown cinders. Keep the HUD and the centre of the action clear.
+                float2 s=uv*float2(24,14)-float2(.74,2.4)*time;
+                float key=Seed(floor(s));
+                float2 f=frac(s)-.5;
+                float ember=saturate(1-length(f*float2(18,10)))*step(.64,key);
+                c+=half3(1,.54,.1)*ember*(.4+.6*sin(key*37+time*4));
+                return c;
+            }
+
+
             half3 Underwater(half3 scene, float2 uv)
             {
                 #if UNITY_UV_STARTS_AT_TOP
@@ -190,14 +241,19 @@ Shader "Hidden/ToyDash/ColorGrade"
                 float3 ray = mul((float3x3)_SeaCamera, float3(screen * _SeaFrustum, -1));
                 float3 world = _SeaCamera._m03_m13_m23 + ray * min(depth, 60);
                 float time = _Time.y * .58;
-                float haze = 1 - exp2(-max(0, depth - 4) * .094);
+                // A large flock moves the camera back. Keep the water clear up to the flock.
+                float haze = 1 - exp2(-max(0, depth - _SeaFocus * .76) * .078);
                 float surface = saturate(.38 + normalize(ray).y * .72 + screen.y * .22);
                 half3 water = lerp(half3(.009,.055,.20), half3(.035,.63,.76), surface);
-                half3 submerged = scene * half3(.34,.78,.95) + half3(.005,.044,.105);
+                half3 submerged = scene * half3(.62,.86,.99) + half3(.005,.044,.105);
                 // Keep the central character and nearby sheep legible through the blue haze.
-                float nearFocus = (1 - smoothstep(6, 13, depth)) * (1 - smoothstep(.05,.52,dot(screen,screen)));
+                float nearFocus = (1 - smoothstep(_SeaFocus, _SeaFocus + 8, depth)) * (1 - smoothstep(.05,.52,dot(screen,screen)));
                 submerged = lerp(submerged, scene, nearFocus * .83);
-                half3 result = lerp(submerged, water, haze * (.94 - nearFocus * .76));
+                // Transparent fish and score graphics share the background depth.
+                // Keep their saturated markings visible even against the distant surface.
+                float vivid = smoothstep(.38,.78,max(scene.r, max(scene.g,scene.b)) - min(scene.r,min(scene.g,scene.b)));
+                float veil = lerp(.72,.35,vivid) * (1 - nearFocus * .82);
+                half3 result = lerp(submerged, water, haze * veil);
 
                 float2 p = (world.xz + world.y * float2(.47,.32)) * 2.15;
                 p += .56 * sin(p.yx * 1.3 + time) + .35 * cos(p * 1.8 - time);
@@ -250,6 +306,11 @@ Shader "Hidden/ToyDash/ColorGrade"
 
             half4 Grade(v2f_img input) : SV_Target
             {
+                float2 impact = _TrainHit.xy;
+                #if UNITY_UV_STARTS_AT_TOP
+                    if (_MainTex_TexelSize.y < 0) impact.y = 1-impact.y;
+                #endif
+                float tHit = _TrainHit.z;
                 half4 color = tex2D(_MainTex, input.uv);
                 UNITY_BRANCH if (_RocketPunch > 0)
                 {
@@ -304,8 +365,32 @@ Shader "Hidden/ToyDash/ColorGrade"
                     color.rgb = lerp(color.rgb,cold,_ForestNight*(1-.8*_Storm.y));
                 }
                 half warmth = saturate((color.r - color.b) * 2.5);
-                half3 moonlight = color.rgb * half3(.39, .5, .83) + half3(.02, .025, .09);
+                half3 moonlight = color.rgb * half3(.46, .46, .86) + half3(.036, .021, .095);
                 color.rgb = lerp(color.rgb, moonlight, _Midnight * (1 - warmth * .86));
+                UNITY_BRANCH if (_TrainFlash > 0)
+                {
+                    float2 sky = input.uv;
+                    #if UNITY_UV_STARTS_AT_TOP
+                        if (_MainTex_TexelSize.y < 0) sky.y = 1-sky.y;
+                    #endif
+                    float fork = Fork(float2((sky.x-.22)*1.65,sky.y*1.9-.9),18);
+                    color.rgb += half3(.59,.52,1)*_TrainFlash*(fork+.19*sky.y*sky.y);
+                }
+                UNITY_BRANCH if (_TrainHit.w > 0)
+                {
+                    float2 delta = (input.uv-impact)*float2(_ScreenParams.x/_ScreenParams.y,1);
+                    float r = length(delta);
+                    float a = atan2(delta.y,delta.x+.000001);
+                    float q = smoothstep(0,.34,tHit);
+                    float ring = .075+.19*sqrt(q)+.012*abs(frac(a*3.82)*2-1);
+                    float rim = 1-smoothstep(.001,.008,abs(r-ring));
+                    float rays = abs(frac(a*5.093+.5)-.5);
+                    float lines = (1-smoothstep(.004,.032,rays))*smoothstep(ring,ring+.06,r)
+                        *(1-smoothstep(.25,.47,r));
+                    float jag = abs(frac(a*1.273+.17*Bend(r*67,13))-.5);
+                    float bolts = (1-smoothstep(.012,.038,jag))*smoothstep(.045,.09,r)*(1-smoothstep(.13,.23,r));
+                    color.rgb += (1-q)*(half3(1,.64,.045)*(rim+bolts*1.5)+lines*.83);
+                }
                 half gold = smoothstep(.22,.74,color.r-color.b)*smoothstep(.64,.95,color.r);
                 half3 dusk = color.rgb * half3(.4,.32,.58) + half3(.044,.02,.105);
                 color.rgb = lerp(color.rgb, dusk, _Delivery * (1-gold));
@@ -325,8 +410,11 @@ Shader "Hidden/ToyDash/ColorGrade"
                     warm += half3(.24,.14,.035)*_FootDusk.y*(.38+rim);
                     color.rgb = lerp(color.rgb,warm,_FootDusk.x*(1-.86*blue));
                 }
-                UNITY_BRANCH if (_DeepSea > 0)
-                    color.rgb = lerp(color.rgb, Underwater(color.rgb, input.uv), _DeepSea);
+                half3 baseWorld=color.rgb;
+                UNITY_BRANCH if (_Volcano.x>0)
+                    color.rgb=lerp(baseWorld,Caldera(baseWorld,input.uv),_Volcano.x);
+                UNITY_BRANCH if (_DeepSea>0)
+                    color.rgb=lerp(baseWorld,Underwater(baseWorld,input.uv),_DeepSea);
                 UNITY_BRANCH if (_SheepContact.w != 0 && _Mirror <= 0)
                     color.rgb = ContactLight(color.rgb, edge, _SheepContact);
                 UNITY_BRANCH if (_WorldFlip.x < 1.55 && _Mirror<=0)

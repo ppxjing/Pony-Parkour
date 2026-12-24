@@ -364,7 +364,7 @@ namespace ToyDash
             ApplySheepAppearance(sheep, friendly: false, dark: false);
             if (sheep.Model) sheep.Model.SetPropertyBlock(null);
             if (sheep.Horns) sheep.Horns.enabled = false;
-            Round.ApplyGiftSheep(1);
+            Round.ApplyGiftDelta(ToyGiftQueue.ClawSlot, 1);
             clawTotal++;
             clawGain++;
             pendingClawSheep--;

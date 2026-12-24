@@ -23,6 +23,8 @@ namespace ToyDash
         {
             var metrics = LiveMetrics.Current;
             if (metrics == null) return;
+            // These effects register with their own instance for out-of-order completion.
+            if (slot is 9 or 13 or ToyGiftQueue.PalmSlot or ToyGiftQueue.StarSlot) return;
             if (slot == ToyGiftQueue.HammerSlot) metrics.Instant(slot, count);
             else metrics.Started(slot, count);
         }
@@ -180,7 +182,10 @@ namespace ToyDash
         private void BeginRound(int balance, bool replay = false)
         {
             if (!arena.StartRound(balance))
+            {
+                LiveMetrics.Current?.Funnel("start_failed",Time.realtimeSinceStartupAsDouble);
                 return;
+            }
 
             shownCount = null;
             DrawFlockCount(arena.Round);
@@ -255,6 +260,10 @@ namespace ToyDash
             if (round.Status == RoundStatus.Setup) { BeginRound(0, replayFromSetup); return; }
             if (currentVideo != null)
             {
+                if (!playingEnding && round.Status == RoundStatus.Playing && LiveMetrics.Current != null)
+                    for (int slot = 0; slot < giftQueue.Pending.Length; slot++)
+                        if (giftQueue.Pending[slot] > 0)
+                            LiveMetrics.Current.Blocked(slot, Time.frameCount, Time.unscaledDeltaTime, false);
                 forestView.FinishOpening();
                 UpdateGiftVideo(round);
                 // Show results on the same frame that the ending overlay closes.

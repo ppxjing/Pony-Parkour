@@ -12,7 +12,7 @@ Shader "ToyDash/Bubble Ribbon"
             #pragma fragment frag
             #include "UnityCG.cginc"
             sampler2D _MainTex;
-            float _Badge;
+            float _Badge, _Current;
             struct Varying { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
             Varying vert(appdata_full v)
             {
@@ -25,6 +25,14 @@ Shader "ToyDash/Bubble Ribbon"
             fixed4 frag(Varying i):SV_Target
             {
                 float2 p = i.uv * 2 - 1;
+                if (_Current > .5)
+                {
+                    float core = 1 - smoothstep(.02, .33, abs(p.y));
+                    float mist = 1 - smoothstep(.12, 1, abs(p.y));
+                    float glint = pow(saturate(cos(24 * i.uv.x + _Time.y * 15)), 8);
+                    return fixed4(lerp(i.color.rgb, float3(.94,1,1), core),
+                        i.color.a * (.36 * mist + .56 * core + .24 * glint * mist));
+                }
                 float hue = i.uv.y * .84 + .035 * sin(i.uv.x * 9 - _Time.y * 6);
                 if (_Badge > .5) hue = atan2(p.y,p.x) / 6.283 + _Time.y * .4;
                 float3 rainbow = .59 + .41 * cos(6.283 * hue + float3(0,-2.094,2.094));

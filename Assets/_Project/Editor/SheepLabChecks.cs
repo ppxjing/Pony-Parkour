@@ -45,6 +45,26 @@ internal static class SheepLabChecks
             float until = Time.time + .85f;
             while (Time.time < until) yield return "Palm recovery";
         }
+        // Advance the animation faster than real audio to expose lingering voices.
+        Time.captureFramerate = 10;
+        a.Round.LabSetSheep(150);
+        if (!h.ReceiveLiveGift("Palm", 300, "QA", null, "palm"))
+            throw new Exception("Palm x300 rejected");
+        total += 300;
+        var sources = a.GetComponents<AudioSource>();
+        var hand = Resources.Load<AudioClip>("ToyDash/GiftAudio/Hand");
+        float limit = Time.time + 100;
+        int peak = 0;
+        while (h.LabDone(slot) < total && Time.time < limit)
+        {
+            peak = Math.Max(peak, sources.Count(s => s.clip == hand && s.isPlaying));
+            yield return "Palm x300";
+        }
+        while (GameObject.Find("Palm") && Time.time < limit) yield return "Palm x300 recovery";
+        if (Time.time >= limit || h.LabDone(slot) != total || h.LabWaiting != 0 ||
+            peak > 1 || sources.Any(s => s.clip == hand && s.isPlaying))
+            throw new Exception($"Palm x300 done={h.LabDone(slot)}/{total} waiting={h.LabWaiting} peak={peak}");
+        Debug.Log($"PALM x300 PASS peak={peak} remaining=0");
     }
 
     internal static IEnumerator<string> GiftMix(SheepArena a, SheepHud h)
@@ -257,20 +277,18 @@ internal static class SheepLabChecks
         Give(20, 11, "Peels");
         while (hud.LabDone(20) < 10) yield return "Filling peel field";
         float fullAt = Time.time;
-        while (Time.time - fullAt < 2) yield return "Checking backpressure";
-        if (arena.LabPeels != 30 || hud.LabWaiting != 1) throw new Exception("Old peels evicted");
-        arena.SetPaused(true);
-        arena.EndRound();
-        hud.StartRound(); // Test queue retention on the same arena.
-        if (arena.LabPeels != 30 || hud.LabWaiting != 1) throw new Exception("Peel carry failed");
         while (hud.LabDone(20) < 11)
         {
-            if (Time.time - fullAt > 75 || arena.LabPeels > 32) throw new Exception("Peel capacity");
-            yield return "Waiting for peel expiration";
+            if (Time.time - fullAt > 2 || arena.LabPeels > 32) throw new Exception("Peel replacement blocked");
+            yield return "Replacing oldest peel";
         }
-        if (hud.LabWaiting != 0 || hud.LabDone(20) != 11 || arena.LabPeels > 32)
+        if (hud.LabWaiting != 0 || hud.LabDone(20) != 11 || arena.LabPeels != 32)
             throw new Exception("Peel grant duplicated or lost");
-        Debug.Log("PEEL PASS carried=30 delivered=11 waiting=0");
+        arena.SetPaused(true);
+        arena.EndRound();
+        hud.StartRound();
+        if (arena.LabPeels != 32 || hud.LabWaiting != 0) throw new Exception("Peel carry failed");
+        Debug.Log("PEEL PASS carried=32 delivered=11 waiting=0");
     }
 
     internal static IEnumerator<string> FieldParallel(SheepArena arena, SheepHud hud)
@@ -543,7 +561,7 @@ internal static class SheepLabChecks
               SheepHud.LabGiftPrice(17) == 500 && SheepHud.LabGiftPrice(24) == 500,
             "礼物测试面板隐藏旧礼物并同步火车与娃娃机价格");
         Check(SheepHud.LabGiftPrice(2) == 10 && SheepHud.LabGiftPrice(3) == 10 &&
-              SheepHud.LabGiftPrice(9) == 30 && SheepHud.LabGiftPrice(21) == 30 && SheepHud.LabGiftPrice(13) == 299,
+              SheepHud.LabGiftPrice(9) == 30 && SheepHud.LabGiftPrice(21) == 30 && SheepHud.LabGiftPrice(13) == 399 && SheepHud.LabGiftPrice(22) == 399,
             "冠名大狼、送羊泡泡、影分身、火箭炮支援按飞书计价");
         log($"规则检查共 {total} 项，失败 {failed} 项");
         return failed;
@@ -791,8 +809,8 @@ internal static class SheepLabChecks
         var initialDarkness = r.Darkness;
         Require(h.ReceiveLiveComment(" rUn ") && !h.ReceiveLiveComment("888") && !h.ReceiveLiveComment("6") && !h.ReceiveLiveComment("8") && !h.ReceiveLiveComment("2016") && !h.ReceiveLiveComment("I have 8 cats") && !h.ReceiveLiveComment("6 8") && !h.ReceiveLiveComment("hello"),
             "英文指令忽略大小写和首尾空格，数字及普通消息不触发");
-        yield return "RUN 空投";
-        Require(r.Darkness == initialDarkness, "RUN 加羊不改变黑化值");
+        yield return "RUN 踢飞";
+        Require(r.Darkness == initialDarkness, "RUN 踢飞不改变黑化值");
         Require(h.ReceiveLiveComment("CATCH"), "评论净化接收");
         yield return "评论净化";
         Require(r.Darkness == initialDarkness - 1, "评论净化恰好一点");
@@ -815,11 +833,13 @@ internal static class SheepLabChecks
         Require(a.BubbleCombo == 10 && a.BubbleFlightSeconds == 0 && !a.LabOceanActive, "十连仅泡泡羊");
         Require(h.ReceiveLiveGift("弹飞泡泡", 20, "Flight Tester", null), "二十连接收");
         while (a.ActiveBubbleSender != "Flight Tester") yield return "等待二十连合并生效";
-        Require(a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds && a.LabOceanActive &&
-            a.BubbleCombo == 20, "二十连开启海洋世界和牧羊女飞行保护");
-        Require(h.ReceiveLiveGift("bounce_bubble", 50, "Flock Tester", null), "五十连接收");
-        while (a.ActiveBubbleSender != "Flock Tester") yield return "等待大额泡泡首批生效";
-        Require(a.BubbleCombo == 20 && a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds && a.LabOceanActive, "大额泡泡首批按二十连生效");
+        Require(a.BubbleCombo == 20 && !a.LabOceanActive && a.ProtectionSeconds == 0, "泡泡连送不再触发海洋");
+        Require(h.ReceiveLiveGift("RobotVacuum", 1, "Ocean Tester", null), "海洋世界接收");
+        while (!a.LabOceanActive) yield return "等待海洋世界";
+        Require(a.BubbleFlightSeconds > 9 && a.ProtectionSeconds == a.BubbleFlightSeconds, "海洋飞行保护");
+        while (a.LabOceanActive) yield return "等待吸羊完成";
+        Require(a.LabOceanTarget >= 350 && a.LabOceanTarget <= 450 && a.VacuumPoints == a.PreviewGain &&
+            a.VacuumPoints == a.LabOceanTarget && a.VacuumCollected == a.VacuumPoints && a.LabOceanPulls == 0, "海洋抓羊总数");
         h.LabRestart();
         while (a.WildCount < 10) yield return "重新生成回归测试羊群";
         while(r.Score==SheepRound.StartingSheep)

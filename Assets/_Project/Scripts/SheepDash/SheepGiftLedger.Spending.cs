@@ -28,6 +28,13 @@ namespace ToyDash
             return id == null ? null : viewers[id];
         }
 
+        internal long ViewerScore(string id,int board) => viewers.TryGetValue(id,out var v) ? v.Score(board) : 0;
+        internal bool ViewerAhead(string id,int board,int row)
+        {
+            for (int i=0;i<row;i++) if (leaders[board,i]==id) return true;
+            return false;
+        }
+
         internal string KnownAvatar(string id) =>
             !string.IsNullOrWhiteSpace(id) && viewers.TryGetValue(id, out var viewer) ? viewer.Avatar : null;
 

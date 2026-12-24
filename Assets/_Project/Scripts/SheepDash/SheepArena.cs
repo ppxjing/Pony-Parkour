@@ -455,7 +455,7 @@ namespace ToyDash
             seenPurifications = LastDamage = 0;
             RestoreCatchVisuals();
             lift = default;
-            ClearCommentDrops();
+            ResetCommentBonks();
             flock.Clear();
             followers = 0;
             spawnSector = 0;
@@ -510,14 +510,13 @@ namespace ToyDash
             else if (Round.Status != RoundStatus.Playing || Round.Side != Polarity.Chase)
                 EndStorm();
             UpdateRollingFlock();
+            TickLavaFeedback();
             TickCreator();
             // Creator can reposition both the camera and the flock this frame.
             FrameDryer();
-            PoseBallDrops();
             SyncChristmasLambs();
             SyncChristmasRibbon();
             SyncWolves();
-            DrawBonkOutline();
             PositionLikeChest();
             ShowBallBonk();
             DrawGiftPortraits(bananas: true);
@@ -552,7 +551,11 @@ namespace ToyDash
             TickSpringShoes();
             TickTrail(Time.deltaTime);
             TickGain(Time.deltaTime);
+            // An accepted ocean gift keeps its place until the current eruption finishes.
+            if (!HoldFieldStarts && !PremiumActive && !MiniGame && orbit && orbit.enabled)
+                StartQueuedSpectacle(blasterGifts, 1, player.FootPosition);
             if (!dryerModel && !usingClaw) TickVacuum();
+            TickOceanPulls(Time.deltaTime);
             TickParcels();
             if (!dryerModel) TickClaw();
             if (Round.Status != RoundStatus.Playing) { RefreshMovement(); return; }
@@ -602,6 +605,16 @@ namespace ToyDash
                 int natural = 0;
                 foreach (var animal in flock)
                 {
+                    // Keep the night sky but use only the ordinary white flock, including
+                    // when a daytime gift is followed by another night during the march.
+                    if (marchFrame && !animal.NightWhite)
+                    {
+                        animal.NightWhite = true;
+                        animal.NaturalNightWhite = !animal.FromCreator;
+                        animal.CloseAttacker = animal.Pursuing = animal.Roaming = animal.SkyCharger = false;
+                        animal.RecoverUntil = animal.NextPathUpdate = 0;
+                        animal.StoleSheep = false;
+                    }
                     if (!animal.NightWhite) continue;
                     whites++;
                     if (animal.NaturalNightWhite) natural++;
@@ -614,10 +627,10 @@ namespace ToyDash
                     whites -= before - flock.Count;
                 }
             }
-            int nightLimit = Round.ChaseCapacity + visitors + whites;
+            int nightLimit = marchFrame ? whites : Round.ChaseCapacity + visitors + whites;
             if (hunting && flock.Count > nightLimit)
                 TrimChaseFlock(nightLimit);
-            // Only trim on a population change. Extra sheep from comments can stay.
+            // Only trim on a population change.
             if (hunting) previousDayPopulation = 0;
             else if (ForestActive && previousDayPopulation != DayPopulation)
             {
@@ -627,20 +640,18 @@ namespace ToyDash
             }
             if (islandShore && !burntField) UpdateGrazing(player.FootPosition, LocalGrazing, hunting, whites);
             int needed = hunting ? nightLimit - flock.Count : DayPopulation + visitors - WildCount;
-            if (burntField)
-                needed = hunting ? RumblingConfig.WolfSurvivors + whites + visitors - flock.Count
-                    : RumblingConfig.WhiteSurvivors + visitors - WildCount;
+            if (burntField && !hunting)
+                needed = RumblingConfig.WhiteSurvivors + visitors - WildCount;
             for (int i = 0; i < Mathf.Min(needed, 8); i++)
                 SpawnSheep();
             if (hunting)
                 for (int i = 0; i < Mathf.Min((burntField ? RumblingConfig.WhiteSurvivors : NightWhiteCount) - whites, 4); i++)
                     SpawnSheep(true);
 
-            TickCommentDrops();
+            TickCommentKick();
             if (wolfNavigation.valid)
                 foreach (var animal in flock)
                     SyncIslandNavigation(animal, hunting && !animal.NightWhite);
-            FocusComment(commentDrops.Exists(d => d.Bonk) && CanBonk);
             TickHairDryer(Time.deltaTime);
 
             bool trainRunning = spectacle.Exists(g => g.Slot == 17);
@@ -683,7 +694,7 @@ namespace ToyDash
             if (rescueWasActive && !rescueActive) rescueUntil = actionTime + 2f;
             rescueWasActive = rescueActive;
             bool newSkyGift = flockGiftSequence != Round.FlockGiftSequence;
-            if (chasing && !creatorActive && !toySeated && !fleeTrain && !disco && !frozen &&
+            if (chasing && !marchFrame && !creatorActive && !toySeated && !fleeTrain && !disco && !frozen &&
                 (flipped || newSkyGift || cloneTargetsChanged || selectedCloseLimit != Round.CloseWolfLimit || actionTime >= nextAttackSelection))
                 SelectAttackers(feet);
             if (newSkyGift)
@@ -693,7 +704,7 @@ namespace ToyDash
                 foreach (var s in flock)
                     s.SkyCharger = Round.RenewalSide == Polarity.Chase && chasing && s.CloseAttacker && (s.Agent.transform.position-feet).sqrMagnitude <= 49f;
             }
-            if (!chasing || disco || trainRunning || RocketViewActive || VacuumActive || toySeated)
+            if (!chasing || marchFrame || disco || trainRunning || RocketViewActive || VacuumActive || toySeated)
                 EndStorm();
             else
                 TickStorm(feet, creatorActive || frozen || rescueActive || actionTime < rescueUntil || shockwaveGrace > 0);
@@ -706,7 +717,6 @@ namespace ToyDash
                 bool canCatch = catchPhase || (sheep.NightWhite && !disco);
                 if (sheep.RestingOutside && !sheep.ParcelFrozen)
                 {
-                    if (TryVacuum(sheep,sheep.Agent.transform.position)) i--;
                     continue;
                 }
                 if (sheep.SkyHop)
@@ -749,7 +759,6 @@ namespace ToyDash
                     continue;
                 }
                 Vector3 sheepPosition = sheep.Agent.transform.position;
-                if (TryVacuum(sheep,sheepPosition)) { i--; continue; }
                 if (usingClaw && !driftingFlock.ContainsKey(sheep))
                 {
                     var threat = aimPoint;
@@ -1092,7 +1101,6 @@ namespace ToyDash
             var feet = player.FootPosition;
             foreach (var sheep in flock)
             {
-                if (marchFrame && sheep.LargeWolf) continue;
                 if (sheep.NightWhite != nightOnly || (wildOnly && !CanGraze(sheep))) continue;
                 if (nightOnly && (!sheep.NaturalNightWhite || !CanGraze(sheep) || sheep.ParcelFrozen)) continue;
                 if (sheep.Boosted || (!followersOnly && sheep.FromCreator) || (followersOnly && !sheep.Follows))
@@ -1120,162 +1128,6 @@ namespace ToyDash
                 RemoveGiftSheep(entry.animal);
             }
             surplus.Clear();
-        }
-
-        private long queuedAnimals;
-        private sealed class CommentDrop
-        {
-            public float Height;
-            public Sheep Animal;
-            public Vector3 Ground;
-            public float Age;
-            public Collider[] Colliders;
-            public bool Bonk;
-            public bool OnBall;
-            public float BallRadius;
-            public int Side;
-            public Vector3 Launch;
-        }
-        private readonly List<CommentDrop> commentDrops = new();
-
-        internal bool QueueCommentAnimals(int count)
-        {
-            if (Round.Status != RoundStatus.Playing || count < 1) return false;
-            queuedAnimals += count;
-            pendingBonk = true;
-            return true;
-        }
-
-        private void ClearCommentDrops()
-        {
-            queuedAnimals = 0;
-            ResetCommentBonks();
-            foreach (var drop in commentDrops)
-                if (drop.Animal.Agent) Destroy(drop.Animal.Agent.gameObject);
-            commentDrops.Clear();
-        }
-
-        private bool SafeDrop(Vector3 ground, float height)
-        {
-            Vector3 flat = Vector3.ProjectOnPlane(ground - player.FootPosition, Vector3.up);
-            if (flat.sqrMagnitude < 4f) return false;
-            if (ball && ball.gameObject.activeSelf &&
-                Vector3.ProjectOnPlane(ground - flockCenter, Vector3.up).magnitude < radius + 1.25f) return false;
-            Vector3 top = ground + Vector3.up * (height + 1.1f);
-            Vector3 low = ground + Vector3.up * .18f;
-            for (int i = 0; i < 2; i++)
-            {
-                var point = i == 0 ? low : top;
-                Vector3 p = view.WorldToViewportPoint(point);
-                if (p.z < view.nearClipPlane || p.z > view.farClipPlane ||
-                    p.x < .12f || p.x > .88f || p.y < .1f || p.y > .94f ||
-                    Physics.Linecast(view.transform.position, point, Physics.DefaultRaycastLayers,
-                        QueryTriggerInteraction.Ignore)) return false;
-            }
-            return !Physics.Linecast(low, top, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        }
-
-        private void CommentSparkles(Vector3 position, bool landed)
-        {
-            var spark = new ParticleSystem.EmitParams
-            {
-                position = position + Vector3.up * (landed ? .18f : .32f),
-                startColor = Round.Side == Polarity.Chase ? new Color(1f, .47f, .16f) : new Color(1f, .89f, .24f),
-                startLifetime = landed ? .52f : .35f,
-                startSize = landed ? .19f : .15f
-            };
-            int count = landed ? 14 : 3;
-            for (int j = 0; j < count; j++)
-            {
-                float angle = j * (2f * Mathf.PI / count) + Time.time * 8f;
-                spark.velocity = new Vector3(Mathf.Cos(angle), landed ? .8f : .25f, Mathf.Sin(angle))
-                    * (landed ? 2f : 1.35f);
-                feedbackBurst.Emit(spark, 1);
-            }
-        }
-
-        private void TickCommentDrops()
-        {
-            if (!view || Time.deltaTime <= 0) return;
-            TickBonkStars();
-            for (int i = commentDrops.Count - 1; i >= 0; --i)
-            {
-                var drop = commentDrops[i];
-                var animal = drop.Animal;
-                var agent = animal.Agent;
-                drop.Age += Time.deltaTime;
-                float t = drop.OnBall ? BallFlight(drop.Age) :
-                    Mathf.Clamp01((drop.Age - (drop.Bonk ? BonkRelease : 0f)) / .56f);
-                float y = drop.Height * (1f - t*t);
-                if ((!drop.Bonk || t >= 1f) && !SafeDrop(drop.Ground, y))
-                {
-                    Destroy(agent.gameObject);
-                    commentDrops.RemoveAt(i);
-                    queuedAnimals++;
-                    continue;
-                }
-                if (drop.OnBall && t < 1f) continue; // Pose after the rolling ball has moved.
-                if (drop.Bonk) PoseCommentDrop(drop, t);
-                else agent.transform.position = drop.Ground + Vector3.up * y;
-                if (t < 1f && (!drop.Bonk || t > 0 || drop.Age < BonkHit) &&
-                    Mathf.FloorToInt(drop.Age * 20f) != Mathf.FloorToInt((drop.Age - Time.deltaTime) * 20f))
-                    CommentSparkles(agent.transform.position, false);
-                if (t < 1f) continue;
-                agent.enabled = true;
-                commentDrops.RemoveAt(i);
-                if (!agent.isOnNavMesh)
-                {
-                    Destroy(agent.gameObject);
-                    queuedAnimals++;
-                    continue;
-                }
-                foreach (var c in drop.Colliders) if (c) c.enabled = true;
-                if (drop.Bonk && animal.Model) animal.Model.SetPropertyBlock(null);
-                // Resolve the catchable role at landing, including a phase change in flight.
-                animal.NightWhite = Round.Side == Polarity.Chase;
-                flock.Add(animal);
-                CommentSparkles(drop.Ground, true);
-            }
-            if (queuedAnimals == 0 || commentDrops.Count >= 8) return;
-            bool bonk = pendingBonk && CanBonk;
-            bool onBall = CanBonk && WorldGiftScale > 1f;
-            if (onBall && actionTime < nextBonk) return;
-            if (bonk && actionTime < nextBonk)
-            {
-                if (queuedAnimals == 1) return;
-                bonk = false;
-            }
-            var filter = new NavMeshQueryFilter { agentTypeID = sheepPrefab.agentTypeID, areaMask = sheepPrefab.areaMask };
-            for (int attempt = 0; attempt < 24; attempt++)
-            {
-                // Prefer the foreground beside the shepherd, then search the full safe area.
-                bool near = attempt < 12;
-                float x = !near ? Random.Range(.16f, .84f) :
-                    onBall ? Random.Range(.19f, .29f) : Random.Range(.25f, .42f);
-                if (near && attempt % 2 == 0) x = 1f - x;
-                var ray = view.ViewportPointToRay(new Vector3(x, near ? Random.Range(.29f, .46f) : Random.Range(.16f, .58f), 0));
-                if (!Physics.Raycast(ray, out var hit, 35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    || hit.normal.y < .7f || !NavMesh.SamplePosition(hit.point, out var nav, .5f, filter)) continue;
-                var ground = nav.position;
-                float height = 2.6f;
-                while (height > 1.2f && view.WorldToViewportPoint(ground + Vector3.up * (height + 1.1f)).y > .94f)
-                    height -= .4f;
-                if (OnStationTop(ground) || !SafeDrop(ground, height) ||
-                    commentDrops.Exists(d => (d.Ground-ground).sqrMagnitude < 1f)) continue;
-                var animal = CreateSheep(ground, register: false, nightWhite: true);
-                var agent = animal.Agent;
-                agent.enabled = false;
-                var colliders = System.Array.FindAll(agent.GetComponentsInChildren<Collider>(), c => c.enabled);
-                foreach (var c in colliders) c.enabled = false;
-                agent.transform.position = ground + Vector3.up * height;
-                var drop = new CommentDrop { Animal = animal, Ground = ground, Height = height, Colliders = colliders };
-                drop.OnBall = onBall;
-                if (bonk || onBall) BeginCommentBonk(drop);
-                commentDrops.Add(drop);
-                queuedAnimals--;
-                if (queuedAnimals == 0) pendingBonk = false;
-                break;
-            }
         }
 
         private static float DistanceOnGround(Vector3 a, Vector3 b)
@@ -2880,7 +2732,7 @@ namespace ToyDash
             PauseDryer(!playing);
             if (!playing && Round.Status != RoundStatus.Paused) ClearDryer(keepProgress: true);
             if (!playing && Round.Status != RoundStatus.Paused) { ResetVacuum(keepWaiting: true); ClearParcels(keepWaiting: true); }
-            if (!playing && Round.Status != RoundStatus.Paused) ClearCommentDrops();
+            if (!playing && Round.Status != RoundStatus.Paused) ResetCommentBonks();
             if (!playing && Round.Status != RoundStatus.Paused) ExitClaw();
             PauseVacuumAudio(!playing);
             if (Round.Status == RoundStatus.Paused) PauseDisco(true);
@@ -2975,10 +2827,11 @@ namespace ToyDash
                 if (photo.Texture) Destroy(photo.Texture);
             viewerPhotos.Clear();
             if (wolfNavigation.valid) wolfNavigation.Remove();
-            ReleaseBonkOutline();
-            if (bonkInk) Destroy(bonkInk);
             if (diceCoat) DisposeCourierObject(diceCoat);
             ClearBananaPortraits();
+            scorch?.Dispose();
+            if (landingMesh) Destroy(landingMesh);
+            if (landingMaterial) Destroy(landingMaterial);
             if (shellMesh) Destroy(shellMesh);
             if (slotPortal) Destroy(slotPortal);
             if (shellMaterial) Destroy(shellMaterial);
@@ -3017,6 +2870,7 @@ namespace ToyDash
             if (pearlMaterial) Destroy(pearlMaterial);
             if (waterMaterial) Destroy(waterMaterial);
             if (reefMaterial) Destroy(reefMaterial);
+            foreach (var mesh in reefMeshes) if (mesh) Destroy(mesh);
             if (wolfPill) { Destroy(wolfPill.texture); Destroy(wolfPill); }
             foreach (var wolf in namedSheep) if (wolf.Plate) Destroy(wolf.Plate.gameObject);
             Destroy(wolfFireInk); Destroy(wolfBoltInk); Destroy(wolfDuskInk);

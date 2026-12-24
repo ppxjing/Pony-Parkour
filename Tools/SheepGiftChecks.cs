@@ -20,15 +20,11 @@ internal static class SheepGiftChecks
             bubbleQueue.Enqueue("Magic Feather", 10, "Trigger", "https://example.com/avatar.png"), "bubble aliases route to one effect");
         int batches = bubbleQueue.DispatchViewer(2, null, (count, name, avatar) => {
             if (name == "First")
-                Test(count == 1 && SheepProtectionBubble.FlightDuration(count) == 4, "single bubble flies for four seconds");
+                Test(count == 1 && SheepProtectionBubble.BubbleSeconds == 4, "single bubble");
             else
-                Test(name == "Trigger" && avatar == "https://example.com/avatar.png" &&
-                     count == SheepProtectionBubble.OceanThreshold && count == 10 &&
-                     SheepProtectionBubble.FlightDuration(count) == 10, "ten bubbles unlock ten seconds of ocean");
+                Test(name == "Trigger" && avatar == "https://example.com/avatar.png" && count == 10, "ordinary bubble batch");
         });
         Test(batches == 2, "both bubble batches dispatched");
-        Test(SheepProtectionBubble.FlightDuration(9) == 4 && SheepProtectionBubble.FlightDuration(49) == 10 &&
-             SheepProtectionBubble.FlightDuration(50) == 10, "bubble tier boundaries");
     }
 
     private static void CheckCinematics()

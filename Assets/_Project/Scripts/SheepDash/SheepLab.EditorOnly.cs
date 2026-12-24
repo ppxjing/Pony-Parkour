@@ -175,13 +175,15 @@ namespace ToyDash
 
         public void LabCheckGiftBudgets()
         {
-            var rain = new SheepRound();
-            rain.TryStart(0);
-            rain.ApplyGiftSheep(400 - rain.SheepCount);
-            for (int i = 0; i < RainWaves; i++)
-                rain.PenalizeGiftHit(BombWaveDamage(i));
-            if (rain.SheepCount != 101) throw new InvalidOperationException("Bomb rain must remove 299 sheep");
-            foreach (var (price,steps) in new[]{(299,10),(500,10),(20,6),(3000,20),(3000,60)})
+            for(int total=MinVolcanoLoss;total<=MaxVolcanoLoss;total++)
+            {
+                var rain=new SheepRound();
+                rain.TryStart(0);
+                rain.ApplyGiftSheep(500-rain.SheepCount);
+                for(int i=0;i<QuakeWaves;i++) rain.PenalizeGiftHit(QuakeDamage(total,i));
+                if(rain.SheepCount!=500-total) throw new InvalidOperationException("Volcano split mismatch");
+            }
+            foreach (var (price,steps) in new[]{(400,10),(500,10),(20,6),(3000,20),(3000,60)})
             {
                 int spread = steps==10 ? 50 : 0;
                 for (int total=price-spread; total<=price+spread; total++)
@@ -191,98 +193,115 @@ namespace ToyDash
                     if(sum!=total) throw new InvalidOperationException("Gift split mismatch");
                 }
             }
-            var charge = new SheepRound();
-            charge.TryStart(0);
-            int start = charge.SheepCount;
-            if (AwardCharge(charge)!=299 || AwardCharge(charge)!=299 || charge.SheepCount!=start+598)
-                throw new InvalidOperationException("Each charge must award exactly 299 sheep");
+            foreach (int target in new[] { SheepProtectionBubble.MinCatch, 400, SheepProtectionBubble.MaxCatch })
+            {
+                int caught = 0;
+                for (int i = 1; i <= 73; i++)
+                {
+                    float age = SheepProtectionBubble.OceanSeconds * i / 73;
+                    int due = OceanDue(target, age);
+                    int fill = OceanEffectDue(target, age);
+                    if (fill < caught || fill > due || due > target) throw new InvalidOperationException("Ocean limit mismatch");
+                    if (CollectOceanSheep(due - caught) != 0) throw new InvalidOperationException("Ocean empty field mismatch");
+                    caught = fill;
+                }
+                if (caught != target) throw new InvalidOperationException("Ocean total mismatch");
+            }
         }
 
-        public void LabCheckBombRain(Camera camera)
+        public void LabCheckQuake(Camera camera, string folder)
         {
-            view = camera;
-            player = GiftRoot("Rain player").gameObject.AddComponent<Adventure.Player.ThirdPersonMotor>();
-            feedbackBurst = gameObject.AddComponent<ParticleSystem>();
-            var floor = gameObject.AddComponent<BoxCollider>();
-            floor.center = Vector3.down * .5f;
-            floor.size = new Vector3(80, 1, 80);
+            view=camera;
+            var oldPose=new Pose(view.transform.position,view.transform.rotation);
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.transform.SetParent(transform);
+            floor.transform.position=Vector3.down*.5f;
+            floor.transform.localScale=new Vector3(80,1,80);
+            var grass=new Material(Shader.Find("Standard")) { color=new Color(.38f,.65f,.24f) };
+            floor.GetComponent<Renderer>().sharedMaterial=grass;
+            var light=GiftRoot("Sun").gameObject.AddComponent<Light>();
+            light.type=LightType.Directional;
+            light.transform.rotation=Quaternion.Euler(55,-40,0);
+            player=GiftRoot("Quake player").gameObject.AddComponent<Adventure.Player.ThirdPersonMotor>();
+            var model=Instantiate(Resources.Load<GameObject>("PlayerCharacterPrefabs/shepherd"),player.transform).transform;
+            model.localPosition=Vector3.zero;
+            player.LabPrepareQuake(model);
             Physics.SyncTransforms();
-            var airborne = new Vector3(3, 4, 0);
-            if (Vector3.Distance(RainHitPosition(airborne, true), Vector3.right * 3) > .01f ||
-                RainHitPosition(airborne, false) != airborne ||
-                RainHitPosition(Vector3.up * 6, true) != Vector3.up * 6)
-                throw new InvalidOperationException("Rain launch height or horizontal dodge changed");
-            var gift = new GiftEffect { Root = GiftRoot("Rain check") };
-            BuildBombRain(gift);
-            Vector3 locked = default;
-            for (int frame = 0; frame <= 300; frame++)
-            {
-                float age = frame / 30f;
-                var feet = new Vector3(age, frame == 0 ? 0 : 4, 0);
-                gift.Age = age;
-                bool armed = gift.Warning;
-                int previous = gift.WavesDropped;
-                TickBombRain(gift, feet);
-                var bomb = gift.Bombs[0];
-                if (!armed && gift.Warning)
-                {
-                    locked = bomb.Target;
-                    if (Vector3.Distance(locked, Vector3.right * age) > .01f)
-                        throw new InvalidOperationException("Airborne rain missed floor");
-                }
-                if (gift.Age != age || !gift.Root.gameObject.activeSelf || (armed && bomb.Target != locked))
-                    throw new InvalidOperationException("Jump interrupted rain");
-                if (gift.WavesDropped == previous) continue;
-                float delay = age - (previous * RainInterval + RainWarning);
-                if (delay < -.001f || delay > .034f || !bomb.Explosion[0].enabled)
-                    throw new InvalidOperationException("Rain impact off schedule");
-            }
-            if (gift.WavesDropped != 10 || gift.Warning || gift.Bombs[0].Explosion[1].enabled ||
-                RainDuration > 10f || RainDuration < 9 * RainInterval + RainWarning + RainBurstDuration)
-                throw new InvalidOperationException("Rain must finish within ten seconds");
-
             Round.TryStart(0);
-            Round.LabSetSheep(100);
-            player.ScaleMovement(BaseArenaScale);
-            player.LabSimulateBombLaunch(RainInterval);
-            ball = GiftRoot("Rain radius probe");
-            radius = MaxFlockRadius;
-            gift.WavesDropped = 1;
-            gift.Age = RainInterval;
-            TickBombRain(gift, airborne);
-            float expectedRadius = BlastRadius * MaxFlockRadius * 2f / GiftReferenceDiameter;
-            if (!Mathf.Approximately(gift.WaveRadius, expectedRadius) ||
-                !Mathf.Approximately(gift.Bombs[0].Guide.transform.lossyScale.x, 2.32f * expectedRadius))
-                throw new InvalidOperationException("Full flock rain warning radius");
-            // Shrink after the telegraph. The marked outer edge must still hit exactly once.
-            radius = 1f;
-            gift.Age = RainInterval + RainWarning + .001f;
-            foreach (var bomb in gift.Bombs) bomb.Target = Vector3.right * (airborne.x + expectedRadius - .05f);
-            TickBombRain(gift, airborne);
-            if (Round.SheepCount != 100 - BombWaveDamage(1))
-                throw new InvalidOperationException("Airborne follow-up must hit exactly once");
-            DrawRainExplosion(gift, .12f);
-            var layers = gift.Bombs[0].Explosion;
-            var blast = layers[(int)BurstLayer.Blast].transform;
-            if (blast.lossyScale.x < 4f * expectedRadius ||
-                // The maximum flock diameter varies with the selected goal (10-15 metres).
-                blast.position.y - gift.Bombs[0].Target.y < 1.2f * expectedRadius / BlastRadius ||
-                !Mathf.Approximately(layers[(int)BurstLayer.Wave].transform.lossyScale.x, 2.4f * expectedRadius))
-                throw new InvalidOperationException("Full flock rain burst or ground ring lost its locked scale");
-            var impact = gift.Bombs[0].Target;
-            gift.Age = gift.ImpactTime + .4f;
-            TickBombRain(gift, airborne);
-            if (!gift.Warning || !gift.Bombs[0].Guide.enabled || !layers[(int)BurstLayer.Blast].enabled ||
-                blast.lossyScale.x < 4f * expectedRadius || Mathf.Abs(blast.position.x - impact.x) > .01f)
-                throw new InvalidOperationException("Next rain warning interrupted or moved the previous blast");
-            gift.Age = gift.ImpactTime + .7f;
-            TickBombRain(gift, airborne);
-            if (layers[(int)BurstLayer.Blast].enabled || !gift.Warning)
-                throw new InvalidOperationException("Rain burst failed to fade before the next hit");
+            Round.LabSetSheep(500);
+            var gift=new GiftEffect { Slot=13, Root=GiftRoot("Quake test") };
+            var field=gift.Quake=new QuakeField(gift.Root);
+            if(field.TotalLoss<350 || field.TotalLoss>450) throw new InvalidOperationException("Volcano payout");
+            int first=500-QuakeDamage(field.TotalLoss,0);
+            try
+            {
+                view.transform.position=new Vector3(0,4,-6);
+                view.transform.LookAt(Vector3.up*.45f);
+                for(int frame=0;frame<=600;frame++)
+                {
+                    gift.Age=frame/60f;
+                    var feet=frame>=64 && frame<132 ? Vector3.right*7 : Vector3.zero;
+                    // Dodge wave two, lock wave three away, then return to the first vent.
+                    TickQuake(gift,feet);
+                    if(frame==0 && field.Faults[0].Wave!=0)
+                        throw new InvalidOperationException("Missing immediate volcano warning");
+                    if(frame==33 && (field.Jets.Center!=field.Faults[0].Center ||
+                        field.Jets.Radius!=field.Faults[0].Radius))
+                        throw new InvalidOperationException("Eruption must match the locked warning");
+                    if(frame==147 && (field.Jets.Center.x!=7 || !field.Touches(Vector3.zero,0) ||
+                        Round.SheepCount!=first-QuakeDamage(field.TotalLoss,2) || !field.Touches(Vector3.left*(field.Jets.Radius+.25f),.5f)))
+                        throw new InvalidOperationException("Old vent lost contact or did not share the wave budget");
+                    if(frame==14 || frame==24 || frame==33 || frame==44)
+                        CaptureGiftFrame(folder+"volcano-"+frame+".png");
+                    if(model.localPosition != Vector3.zero || (frame<21 && Round.SheepCount!=500) ||
+                        (frame==33 && Round.SheepCount!=first))
+                        throw new InvalidOperationException("Unexpected movement, early eruption or first penalty");
+                    if(frame==83 && (field.Faults[1].Center.x!=0 || Round.SheepCount!=first))
+                        throw new InvalidOperationException("Quake tracked a dodge");
+                }
+                if(field.HitsResolved!=10 || Round.SheepCount!=500-field.TotalLoss+QuakeDamage(field.TotalLoss,1))
+                    throw new InvalidOperationException("Quake duration, recovery or damage mismatch "+Round.SheepCount);
+                var fault=field.Faults[0];
+                if(field.Touches(fault.Center+Vector3.up*2,0) || field.Touches(fault.Center+Vector3.left*(fault.Radius+.01f),0))
+                    throw new InvalidOperationException("Quake reached outside warning");
+            }
+            finally
+            {
+                EndQuake(field);
+                DestroyImmediate(grass);
+                view.transform.SetPositionAndRotation(oldPose.position,oldPose.rotation);
+            }
         }
 
         public void LabCheckPeelContact()
         {
+            // Use the gameplay reservation and removal paths, without physics or a live sender.
+            var roots = new Transform[36];
+            for (int i = 0; i < roots.Length; i += PeelsPerGift)
+            {
+                if (i >= 30 && (CanReservePeels(1.26f) || !CanReservePeels(1.28f)))
+                    throw new InvalidOperationException("Peel minimum display");
+                ReservePeelSlots();
+                var gift = new GiftPortrait { IsBanana = true, ProtectedUntil = 1.27f };
+                giftPortraits.Add(gift);
+                for (int j = i; j < i + PeelsPerGift; j++)
+                {
+                    var anchor = new GameObject("Peel check anchor").transform;
+                    anchor.SetParent(transform);
+                    var peel = roots[j] = new GameObject("Peel check").transform;
+                    peel.SetParent(anchor);
+                    bananaRoots.Add(anchor, peel);
+                    gift.Targets.Add(peel);
+                    livePeels.Add((gift, peel));
+                }
+            }
+            if (roots[0] || roots[3] || !roots[4] || livePeels[0].root != roots[4] ||
+                bananaRoots.Count != 32 || giftPortraits.Count != 11)
+                throw new InvalidOperationException("Peel FIFO replacement or portrait cleanup");
+            while (livePeels.Count > 0) RemovePeel(livePeels[0].gift, livePeels[0].root);
+            if (bananaRoots.Count != 0 || giftPortraits.Count != 0)
+                throw new InvalidOperationException("Peel cleanup after replacement");
+            Debug.Log("PEEL FIFO PASS 36 spawned, oldest 4 replaced, 32 retained");
             Round.TryStart(0);
             Round.LabSetSheep(10);
             ball = new GameObject("Peel contact probe").transform;
@@ -433,7 +452,7 @@ namespace ToyDash
         public string LabScheduleField =>
             $"{FieldBusy} mask={LabMixMask} trains={LabTrainHits} flight={flockFlight:F1} " +
             $"shield={shieldSeconds:F1} drops={fallingGifts.Count} diceRuns={diceRuns.Count} gusts={tornadoes.Count}";
-        public int LabPeels => bananaRoots.Count;
+        public int LabPeels => livePeels.Count;
         public bool LabTrainHit => trainHasHit;
         public bool LabCoatedTrain => trainCoatings.Count > 0 && sightlineShader && sightlineShader.isSupported;
         public float LabCameraDistance => Vector3.Distance(view.transform.position, playerCapsule.bounds.center);

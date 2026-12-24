@@ -7,14 +7,15 @@ namespace ToyDash
     {
         static readonly string[] cues = {
             "Hammer", "Star", "Sheep", "Bubble", null, "Light", "Dark", "DiceUp", "DiceDown",
-            "Clones", "Gust", "LightM", "DarkM", "Rocket", "Meadow", "LightL", "DarkL",
+            "Clones", "Gust", "LightM", "DarkM", null, "Meadow", "LightL", "DarkL",
             "Train", "Hand", "EarthMarch", null, null, "Vacuum", "Parcel", "Claw", null, "Hand", "LightM", "DarkM", "Creator"
         };
         readonly AudioClip[] clips = new AudioClip[cues.Length];
         readonly AudioSource[] voices = new AudioSource[4];
+        AudioSource palmVoice;
         readonly int[] ranks = new int[4];
         readonly float[] levels = new float[4];
-        readonly AudioSource theme, hit, rainBlast;
+        readonly AudioSource theme, hit, rumble;
         readonly AudioClip marchCrash=Resources.Load<AudioClip>("ToyDash/Storm/Slam");
         internal void MarchImpact()
         {
@@ -53,10 +54,10 @@ namespace ToyDash
             hit=host.AddComponent<AudioSource>();
             hit.playOnAwake=false;
             hit.priority=64;
-            rainBlast=host.AddComponent<AudioSource>();
-            rainBlast.playOnAwake=false;
-            rainBlast.priority=72;
-            rainBlast.clip=Resources.Load<AudioClip>("ToyDash/VacuumBoom");
+            rumble=host.AddComponent<AudioSource>();
+            rumble.playOnAwake=false;
+            rumble.priority=72;
+            rumble.clip=Resources.Load<AudioClip>("ToyDash/Storm/Thunder");
             theme=host.AddComponent<AudioSource>();
             theme.playOnAwake=false;
             theme.priority=48;
@@ -77,20 +78,29 @@ namespace ToyDash
             hit.Play();
         }
 
-        // All ten bombs land together. Reserve one voice for the whole wave.
-        internal void PlayRainBlast(AudioClip fallback)
+        internal void StartRumble()
         {
             if (paused || effects<=0) return;
-            if (!rainBlast.clip) rainBlast.clip=fallback;
-            if (rainBlast.clip) rainBlast.Play();
+            if (rumble.clip && !rumble.isPlaying)
+            {
+                rumble.pitch = .67f;
+                rumble.Play();
+            }
         }
+
+        internal void QuakePulse(int wave)
+        {
+            PlayHit(Stomp, .63f + .06f * (wave % 3));
+        }
+
+        internal void EndQuake() => rumble.Stop();
 
         internal void ApplySettings()
         {
             baseline=Music=HunterOrPrey.HunterSettings.Music;
             effects=HunterOrPrey.HunterSettings.Effects;
             hit.volume=.62f*effects;
-            rainBlast.volume=.58f*effects;
+            rumble.volume=.58f*effects;
             theme.volume=.48f*Music;
             if(room) room.volume=baseline*duck*(1f-FootHush);
         }
@@ -115,27 +125,35 @@ namespace ToyDash
             int rank=slot switch {
                 ToyGiftQueue.CreatorSlot => 5, 19 or 24 => 4, 17 or 23 => 3, 13 or 14 => 2, _ => 0
             };
-            if (rank==0) { PlayOneShot(clip,.42f); return; }
+            if (rank==0) { PlayOneShot(clip,.42f, palm:slot==ToyGiftQueue.PalmSlot); return; }
             if (stage || (slot!=19 && (Music<=0 || (theme.isPlaying && themeRank>=rank)))) return;
             themeRank=rank;
             theme.clip=clip;
             theme.Play();
         }
 
-        // Reserve a separate music voice. Repeated samples share a short refractory period.
-        internal void PlayOneShot(AudioClip clip, float gain, int rank=1, float pitch=1)
+        internal void StopPalm()
+        {
+            if (palmVoice) palmVoice.Stop();
+            palmVoice=null;
+        }
+
+        // Owner Hand shares the clip, so track the palm by voice, not by clip.
+        internal void PlayOneShot(AudioClip clip, float gain, int rank=1, float pitch=1, bool palm=false)
         {
             if (!clip || paused || effects<=0) return;
+            if (palm) StopPalm();
             int pick=-1, lowest=rank;
             for (int i=0; i<voices.Length; i++)
             {
                 var v=voices[i];
                 if (!v.isPlaying) { pick=i; lowest=-1; continue; }
-                if (v.clip==clip && v.time<.095f) return;
+                if (!palm && v!=palmVoice && v.clip==clip && v.time<.095f) return;
                 if (ranks[i]<lowest) { lowest=ranks[i]; pick=i; }
             }
             if (pick<0) return;
             var source=voices[pick];
+            if (palm || source==palmVoice) palmVoice=palm ? source : null;
             ranks[pick]=rank;
             levels[pick]=Mathf.Min(.46f,gain);
             source.volume=levels[pick]*effects;
@@ -153,7 +171,7 @@ namespace ToyDash
                 paused=hold;
                 foreach(var v in voices) { if (hold) v.Pause(); else v.UnPause(); }
                 if (hold) hit.Pause(); else hit.UnPause();
-                if (hold) rainBlast.Pause(); else rainBlast.UnPause();
+                if (hold) rumble.Pause(); else rumble.UnPause();
                 if (hold) theme.Pause(); else theme.UnPause();
             }
             if (hold) return;
@@ -179,8 +197,9 @@ namespace ToyDash
         internal void Reset()
         {
             hit.Stop();
-            rainBlast.Stop();
+            rumble.Stop();
             foreach(var v in voices) v.Stop();
+            palmVoice=null;
             theme.Stop();
             paused=pendingCreator=false;
             FootHush=0;

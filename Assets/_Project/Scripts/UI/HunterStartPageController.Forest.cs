@@ -125,11 +125,76 @@ namespace HunterOrPrey
             Surface(menu,"Rule",forestMenuOrigin.x,forestMenuOrigin.y-2*forestMenuSpacing-55,300,2,Amber);
         }
 #endif
+        void AddDiscordButton()
+        {
+            const float scale=.275f;
+            var face=new GameObject("Discord",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+            face.transform.SetParent(forestActions,false);
+            face.texture=Resources.Load<Texture2D>("DiscordBanner");
+            face.rectTransform.sizeDelta=new Vector2(1800,560)*scale;
+            face.rectTransform.anchoredPosition=new Vector2(684,-443);
+            face.raycastTarget=true;
+            var button=face.gameObject.AddComponent<Button>();
+            button.targetGraphic=face;
+            var colors=button.colors;
+            colors.highlightedColor=colors.selectedColor=new Color(1.14f,1.14f,1);
+            colors.pressedColor=new Color32(191,198,255,255);
+            button.colors=colors;
+            button.onClick.AddListener(() =>
+            {
+                var audio=GetComponent<HunterMenuAudio>();
+                if(audio) audio.PlayBubbleClick();
+                Application.OpenURL("https://discord.gg/Q9TUFqYaF");
+            });
+
+            // Keep the English artwork intact. Sample the adjacent gradient behind translated captions.
+            void Localize(string key,Rect area,int size,bool vertical)
+            {
+                var strip=new GameObject(key,typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+                strip.transform.SetParent(face.transform,false);
+                strip.raycastTarget=false;
+                strip.texture=face.texture;
+                strip.uvRect=vertical
+                    ? new Rect(559f/1800,1-area.yMax/560,0,area.height/560)
+                    : new Rect(area.x/1800,1-217f/560,area.width/1800,0);
+                strip.rectTransform.sizeDelta=area.size*scale;
+                strip.rectTransform.anchoredPosition=new Vector2(area.center.x-900,280-area.center.y)*scale;
+                // Rasterize small glyphs at higher resolution while keeping the banner layout fixed.
+                const int detail=2;
+                var label=new GameObject("Localized",typeof(RectTransform),typeof(Text)).GetComponent<Text>();
+                label.transform.SetParent(strip.transform,false);
+                label.rectTransform.sizeDelta=new Vector2(vertical ? area.width : 760,area.height)*scale*detail;
+                label.rectTransform.localScale=Vector3.one/detail;
+                label.raycastTarget=false;
+                label.alignment=TextAnchor.MiddleCenter;
+                label.fontStyle=FontStyle.Bold;
+                label.fontSize=size*detail;
+                label.color=vertical ? new Color32(124,255,241,255) : Color.white;
+                GameLanguage.Bind(label,key,()=>strip.gameObject.SetActive(!GameLanguage.English));
+            }
+            Localize("JOIN LORKULUP TT GAME",new Rect(545,207,685,76),16,false);
+            Localize("INVITE CODE",new Rect(550,320,150,84),13,true);
+        }
+
         internal void StyleForest()
         {
             if(!pausedHud)
             {
                 forestActions=(RectTransform)transform.Find("Forest/Forest actions");
+                var cover=forestActions.parent.GetComponent<RawImage>();
+                if(IsSetup)
+                    cover.texture=Resources.Load<Texture2D>("ForestSettings");
+                else
+                {
+                    // Keep the whole title visible, including on ultrawide screens.
+                    var matte=Surface(transform,"Cover margins",0,0,0,0,new Color32(4,13,10,255)).rectTransform;
+                    matte.SetAsFirstSibling();
+                    matte.anchorMin=Vector2.zero;
+                    matte.anchorMax=Vector2.one;
+                    var fit=cover.gameObject.AddComponent<AspectRatioFitter>();
+                    fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
+                    fit.aspectRatio=(float)cover.texture.width/cover.texture.height;
+                }
                 var focus=(RectTransform)forestActions.Find("Selection");
                 foreach(var b in forestActions.GetComponentsInChildren<Button>(true))
                 {
@@ -144,6 +209,7 @@ namespace HunterOrPrey
                     }
                     if(b.name=="Start game") SelectRow();
                 }
+                if(!IsSetup) AddDiscordButton();
             }
             foreach(var panel in new[]{settingsPanel,controlsPanel,quitConfirmation})
             foreach(var g in panel.GetComponentsInChildren<Graphic>(true))
@@ -341,7 +407,7 @@ namespace HunterOrPrey
                 scenery.rectTransform.anchorMin=Vector2.zero;
                 scenery.rectTransform.anchorMax=Vector2.one;
                 scenery.rectTransform.sizeDelta=Vector2.zero;
-                scenery.texture=Resources.Load<Texture2D>("ForestTitle");
+                scenery.texture=Resources.Load<Texture2D>("ForestSettings");
                 scenery.uvRect=new Rect(.35f,.22f,.44f,.44f);
                 scenery.raycastTarget=false;
             }

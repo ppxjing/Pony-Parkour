@@ -21,7 +21,7 @@ namespace ToyDash
         readonly LinkedList<(string url, string sender)> courierQueue = new();
         readonly List<Courier> couriers = new();
         GameObject[] courierModels;
-        float nextCourier;
+        float nextCourier, courierClock, lastCourierTick;
         float courierSide;
 
         static Transform CourierPart(Transform parent, Vector3 pos, Vector3 size, Color tint)
@@ -40,17 +40,12 @@ namespace ToyDash
             return part.transform;
         }
 
-        Courier NewCourier((string url, string sender) gift)
+        void BuildCourierBody(Courier c, bool articulated = false)
         {
-            courierSide = courierSide == 0 ? (Random.value < .5f ? -1 : 1) : -courierSide;
-            var c = new Courier { Start = actionTime, Side = courierSide, Url = gift.url, Sender = gift.sender,
-                Body = new GameObject("Sheep Courier").transform, Lamb = new GameObject("Parcel Lamb").transform };
-            c.Body.SetParent(transform,false);
-            c.Lamb.SetParent(transform,false);
             var ink = new Color(.15f,.09f,.17f);
             var skin = new Color(1,.74f,.51f);
             courierModels ??= Resources.LoadAll<GameObject>("ToyDash/Couriers");
-            if (courierModels.Length > 0)
+            if (!articulated && courierModels.Length > 0)
                 Instantiate(courierModels[Random.Range(0,courierModels.Length)],c.Body,false);
             else
             {
@@ -78,6 +73,16 @@ namespace ToyDash
                     if(i<0) c.Left=foot; else c.Right=foot;
                 }
             }
+        }
+
+        Courier NewCourier((string url, string sender) gift)
+        {
+            courierSide = courierSide == 0 ? (Random.value < .5f ? -1 : 1) : -courierSide;
+            var c = new Courier { Start = courierClock, Side = courierSide, Url = gift.url, Sender = gift.sender,
+                Body = new GameObject("Sheep Courier").transform, Lamb = new GameObject("Parcel Lamb").transform };
+            c.Body.SetParent(transform,false);
+            c.Lamb.SetParent(transform,false);
+            BuildCourierBody(c);
             var sheep=ShellPart(c.Lamb);
             sheep.localScale=Vector3.one*.84f;
             sheep.localRotation=Quaternion.Euler(0,c.Side*74,0);
@@ -93,15 +98,18 @@ namespace ToyDash
             return c;
         }
 
+        // Stationary badges stay visible even during the off-screen run-in and the throw.
+        static Rect CourierPortrait(float side,float w,float h,float size) =>
+            new Rect((.5f+side*.40f)*w-size/2,.33f*h-size/2,size,size);
+
         void DrawCourierFaces()
         {
             if(!view || couriers.Count==0 || Event.current.type!=EventType.Repaint) return;
             if(!defaultViewerPortrait) defaultViewerPortrait=Resources.Load<Texture2D>("ToyDash/ViewerAvatar");
-            float size=Mathf.Clamp(Screen.height*.063f,32,100);
+            float size=Mathf.Clamp(Screen.height*.082f,40,128);
             foreach(var c in couriers)
             {
-                var p=view.WorldToScreenPoint(c.Body.position+view.transform.up*c.Body.lossyScale.y*1.53f+view.transform.right*(c.Side*c.Body.lossyScale.y*.55f));
-                var rect=new Rect(p.x-size/2,Screen.height-p.y-size,size,size);
+                var rect=CourierPortrait(c.Side,Screen.width,Screen.height,size);
                 GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,Color.white,0,size/2);
                 GUI.DrawTexture(new Rect(rect.x+2,rect.y+2,size-4,size-4),c.Face?c.Face:defaultViewerPortrait,
                     ScaleMode.ScaleAndCrop,true,0,Color.white,0,size/2);
@@ -177,6 +185,49 @@ namespace ToyDash
                     if(saveFrame) System.IO.File.WriteAllBytes(folder+"Courier/"+tick.ToString("D3")+".png",png);
                 }
                 CheckDiceRuns(folder,frame,rt);
+                // The empty-flock dice probe leaves particles with a disposed material.
+                feedbackBurst.Clear();
+                ball.gameObject.SetActive(true);
+                radius=baseRadius;
+                palmSquash.localScale=Vector3.one;
+                palmSquash.rotation=Quaternion.identity;
+                ball.position=flockCenter;
+                int burstStart=Round.SheepCount;
+                float burstTime=lastCourierTick=actionTime;
+                for(int i=0;i<100;i++) QueueActionGift(StarSlot,sender:i%2==0?"Amy":"Bo");
+                for(int tick=1;tick<=60*50 && actionDone[StarSlot]<102;tick++)
+                {
+                    actionTime=burstTime+tick/60f;
+                    TickCouriers();
+                    if(couriers.Count>2 || (couriers.Count==2 && couriers[0].Side==couriers[1].Side))
+                        throw new System.Exception("Courier overlap");
+                    if(actionDone[StarSlot]>2 && tick<49) throw new System.Exception("Courier too fast");
+                    if(tick==41)
+                    {
+                        view.Render();
+                        RenderTexture.active=rt;
+                        // Camera.Render excludes IMGUI. Preview the same textures and badge bounds.
+                        GL.PushMatrix();
+                        try
+                        {
+                            GL.LoadPixelMatrix(0,960,540,0);
+                            if(couriers.Count!=2) throw new System.Exception("Missing courier");
+                            foreach(var c in couriers)
+                            {
+                                if(!c.Face) throw new System.Exception("Missing courier badge");
+                                Graphics.DrawTexture(CourierPortrait(c.Side,960,540,540*.082f),c.Face);
+                            }
+                        }
+                        finally { GL.PopMatrix(); }
+                        frame.ReadPixels(new Rect(0,0,960,540),0,0);
+                        frame.Apply();
+                        System.IO.File.WriteAllBytes(folder+"courier-burst.png",frame.EncodeToPNG());
+                    }
+                }
+                if(Round.SheepCount!=burstStart+100 || actionDone[StarSlot]!=102 ||
+                    actionWaiting[StarSlot]!=0 || courierQueue.Count!=0 || couriers.Count!=0)
+                    throw new System.Exception("Courier backlog lost or delayed sheep");
+                Debug.Log("Courier burst 100 delivered in "+(actionTime-burstTime)+" seconds");
             }
             finally
             {
@@ -195,7 +246,7 @@ namespace ToyDash
 
         void RemoveCourier(Courier c)
         {
-            if(c.Face) Destroy(c.Face);
+            if(c.Face) DisposeCourierObject(c.Face);
             if(c.Body) DisposeCourierObject(c.Body.gameObject);
             if(c.Lamb) DisposeCourierObject(c.Lamb.gameObject);
             couriers.Remove(c);
@@ -203,7 +254,8 @@ namespace ToyDash
 
         void ClearCouriers(bool reset)
         {
-            nextCourier=0;
+            nextCourier=courierClock=0;
+            lastCourierTick=actionTime;
             slamTime=float.NegativeInfinity;
             if(slamFlash) slamFlash.gameObject.SetActive(false);
             if(reset) courierQueue.Clear();
@@ -326,17 +378,26 @@ namespace ToyDash
             if(!view) return;
             if(!ball && sheepModel && wildModelMaterial) BuildShell();
             if(!shellMesh) return;
-            if(!HoldFieldStarts && courierQueue.Count>0 && actionTime>=nextCourier)
+            // A shared animation clock preserves release/impact order as the backlog changes.
+            // Alternate left/right at least .65 animation seconds apart (flight ends at 1.23).
+            float dt=Mathf.Max(0,actionTime-lastCourierTick);
+            lastCourierTick=actionTime;
+            int waiting=courierQueue.Count;
+            float speed=waiting>=24 ? 3.5f : waiting>=10 ? 2.5f : waiting>=3 ? 1.6f : 1f;
+            // Keep 0.65 seconds of each 1.23-second delivery at normal duration.
+            // Even at 3.5x the two alternating lanes show each sender for at least 0.81s.
+            courierClock+=dt*(speed==1f ? 1f : 1.23f/(.65f+.58f/speed));
+            if(!HoldFieldStarts && waiting>0 && courierClock>=nextCourier)
             {
                 NewCourier(courierQueue.First.Value);
                 courierQueue.RemoveFirst();
                 actionWaiting[StarSlot]--;
-                nextCourier=actionTime+.85f;
+                nextCourier=courierClock+(waiting>=3 ? .65f : .85f);
             }
             for(int i=couriers.Count-1;i>=0;i--)
             {
                 var c=couriers[i];
-                float t=actionTime-c.Start;
+                float t=courierClock-c.Start;
                 float run=Mathf.SmoothStep(0,1,t/.45f)-Mathf.SmoothStep(0,1,(t-1.06f)/.31f);
                 float crouch=Mathf.SmoothStep(0,1,(t-.32f)/.16f)-Mathf.SmoothStep(0,1,(t-.48f)/.13f);
                 float lift=Mathf.SmoothStep(0,1,(t-.44f)/.24f);
@@ -390,7 +451,8 @@ namespace ToyDash
                 if(flight<1) continue;
                 SlamFlock(c.Side,contact);
                 int before=Round.SheepCount;
-                Round.ApplyGiftSheep(1);
+                LiveMetrics.Current?.Started(StarSlot);
+                Round.ApplyGiftDelta(StarSlot, 1);
                 actionDone[StarSlot]++;
                 GiftStarted?.Invoke(StarSlot,1);
                 GiftCue(StarSlot);

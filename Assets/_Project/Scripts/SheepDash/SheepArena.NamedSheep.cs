@@ -222,15 +222,25 @@ namespace ToyDash
 
         private void RemoveGiftWolf(Sheep wolf)
         {
+            if (wolf.NamedCount>0) LiveMetrics.Current?.Done(2,wolf.NamedCount,interrupted:wolf.DamageLeft>0,tag:wolf);
             if (wolf.Plate) Destroy(wolf.Plate.gameObject);
             ClearNaming(wolf);
             Destroy(wolf.Visual.gameObject);
             namedSheep.Remove(wolf);
         }
 
+        private void SetGiftWolvesVisible(bool visible)
+        {
+            foreach (var wolf in namedSheep)
+            {
+                wolf.Visual.gameObject.SetActive(visible);
+                if (wolf.Plate) wolf.Plate.gameObject.SetActive(visible);
+            }
+        }
+
         private void TickNamedSheep()
         {
-            if (!view || Round.Status != RoundStatus.Playing) return;
+            if (marchFrame || !view || Round.Status != RoundStatus.Playing) return;
             // Keep pending gifts and remaining bites until control returns.
             if (creatorActive && Round.Side == Polarity.Chase) return;
             for (int i = 0; i < NamingBudget && namingQueue.Count > 0; i++)
@@ -271,7 +281,7 @@ namespace ToyDash
                 wolf.NamedCount += request.Count;
                 wolf.Badge = "×" + wolf.NamedCount;
                 wolf.DamageLeft += (long)ToyGiftQueue.WolfPrice * request.Count;
-                LiveMetrics.Current?.Instant(2, request.Count);
+                LiveMetrics.Current?.Started(2, request.Count, tag:wolf);
                 NamedSheepApplied += request.Count;
             }
             for (int i = namedSheep.Count - 1; i >= 0; i--)
@@ -483,7 +493,7 @@ namespace ToyDash
             long spent = (wolf.DamageLeft+remaining-1)/remaining;
             int loss = (int)System.Math.Min(int.MaxValue,spent);
             wolf.BitesDone++;
-            round.PenalizeGiftHit(loss);
+            round.ApplyGiftDelta(2, -loss, wolf);
             wolf.LastBite = before - round.SheepCount;
             // A bite still lands at the score floor. Never carry unused damage into another pass.
             wolf.DamageLeft -= spent;

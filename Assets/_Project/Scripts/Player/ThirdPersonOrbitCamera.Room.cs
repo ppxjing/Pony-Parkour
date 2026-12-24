@@ -41,9 +41,7 @@ namespace Adventure.Player
             FootFinal == 0 && SpringFocus == 0 && PillowFocus == 0 && MagnetFocus == 0 &&
             coveredGift == 0 && giftCorrection == Vector2.zero && !FootPortrait;
 
-        // Forest props already use the cutaway shader. Keep the lens above crossing trains.
-        bool ForestTrainView => woodland && roomShader && TrainFocus > 0 && VisibleFlock.w > 2.5f && FieldView;
-        bool RoomView => roomShader && (OrdinaryFollow || ForestTrainView) && HasGiftSubject();
+        bool RoomView => roomShader && OrdinaryFollow && HasGiftSubject();
 
         bool woodland;
 
@@ -102,10 +100,17 @@ namespace Adventure.Player
             float bottom = Mathf.Min(top, Mathf.Max(roomFloor, supportHeight) + margin);
             pivot.y = Mathf.Clamp(pivot.y, bottom, top);
             float pitchNow = Mathf.DeltaAngle(0f, pose.eulerAngles.x);
+            // When swimming up, move the lens closer before flattening the swim direction.
+            if (OceanView && back.y < -.01f)
+            {
+                float room = (pivot.y - bottom) / -back.y;
+                float keepBack = Mathf.Max(2f, VisibleFlock.w * 2.15f);
+                currentDistance = length = Mathf.Min(length, Mathf.Max(keepBack, room));
+            }
             float floorPitch = Mathf.Asin(Mathf.Clamp((bottom - pivot.y) / length, -1f, 0f)) * Mathf.Rad2Deg;
             float ceilingPitch = Mathf.Asin(Mathf.Clamp01((top - pivot.y) / length)) * Mathf.Rad2Deg;
             float lift = Mathf.Max(0f, floorPitch - pitchNow);
-            groundLift = snap ? lift : Mathf.Max(lift, groundLift - 55f * Time.deltaTime);
+            groundLift = snap || OceanView ? lift : Mathf.Max(lift, groundLift - 55f * Time.deltaTime);
             if (groundLift <= 0 && pitchNow <= ceilingPitch) return;
             pose = Quaternion.Euler(Mathf.Min(pitchNow + groundLift, ceilingPitch), pose.eulerAngles.y, 0);
             back = pose * Vector3.back;

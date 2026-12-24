@@ -120,6 +120,7 @@ namespace ToyDash
                 tilt = Random.Range(-12f, 12f)
             };
             diceThrows[i] = motion;
+            if(diceGlows[i]) diceGlows[i].SetFloat("_Combo",0);
             plate.SetAsLastSibling();
             if (!EnsureDiceRenderer()) return;
             var anchor = diceCamera.transform;
@@ -165,13 +166,22 @@ namespace ToyDash
             diceModels[i] = root;
         }
 
-        private void OutlineDie(int index, Color color)
+        // Zero is rolling. A negative value dims unmatched faces.
+        static int DieGroup(int face,int primary,int secondary)
         {
+            int bit=1<<face;
+            return (primary&bit)!=0 ? 1 : (secondary&bit)!=0 ? 2 : -1;
+        }
+
+        void SetDieResult(int index,int primary,int secondary)
+        {
+            int group=diceThrows[index].resolved ? DieGroup(diceRolls[index].face,primary,secondary) : 0;
+            if(diceGlows[index]) diceGlows[index].SetFloat("_Combo",group);
             if (!diceModels[index]) return;
             var renderer = diceModels[index].GetComponentInChildren<MeshRenderer>();
             var properties = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(properties);
-            properties.SetColor("_ComboOutline", color);
+            properties.SetFloat("_Combo",group);
             properties.SetVector("_ComboFace", DiceDirections[diceRolls[index].face]);
             renderer.SetPropertyBlock(properties);
         }
@@ -382,13 +392,15 @@ namespace ToyDash
 #if UNITY_EDITOR
         public void LabStartTable(int row)
         {
+            int[,] secondRow={{4,4,2,4,4},{2,2,3,5,5}};
             for(int side=0;side<2;side++)
             {
                 int first=side*DiceColumns+row*DicePerGift;
                 for(int j=0;j<DicePerGift;j++)
                 {
                     int i=first+j;
-                    diceRolls[i]=(7+side,side==0?"Alice":"River",null,side==0?3:j);
+                    int face=row==0 ? (side==0 ? 3 : j) : secondRow[side,j]-1;
+                    diceRolls[i]=(7+side,side==0?"Alice":"River",null,face);
                     StartDiceModel(i);
                     diceThrows[i].age=3;
                     diceThrows[i].resolved=true;
@@ -396,11 +408,11 @@ namespace ToyDash
                     diceThrows[i].bonus=true;
                     diceGroups[i].gameObject.SetActive(true);
                     diceNamePlates[i].enabled=diceTiles[i].enabled=false;
-                    OutlineDie(i,new Color32(255,183,66,255));
                 }
                 ShowDiceSender(first+DiceMiddle);
                 var hand=DiceAward(diceRolls[first].face,diceRolls[first+1].face,diceRolls[first+2].face,
                     diceRolls[first+3].face,diceRolls[first+4].face);
+                for(int j=0;j<DicePerGift;j++) SetDieResult(first+j,hand.gold,hand.cyan);
                 ShowDiceHandBurst(first,flights[side,ButtonFlights+row].Label,
                     ((1-2*side)*hand.points).ToString("+0;-0;0"),hand.tenths,hand.key);
                 diceCount+=DicePerGift;
@@ -421,7 +433,7 @@ namespace ToyDash
                 foreach(var faces in choices)
                 {
                     var hand=CrownAward(faces);
-                    if(hand.tenths!=band.multiplier || hand.points is <360 or >425)
+                    if(hand.tenths!=band.multiplier || hand.points is <260 or >325)
                         throw new System.Exception("D12 payout outside price band");
                     sum+=hand.points;
                 }
@@ -497,7 +509,10 @@ namespace ToyDash
                     if(landed!=diceThrows[i].resolved)
                     {
                         diceThrows[i].resolved=diceThrows[i].bonus=landed;
-                        OutlineDie(i,landed ? new Color32(255,183,66,255) : Color.clear);
+                        int first=i-i%DicePerGift;
+                        var hand=DiceAward(diceRolls[first].face,diceRolls[first+1].face,diceRolls[first+2].face,
+                            diceRolls[first+3].face,diceRolls[first+4].face);
+                        SetDieResult(i,hand.gold,hand.cyan);
                     }
                     if(i%DicePerGift==DiceMiddle)
                     {
@@ -570,6 +585,7 @@ namespace ToyDash
         private void DestroyDiceRenderer()
         {
             ClearDiceModels();
+            if (numberedCrownMesh) Destroy(numberedCrownMesh);
             if (diceCamera) diceCamera.targetTexture = null;
             if (diceTarget) { diceTarget.Release(); Destroy(diceTarget); }
             if (diceCamera) Destroy(diceCamera.gameObject);

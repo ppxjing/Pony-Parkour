@@ -133,11 +133,19 @@ namespace ToyDash
                 {
                     if(!t) return;
                     if(key.StartsWith("WASD:")) t.text=$"WASD · {T("Move")}    |    {T("Mouse")} · {T("Look around")}\nSpace · {T("Jump")}\n{T("Bring all {0} sheep home!")}";
-                    else if(key=="Comment ADD to add a sheep") t.text=T(key).Replace("ADD","<color=#76EFCB>ADD</color>");
+                    else if(key=="Comment KICK to send the streamer flying") t.text=T(key).Replace("KICK","<color=#76EFCB>KICK</color>");
                     else if(key=="QUIT GAME?") t.text=T("Quit game")+"?";
                     else if(key=="Set Up Next Round") t.text=T("Next round");
                     else t.text=T(key);
                     Fit(t);
+                    // A pre-shaped RTL caption must not wrap in reverse line order.
+                    if(key=="Comment KICK to send the streamer flying")
+                        t.resizeTextMaxSize=codes[selected] switch
+                        {
+                            "he" => 29,
+                            "my" or "fr" => 34,
+                            _ => 53
+                        };
                 }
                 Translate();
                 refresh.Add((t,Translate));
@@ -148,7 +156,6 @@ namespace ToyDash
                     t.resizeTextMaxSize=34;
                     t.lineSpacing=.90f;
                 }
-                if(codes[selected]=="my" && key=="Comment ADD to add a sheep") t.resizeTextMaxSize=34;
                 if(key=="Sound Effects") t.rectTransform.sizeDelta-=new Vector2(12,0);
 
             }

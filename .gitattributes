@@ -21,3 +21,7 @@ WebGLBuild/Build/*.data.unityweb filter=lfs diff=lfs merge=lfs -text
 /Assets/_Project/Resources/ToyDash/March/StoneSentinel_Texture_02.png -filter -diff -merge -text
 /Assets/_Project/Resources/ToyDash/March/StoneSentinel_Texture_04.png -filter -diff -merge -text
 /Assets/_Project/Resources/ToyDash/March/StoneSentinel_Texture_06.png -filter -diff -merge -text
+/Assets/_Project/Resources/DiscordBanner.png -filter -diff -merge -text
+/Assets/_Project/Resources/ForestTitle.png -filter -diff -merge -text
+/Assets/_Project/Resources/HunterHUD/g13.png -filter -diff -merge -text
+/Assets/_Project/Resources/HunterHUD/g25.png -filter -diff -merge -text

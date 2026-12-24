@@ -13,7 +13,7 @@ Shader "ToyDash/Dice Aura"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float4 _Motion;
-            float _Dark;
+            float _Dark, _Combo;
             struct Input { float4 vertex : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
             struct Output { float4 vertex : SV_POSITION; float2 p : TEXCOORD0; float alpha : TEXCOORD1; };
             Output vert(Input v)
@@ -43,7 +43,15 @@ Shader "ToyDash/Dice Aura"
                 float2 star = float2(frac((a + UNITY_PI) * (7 / UNITY_PI)) - .5, r - .32 - age * .43);
                 float sparkle = (exp2(-abs(star.x)*15 - abs(star.y)*160) +
                     exp2(-abs(star.x)*95 - abs(star.y)*26)) * (1-age) * 2;
-                float3 tint = lerp(float3(1,.52,.095),float3(.57,.08,1),_Dark);
+                float3 tint = lerp(float3(0,.91,1),float3(1,.30,.035),_Dark);
+                if(_Combo<0) return 0;
+                if(_Combo>0)
+                {
+                    float2 d=abs(p)-.17;
+                    float edge=length(max(d,0))-.067;
+                    return float4(tint,i.alpha*saturate(.84*exp2(-max(0,edge)*24)));
+                }
+                tint = float3(.46,.53,.6);
                 float energy = saturate(_Motion.z * 2 + _Motion.y * .55);
                 float3 rgb = tint * (.65 * mist + .45 * burst + arc) + (tint + .5) * (.65 * arc + sparkle);
                 rgb *= .22 + .64 * energy;

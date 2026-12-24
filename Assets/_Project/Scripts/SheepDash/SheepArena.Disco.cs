@@ -80,9 +80,9 @@ namespace ToyDash
             GiftRipple(danceSpot, new Color(1,.2f,.78f));
         }
 
-        private float concertDepth;
-        private static readonly Vector3 ConcertFocus = Vector3.up * 14f;
-        private Quaternion concertTilt;
+        private float concertDepth, concertHalfArc;
+        private static readonly Vector3 ConcertFocus = Vector3.up * DiscoStage.LeaderCenter;
+        private const float ConcertPitch = 2.5f;
         private Terrain concertTerrain;
         private readonly System.Collections.Generic.List<Renderer> concertTrees = new();
 
@@ -98,7 +98,7 @@ namespace ToyDash
             foreach (var item in FindObjectsByType<Transform>(FindObjectsSortMode.None))
             {
                 var p = stage.InverseTransformPoint(item.position);
-                if (p.z > 8 || p.z < -concertDepth - 8 || Mathf.Abs(p.x) > 44 || !IsForestSpruce(item.name)) continue;
+                if (p.z > 15 || p.z < -concertDepth - 8 || Mathf.Abs(p.x) > 110 || !IsForestSpruce(item.name)) continue;
                 foreach (var mesh in item.GetComponentsInChildren<Renderer>(true))
                 {
                     if (mesh.forceRenderingOff) continue;
@@ -115,18 +115,17 @@ namespace ToyDash
             float finalRadius = initial + (FlockRadius(Round.FlockCount + ToyGiftQueue.OwnerSheep) - initial) * flockSizeMultiplier;
             float showRadius = Mathf.Clamp(Mathf.Max(this.radius, finalRadius), 0f, MaxFlockRadius);
             float showScale = showRadius / 5.5f;
-            concertDepth = Mathf.Max(57f, 68f / view.aspect);
-            const float pitch = 13f;
+            concertDepth = Mathf.Max(52f, 68f / view.aspect);
+            // Keep the outer edge of the frame inside the LED wall on wide screens.
+            float halfFov = Mathf.Atan(view.aspect * Mathf.Tan(BaseFov * .5f * Mathf.Deg2Rad)) * Mathf.Rad2Deg;
+            concertHalfArc = Mathf.Clamp(76f - halfFov, 10f, ForestActive ? 24f : 14f);
             // Use the left side of the lit tiles to separate the flock from the lead dancer.
             var danceMark = new Vector3(-6f, 0, -DiscoStage.DanceMark);
             if (ForestActive)
             {
-                // Lock the set and its camera together before the first reward arrives.
-                // Keep the dance mark inside the south bank and frame larger flocks from the side.
+                // Keep the dance mark inside the south bank throughout the orbit.
                 const float maxRunwayScale = .85f;
                 float scale = Mathf.Min(maxRunwayScale, Mathf.Max(GiftModelScale * Mathf.Min(.54f, 19f / concertDepth), showScale));
-                float sideAngle = Mathf.Lerp(16f, 27f, Mathf.InverseLerp(5.5f, 9f, showRadius / scale));
-                concertTilt = Quaternion.Euler(pitch, -sideAngle, 0);
                 // Keep even the back of the mirror ball (z=9, radius 7.5 plus tiles)
                 // on the camera side of the enlarged fountain monument.
                 const float monumentClearance = 6f, stageRear = 17f;
@@ -136,7 +135,8 @@ namespace ToyDash
                 ClearConcertView(stage);
                 return stage.TransformPoint(danceMark) + Vector3.up * .03f;
             }
-            concertTilt = Quaternion.Euler(pitch, 0, 0);
+            var concertTilt = Quaternion.Euler(ConcertPitch, 0, 0);
+            float sweep = Mathf.Sin(concertHalfArc * Mathf.Deg2Rad) * concertDepth;
             var center = roomBounds.center;
             center.y = roomFloorY ?? origin.y;
             var cameraOffset = ConcertFocus - concertTilt * Vector3.forward * concertDepth;
@@ -178,6 +178,7 @@ namespace ToyDash
                             var offset = part==0 ? new Vector3(0,16,2) :
                                 ConcertFocus - concertTilt * Vector3.forward * (6 + length*(part-.5f));
                             var half = part==0 ? new Vector3(36,15.6f,8) : new Vector3(part==1?30:15,part==1?16.8f:9,length/2);
+                            if (part>0) half.x += sweep * (6+length*part) / concertDepth;
                             int n = Physics.OverlapBoxNonAlloc(spot+aim*offset*scale,half*scale,hits,part==0 ? aim : cameraAim,
                                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                             for (int i=0;i<n;i++)
@@ -199,7 +200,7 @@ namespace ToyDash
                             ext = new Vector3(ext.x, up.y*ext.y + up.z*ext.z, up.z*ext.y + up.y*ext.z);
                             if (local.z-ext.z>10 || local.z+ext.z < -concertDepth) continue;
                             float fraction = Mathf.Clamp01((local.z+ext.z+concertDepth)/(concertDepth-3));
-                            if (Mathf.Abs(local.x)-ext.x>36*fraction+.35f ||
+                            if (Mathf.Abs(local.x)-ext.x>Mathf.Lerp(sweep,36,fraction)+.35f ||
                                 Mathf.Abs(local.y)-ext.y>17*fraction+.35f) continue;
                             cost+=120+Mathf.Min(100,box.size.sqrMagnitude);
                             if (cost>=best) break;
@@ -240,8 +241,10 @@ namespace ToyDash
         {
             if (!orbit || usingClaw) return;
             var stage = disco.transform;
-            orbit.FrameConcert(stage.TransformPoint(ConcertFocus + Vector3.right * disco.Kick),
-                stage.rotation * concertTilt, concertDepth * stage.localScale.x);
+            // FrameConcert places the camera behind the aim, so positive yaw starts on the left.
+            float yaw = Mathf.Lerp(concertHalfArc, -concertHalfArc, disco.CameraProgress);
+            orbit.FrameConcert(stage.TransformPoint(ConcertFocus),
+                stage.rotation * Quaternion.Euler(ConcertPitch, yaw, 0), concertDepth * stage.localScale.x);
             view.fieldOfView = BaseFov;
             if (discoHud) discoHud.PositionDiscoReceipt(disco.LeaderVisible
                 ? view.WorldToViewportPoint(disco.HeadAnchor) : default);
@@ -329,6 +332,8 @@ namespace ToyDash
                     }
                     if (sheep.LeftHoof) sheep.LeftRest = sheep.LeftHoof.localRotation;
                     if (sheep.RightHoof) sheep.RightRest = sheep.RightHoof.localRotation;
+                    if (!sheep.Follows && sheep.LeftHoof && sheep.RightHoof)
+                        disco.DressGuest(sheep.Visual, sheep.LeftHoof, sheep.RightHoof);
                 }
             }
             if (sheep.Approaching && disco.Gathering && !sheep.Follows)
@@ -387,7 +392,6 @@ namespace ToyDash
             discoHud = null;
             if (!disco) return;
             LiveMetrics.Current?.Done(ToyGiftQueue.WakeSlot, interrupted: true);
-            slotWaves.RemoveAll(wave => wave.Concert == disco);
             disco.Restore();
             Destroy(disco.gameObject);
             disco = null;

@@ -20,8 +20,8 @@ namespace ToyDash
                     avatar = arena.Gifts.KnownAvatar(viewerId);
                 if (!giftQueue.Enqueue(command, count, name, avatar, viewerId)) return false;
                 // Instant effects can finish before the next LateUpdate.
-                if (arena) arena.Round?.InterruptSettlement();
                 int slot = giftQueue.LastAcceptedSlot;
+                if (arena) arena.Round?.InterruptSettlement(paid ? slot : (int?)null);
                 if (paid && arena && (slot is ToyGiftQueue.StarSlot or ToyGiftQueue.BubbleSlot or ToyGiftQueue.VacuumSlot))
                     arena.RequestViewerPhoto(avatar);
                 QueueFlockComboVideos(slot, count, name);
@@ -91,6 +91,16 @@ namespace ToyDash
         private const int FlockMPrice = ToyGiftQueue.FlockM * ToyGiftQueue.FlockUnitPrice;
         private const int FlockLPrice = ToyGiftQueue.FlockL * ToyGiftQueue.FlockUnitPrice;
         // Credit the configured side at receipt, independent of random gameplay outcomes.
+        internal static int GiftDirection(int slot)
+        {
+            if (slot == ToyGiftQueue.DaySlot) return 2;
+            if (slot == ToyGiftQueue.NightSlot) return -2;
+            foreach (var gift in panelGifts)
+                if (gift.Slot == slot) return gift.Category switch {
+                    GiftCategory.AddSheep => 1, GiftCategory.RemoveSheep => -1, _ => 0 };
+            return 0;
+        }
+
         internal static int GiftPrice(int slot)
         {
             foreach (var gift in panelGifts)
@@ -129,18 +139,25 @@ namespace ToyDash
             (100, ToyGiftQueue.DaySlot, GiftCategory.OverallOnly),
             (100, ToyGiftQueue.NightSlot, GiftCategory.OverallOnly),
         };
-#if UNITY_EDITOR || TOYDASH_GIFT_TEST
-        private static string GiftTitle(int slot) => slot < 0 ? "Black Hole" : ToyGiftQueue.Effects[slot];
-
-        // Only active test gifts are shown. Keep legacy slots in live accounting.
+        // Shared by the test panel and production analytics. Wire commands remain unchanged.
         private static readonly (int Slot, string Name)[] panelOrder = {
             (20, "Blue Lightning"), (1, "Yellow Lightning"), (26, "Red Lightning"),
             (3, "Banana Peel"), (2, "Magic Feather"), (7, "Traffic Cone"), (8, "Mushroom"),
             (9, "Energy Capsule"), (21, "Energy Drop"), (27, "Power Chip"), (28, "Wooden Box"),
-            (22, "Scroll"), (13, "Bell"), (ToyGiftQueue.GainSpin, "Health Potion"),
-            (ToyGiftQueue.LossSpin, "Pull Rod"), (17, "Mystery Box"), (24, "Iron Anchor"),
+            (ToyGiftQueue.GainSpin, "Scroll"), (ToyGiftQueue.LossSpin, "Bell"),
+            (ToyGiftQueue.VacuumSlot, "Health Potion"), (13, "Pull Rod"), (17, "Mystery Box"), (24, "Iron Anchor"),
             (29, "Magic Potion"), (25, "Summoning Horn"), (19, "Rotary Backpack")
         };
+
+        internal static string CatalogName(int slot)
+        {
+            foreach (var item in panelOrder)
+                if (item.Slot == slot) return item.Name;
+            return null;
+        }
+
+#if UNITY_EDITOR || TOYDASH_GIFT_TEST
+        private static string GiftTitle(int slot) => slot < 0 ? "Black Hole" : ToyGiftQueue.Effects[slot];
 
         public static bool GiftHidden(int slot) => !System.Array.Exists(panelOrder, item => item.Slot == slot);
 

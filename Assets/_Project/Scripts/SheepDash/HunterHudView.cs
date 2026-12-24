@@ -352,7 +352,7 @@ namespace ToyDash
             countTitle.text="CAUGHT";
             addedTitle.text="Sheep Added";
             removedTitle.text="Sheep Removed";
-            commentCommand.text="Comment ADD to add a sheep";
+            commentCommand.text="Comment KICK to send the streamer flying";
         }
 
         public RectTransform clock, clockHand, leftReceipts;

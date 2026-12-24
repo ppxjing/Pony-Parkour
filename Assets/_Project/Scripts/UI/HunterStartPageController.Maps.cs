@@ -26,12 +26,15 @@ namespace HunterOrPrey
 
     public sealed partial class HunterStartPageController
     {
+        public static bool MapSelectionEnabled => false;
+
         GameObject maps;
         RectTransform mapGrid;
         Vector2 mapSize;
 
         void CloseMaps()
         {
+            LiveMetrics.Current?.Funnel("map_back",Time.realtimeSinceStartupAsDouble);
             maps.SetActive(false);
             OpenSettings();
         }
@@ -40,6 +43,7 @@ namespace HunterOrPrey
         {
             if (leaving) return;
             HunterSettings.EquipOutfit(outfitIndex);
+            LiveMetrics.Current?.Funnel(MapSelectionEnabled ? "map_confirm" : "load_start",Time.realtimeSinceStartupAsDouble);
             RoundMap.Pick(choice);
             Navigate(gameplayScene);
         }
@@ -68,6 +72,11 @@ namespace HunterOrPrey
 
         public void ShowMaps()
         {
+            if (!MapSelectionEnabled)
+            {
+                Launch(MapId.Forest);
+                return;
+            }
             HidePanels();
             if (forestActions) forestActions.gameObject.SetActive(false);
             if (maps) { maps.SetActive(true); FitMaps(); return; }

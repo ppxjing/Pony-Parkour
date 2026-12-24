@@ -184,6 +184,22 @@ public static class GameLanguageScreens
             controller.ClosePanels();
             Call("ApplyRoot",menu,"HunterStartPage");
             Capture(menu,code+"-menu");
+            var discord=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Discord");
+            if(!discord.IsInteractable() || !discord.targetGraphic.raycastTarget ||
+                discord.targetGraphic.mainTexture.name!="DiscordBanner")
+                throw new Exception("Discord button missing or incomplete "+code);
+            foreach(var key in new[]{"JOIN LORKULUP TT GAME","INVITE CODE"})
+            {
+                var discordCaption=discord.transform.Find(key);
+                if(discordCaption.gameObject.activeSelf!=(code!="en") ||
+                    discordCaption.GetComponentInChildren<Text>(true).text!=(string)Call("T",key))
+                    throw new Exception("Wrong Discord caption "+code);
+            }
+            var corners=new Vector3[4];
+            ((RectTransform)discord.transform).GetWorldCorners(corners);
+            foreach(var point in corners)
+                if(!new Rect(0,0,1,1).Contains(camera.WorldToViewportPoint(point)))
+                    throw new Exception("Discord outside menu "+code);
             controller.OpenQuitConfirmation();
             Capture(menu,code+"-exit");
             controller.ClosePanels();
@@ -197,14 +213,17 @@ public static class GameLanguageScreens
                 throw new Exception("Setup must hide title actions");
             CheckDifficulty(menu,code);
             Capture(menu,code+"-settings");
-            controller.ShowMaps();
-            var maps=menu.transform.Find("Maps").gameObject;
-            if(maps.GetComponentsInChildren<Button>().Length!=8 ||
-               maps.GetComponentsInChildren<RawImage>().Count(i=>i.texture)!=6)
-                throw new Exception("Missing map options");
-            Capture(maps,code+"-maps");
-            maps.GetComponentsInChildren<Button>().Single(b=>b.name=="Back").onClick.Invoke();
-            if(maps.activeSelf) throw new Exception("Map back failed");
+            if (HunterOrPrey.HunterStartPageController.MapSelectionEnabled)
+            {
+                controller.ShowMaps();
+                var maps=menu.transform.Find("Maps").gameObject;
+                if(maps.GetComponentsInChildren<Button>().Length!=8 ||
+                   maps.GetComponentsInChildren<RawImage>().Count(i=>i.texture)!=6)
+                    throw new Exception("Missing map options");
+                Capture(maps,code+"-maps");
+                maps.GetComponentsInChildren<Button>().Single(b=>b.name=="Back").onClick.Invoke();
+                if(maps.activeSelf) throw new Exception("Map back failed");
+            }
             CheckLikes(menu,code,"setup");
             var nextOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Next outfit");
             var previousOutfit=menu.GetComponentsInChildren<Button>().Single(b=>b.name=="Previous outfit");

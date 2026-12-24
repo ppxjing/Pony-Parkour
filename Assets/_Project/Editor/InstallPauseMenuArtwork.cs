@@ -6,7 +6,7 @@ public static class InstallPauseMenuArtwork
     [MenuItem("Tools/Toy Dash/Install Pause Menu Artwork")]
     public static void Install()
     {
-        string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/Resources/UI/Pause" });
+        string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/LegacyAdventure/UI/Pause" });
         foreach (string guid in guids)
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -33,7 +33,7 @@ public sealed class PauseMenuTexturePostprocessor : AssetPostprocessor
 {
     private void OnPreprocessTexture()
     {
-        if (!assetPath.StartsWith("Assets/_Project/Resources/UI/Pause/")) return;
+        if (!assetPath.StartsWith("Assets/_Project/LegacyAdventure/UI/Pause/")) return;
         InstallPauseMenuArtwork.Configure((TextureImporter)assetImporter);
     }
 }

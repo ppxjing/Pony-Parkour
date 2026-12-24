@@ -31,7 +31,9 @@ internal static class TrainGiftPreview
     static float firstHitAt;
     static float trainStartedAt;
     static int flightSample;
-    static readonly float[] FlightTimes = { .22f, .45f, .56f, .74f };
+    static int approachSample;
+    static readonly float[] ApproachTimes = { .24f, .36f, .56f, .76f };
+    static readonly float[] FlightTimes = { .05f, .12f, .22f, .45f, .56f, .74f };
     static void CheckChase(SheepHud hud, SheepArena arena)
     {
         bool dodging = response != Response.Stationary;
@@ -51,11 +53,15 @@ internal static class TrainGiftPreview
             firstHitAt = -1;
             trainStartedAt = -1;
             flightSample = 0;
+            approachSample = 0;
         }
         if (Time.realtimeSinceStartup > deadline) { EditorApplication.Exit(2); return; }
         if (arena.LabTrainCount > 0)
         {
             if (trainStartedAt < 0) trainStartedAt = Time.time;
+            if (!dodging && approachSample < ApproachTimes.Length &&
+                Time.time - trainStartedAt >= ApproachTimes[approachSample])
+                ToyDashSmoke.Capture($"train-approach-{approachSample++}");
             int running = arena.LabRunningTrains;
             failed |= running < peakTrains || running < arena.LabTrainHits;
             peakTrains = Mathf.Max(peakTrains, running);

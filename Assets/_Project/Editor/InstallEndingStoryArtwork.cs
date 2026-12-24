@@ -6,7 +6,7 @@ public static class InstallEndingStoryArtwork
     [MenuItem("Tools/Toy Dash/Install Ending Story Artwork")]
     public static void Install()
     {
-        string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/Resources/UI/Story" });
+        string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/LegacyAdventure/UI/Story" });
         foreach (string guid in guids)
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -29,7 +29,7 @@ public sealed class EndingStoryTexturePostprocessor : AssetPostprocessor
 {
     private void OnPreprocessTexture()
     {
-        if (!assetPath.StartsWith("Assets/_Project/Resources/UI/Story/")) return;
+        if (!assetPath.StartsWith("Assets/_Project/LegacyAdventure/UI/Story/")) return;
         TextureImporter importer = (TextureImporter)assetImporter;
         importer.textureType = TextureImporterType.Sprite;
         importer.spriteImportMode = SpriteImportMode.Single;

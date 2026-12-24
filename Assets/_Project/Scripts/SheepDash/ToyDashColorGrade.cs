@@ -76,11 +76,15 @@ namespace ToyDash
             if (material)
             {
                 material.SetFloat("_DeepSea", sea);
+                if (sea > 0)
+                    material.SetFloat("_SeaFocus", Mathf.Max(6f, Vector3.Distance(lens.transform.position, arena.OceanCenter)));
+                Vector4 lava = arena && arena.isActiveAndEnabled ? arena.VolcanoLight : Vector4.zero;
+                material.SetVector("_Volcano", lava);
                 float forestNight = arena && arena.ForestActive && !arena.DiscoPlaying
                     ? Mathf.SmoothStep(0, 1, blend) * (1 - sea) : 0f;
                 material.SetFloat("_ForestNight", forestNight);
                 material.SetFloat("_CreatorOverview", arena ? Mathf.Max(arena.CreatorOverview,arena.MarchOverview) : 0);
-                if (sea > 0 || flipAge < 1.55f || forestNight > 0 || skyActive)
+                if (lava.x > 0 || sea > 0 || flipAge < 1.55f || forestNight > 0 || skyActive)
                 {
                     addedDepth = (lens.depthTextureMode & DepthTextureMode.Depth) == 0;
                     lens.depthTextureMode |= DepthTextureMode.Depth;
@@ -288,9 +292,21 @@ namespace ToyDash
             if (material) material.SetFloat("_Delivery", amount);
         }
 
-        internal void SetMidnight(float amount)
+        private float strikeTime = -10f;
+        private Vector3 strikePoint;
+
+        internal void TrainStrike(Vector3 point)
         {
-            if (material) material.SetFloat("_Midnight", amount);
+            strikeTime = Time.time;
+            strikePoint = point;
+        }
+
+        internal void SetMidnight(float amount, float age = 0)
+        {
+            if (amount <= 0) strikeTime = -10f;
+            if (!material) return;
+            material.SetFloat("_Midnight", amount);
+            material.SetFloat("_TrainFlash", Mathf.Clamp01(1-Mathf.Abs(age-.24f)/.12f));
         }
 
         private void OnRenderImage(RenderTexture source, RenderTexture destination)
@@ -303,7 +319,13 @@ namespace ToyDash
             }
             if (material) material.SetFloat("_RocketPunch",arena && arena.RocketViewActive ? arena.RocketPunch : 0);
             if (material) material.SetVector("_SheepContact", arena && arena.isActiveAndEnabled && flipAge > .48f ? arena.ContactScreen : Vector4.zero);
-            if (material) Graphics.Blit(source, destination, material);
+            if (material)
+            {
+                float elapsed = Time.time - strikeTime;
+                Vector3 center = elapsed < .34f ? lens.WorldToViewportPoint(strikePoint) : Vector3.zero;
+                material.SetVector("_TrainHit", new Vector4(center.x,center.y,elapsed,center.z > 0 ? 1 : 0));
+                Graphics.Blit(source, destination, material);
+            }
             else Graphics.Blit(source, destination);
         }
 

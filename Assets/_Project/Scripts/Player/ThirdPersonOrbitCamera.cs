@@ -80,6 +80,11 @@ namespace Adventure.Player
         internal float VacuumFocus { get; set; }
         internal Vector3 FlockFocus { get; set; }
         internal float FlockLift { get; set; }
+        internal bool OceanView { get; set; }
+        private float LookFloor => OceanView ? -65f : minPitch;
+#if UNITY_EDITOR
+        public void LabSwimPitch(float angle) => pitch = Mathf.Clamp(angle, LookFloor, maxPitch);
+#endif
         public float DistanceOverride { get; set; }
         internal float SpringFocus { get; set; }
         internal float MagnetFocus { get; set; }
@@ -87,7 +92,6 @@ namespace Adventure.Player
         internal float PillowFocus { get; set; }
         internal float ParcelFocus { get; set; }
         internal Vector3 ParcelOffset { get; set; }
-        internal float TrainFocus { get; set; }
         internal float FootWide, FootFinal;
         internal float FootFocus { get; set; }
         internal Transform FootPortrait { get; set; }
@@ -157,8 +161,10 @@ namespace Adventure.Player
         internal float MarchWide;
         internal Vector3 MarchEye;
         internal Quaternion MarchLook;
-        private float FollowDistance => Mathf.Lerp(DistanceOverride > 0f ? DistanceOverride : distance, 3f, ShoulderBlend) * (1f - .55f * SpringFocus)
-            + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
+        internal float TrainPullback { get; set; }
+        private float BaseDistance => DistanceOverride > 0f ? DistanceOverride : distance;
+        private float FollowDistance => Mathf.Lerp(BaseDistance * (1f + .12f * TrainPullback * (1f - StageBlend)), 3f, ShoulderBlend) * (1f - .55f * SpringFocus)
+            + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, PillowFocus * 4f));
 
         private void Awake()
         {
@@ -204,6 +210,29 @@ namespace Adventure.Player
             SnapToTarget();
         }
 
+        private float eruptionStart=float.NegativeInfinity, lavaLandingStart=float.NegativeInfinity;
+        internal void ShakeForEruption() => eruptionStart=Time.time;
+        internal void ShakeForLavaLanding() => lavaLandingStart=Time.time;
+
+        // Screen-plane translations only. No changes to mouse aim, pivot or follow distance.
+        private Vector3 LavaShake()
+        {
+            float rise=Time.time-eruptionStart, land=Time.time-lavaLandingStart;
+            Vector3 offset=Vector3.zero;
+            if(rise<.28f)
+            {
+                float fade=1f-rise/.28f;
+                offset.x=.46f*Mathf.Sin(rise*83f)*fade*fade;
+                offset.y=.88f*Mathf.Sin(rise*61f)*fade*fade;
+            }
+            if(land<.20f)
+            {
+                float fade=1f-land/.20f;
+                offset.y-=1.15f*Mathf.Sin(land*51f)*fade*fade;
+            }
+            return offset*(ImpactScale*Mathf.Clamp(currentDistance/9f,.38f,1.7f)*(1f-ShoulderBlend));
+        }
+
         private float stompShakeUntil;
         internal Vector2 ContactTilt { get; set; }
         internal void ShakeForStomp() => stompShakeUntil = Time.time + .18f;
@@ -245,7 +274,7 @@ namespace Adventure.Player
                 return;
             }
             // Special camera sequences retain their own framing and collision rules.
-            float special = Mathf.Max(TrainFocus,Mathf.Max(ParcelFocus,PillowFocus));
+            float special = Mathf.Max(ParcelFocus,PillowFocus);
             special = Mathf.Max(special, Mathf.Max(FootFocus,Mathf.Max(FootWide,FootFinal)));
             special = Mathf.Max(special, Mathf.Max(SpringFocus,MagnetFocus));
             float shoulder = WaterAim && !RocketView && !inputBlocked && StageBlend == 0 ? 1f-Mathf.Clamp01(special*4f) : 0f;
@@ -262,7 +291,7 @@ namespace Adventure.Player
                 // Mouse delta is already displacement per frame; do not multiply it by deltaTime.
                 Vector2 delta = input.Look * (mouseSensitivity * Mathf.Lerp(1f,.82f,ShoulderBlend));
                 yaw += delta.x;
-                pitch = Mathf.Clamp(pitch - delta.y * verticalLookScale, minPitch, maxPitch);
+                pitch = Mathf.Clamp(pitch - delta.y * verticalLookScale, LookFloor, maxPitch);
             }
             RocketClickAllowed = !capturedThisFrame && !inputBlocked && (!lockCursor || Cursor.lockState == CursorLockMode.Locked);
             if (RocketView)
@@ -273,7 +302,7 @@ namespace Adventure.Player
             }
             if (waterKick > 0 || waterLift > 0) UpdateWaterKick(Time.deltaTime);
             // Keep the pivot close to the shepherdess when a gust moves her away from the box.
-            float parcelWeight = Mathf.Clamp01(ParcelFocus * 1.8f) * (1f - .75f * TrainFocus);
+            float parcelWeight = Mathf.Clamp01(ParcelFocus * 1.8f);
             var followPoint = target.position + FlockFocus + ParcelOffset * parcelWeight
                 + Vector3.up * (FootFocus * .75f + FootWide * .85f + FootFinal * 3.2f);
             UpdateGiftCeiling();
@@ -285,11 +314,11 @@ namespace Adventure.Player
             var steady = new Vector3(focus.x, Mathf.Lerp(pivot.y,focus.y,1f-Mathf.Exp(-28f*Time.deltaTime)), focus.z);
             pivot = Vector3.Lerp(follow,steady,ShoulderBlend);
             // Keep automatic lift out of the player's stored mouse pitch.
-            float framingPitch = OrdinaryFollow
+            if (!OceanView) pitch = Mathf.Max(pitch, minPitch);
+            float framingPitch = OrdinaryFollow && !OceanView
                 ? pitch + 23f * FlockLift * Mathf.InverseLerp(maxPitch, 30f, pitch)
                 : pitch;
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 60f), PillowFocus);
-            framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 59f), TrainFocus);
             framingPitch = Mathf.Lerp(framingPitch, Mathf.Max(framingPitch, 40f), ParcelFocus);
             framingPitch = Mathf.Lerp(framingPitch, 54f, FootWide);
             framingPitch = Mathf.Lerp(framingPitch, 13f, FootFinal);
@@ -412,7 +441,7 @@ namespace Adventure.Player
         private void UpdateGiftCeiling()
         {
             bool framingGift = FieldView || FootFocus > 0 || PillowFocus > 0 || MagnetFocus > 0 || SpringFocus > 0;
-            if (!framingGift || ForestTrainView || StageBlend > 0 || !HasGiftSubject())
+            if (!framingGift || StageBlend > 0 || !HasGiftSubject())
             {
                 coveredGift = 0;
                 return;
@@ -422,17 +451,14 @@ namespace Adventure.Player
             coveredGift = Mathf.MoveTowards(coveredGift, room < range ? 1f : 0f,
                 (room < range ? 9f : 3f) * Time.deltaTime);
         }
-        private bool FieldView => FootFocus <= .01f && StageBlend <= .01f &&
-            (TrainFocus > 0 || ParcelFocus > 0);
+        private bool FieldView => FootFocus <= .01f && StageBlend <= .01f && ParcelFocus > 0;
 
         // The default orbit target sits above the capsule. A ray to that point can
         // clear a stack of boxes while the player is still hidden behind the stack.
         private Vector3 FieldPivot(Vector3 original)
         {
-            if ((!FieldView && coveredGift <= 0) || !HasGiftSubject()) return original;
-            var center = giftSubject.bounds.center;
-            float weight = TrainFocus;
-            return Vector3.Lerp(original, center, Mathf.Max(coveredGift, weight * 3f));
+            if (coveredGift <= 0 || !HasGiftSubject()) return original;
+            return Vector3.Lerp(original, giftSubject.bounds.center, coveredGift);
         }
 
         private Quaternion GiftPose(float basePitch, float baseYaw) =>
@@ -763,6 +789,7 @@ namespace Adventure.Player
             }
             ContactTilt = Vector2.zero;
             if (!snap && waterLift > 0) pose *= Quaternion.Euler(-waterLift*ShoulderBlend*.4f,0,0);
+            if (!snap) shake += pose * LavaShake();
             Vector3 eye = pivot + cameraOffset + shake;
             if (MarchWide > 0)
             {
@@ -777,7 +804,12 @@ namespace Adventure.Player
         { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; ownsCursor = true; }
         private void ReleaseCursor()
         { if (!ownsCursor) return; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; ownsCursor = false; }
-        private void OnDisable() { RestoreRoomMaterials(); ReleaseCursor(); }
+        private void OnDisable()
+        {
+            eruptionStart=lavaLandingStart=float.NegativeInfinity;
+            RestoreRoomMaterials();
+            ReleaseCursor();
+        }
         private void OnApplicationFocus(bool focused) { if (!focused) ReleaseCursor(); }
         private void OnValidate()
         { maxPitch = Mathf.Max(minPitch, maxPitch); pitch = Mathf.Clamp(pitch, minPitch, maxPitch); }

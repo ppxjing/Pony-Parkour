@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace ToyDash
 {
-    internal sealed class DiscoStage : MonoBehaviour
+    internal sealed partial class DiscoStage : MonoBehaviour
     {
         private readonly List<Material> materials = new();
         private readonly Transform[] arms = new Transform[2], shoes = new Transform[2], beams = new Transform[2];
@@ -16,6 +16,10 @@ namespace ToyDash
         private Material finaleGlow;
         private Terrain danceGround;
         private Material originalGround, danceTiles;
+        private Vector4 floorBeats = Vector4.one * -10f;
+        private Transform ledWall;
+        private Material wallLights;
+        private Material mirrorFloor, mirrorWall;
         private bool exploded;
         private Material Neon(Color color, int mode)
         {
@@ -35,6 +39,7 @@ namespace ToyDash
         private float age;
         internal Vector4 SkyCue => new Vector4(1, age, hit, 0);
         internal bool Encore => age >= ShowSeconds;
+        internal float CameraProgress => Mathf.SmoothStep(0f, 1f, age / ShowSeconds);
         private bool paused, restored, burst;
         public float Sway { get; private set; }
         public float Hop { get; private set; }
@@ -117,8 +122,11 @@ namespace ToyDash
             if (owner && owner.ForestActive) BeginDanceFloor();
             concert = Resources.Load<Shader>("ToyDash/Concert");
             BuildLights();
+            BuildClubWall();
+            BuildMirrorSpots();
             BuildFollowSpot();
             BuildShow();
+            BuildParty();
             song = gameObject.AddComponent<AudioSource>();
             song.clip = Resources.Load<AudioClip>("ToyDash/SixSevenChorus") ?? Resources.Load<AudioClip>("ToyDash/WakeOwner");
             song.volume = .76f * HunterOrPrey.HunterSettings.Music;
@@ -126,6 +134,35 @@ namespace ToyDash
             song.loop = true;
             song.Play();
             AnimateStage();
+        }
+
+        private void BuildClubWall()
+        {
+            var shader = Resources.Load<Shader>("ToyDash/ClubWall");
+            if (!shader || !shader.isSupported) return;
+            wallLights = Paint(Color.white, 0, shader);
+            // One opaque panel behind the dancers, only during the fixed camera shot.
+            // Allow for the oblique forest camera and the longer portrait camera distance.
+            var size = new Vector3(520, 200, 1);
+            wallLights.SetVector("_PanelSize", size);
+            ledWall = Part(platform, PrimitiveType.Quad, wallLights, new(0, size.y/2 - 2, 13), size);
+        }
+
+        private void BuildMirrorSpots()
+        {
+            var shader = Resources.Load<Shader>("ToyDash/MirrorSpots");
+            if (!shader || !shader.isSupported) return;
+            // Keep the light just above both the terrain and the raised runway tiles.
+            mirrorFloor = Paint(Color.white, 0, shader);
+            var floor = Part(platform, PrimitiveType.Quad, mirrorFloor,
+                new(0, .065f, ball.localPosition.z), new(180, 180, 1));
+            floor.localRotation = Quaternion.Euler(90, 0, 0);
+            if (!ledWall) return;
+            mirrorWall = Paint(Color.white, 0, shader);
+            mirrorWall.SetFloat("_Wall", 1);
+            // Inherit the wall's visibility when the camera releases for the encore.
+            Part(ledWall, PrimitiveType.Quad, mirrorWall, Vector3.back * .08f, Vector3.one);
+            mirrorWall.SetVector("_PanelSize", ledWall.localScale);
         }
 
         private void BeginDanceFloor()
@@ -138,7 +175,6 @@ namespace ToyDash
             originalGround = ground.materialTemplate;
             danceTiles = new Material(shader);
             materials.Add(danceTiles);
-            danceTiles.SetVector("_Center", transform.position);
             ground.materialTemplate = danceTiles;
         }
 
@@ -149,7 +185,7 @@ namespace ToyDash
         {
             var leader = Pivot(platform, "Leader", new(0,-.96f * LeaderBoost,0));
             leader.localScale = Vector3.one * LeaderScale;
-            body = Pivot(leader, "Six Seven", new(0,2.8f,0));
+            body = Pivot(leader, "Six Seven", new(0,BodyHeight,0));
             var loop = new Vector3[17];
             for (int i = 0; i < loop.Length; i++)
             {
@@ -187,6 +223,9 @@ namespace ToyDash
 
         // The sole is .475 leader units above its pivot before the leader offset.
         private const float LeaderScale = OriginalScale * LeaderBoost;
+        private const float BodyHeight = 2.8f;
+        // Aim at the resting center of 67 so dancing doesn't shake the camera.
+        internal const float LeaderCenter = BodyHeight * LeaderScale - .96f * LeaderBoost;
         private const float DeckTop = .475f * LeaderScale - .96f * LeaderBoost;
         private const float DeckRadius = 2.05f * LeaderScale;
         internal const float DanceMark = DeckRadius + 1.5f;
@@ -205,15 +244,18 @@ namespace ToyDash
                 Part(brick,PrimitiveType.Cylinder,palette[i%4],new(0,DeckTop+.08f,DeckRadius),new(.72f,.08f,.72f));
             }
             // Tuck the inner rows under the curved rim. Keep the walkable tiles at ground level.
-            for (int i=0;i<4;i++) tiles[i] = Paint(palette[i].color);
+            for (int i=0;i<4;i++) tiles[i] = Paint(palette[i].color * .075f, 0);
             const float pitch = 1.65f;
             for (int row=0;row<5;row++)
                 for (int col=-4;col<=4;col++)
-                    Part(platform,PrimitiveType.Cube,tiles[(row+col+4)%4],
+                {
+                    var tile=Part(platform,PrimitiveType.Cube,tiles[(row+col+4)%4],
                         new(col*pitch,.015f,-DanceMark-(row-2)*pitch),new(pitch-.06f,.035f,pitch-.06f));
+                    if (col>=-1 && row>1) risers.Add((tile,(row+col+4)%4));
+                }
         }
 
-        private Transform followSpot;
+        private Transform followSpot, shaftPlane;
         private Light keyLight;
         private Material shaft, pool;
 
@@ -232,8 +274,8 @@ namespace ToyDash
             pool = Paint(Color.white, 0, shader);
             shaft.SetFloat("_Focus", 1);
             pool.SetFloat("_Focus", 2);
-            // Extend above the concert frame so the light enters from overhead.
-            Part(followSpot, PrimitiveType.Quad, shaft, new(0, 12, 0), new(2, 24, 1));
+            // Bring the shaft in from stage left, clear of 67 during the opening arc.
+            shaftPlane = Part(followSpot, PrimitiveType.Quad, shaft, Vector3.zero, Vector3.one);
             Part(followSpot, PrimitiveType.Quad, pool, new(0, .045f, 0), new(2, 2, 1))
                 .localRotation = Quaternion.Euler(90, 0, 0);
         }
@@ -241,10 +283,20 @@ namespace ToyDash
         private void LateUpdate()
         {
             if (!followSpot || !arena || paused) return;
+            float radius = arena.ConcertRadius;
+            if (footRing)
+            {
+                footRing.position = arena.ConcertFeet + Vector3.up * .11f;
+                footRing.localScale = Vector3.one * ((4.5f + .36f*hit) * radius / transform.localScale.x);
+            }
             if (Encore) { if (followSpot.gameObject.activeSelf) followSpot.gameObject.SetActive(false); return; }
             followSpot.position = arena.ConcertFeet;
-            float radius = arena.ConcertRadius;
             followSpot.localScale = new Vector3(radius, 1, radius) / transform.localScale.x;
+            // Compensate for the changing pool width so the shaft stays anchored at the feet.
+            Vector3 shaftAxis = new(-21f / radius, 24f, 0);
+            shaftPlane.localPosition = shaftAxis * .5f;
+            shaftPlane.localRotation = Quaternion.FromToRotation(Vector3.up, shaftAxis);
+            shaftPlane.localScale = new Vector3(2, shaftAxis.magnitude, 1);
             keyLight.spotAngle = 2 * Mathf.Atan(radius / 7) * Mathf.Rad2Deg;
             float fade = Mathf.Clamp01((ShowSeconds - age) * 3);
             keyLight.intensity = 6 * fade;
@@ -321,14 +373,12 @@ namespace ToyDash
         private readonly Transform[] speakers = new Transform[2];
         private const int FloorBeams = 16;
         private readonly (Transform shaft, Transform spot, Vector3 offset, float width)[] rays = new (Transform, Transform, Vector3, float)[36];
-        private bool portalStarted;
         private readonly Transform[] notes = new Transform[24];
         private readonly float[] born = new float[24];
         private const int Count = 60;
         private int nextCue, nextNote, landed;
         private Color flashTint;
         private float hit;
-        internal float Kick => hit * Mathf.Sin(age*57)*.42f;
 
         private static Renderer PlaceSheep(Transform seat, GameObject model, Material wool, float height)
         {
@@ -400,10 +450,10 @@ namespace ToyDash
                     }
                 }
             }
-            Material[] inks = { Neon(ice.color,1), Neon(pink.color,1), Neon(new Color(1,.68f,.12f),1) };
+            Material[] inks = { ice, pink, gold };
             for (int i=0;i<notes.Length;i++)
             {
-                notes[i]=Part(platform,PrimitiveType.Quad,inks[i%6>=4 ? 2 : i%2],Vector3.zero,Vector3.one);
+                notes[i]=BuildNote(inks[i%6>=4 ? 2 : i%2]);
                 born[i]=-2;
                 notes[i].gameObject.SetActive(false);
             }
@@ -411,9 +461,46 @@ namespace ToyDash
             finale=Part(transform,PrimitiveType.Quad,finaleGlow,new(0,10,-6),Vector3.zero);
         }
 
-        private static float Impact(int index) => 1.65f + index*.15f;
-        internal float StreamAge => age - Impact(0) + SheepArena.SlotFlightSeconds;
-        internal float StreamInterval => (Impact(Count-1)-Impact(0)) / (ToyGiftQueue.OwnerSheep-1);
+        private const float BatchSeconds = .15f;
+        private const int AirborneBatches = 6;
+        private const float FlightSeconds = AirborneBatches * BatchSeconds;
+        private static float Impact(int index) => 1.65f + index*BatchSeconds;
+        internal bool Streaming => age >= Impact(0)-FlightSeconds && age <= Impact(Count-1);
+        private readonly Transform[] flyingSheep = new Transform[2*AirborneBatches];
+
+        // One pair represents each batch. Sample the moving drivers and the live flock
+        // after both have moved, using the very same arrival times as TickRewards.
+        internal void DrawSpeakerSheep(Vector3 center, float radius)
+        {
+            for (int slot=0;slot<AirborneBatches;slot++)
+            {
+                int batch=landed+slot;
+                float t=1-(Impact(batch)-age)/FlightSeconds;
+                for (int side=0;side<2;side++)
+                {
+                    int index=2*(batch%AirborneBatches)+side;
+                    var sheep=flyingSheep[index];
+                    if (batch>=Count || t<=0 || t>=1)
+                    {
+                        if (sheep && sheep.gameObject.activeSelf) sheep.gameObject.SetActive(false);
+                        continue;
+                    }
+                    if (!sheep) sheep=flyingSheep[index]=arena.SpeakerSheep(transform);
+                    if (!sheep.gameObject.activeSelf) sheep.gameObject.SetActive(true);
+                    int sign=side*2-1;
+                    // Only the two floating cabinets emit sheep, from their lower woofers.
+                    var mouth=flyingStacks[side].TransformPoint(0,-3.03f,-2.05f);
+                    Vector3 rim=center+transform.TransformDirection(new Vector3(sign*.56f,.68f,-.36f))*radius*.84f;
+                    Vector3 a=mouth+transform.TransformVector(new Vector3(sign*1.4f,-9,-12));
+                    Vector3 b=rim+transform.TransformVector(new Vector3(sign*14,8,-4));
+                    float s=1-t;
+                    sheep.position=s*s*s*mouth+3*s*s*t*a+3*s*t*t*b+t*t*t*rim;
+                    sheep.rotation=transform.rotation*Quaternion.Euler(12-32*t,180+sign*38*t,sign*22*Mathf.Sin(t*Mathf.PI*2));
+                    float size=3.3f*Mathf.SmoothStep(.22f,1,t*7)*Mathf.SmoothStep(.08f,1,s*5);
+                    sheep.localScale=Vector3.one*size;
+                }
+            }
+        }
 
         private void AnimateShow()
         {
@@ -423,6 +510,7 @@ namespace ToyDash
                 bool six = nextCue%2==0;
                 flashTint = six ? ice.color : pink.color;
                 float time = offset+cues[nextCue++];
+                floorBeats = new Vector4(time, floorBeats.x, floorBeats.y, floorBeats.z);
                 for (int j=0;j<6;j++)
                 {
                     int k = nextNote++%notes.Length;
@@ -437,15 +525,15 @@ namespace ToyDash
             {
                 var note = notes[k];
                 if (!note.gameObject.activeSelf) continue;
-                float t = (age-born[k])/.85f;
+                float t = (age-born[k])/1.95f;
                 if (t>=1) { note.gameObject.SetActive(false); continue; }
                 int side=k%2, lane=k%6/2;
                 float sign=side*2-1;
-                float u=Mathf.Clamp01(t*1.2f);
+                float u=Mathf.Clamp01(t);
                 note.localPosition=speakers[side].localPosition+new Vector3(
-                    sign*(.5f+(lane-1)*3.3f*Mathf.Sin(u*2.2f)),7.4f+u*(7+lane*1.45f),-2.15f);
-                note.localRotation=Quaternion.Euler(0,0,sign*(15+18*Mathf.Sin(u*5+lane)));
-                note.localScale=Vector3.one*(lane==1?2.25f:1.55f)*Mathf.Sin(Mathf.PI*u);
+                    sign*(u*13+(lane-1)*5*Mathf.Sin(u*2.2f)),9+u*(28+lane*3),-2.15f+u*4);
+                note.localRotation=Quaternion.Euler(0,35*Mathf.Sin(u*7+lane),sign*(15+18*Mathf.Sin(u*5+lane)));
+                note.localScale=Vector3.one*(lane==1?3.3f:2.5f)*Mathf.Sin(Mathf.PI*u);
             }
             for (int i=0;i<panels.Length;i++)
             {
@@ -457,15 +545,10 @@ namespace ToyDash
 
         private void TickRewards()
         {
-            if (!portalStarted && StreamAge >= -SheepArena.PortalOpen)
-            {
-                portalStarted = true;
-                arena.StartPortalWave(ToyGiftQueue.OwnerSheep, 0, this);
-            }
             while (landed < Count && age >= Impact(landed))
             {
                 int points = (landed+1)*ToyGiftQueue.OwnerPrice/Count - landed*ToyGiftQueue.OwnerPrice/Count;
-                arena.Round.ApplyGiftSheep(ToyGiftQueue.Share(ToyGiftQueue.OwnerSheep, landed, Count));
+                arena.Round.ApplyGiftDelta(ToyGiftQueue.WakeSlot, ToyGiftQueue.Share(ToyGiftQueue.OwnerSheep, landed, Count));
                 arena.Round.ApplyAudienceFrame(0, points, 0, 0);
                 arena.SignalFlockGift(false);
                 landed++;
@@ -476,8 +559,8 @@ namespace ToyDash
         {
             if (paused == value) return;
             paused = value;
-            if (paused) { song.Pause(); confetti.Pause(); }
-            else { song.UnPause(); confetti.Play(); }
+            if (paused) { song.Pause(); confetti.Pause(); if (streamers) streamers.Pause(); }
+            else { song.UnPause(); confetti.Play(); if (streamers) streamers.Play(); }
         }
 
         internal bool Advance()
@@ -496,7 +579,19 @@ namespace ToyDash
 
         private void AnimateStage()
         {
-            if (danceTiles) danceTiles.SetVector("_Cue", SkyCue);
+            if (danceTiles)
+            {
+                // Terrain caches copies of the template. Publish the live clock to all patches.
+                Vector4 centerTime = transform.position;
+                centerTime.w = age;
+                Shader.SetGlobalVector("_ToyDashFloorCenterTime", centerTime);
+                Shader.SetGlobalVector("_ToyDashFloorBeats", floorBeats);
+            }
+            if (ledWall && ledWall.gameObject.activeSelf)
+            {
+                if (Encore) ledWall.gameObject.SetActive(false);
+                else wallLights.SetVector("_Cue", SkyCue);
+            }
             float showWeight = Mathf.Clamp01((Duration-age)*2.5f);
             RenderSettings.ambientLight = ambient + flashTint * (hit * .32f * showWeight);
             float exit = Mathf.SmoothStep(0,1,(age-Duration+.4f)/.4f);
@@ -527,8 +622,8 @@ namespace ToyDash
             float phase = age*Mathf.PI*2;
             float pulse = Mathf.Abs(Mathf.Sin(phase));
             Sway = Mathf.Sin(phase) * Lift;
-            Hop = pulse * Lift * (age >= 8 && !Encore ? 1.55f : .7f);
-            body.localPosition = new(.22f*Sway,2.8f+.22f*Hop,0);
+            Hop = (pulse+.28f*hit) * Lift * (age >= 8 && !Encore ? 1.55f : .7f);
+            body.localPosition = new(.22f*Sway,BodyHeight+.22f*Hop,0);
             body.localRotation = Quaternion.Euler(0,12*Sway,-8*Sway);
             for (int i=0;i<2;i++)
             {
@@ -545,6 +640,14 @@ namespace ToyDash
             foreach (var (hoof, rest, sign) in hooves)
                 hoof.localRotation = Quaternion.Euler(0, 0, sign * 48 * Sway) * rest;
             ball.localRotation = Quaternion.Euler(0,age*78,0);
+            AnimateParty();
+            if (mirrorFloor)
+            {
+                Vector3 facing = ball.localRotation * Vector3.forward;
+                var spin = new Vector4(facing.x, facing.z, ball.localEulerAngles.y/360f, hit);
+                mirrorFloor.SetVector("_Spin", spin);
+                if (mirrorWall && !Encore) mirrorWall.SetVector("_Spin", spin);
+            }
             // Rotate the floor pattern with the mirrors. Keep each ribbon facing the concert camera.
             Vector3 origin = ball.localPosition;
             Vector3 eye = new(0,17,-40);
@@ -563,8 +666,12 @@ namespace ToyDash
                 ray.spot.localScale = new(width,width,1);
             }
 
+            // Chase diagonally across the small runway, including indoor stages.
             for (int i=0;i<tiles.Length;i++)
-                tiles[i].SetColor("_EmissionColor",tiles[i].color*(.6f+.56f*Mathf.Cos(phase*2+i*1.57f)));
+            {
+                float light = Mathf.Max(hit, Mathf.Pow(.5f+.5f*Mathf.Cos(phase*2-i*1.57f), 3));
+                tiles[i].SetColor("_EmissionColor", tiles[i].color*(.4f+18f*light));
+            }
             if (!burst && age >= 8) { confetti.Emit(220); burst = true; }
         }
 
@@ -572,6 +679,7 @@ namespace ToyDash
         {
             if (restored) return;
             restored = true;
+            ClearPartyWear();
             if (danceGround && danceGround.materialTemplate == danceTiles)
                 danceGround.materialTemplate = originalGround;
             RenderSettings.ambientLight = ambient;

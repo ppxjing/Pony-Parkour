@@ -62,12 +62,16 @@ namespace ToyDash
  // Receive-only. Keep profile fields out of outgoing GAME_EVENT payloads.
  internal sealed class LiveHostProfile
  {
-  internal readonly string Nickname, AvatarUrl, Region;
-  LiveHostProfile(string nickname, string avatarUrl, string region)
+  internal readonly string Nickname, AvatarUrl, Region, UserId, RoomId;
+  internal readonly bool HasUserInfo;
+  LiveHostProfile(string nickname, string avatarUrl, string region, string userId, string roomId, bool hasUserInfo)
   {
    Nickname = nickname;
    AvatarUrl = avatarUrl;
    Region = region;
+   UserId = userId;
+   RoomId = roomId;
+   HasUserInfo = hasUserInfo;
   }
 
   internal static LiveHostProfile Parse(string json)
@@ -76,18 +80,33 @@ namespace ToyDash
     using var reader = new Newtonsoft.Json.JsonTextReader(new StringReader(json))
      { MaxDepth = 32, DateParseHandling = Newtonsoft.Json.DateParseHandling.None };
     var root = Newtonsoft.Json.Linq.JObject.Load(reader);
-    if (!(root["payload"] is Newtonsoft.Json.Linq.JObject payload) ||
-        !(payload["user_info"] is Newtonsoft.Json.Linq.JObject user)) return null;
+    if (!(root["payload"] is Newtonsoft.Json.Linq.JObject payload)) return null;
+    var user = payload["user_info"] as Newtonsoft.Json.Linq.JObject;
+    var room = payload["room_info"] as Newtonsoft.Json.Linq.JObject;
+    // Only explicit authentication fields. Never substitute session, play or viewer identifiers.
+    string Id(Newtonsoft.Json.Linq.JObject source, string key, string alias)
+    {
+     var token = source?[key] ?? source?[alias];
+     if (token?.Type != Newtonsoft.Json.Linq.JTokenType.String &&
+         token?.Type != Newtonsoft.Json.Linq.JTokenType.Integer) return null;
+     string value = token.ToString().Trim();
+     return value.Length is > 0 and <= 128 && value != "0" && !value.StartsWith("-", StringComparison.Ordinal)
+         ? value : null;
+    }
+    var userId = Id(user,"user_id","userId") ?? Id(payload,"user_id","userId");
+    var roomId = Id(payload,"room_id","roomId") ?? Id(room,"room_id","roomId") ?? Id(user,"room_id","roomId");
+    if (user == null && userId == null && roomId == null) return null;
     string Field(string name)
     {
-     var token = user[name];
+     var token = user?[name];
      if (token?.Type != Newtonsoft.Json.Linq.JTokenType.String) return null;
      var value = ((string)token).Trim();
      return value.Length == 0 ? null : value;
     }
     var region = Field("region");
     if (region != null && !System.Text.RegularExpressions.Regex.IsMatch(region, "^[a-zA-Z]{2}$")) region = null;
-    return new LiveHostProfile(Field("nickname"), Field("avatar_url"), region?.ToUpperInvariant());
+    return new LiveHostProfile(Field("nickname"), Field("avatar_url"), region?.ToUpperInvariant(),
+        userId, roomId, user != null);
    } catch (Newtonsoft.Json.JsonException) { return null; }
   }
  }
@@ -142,6 +161,7 @@ namespace ToyDash
   string play,gameId,status="";
   LiveFieldProbe fieldProbe;
   internal string HostKey => Authenticated ? LiveMetrics.HostKey(gameId,play) : null;
+  internal string GameId => Authenticated ? gameId : null;
   public bool Authenticated {get;private set;}
   internal LiveHostProfile HostProfile { get; private set; }
   public int Acknowledged {get;private set;}
@@ -204,14 +224,14 @@ namespace ToyDash
      authDeadline=0;
      Authenticated=m.success;
      HostProfile=m.success ? LiveHostProfile.Parse(json) : null;
-     if(m.success)LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble,HostKey,HostProfile);
+     if(m.success)LiveMetrics.Current?.Connected(Time.realtimeSinceStartupAsDouble,HostKey,HostProfile,GameId);
      else LiveHitchAnalytics.EndLive("auth_failed");
      LastErrorCode=m.error_code;
      status=m.success?"":"TikTok authentication failed ("+m.error_code+"). Restart from TikTok LIVE Studio.";
      if(!m.success)BeginClose(false);
      continue;
     }
-    if(m.type=="DISCONNECT"){LiveHitchAnalytics.EndLive("platform_disconnect");BeginClose(false);continue;}
+    if(m.type=="DISCONNECT"){LiveMetrics.Current?.PlatformDisconnect(m.reason_code);LiveHitchAnalytics.EndLive("platform_disconnect");BeginClose(false);continue;}
     if(!Authenticated||closing||m.type!="GAME_COMMAND"||m.payload==null||m.payload.command!="TRIGGER_EFFECT"||m.payload.data==null)continue;
     var d=m.payload.data;if(string.IsNullOrEmpty(d.interaction_id)||d.interaction_id.Length>160)continue;
     d.instruction=d.instruction?.Trim();

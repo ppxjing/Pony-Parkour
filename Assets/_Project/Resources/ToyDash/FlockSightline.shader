@@ -29,7 +29,7 @@ Shader "ToyDash/FlockSightline"
         #include "GiftStar/StarGradient.cginc"
         #include "Sightline.cginc"
         #include "Bonk.cginc"
-        float4 _StarBody;
+        float4 _StarBody, _Scorch;
         struct Input { float4 color:COLOR; float2 uv_MainTex; float3 worldPos; float4 screenPos; float3 worldNormal; };
 
         void surf(Input IN, inout SurfaceOutputStandard o)
@@ -51,6 +51,15 @@ Shader "ToyDash/FlockSightline"
                 half3 wool = candy * (.8 + .35 * o.Albedo);
                 o.Albedo = lerp(o.Albedo, wool * .75, blend);
                 o.Emission = wool * (.25 * blend);
+            }
+            if (_Scorch.x>0)
+            {
+                float3 q=IN.worldPos*_Scorch.z;
+                float pulse=.55+.22*sin(dot(q,float3(11,6,4))-_Scorch.y*12)
+                              +.18*sin(dot(q,float3(-5,13,7))-_Scorch.y*18);
+                float heat=_Scorch.x*saturate(pulse+.24);
+                o.Albedo*=lerp(half3(1,1,1),half3(.52,.17,.05),heat);
+                o.Emission+=heat*heat*half3(1.15,.24,.014)*(.35+.65*o.Albedo);
             }
             o.Metallic = _Metallic;
             o.Smoothness = _Glossiness;

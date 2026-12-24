@@ -508,17 +508,11 @@ namespace ToyDash
                 target = total < SheepArena.FireCount ? SheepArena.FireCount :
                     SheepArena.ThunderCount;
             }
-            else if (slot == ToyGiftQueue.BubbleSlot && notice.batchSize < ToyGiftQueue.MaxBubbleCombo)
-            {
-                target = ToyGiftQueue.MaxBubbleCombo;
-            }
             else return;
 
             var hint = card.nextEffect;
             card.nextTarget = target;
-            hint.text = string.Format(slot == ToyGiftQueue.BubbleSlot
-                ? GameLanguage.T("{0} combo: Bubbles catch sheep")
-                : GameLanguage.T("Special effect at {0} combo"), target);
+            hint.text = string.Format(GameLanguage.T("Special effect at {0} combo"), target);
             hint.gameObject.SetActive(true);
             LayoutReceipt(card, true);
         }
@@ -673,12 +667,6 @@ namespace ToyDash
                     ShowReceipt(rocketReceipt, 13, rocketNotice.count, rocketNotice.viewer, rocketSeconds, rocketNotice.started);
                     rocketNotice.dirty = false;
                 }
-                int seconds = Mathf.CeilToInt(rocketSeconds);
-                if (rocketReceipt.previous != seconds)
-                {
-                    rocketReceipt.previous = seconds;
-                    rocketReceipt.seconds.text = seconds + "s";
-                }
             }
             rocketReceipt.root.gameObject.SetActive(rocketNotice != null);
             // Fill the right dock first. Spare left rows take its overflow after local gifts.
@@ -802,7 +790,7 @@ namespace ToyDash
             rocketReceipt.root.anchorMin = rocketReceipt.root.anchorMax = new Vector2(.44f, .29f);
             rocketReceipt.root.pivot = Vector2.one * .5f;
             rocketReceipt.root.anchoredPosition = Vector2.zero;
-            rocketReceipt.seconds.gameObject.SetActive(true);
+            rocketReceipt.seconds.gameObject.SetActive(false);
             return guideDock;
         }
     }
