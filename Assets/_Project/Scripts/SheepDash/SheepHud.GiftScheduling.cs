@@ -35,7 +35,9 @@ namespace ToyDash
 
         internal bool ConflictsWithGift(int slot)
         {
-            if (!view || !player || MiniGame || PremiumActive) return true;
+            if (!view || !player || MiniGame) return true;
+            if (MarchAllows(slot)) return slot == PalmSlot && pendingPalms.Count >= 4;
+            if (PremiumActive) return true;
             return slot switch
             {
                 17 or ClawSlot or WakeSlot or 19 or CreatorSlot => FieldBusy,
@@ -247,7 +249,7 @@ namespace ToyDash
                 BananaSlot => Resources.LoadAsync<GameObject>("ToyDash/BananaPeel"),
                 HairDryerSlot => Resources.LoadAsync<GameObject>("ToyDash/SalonDryer"),
                 17 => Resources.LoadAsync<GameObject>("ToyDash/Steam/Locomotive"),
-                19 => Resources.LoadAsync<Shader>("ToyDash/FootStorm"),
+                19 => Resources.LoadAsync<GameObject>(RumblingConfig.Model),
                 _ => null
             };
             if (slot == 17)
@@ -261,7 +263,7 @@ namespace ToyDash
 
         private string BlockReason(int slot)
         {
-            if (ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts)
+            if (ChannelOf(slot) != Channel.Cinema && arena.HoldFieldStarts && !arena.MarchAllows(slot))
                 return "Waiting for the premium gift to finish";
             int lane = Array.IndexOf(pushSlots, slot);
             if (ChannelOf(slot) != Channel.Cinema && PushLaneFull(lane)) return "Waiting for a push slot";
@@ -295,7 +297,7 @@ namespace ToyDash
                     return "Waiting for playback";
                 return null; // Scene conflicts are checked at handoff, never while staging.
             }
-            if (ChannelOf(slot) == Channel.Random && waitingMachines.Count >= 16) return "Waiting for the music box";
+            if (ChannelOf(slot) == Channel.Random && waitingMachines.Count >= 16) return "Waiting for dice";
             if (slot is 7 or 8 && FreeDiceRow(slot - 7) < 0) return "Waiting for dice";
             return arena.GiftBlock(slot);
         }

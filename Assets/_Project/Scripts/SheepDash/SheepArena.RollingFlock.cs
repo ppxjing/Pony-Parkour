@@ -1047,7 +1047,7 @@ namespace ToyDash
         }
 
         void SpawnFlockDrops(int amount, Vector3 impulse = default, bool falling = false, float palmSide = 0f,
-            bool banana = false)
+            bool banana = false, bool march = false)
         {
             if (!banana && palmSide == 0 && lastCount<=0 && Round.FlockCount<=0) return;
             for (int i=0;i<amount;i++)
@@ -1093,7 +1093,16 @@ namespace ToyDash
                 var dir=Quaternion.Euler(0,137.5f*nextPart,0)*Vector3.forward;
                 bit.Origin=ball.position+dir*radius*.7f;
                 bit.Travel=dir*.68f+Vector3.up*.18f;
-                if (falling)
+                if (march)
+                {
+                    float spread = (i*7%13)/12f;
+                    bit.Size *= 1.35f;
+                    bit.Origin = ball.position + (dir*.9f+Vector3.up*.25f)*radius;
+                    bit.Flight = 1+spread*.8f;
+                    bit.Lift = 5+spread*6;
+                    bit.Travel = dir*(7+spread*8)-Vector3.up*radius*.7f;
+                }
+                else if (falling)
                 {
                     bit.Origin = ball.position + (dir * .9f - Vector3.up * .44f) * radius;
                     bit.Flight = .65f;

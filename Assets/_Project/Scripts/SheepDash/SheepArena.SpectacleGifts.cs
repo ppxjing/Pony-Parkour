@@ -11,7 +11,7 @@ namespace ToyDash
     {
         private sealed class GiftEffect
         {
-            internal int Slot, StompIndex, PaidStomps, PaidStormHits;
+            internal int Slot, StompIndex, PaidStomps, PaidStormHits, MarchBudget, MarchPulses;
             internal bool SuperActive;
             internal MirrorBurst Mirror;
             internal float FiredAt = -1f;
@@ -118,6 +118,7 @@ namespace ToyDash
         internal void ResetSpectacleGifts(bool clearQueue = true)
         {
             ReleaseOwnerFoot();
+            if (marchRuins) RestoreTrail();
             EndRocketView();
             var carry = clearQueue ? null : new Queue<GiftEffect>();
             foreach (var gift in spectacle)
@@ -125,7 +126,7 @@ namespace ToyDash
                 if (gift.Slot < 18 || gift.Applied || clearQueue) LiveMetrics.Current?.Done(gift.Slot, interrupted: true);
                 if (gift.Root) ReleaseGiftRoot(gift);
                 if (carry != null && gift.Slot >= 18 && !gift.Applied)
-                    carry.Enqueue(new GiftEffect { Slot = gift.Slot, Name = gift.Name, Avatar = gift.Avatar, PaidStomps = gift.PaidStomps, PaidStormHits = gift.PaidStormHits });
+                    carry.Enqueue(new GiftEffect { Slot = gift.Slot, Name = gift.Name, Avatar = gift.Avatar, PaidStomps = gift.PaidStomps, MarchBudget = gift.MarchBudget, MarchPulses = gift.MarchPulses, PaidStormHits = gift.PaidStormHits });
             }
             if (carry != null && carry.Count > 0)
             {
@@ -263,7 +264,7 @@ namespace ToyDash
                         duration = gift.TrainHits == TrainPassCount ? gift.StarStart + TrainFinaleSeconds : float.PositiveInfinity;
                         midnight = Mathf.Max(midnight, Mathf.Clamp01(Mathf.Min(gift.Age, duration - gift.Age) * 2));
                         break;
-                    case 19: TickFoot(gift, feet); duration = FootDuration; break;
+                    case 19: TickMarch(gift, feet); duration = marchDuration; break;
                     default: TickGiant(gift); duration = 1.05f; break;
                 }
                 if (gift.Age < duration) continue;
@@ -299,7 +300,7 @@ namespace ToyDash
             }
             else if (slot == 13) BuildBombRain(gift);
             else if (slot == 17) BuildTrain(gift);
-            else if (slot == 19) BuildFoot(gift);
+            else if (slot == 19) BeginMarch(gift);
             else BuildGiant(gift);
             spectacle.Add(gift);
             if (slot is 17 or 19) LiveMetrics.Current?.Started(slot);
@@ -1832,7 +1833,7 @@ namespace ToyDash
         private void ReleaseGiftRoot(GiftEffect gift)
         {
             ClearRocketExtras(gift);
-            if (gift.Slot == 19) gift.Root.gameObject.SetActive(false);
+            if (gift.Slot == 19) EndMarch(gift);
             else Destroy(gift.Root.gameObject);
         }
 

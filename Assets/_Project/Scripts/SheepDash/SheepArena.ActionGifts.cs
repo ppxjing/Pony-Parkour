@@ -279,7 +279,7 @@ namespace ToyDash
         private void TickPalms(float dt)
         {
             // Keep excess gifts in the dispatcher while impacts are blocked.
-            if (!HoldFieldStarts && !MiniGame && !PremiumActive && !OwnerBusy &&
+            if (!MiniGame && (marchFrame || (!HoldFieldStarts && !PremiumActive && !OwnerBusy)) &&
                 pendingPalms.Count > 0 && actionTime >= nextPalm && palmStrikes.Count < 7 && player && view)
             {
                 int mode = Random.Range(0, pendingPalms.Count >= 2 ? 3 : 2);

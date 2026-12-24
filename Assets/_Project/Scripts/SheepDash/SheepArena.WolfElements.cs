@@ -52,10 +52,15 @@ namespace ToyDash
 
         private void IgniteWolf(Sheep wolf)
         {
+            wolf.Fire = CreateEmberTrail(wolf.Visual);
+        }
+
+        ParticleSystem CreateEmberTrail(Transform parent)
+        {
             if (!wolfFireInk) wolfFireInk = new Material(Resources.Load<Shader>("ToyDash/WolfElement"));
             var obj = new GameObject("Ember footprints");
-            obj.transform.SetParent(wolf.Visual,false);
-            var fire = wolf.Fire = obj.AddComponent<ParticleSystem>();
+            obj.transform.SetParent(parent,false);
+            var fire = obj.AddComponent<ParticleSystem>();
             fire.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = fire.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -71,6 +76,7 @@ namespace ToyDash
             renderer.sharedMaterial = wolfFireInk;
             renderer.renderMode = ParticleSystemRenderMode.VerticalBillboard;
             fire.Play();
+            return fire;
         }
 
         // The attackers share a damage budget, but each takes its own approach, contact and retreat.

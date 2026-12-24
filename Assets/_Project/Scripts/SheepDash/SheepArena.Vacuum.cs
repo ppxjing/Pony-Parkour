@@ -45,7 +45,8 @@ namespace ToyDash
 
         const int ChargeSize = 19;
         float chargeDuration, chargeEnd;
-        float ChargeStart => -2*chargeSpacing;
+        Transform SweepFrame => marchFrame ? marchFrame : vacuumRoot;
+        float ChargeStart => marchRuins || marchFrame ? -marchDepth : -2*chargeSpacing;
         float ChargeProgress(float z) => Mathf.InverseLerp(ChargeStart,chargeEnd,z);
         readonly float[] laneStart = new float[MudColumns+1], laneEnd = new float[MudColumns+1];
         int ChargeColumn(float x) => Mathf.Clamp(Mathf.RoundToInt(x*2/chargeSpacing)+MudColumns/2,0,MudColumns);
@@ -53,12 +54,20 @@ namespace ToyDash
         // Project the shoreline segments onto the sweep. Each lane leaves the island at its own distance.
         void MeasureCharge()
         {
+            if (marchFrame)
+            {
+                chargeEnd = marchDepth;
+                System.Array.Fill(laneStart,-marchDepth);
+                System.Array.Fill(laneEnd,marchDepth);
+                mudRows = Mathf.Clamp(Mathf.CeilToInt(4*marchDepth/chargeSpacing),1,320);
+                return;
+            }
             System.Array.Fill(laneStart,float.PositiveInfinity);
             System.Array.Fill(laneEnd,float.NegativeInfinity);
             void Edge(Vector3 a,Vector3 b)
             {
-                a = vacuumRoot.InverseTransformPoint(a);
-                b = vacuumRoot.InverseTransformPoint(b);
+                a = SweepFrame.InverseTransformPoint(a);
+                b = SweepFrame.InverseTransformPoint(b);
                 if (a.x>b.x) (a,b)=(b,a);
                 if (b.x < -ChargeWidth || a.x > ChargeWidth) return;
                 int last = ChargeColumn(b.x);
@@ -137,7 +146,7 @@ namespace ToyDash
 
         bool InCharge(Vector3 position)
         {
-            Vector3 local = vacuumRoot.InverseTransformPoint(position);
+            Vector3 local = SweepFrame.InverseTransformPoint(position);
             return Mathf.Abs(local.x) <= ChargeWidth && local.z >= chargeFrom && local.z <= chargeTo &&
                 OnChargeGround(ChargeColumn(local.x),local.z);
         }
@@ -176,18 +185,18 @@ namespace ToyDash
         float restoreAfter;
 
         float ChargeFloor(Vector3 point) => meadow
-            ? meadow.SampleHeight(point) + meadow.transform.position.y : vacuumRoot.position.y;
+            ? meadow.SampleHeight(point) + meadow.transform.position.y : SweepFrame.position.y;
 
         static bool IsForestSpruce(string label) =>
             label.StartsWith("P_tdFF_spruce_",System.StringComparison.OrdinalIgnoreCase);
 
         void PrepareTrail()
         {
-            if (!ForestActive) return;
+            if (!ForestActive && !marchFrame) return;
             meadow = Terrain.activeTerrain;
             chargeTo = chargeEnd;
             trailRoot = new GameObject("Hoofprints").transform;
-            trailRoot.SetPositionAndRotation(vacuumRoot.position,vacuumRoot.rotation);
+            trailRoot.SetPositionAndRotation(SweepFrame.position,SweepFrame.rotation);
             foreach (var item in FindObjectsByType<Transform>(FindObjectsSortMode.None))
             {
                 if (!InCharge(item.position)) continue;
@@ -198,6 +207,7 @@ namespace ToyDash
                     !label.StartsWith("P_mushroom_",System.StringComparison.OrdinalIgnoreCase) &&
                     !label.StartsWith("P_Bush_") && !label.StartsWith("P_clover_") &&
                     !label.StartsWith("P_plants_",System.StringComparison.OrdinalIgnoreCase)) continue;
+                if (marchFrame && (label.StartsWith("P_rock_") || label.StartsWith("P_crystal_node_"))) continue;
                 if (item.parent && item.parent.name.StartsWith("P_rock_")) continue;
                 trailProps.Add((item.gameObject,trailRoot.InverseTransformPoint(item.position).z,item.localScale));
             }
@@ -290,23 +300,24 @@ namespace ToyDash
                 float dy = (y+lane*7+(x%32<16 ? 1 : 0))%32-16;
                 float print = dx*dx*.3f+dy*dy*.05f;
                 float shade = .47f+.42f*Mathf.PerlinNoise(x*.06f,y*.06f)+.2f*Mathf.PerlinNoise(x*.53f,y*.53f);
-                if (print<1.6f) shade *= print<1 ? .42f : 1.25f;
+                if (!marchFrame && print<1.6f) shade *= print<1 ? .42f : 1.25f;
                 pixels[y*size+x] = new Color(shade,shade,shade);
             }
             mudTexture.SetPixels32(pixels);
             mudTexture.Apply(true,true);
             var renderer = surface.GetComponent<Renderer>();
             renderer.SetPropertyBlock(null);
-            mudPaint = new Material(Shader.Find("Sprites/Default")) { mainTexture=mudTexture };
+            mudPaint = new Material(marchFrame ? Resources.Load<Shader>("ToyDash/CharredEarth") : Shader.Find("Sprites/Default")) { mainTexture=mudTexture };
             renderer.sharedMaterial = mudPaint;
             mudColors = new Color32[points.Length];
-            System.Array.Fill(mudColors,new Color32(136,79,42,255));
+            System.Array.Fill(mudColors,marchFrame ? new Color32(53,45,44,255) : new Color32(136,79,42,255));
             mud.colors32 = mudColors;
             mudRowsShown = -1;
         }
 
         void RestoreTrail()
         {
+            marchRuins=false;
             foreach (var flight in flyingSpruces)
                 if (flight.tree) flight.tree.SetPositionAndRotation(flight.start,flight.rotation);
             flyingSpruces.Clear();

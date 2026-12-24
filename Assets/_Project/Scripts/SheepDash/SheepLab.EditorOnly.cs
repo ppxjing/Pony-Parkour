@@ -265,7 +265,8 @@ namespace ToyDash
             var layers = gift.Bombs[0].Explosion;
             var blast = layers[(int)BurstLayer.Blast].transform;
             if (blast.lossyScale.x < 4f * expectedRadius ||
-                blast.position.y - gift.Bombs[0].Target.y < 3f ||
+                // The maximum flock diameter varies with the selected goal (10-15 metres).
+                blast.position.y - gift.Bombs[0].Target.y < 1.2f * expectedRadius / BlastRadius ||
                 !Mathf.Approximately(layers[(int)BurstLayer.Wave].transform.lossyScale.x, 2.4f * expectedRadius))
                 throw new InvalidOperationException("Full flock rain burst or ground ring lost its locked scale");
             var impact = gift.Bombs[0].Target;

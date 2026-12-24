@@ -22,8 +22,20 @@ namespace ToyDash
             System.Span<int> counts = stackalloc int[6];
             counts.Clear();
             counts[a]++; counts[b]++; counts[c]++; counts[d]++; counts[e]++;
+            var (tenths,key,gold,cyan)=RankDice(counts,counts[0]==0 || counts[5]==0);
+            int total=10+a+b+c+d+e;
+            // Scale the original whole-sheep payout after applying its floor and cap.
+            const int basePrice = 30;
+            int baseAward = Mathf.Clamp((total*tenths+5)/10, 20, 45);
+            int points = (baseAward * ToyGiftQueue.DicePrice + basePrice/2) / basePrice;
+            return (points,tenths,gold,cyan,key);
+        }
+
+        // Both dice tiers use the same poker hands, multipliers and matching-face masks.
+        static (int tenths,string key,int gold,int cyan) RankDice(System.ReadOnlySpan<int> counts,bool consecutive)
+        {
             int primary=0, secondary=0, highest=0;
-            for(int face=0;face<6;face++)
+            for(int face=0;face<counts.Length;face++)
             {
                 int n=counts[face];
                 if(n<2) continue;
@@ -35,7 +47,7 @@ namespace ToyDash
                 }
                 else secondary=1<<face;
             }
-            bool straight=highest==0 && (counts[0]==0 || counts[5]==0);
+            bool straight=highest==0 && consecutive;
             var (tenths,key)=highest switch
             {
                 5 => (50,"Five of a Kind"),
@@ -44,12 +56,7 @@ namespace ToyDash
                 2 => secondary!=0 ? (15,"Two Pair") : (12,"One Pair"),
                 _ => straight ? (20,"Straight") : (10,"High Card")
             };
-            int total=10+a+b+c+d+e;
-            // Scale the original whole-sheep payout after applying its floor and cap.
-            const int basePrice = 30;
-            int baseAward = Mathf.Clamp((total*tenths+5)/10, 20, 45);
-            int points = (baseAward * ToyGiftQueue.DicePrice + basePrice/2) / basePrice;
-            return (points,tenths,straight ? 63 : primary,secondary,key);
+            return (tenths,key,straight ? (1<<counts.Length)-1 : primary,secondary);
         }
 
         private long pendingPurifyComments, pendingRageComments, displayedPurify, displayedRage;
@@ -173,6 +180,44 @@ namespace ToyDash
             }
         }
 
+        Text marchNumber;
+        int displayedMarchLoss;
+        void RefreshMarchLoss()
+        {
+            float age=arena.MarchLossAge;
+            int loss=arena.MarchLoss;
+            if (loss<=0 || age>=.5f)
+            {
+                if (marchNumber) marchNumber.gameObject.SetActive(false);
+                return;
+            }
+            if (!marchNumber)
+            {
+                // Clone the black loss result so a simultaneous roll retains its own animation.
+                marchNumber=Instantiate(flights[1,ButtonFlights].Label,gameplay.transform);
+                marchNumber.name="March loss";
+                var rect=marchNumber.rectTransform;
+                rect.anchorMin=rect.anchorMax=new Vector2(.5f,.63f);
+                rect.pivot=Vector2.one*.5f;
+                rect.sizeDelta=new Vector2(252,108);
+                marchNumber.fontSize=72;
+                marchNumber.GetComponent<Outline>().effectDistance=new Vector2(3,-3);
+            }
+            if (displayedMarchLoss!=loss)
+            {
+                displayedMarchLoss=loss;
+                marchNumber.text=string.Format(GameLanguage.T("-{0}"),loss);
+            }
+            marchNumber.gameObject.SetActive(true);
+            float t=Mathf.Clamp01(age/RumblingConfig.PulseSeconds);
+            float punch=Mathf.Sin(Mathf.PI*Mathf.Clamp01(t*1.7f));
+            marchNumber.rectTransform.localScale=Vector3.one*(.85f+.27f*punch);
+            marchNumber.rectTransform.anchoredPosition=Vector2.up*(22*t);
+            var ink=PkColor(1);
+            ink.a=(1-.45f*t)*Mathf.Clamp01((.5f-age)/.2f);
+            marchNumber.color=ink;
+        }
+
         private void ResetAudienceEffects()
         {
 #if UNITY_EDITOR
@@ -254,6 +299,7 @@ namespace ToyDash
                 combo.rolledFiveOfAKind=!tenth && (combo.rolledFiveOfAKind || fiveOfAKind);
             DrawCup(first+DiceMiddle,diceThrows[first+DiceMiddle]);
             diceCount+=DicePerGift;
+            RegisterThrow(false);
             LiveMetrics.Current?.Started(slot);
             AdvanceReceipt(slot,1);
             arena.GiftCue(slot);

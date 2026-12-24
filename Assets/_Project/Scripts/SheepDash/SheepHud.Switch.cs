@@ -8,8 +8,12 @@ namespace ToyDash
         private Text phaseName, phaseTime, phaseReminder;
         private HunterHudView clockView;
         private RectTransform hand;
-        private Vector3 dialScale;
-        private int lastPhaseSecond = int.MinValue, lastPulse = -1;
+        // Visual lead time only. The round's shorter switch window also gates gameplay.
+        private const int PhaseReminderSeconds = 10;
+        private Vector3 dialScale, reminderScale;
+        private float reminderY;
+        private Color reminderColor;
+        private int lastPhaseSecond = int.MinValue;
         private Font lastPhaseFont;
 
         private void BindPhaseClock(HunterHudView view)
@@ -20,25 +24,39 @@ namespace ToyDash
             phaseName=view.phaseName;
             phaseTime=view.phaseTime;
             phaseReminder=view.phaseReminder;
+            reminderScale=phaseReminder.rectTransform.localScale;
+            reminderY=phaseReminder.rectTransform.anchoredPosition.y;
+            reminderColor=phaseReminder.color;
+            lastPhaseSecond=int.MinValue;
         }
 
         private void DrawPhaseReminder(SheepRound round, bool day)
         {
-            int left=Mathf.CeilToInt(round.PhaseRemaining);
+            float remaining=round.PhaseRemaining;
+            int left=Mathf.CeilToInt(remaining);
             int key=day ? left : -left-1;
-            // The same three-second warning drives natural and gifted transitions.
-            bool urgent=round.SwitchRemaining>0;
-            int pulse=urgent ? Mathf.RoundToInt(4+4*Mathf.Cos(2*Mathf.PI*round.SwitchRemaining)) : -1;
-            if (key==lastPhaseSecond && pulse==lastPulse && lastPhaseFont==GameLanguage.Font) return;
+            bool urgent=left>0 && left<=PhaseReminderSeconds;
+            if (urgent)
+            {
+                // Peak on each new second and freeze with the phase clock.
+                float pulse=.5f+.5f*Mathf.Cos(2*Mathf.PI*remaining);
+                phaseReminder.rectTransform.localScale=reminderScale*Mathf.Lerp(1.18f,1.45f,pulse);
+                phaseReminder.color=Color.Lerp(new Color32(242,36,40,235),new Color32(255,82,72,255),pulse);
+            }
+            if (key==lastPhaseSecond && lastPhaseFont==GameLanguage.Font) return;
             lastPhaseFont=GameLanguage.Font;
             if (key!=lastPhaseSecond) phaseTime.text=$"{left/60:00}:{left%60:00}";
             lastPhaseSecond=key;
-            lastPulse=pulse;
-            string value=$"<color=#FFD66C><size=78>{left}</size></color>";
-            if (urgent)
+            // Clear the progress bar above tall glyphs, keeping any horizontal gift offset.
+            var position=phaseReminder.rectTransform.anchoredPosition;
+            position.y=urgent ? reminderY-10f : reminderY;
+            phaseReminder.rectTransform.anchoredPosition=position;
+            string value=$"<size=78>{left}</size>";
+            if (!urgent)
             {
-                var tint=Color.Lerp(new Color32(255,44,48,255),new Color32(255,106,97,255),pulse/8f);
-                value=$"<color=#{ColorUtility.ToHtmlStringRGB(tint)}><size={82+3*pulse}>{left}</size></color>";
+                phaseReminder.rectTransform.localScale=reminderScale;
+                phaseReminder.color=reminderColor;
+                value=$"<color=#FFD66C>{value}</color>";
             }
             phaseReminder.text=string.Format(GameLanguage.T(day ? "Night in {0}s" : "Day in {0}s"),value);
         }

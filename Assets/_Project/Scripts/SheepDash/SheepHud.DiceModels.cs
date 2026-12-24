@@ -19,7 +19,7 @@ namespace ToyDash
             public float scoreAge, exit, finishedAge;
             public float age, delay, duration, height, drift, spin, tilt, size;
             public Vector3 axis;
-            public Vector2 landing;
+            public Vector2 landing, kick;
         }
 
         private readonly DiceThrow[] diceThrows = new DiceThrow[DiceCells];
@@ -40,8 +40,8 @@ namespace ToyDash
                 aura.material = diceGlows[index] = new Material(shader);
             }
             RawImage preview = Artwork(parent, null, "Rolling 3D Die");
-            Place(preview.rectTransform, 0, 0, 176, 176);
-            preview.uvRect = new Rect(index % DiceColumns / (float)AtlasColumns, (1 - index / DiceColumns) / 2f, 1f/AtlasColumns, .5f);
+            Place(preview.rectTransform, 0, 0, 156, 156);
+            preview.uvRect = DiceCell(index%DiceColumns,index/DiceColumns);
             dicePreviews[index] = preview;
             preview.enabled = false;
         }
@@ -56,7 +56,7 @@ namespace ToyDash
             if (!paleDiceModel || !blackDiceModel || !surface || !albedo || !surface.shader.isSupported) return false;
 
             diceSurface = new Material(surface) { mainTexture = albedo };
-            diceTarget = new RenderTexture(AtlasColumns*256, 512, 24, RenderTextureFormat.ARGB32)
+            diceTarget = new RenderTexture(AtlasColumns*224, AtlasRows*224, 24, RenderTextureFormat.ARGB32)
             {
                 name = "Rolling Dice Atlas",
                 antiAliasing = 2
@@ -68,8 +68,8 @@ namespace ToyDash
             diceCamera.transform.position = center + new Vector3(0f, 8f, -5f);
             diceCamera.transform.LookAt(center);
             diceCamera.orthographic = true;
-            diceCamera.orthographicSize = DiceCellSize;
-            diceCamera.aspect = AtlasColumns*.5f;
+            diceCamera.orthographicSize = DiceCellSize*AtlasRows*.5f;
+            diceCamera.aspect = AtlasColumns/(float)AtlasRows;
             diceCamera.nearClipPlane = .1f;
             diceCamera.farClipPlane = 25f;
             diceCamera.clearFlags = CameraClearFlags.SolidColor;
@@ -88,9 +88,16 @@ namespace ToyDash
         {
             bool top=index%DiceColumns<DicePerGift;
             float half=hudRect.rect.width*.5f;
-            float spacing=Mathf.Clamp((half-48)/5.5f,38,65);
+            float spacing=Mathf.Clamp((half-48)/5.5f,38,59);
             float x=Mathf.Clamp(half-(top ? 426 : 340),spacing*2.75f,390);
-            return new Vector2((index<DiceColumns ? -x : x)+(index%DicePerGift-DiceMiddle)*spacing,top ? 78 : -110);
+            // Leave the bottom corners clear for chat and likes when both tiers are busy.
+            if(!top)
+            {
+                x=Mathf.Lerp(x,Mathf.Min(x,182),giantLayout);
+                spacing*=1-.16f*giantLayout;
+            }
+            float y=Mathf.Lerp(top ? 78 : -110,top ? -118 : -268,giantLayout);
+            return new Vector2((index<DiceColumns ? -x : x)+(index%DicePerGift-DiceMiddle)*spacing,y);
         }
 
         private void StartDiceModel(int i)
@@ -116,7 +123,6 @@ namespace ToyDash
             plate.SetAsLastSibling();
             if (!EnsureDiceRenderer()) return;
             var anchor = diceCamera.transform;
-            Vector3 center = anchor.position + anchor.forward * Mathf.Sqrt(89f);
             bool dark = diceRolls[i].slot == 8;
             int variant = dark ? 1 : 0;
             if (diceModels[i])
@@ -127,8 +133,7 @@ namespace ToyDash
             }
             var root = new GameObject(dark ? "Blacken Die" : "Purify Die").transform;
             root.SetParent(diceCamera.transform, false);
-            root.SetPositionAndRotation(center + anchor.right * ((i % DiceColumns - (AtlasColumns-1)*.5f) * DiceCellSize) +
-                anchor.up * ((.5f - i / DiceColumns) * DiceCellSize), Quaternion.identity);
+            root.localPosition=DiceCellPosition(i%DiceColumns,i/DiceColumns);
             root.localScale = Vector3.one * 1.32f;
             var model = Instantiate(dark ? blackDiceModel : paleDiceModel, root);
             foreach (var node in model.GetComponentsInChildren<Transform>()) node.gameObject.layer = DicePreviewLayer;
@@ -178,7 +183,12 @@ namespace ToyDash
                 faces[i] = root.InverseTransformDirection(body.transform.TransformDirection(DiceDirections[i]));
             return faces;
         }
-        const int AtlasColumns = DiceColumns + DicePerSide;
+        // Two rows of five-die hands and cups, then fifteen D12s and three cups.
+        const int AtlasColumns = DiceColumns + DicePerSide, AtlasRows=4;
+        static Rect DiceCell(int column,int row) => new Rect(column/(float)AtlasColumns,
+            (AtlasRows-1-row)/(float)AtlasRows,1f/AtlasColumns,1f/AtlasRows);
+        static Vector3 DiceCellPosition(int column,int row) => new Vector3(
+            (column-(AtlasColumns-1)*.5f)*DiceCellSize,((AtlasRows-1)*.5f-row)*DiceCellSize,Mathf.Sqrt(89f));
         // At first contact the die has cleared the mouth. Bounce while the next die drops.
         const float ShakeTime = .92f, DieRollTime = .56f, FirstContact = .52f;
         const float ReleaseInterval = DieRollTime * FirstContact;
@@ -186,38 +196,36 @@ namespace ToyDash
         const float CupExitTime = .22f;
         readonly DiceCup[] cups = new DiceCup[DiceCells/DicePerGift];
 
-        void DrawCup(int i, DiceThrow motion)
+        DiceCup CreateCup(Transform parent,int column,int row,int size,bool dark)
         {
-            if (!diceCamera) return;
-            int row = i / DicePerGift;
-            var cup = cups[row];
-            if (motion.age >= LastRelease + DieRollTime)
-            {
-                if (cup) cup.Hide();
-                return;
-            }
-            if (!cup)
-            {
-                var prefab = Resources.Load<GameObject>("ToyDash/GiftDice/CrownCup");
-                var shader = Resources.Load<Shader>("ToyDash/GiftDice/CupEnamel");
-                if (!prefab || !shader || !shader.isSupported) return;
-                int column = DiceColumns + row % DicePerSide;
-                int side = i / DiceColumns;
-                var preview = Artwork(gameplay.transform, null, "Dice cup");
-                Place(preview.rectTransform, 0, 0, 192, 192);
-                preview.texture = diceTarget;
-                preview.uvRect = new Rect(column/(float)AtlasColumns, (1-side)*.5f, 1f/AtlasColumns, .5f);
-                var pos = new Vector3((column-(AtlasColumns-1)*.5f)*DiceCellSize,
-                    (.5f-side)*DiceCellSize, Mathf.Sqrt(89f));
-                cup = cups[row] = DiceCup.Create(prefab, shader, diceCamera.transform, pos,
-                    preview.rectTransform, DicePreviewLayer, side == 1);
-            }
-            float release = Mathf.Max(0, motion.age-ShakeTime);
-            float sinceDrop = motion.age >= LastRelease ? motion.age-LastRelease : release % ReleaseInterval;
-            float kick = Mathf.Sin(Mathf.PI * Mathf.Clamp01(sinceDrop / .22f));
-            cup.Animate(motion.landing, Mathf.Clamp01(motion.age/ShakeTime),
-                Mathf.SmoothStep(0, 1, (motion.age-ShakeTime+.15f)/.15f), kick,
-                Mathf.SmoothStep(0, 1, (motion.age-LastRelease-DieRollTime+CupExitTime)/CupExitTime));
+            var prefab=Resources.Load<GameObject>("ToyDash/GiftDice/CrownCup");
+            var shader=Resources.Load<Shader>("ToyDash/GiftDice/CupEnamel");
+            if(!prefab || !shader || !shader.isSupported) return null;
+            var preview=Artwork(parent,null,"Dice cup");
+            preview.texture=diceTarget;
+            Place(preview.rectTransform,0,0,size,size);
+            preview.uvRect=DiceCell(column,row);
+            return DiceCup.Create(prefab,shader,diceCamera.transform,DiceCellPosition(column,row),
+                preview.rectTransform,DicePreviewLayer,dark);
+        }
+
+        void DrawCup(int i,DiceThrow motion)
+        {
+            if(!diceCamera) return;
+            int row=i/DicePerGift,side=i/DiceColumns;
+            if(!cups[row] && motion.age<LastRelease+DieRollTime)
+                cups[row]=CreateCup(gameplay.transform,DiceColumns+row%DicePerSide,side,192,side==1);
+            if(cups[row]) AnimateCup(cups[row],motion.landing,motion.age,LastRelease);
+        }
+
+        void AnimateCup(DiceCup cup,Vector2 landing,float age,float last,bool giant=false)
+        {
+            if(age>=last+DieRollTime) { cup.Hide(); return; }
+            float sinceDrop=age>=last ? age-last : Mathf.Max(0,age-ShakeTime)%ReleaseInterval;
+            float kick=Mathf.Sin(Mathf.PI*Mathf.Clamp01(sinceDrop/.22f));
+            cup.Animate(landing,Mathf.Clamp01(age/ShakeTime),
+                Mathf.SmoothStep(0,1,(age-ShakeTime+.15f)/.15f),kick,
+                Mathf.SmoothStep(0,1,(age-last-DieRollTime+CupExitTime)/CupExitTime),giant,giant ? 0 : giantLayout);
         }
 
         private void DrawDiceModels()
@@ -261,9 +269,11 @@ namespace ToyDash
                 }
                 var plate = (RectTransform)diceGroups[i].transform;
                 float approach = Mathf.Max(0, 1 - t / FirstContact);
-                plate.anchoredPosition = motion.landing +
+                diceThrows[i].kick*=Mathf.Exp(-10*Time.deltaTime);
+                plate.anchoredPosition = motion.landing + motion.kick +
                     new Vector2(motion.drift * approach * approach, height * motion.height + 32f * exit);
                 plate.localScale = Vector3.one * motion.size * (1f - .25f * remaining + .1f * reveal - .28f * exit);
+                if (i%DiceColumns>=DicePerGift) plate.localScale*=1-.16f*giantLayout;
                 if (motion.bonus)
                 {
                     float impact=Mathf.Sin(Mathf.Clamp01(scored/.34f)*Mathf.PI);
@@ -277,28 +287,36 @@ namespace ToyDash
             }
         }
 
-        // One independent effect per row. The five models stay above the light rays.
-        readonly RawImage[] bonusBursts = new RawImage[DiceCells/DicePerGift];
-        readonly Text[] bonusLabels = new Text[DiceCells/DicePerGift];
+        const int SmallRows=DiceCells/DicePerGift, BannerRows=SmallRows+GiantRows;
+        readonly RawImage[] bonusBursts = new RawImage[BannerRows];
+        readonly Text[] bonusLabels = new Text[BannerRows];
 
-        readonly Text[] handNames = new Text[DiceCells/DicePerGift];
+        readonly Text[] handNames = new Text[BannerRows];
 
         void ShowDiceHandBurst(int first,Text template,string amount,int tenths,string key)
         {
-            int row=first/DicePerGift;
+            ShowHandBanner(first/DicePerGift,gameplay.transform,template,amount,tenths,key,first>=DiceColumns);
+        }
+
+        void ShowHandBanner(int row,Transform parent,Text template,string amount,int tenths,string key,bool dark)
+        {
+            bool giant=row>=SmallRows;
+            float lift=giant ? 22 : 0;
             var burst=bonusBursts[row];
             if(!burst)
             {
-                burst=bonusBursts[row]=Artwork(gameplay.transform,Texture2D.whiteTexture,"Dice hand burst");
-                Place(burst.rectTransform,0,0,416,304);
+                burst=bonusBursts[row]=Artwork(parent,Texture2D.whiteTexture,"Dice hand burst");
+                Place(burst.rectTransform,0,0,giant ? 480 : 416,304);
                 burst.material=new Material(Resources.Load<Shader>("ToyDash/GiftDice/TripleBurst"));
-                burst.material.SetFloat("_Dark",first<DiceColumns ? 0 : 1);
+                burst.material.SetFloat("_Lift",lift);
                 var label=bonusLabels[row]=Instantiate(template,burst.transform);
-                Place(label.rectTransform,78,71,142,46);
+                Place(label.rectTransform,giant ? 90 : 78,71+lift,giant ? 164 : 142,46);
                 label.rectTransform.localScale=Vector3.one;
                 label.rectTransform.localRotation=Quaternion.Euler(0,0,2.65f);
                 if(GameLanguage.Font) label.font=GameLanguage.Font;
-                label.fontSize=28;
+                label.resizeTextForBestFit=giant;
+                if(giant) { label.resizeTextMinSize=16; label.resizeTextMaxSize=30; }
+                label.fontSize=giant ? 30 : 28;
                 label.alignment=TextAnchor.MiddleCenter;
                 label.color=new Color32(255,237,102,255);
                 label.supportRichText=true;
@@ -308,32 +326,40 @@ namespace ToyDash
                 label.gameObject.SetActive(true);
                 var name=handNames[row]=Instantiate(label,burst.transform);
                 name.name="Dice hand name";
-                Place(name.rectTransform,-71,64,146,46);
+                Place(name.rectTransform,giant ? -82 : -71,64+lift,giant ? 168 : 146,46);
                 name.fontStyle=FontStyle.Bold;
                 name.supportRichText=false;
                 name.horizontalOverflow=HorizontalWrapMode.Overflow;
                 name.resizeTextForBestFit=false;
             }
+            burst.material.SetFloat("_Dark",dark ? 1 : 0);
             var title=handNames[row];
             title.text=GameLanguage.T(key);
-            title.fontSize=28;
+            title.fontSize=giant ? 30 : 28;
             while(title.fontSize>12 && title.preferredWidth>title.rectTransform.rect.width) title.fontSize--;
             bonusLabels[row].text=string.Format(GameLanguage.T("×{0}  {1}"),(tenths/10f).ToString("0.#",System.Globalization.CultureInfo.InvariantCulture),
                 "<color=#FFFFFF><size=25>"+amount+"</size></color>");
             burst.gameObject.SetActive(true);
-            burst.transform.SetAsLastSibling();
+            if(giant) burst.transform.SetAsFirstSibling();
+            else burst.transform.SetAsLastSibling();
         }
 
         void AnimateDiceHandBurst(int first,float age,float exit)
         {
-            var burst=bonusBursts[first/DicePerGift];
+            AnimateHandBanner(first/DicePerGift,diceThrows[first+DiceMiddle].landing+Vector2.up*(12+exit*19),age,exit);
+        }
+
+        void AnimateHandBanner(int row,Vector2 center,float age,float exit)
+        {
+            var burst=bonusBursts[row];
             burst.material.SetFloat("_Age",age);
-            burst.rectTransform.anchoredPosition=diceThrows[first+DiceMiddle].landing+Vector2.up*(12+exit*19);
+            burst.rectTransform.anchoredPosition=center;
             float pop=Mathf.SmoothStep(.9f,1,age/.09f)+.11f*Mathf.Sin(Mathf.Clamp01(age/.32f)*Mathf.PI);
+            if(row<SmallRows && row%DicePerSide!=0) pop*=1-.18f*giantLayout;
             burst.rectTransform.localScale=Vector3.one*pop;
             burst.color=new Color(1,1,1,1-exit);
-            bonusLabels[first/DicePerGift].canvasRenderer.SetAlpha(1-exit);
-            handNames[first/DicePerGift].canvasRenderer.SetAlpha(1-exit);
+            bonusLabels[row].canvasRenderer.SetAlpha(1-exit);
+            handNames[row].canvasRenderer.SetAlpha(1-exit);
             if(exit>=1) burst.gameObject.SetActive(false);
         }
 
@@ -354,6 +380,149 @@ namespace ToyDash
         }
 
 #if UNITY_EDITOR
+        public void LabStartTable(int row)
+        {
+            for(int side=0;side<2;side++)
+            {
+                int first=side*DiceColumns+row*DicePerGift;
+                for(int j=0;j<DicePerGift;j++)
+                {
+                    int i=first+j;
+                    diceRolls[i]=(7+side,side==0?"Alice":"River",null,side==0?3:j);
+                    StartDiceModel(i);
+                    diceThrows[i].age=3;
+                    diceThrows[i].resolved=true;
+                    diceThrows[i].scoreAge=.45f;
+                    diceThrows[i].bonus=true;
+                    diceGroups[i].gameObject.SetActive(true);
+                    diceNamePlates[i].enabled=diceTiles[i].enabled=false;
+                    OutlineDie(i,new Color32(255,183,66,255));
+                }
+                ShowDiceSender(first+DiceMiddle);
+                var hand=DiceAward(diceRolls[first].face,diceRolls[first+1].face,diceRolls[first+2].face,
+                    diceRolls[first+3].face,diceRolls[first+4].face);
+                ShowDiceHandBurst(first,flights[side,ButtonFlights+row].Label,
+                    ((1-2*side)*hand.points).ToString("+0;-0;0"),hand.tenths,hand.key);
+                diceCount+=DicePerGift;
+                RegisterThrow(false);
+            }
+        }
+
+        public static string LabCrownBalance()
+        {
+            int weight=0, count=0;
+            double average=0;
+            for(int i=0;i<CrownBands.Length;i++)
+            {
+                var band=CrownBands[i];
+                var choices=CrownRolls[i];
+                if(choices.Count==0) throw new System.Exception("No D12 rolls for multiplier "+band.multiplier);
+                long sum=0;
+                foreach(var faces in choices)
+                {
+                    var hand=CrownAward(faces);
+                    if(hand.tenths!=band.multiplier || hand.points is <360 or >425)
+                        throw new System.Exception("D12 payout outside price band");
+                    sum+=hand.points;
+                }
+                average+=sum*(double)band.weight/choices.Count/100;
+                weight+=band.weight;
+                count+=choices.Count;
+            }
+            var guaranteed=new SlotMachine { Slot=ToyGiftQueue.GainSpin, GuaranteedFive=true };
+            RollSlot(guaranteed,null);
+            double miss=1-CrownBands[CrownBands.Length-1].weight/100.0;
+            double batch=average+System.Math.Pow(miss,9)*(-guaranteed.Points-average)/10;
+            if(weight!=100 || guaranteed.Tenths!=50 || System.Math.Abs(average-ToyGiftQueue.SpinPrice)>2 ||
+                System.Math.Abs(batch-ToyGiftQueue.SpinPrice)>2)
+                throw new System.Exception("D12 price or ten-gift guarantee");
+            return $"D12 {count} hands, mean {average:F2}, ten-gift mean per throw {batch:F2}";
+        }
+
+        public void LabSetCrown(int[] values,float age)
+        {
+            var hand=waitingMachines.Peek();
+            for(int j=0;j<DicePerGift;j++)
+                hand.Faces[j]=System.Array.IndexOf(CrownDie.Values,values[j]);
+            ScoreCrown(hand);
+            hand.Age=age;
+        }
+
+        public void LabCheckCrown(int row,float age,int visible)
+        {
+            var hand=machines[row];
+            hand.Age=age;
+            UpdateSlotMachines(arena.Round);
+            int shown=0;
+            for(int j=0;j<GiantPerHand;j++)
+            {
+                var model=giantModels[row*GiantPerHand+j];
+                if(!model.gameObject.activeSelf) continue;
+                shown++;
+                if(age>=GiantLanded && Vector3.Dot(model.localRotation*CrownDie.Faces[hand.Faces[j]]*Vector3.back,Vector3.back)<.995f)
+                    throw new System.Exception("D12 face does not match the result");
+            }
+            if(shown!=visible || giantCups[row].isActiveAndEnabled!=(age<GiantLanded) ||
+                hand.ResultShown!=(age>=GiantLanded))
+                throw new System.Exception("D12 cup, release or reveal timing");
+        }
+
+        public void LabReplayTable(float age)
+        {
+            // Replay the two deterministic hands at a fixed frame rate for visual review.
+            for(int row=0;row<2;row++)
+            {
+                var hand=machines[row];
+                hand.Age=age;
+                if(age<GiantLanded)
+                {
+                    hand.ResultShown=false;
+                    bonusBursts[SmallRows+row].gameObject.SetActive(false);
+                }
+            }
+            comboTime=Mathf.Max(0,4-age);
+            UpdateSlotMachines(arena.Round);
+            LabDrawTable(age);
+        }
+
+        public void LabDrawTable(float age=3f)
+        {
+            for(int i=0;i<DiceCells;i++)
+                if(diceThrows[i].duration>0)
+                {
+                    diceThrows[i].landing=DiceLanding(i);
+                    diceThrows[i].age=age;
+                    bool landed=age>=LastRelease+DieRollTime;
+                    diceThrows[i].scoreAge=Mathf.Max(0,age-LastRelease-DieRollTime);
+                    if(landed!=diceThrows[i].resolved)
+                    {
+                        diceThrows[i].resolved=diceThrows[i].bonus=landed;
+                        OutlineDie(i,landed ? new Color32(255,183,66,255) : Color.clear);
+                    }
+                    if(i%DicePerGift==DiceMiddle)
+                    {
+                        bonusBursts[i/DicePerGift].gameObject.SetActive(landed);
+                        AnimateDiceHandBurst(i-DiceMiddle,diceThrows[i].scoreAge,0);
+                    }
+                    diceGroups[i].transform.SetAsLastSibling();
+                }
+            DrawDiceModels();
+        }
+
+        public void LabCloseTable()
+        {
+            foreach(var tile in diceGroups) tile.gameObject.SetActive(false);
+            foreach(var burst in bonusBursts) if(burst) burst.gameObject.SetActive(false);
+            diceCamera.targetTexture=null;
+            diceTarget.Release();
+            DestroyImmediate(diceTarget);
+            DestroyImmediate(diceCamera.gameObject);
+            DestroyImmediate(diceSurface);
+            foreach(var mat in diceGlows) DestroyImmediate(mat);
+            foreach(var mat in giantAuras) DestroyImmediate(mat);
+            foreach(var burst in bonusBursts) if(burst) DestroyImmediate(burst.material);
+        }
+
         public bool LabCupVisible => cups[0] && cups[0].isActiveAndEnabled &&
             cups[0].GetComponentInChildren<MeshRenderer>().sharedMaterial.shader.isSupported;
         public int LabReleasedDice
@@ -412,4 +581,3 @@ namespace ToyDash
         }
     }
 }
-

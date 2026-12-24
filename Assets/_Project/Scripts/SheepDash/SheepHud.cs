@@ -146,98 +146,6 @@ namespace ToyDash
             return art;
         }
 
-        private RawImage footLines, footFace;
-        private Text footCounter, footCredit;
-        private RectTransform footBadge;
-        private int footFaceVersion;
-        private int lastFootCombo;
-        private string footFaceUrl, footFaceName;
-        private Material footOverlay;
-
-        private System.Collections.IEnumerator FetchFootFace(string url,int version)
-        {
-            using var req=UnityEngine.Networking.UnityWebRequestTexture.GetTexture(url,true);
-            req.timeout=5;
-            yield return req.SendWebRequest();
-            if (version!=footFaceVersion || !footFace || req.result!=UnityEngine.Networking.UnityWebRequest.Result.Success) yield break;
-            if (footFace.texture) Destroy(footFace.texture);
-            footFace.texture=UnityEngine.Networking.DownloadHandlerTexture.GetContent(req);
-            footFace.enabled=true;
-        }
-
-        private void DrawFootStorm()
-        {
-            float t=arena.FootClock;
-            // The combo includes both direct hits and the surrounding storm.
-            // Only the final gift payout changes the RUN score.
-            int combo = t > 0 ? arena.FootCombo : 0;
-            if (combo > lastFootCombo)
-                impact.Hit(1, combo - lastFootCombo);
-            lastFootCombo = combo;
-            if (t<=0)
-            {
-                if (footLines && footLines.gameObject.activeSelf)
-                {
-                    footLines.gameObject.SetActive(false);
-                    footBadge.gameObject.SetActive(false);
-                    footFaceVersion++;
-                    footFaceUrl=footFaceName=null;
-                    if (footFace.texture) Destroy(footFace.texture);
-                    footFace.texture=null;
-                    footFace.enabled=false;
-                }
-                return;
-            }
-            if (!footLines)
-            {
-                footLines=Artwork(gameplay.transform,Texture2D.whiteTexture,"67 radial rush");
-                footOverlay=new Material(Resources.Load<Shader>("ToyDash/FootStorm"));
-                footOverlay.SetFloat("_ScreenFX",1);
-                footLines.material=footOverlay;
-                footLines.rectTransform.anchorMin=Vector2.zero;
-                footLines.rectTransform.anchorMax=Vector2.one;
-                footLines.rectTransform.offsetMin=footLines.rectTransform.offsetMax=Vector2.zero;
-                footLines.transform.SetAsFirstSibling();
-                footBadge=new GameObject("67 combo",typeof(RectTransform)).GetComponent<RectTransform>();
-                footBadge.SetParent(gameplay.transform,false);
-                Place(footBadge,0,0,260,118);
-                footBadge.localRotation=Quaternion.Euler(0,0,7);
-                footCounter=BoardLabel(footBadge,"",0,12,288,84,63);
-                footCredit=BoardLabel(footBadge,"",0,-36,210,36,25);
-                foreach(var label in new[]{footCounter,footCredit})
-                {
-                    var ink=label.gameObject.AddComponent<Outline>();
-                    ink.effectDistance=new Vector2(5,-5);
-                    ink.effectColor=new Color32(40,14,52,255);
-                    label.color=Color.white;
-                }
-                footFace=Artwork(footBadge,null,"Stomp sender");
-                Place(footFace.rectTransform,-124,-34,38,38);
-                footFace.enabled=false;
-            }
-            footLines.gameObject.SetActive(true);
-            footBadge.gameObject.SetActive(true);
-            footOverlay.SetFloat("_Beat",t);
-            footOverlay.SetFloat("_Pulse",arena.FootPulse);
-            if (footFaceUrl!=arena.FootAvatar || footFaceName!=arena.FootSender)
-            {
-                if (footFace.texture) Destroy(footFace.texture);
-                footFaceName=arena.FootSender;
-                footFace.texture=SheepArena.ViewerInitial(footFaceName);
-                footFace.enabled=footFace.texture;
-                footFaceVersion++;
-                footFaceUrl=arena.FootAvatar;
-                if (System.Uri.TryCreate(footFaceUrl,System.UriKind.Absolute,out var u) && u.Scheme=="https")
-                    StartCoroutine(FetchFootFace(footFaceUrl,footFaceVersion));
-            }
-            bool final=t>=14.24f;
-            bool hold=t>12.92f && !final;
-            footCredit.text=string.IsNullOrWhiteSpace(arena.FootSender) ? GameLanguage.T("Owner")+" 67" : arena.FootSender;
-            footCounter.text=hold ? "?" : final ? "67 "+GameLanguage.T("Hits")+"!" : arena.FootCombo==0 ? GameLanguage.T("Ready") : arena.FootCombo+ " "+GameLanguage.T("Hits");
-            footCounter.color=final ? Color.white : Color.Lerp(new Color32(255,173,33,255),new Color32(255,244,133,255),arena.FootPulse);
-            footBadge.localScale=Vector3.one*(final ? 1.25f : .88f+.17f*arena.FootPulse);
-            footBadge.anchoredPosition=final ? new Vector2(0,-112) : new Vector2(hudRect.rect.width*.30f,-75);
-        }
         private void OnDestroy()
         {
             if (monument) Destroy(monument.gameObject);
@@ -247,8 +155,6 @@ namespace ToyDash
             if (arena) arena.GiftStarted -= AdvanceReceipt;
             if (countdownInk) Destroy(countdownInk);
             if (countdownSlam) Destroy(countdownSlam);
-            if (footOverlay) Destroy(footOverlay);
-            if (footFace && footFace.texture) Destroy(footFace.texture);
             DisposePushGifts();
             ReleaseRankAvatars();
             if (countFont) Destroy(countFont);
@@ -257,7 +163,7 @@ namespace ToyDash
             ReleaseEndingFrame();
             if (videoFrame) Destroy(videoFrame.transform.parent.gameObject);
 
-            DestroyCabinet();
+            foreach(var aura in giantAuras) if(aura) Destroy(aura);
             DestroyDiceRenderer();
             if (arena)
             {
@@ -407,6 +313,7 @@ namespace ToyDash
             bool clawGoal = PlaceClawGoal(round.Status);
             gameplay.SetActive(!complete && !arena.ClawActive);
             RefreshClawReceipt(clawGoal);
+            RefreshMarchLoss();
             if (clawGoal) DrawFlockCount(round);
             if (diceCamera && round.Status != RoundStatus.Playing) diceCamera.enabled = false;
             arena.SetPillowVisible(round.Status == RoundStatus.Playing);
@@ -429,7 +336,6 @@ namespace ToyDash
                 AnimateRanks();
                 DrawRoleHud(round);
             }
-            DrawFootStorm();
             DrawMeter(round);
             if (skyLayer && skyLayer.gameObject.activeSelf)
                 DrawSkyGift(complete ? 2f : skyAge + (paused ? 0 : Time.deltaTime));

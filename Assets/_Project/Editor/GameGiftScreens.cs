@@ -39,13 +39,13 @@ public static class GameGiftScreens
         ("Wooden Box", "Enter Night", "EnterNight", 100),
         ("Scroll", "Mega Sheepdozer", "RobotVacuum", 299),
         ("Bell", "Airstrike", "RocketSupport", 299),
-        ("Health Potion", "Sheep Gain Spin", "HealthPotion", 399),
-        ("Pull Rod", "Sheep Loss Spin", "PullRod", 399),
+        ("Health Potion", "Giant Dice +Sheep", "HealthPotion", 399),
+        ("Pull Rod", "Giant Dice -Sheep", "PullRod", 399),
         ("Mystery Box", "Train Crash", "ToyTrain", 500),
         ("Iron Anchor", "Sheep Grabber", "ClawMachine", 500),
         ("Magic Potion", "Be Their God", "CreatorDescends", 1000),
         ("Summoning Horn", "Party Overload", "WaketheOwner", 3000),
-        ("Rotary Backpack", "Titan Trample", "GiantStomp", 3000),
+        ("Rotary Backpack", "Earthshaker", "GiantStomp", 3000),
     };
     static T Field<T>(string name)=>(T)typeof(SheepHud).GetField(name,Private).GetValue(model);
     static void Set(string name,object value)=>typeof(SheepHud).GetField(name,Private).SetValue(model,value);
@@ -72,7 +72,10 @@ public static class GameGiftScreens
             var lo=camera.WorldToScreenPoint(t.transform.TransformPoint(b.min));
             var hi=camera.WorldToScreenPoint(t.transform.TransformPoint(b.max));
             var r=Rect.MinMaxRect(lo.x,lo.y,hi.x,hi.y);
-            if(!t.text.Contains("<color") && t.cachedTextGenerator.characterCountVisible<t.text.Length)
+            int length=t.text.Length;
+            if(t.supportRichText && t.text.Contains("<size="))
+                length=System.Text.RegularExpressions.Regex.Replace(t.text,@"</?size(?:=\d+)?>","").Length;
+            if(!t.text.Contains("<color") && t.cachedTextGenerator.characterCountVisible<length)
                 Warn(state,"clip "+t.text);
             if(r.xMin < -1 || r.yMin < -1 || r.xMax>target.width+1 || r.yMax>target.height+1)
                 Warn(state,"outside "+t.text+" "+r);
@@ -144,7 +147,7 @@ public static class GameGiftScreens
             foreach(var caught in icons) caught.gameObject.SetActive(false);
             var origin = new Vector3(Screen.width*.37f,Screen.height*.5f,5);
             typeof(SheepArena).GetMethod("FlyGiftSheep",Private).Invoke(arena,
-                new object[]{origin,true,1,head});
+                new object[]{origin,true,1,head,int.MaxValue});
             var loss=board.GetComponentsInChildren<RawImage>().Single();
             if(loss.texture!=icon.texture || loss.texture!=Resources.Load<Texture2D>("ForestSheep") || loss.uvRect!=new Rect(0,0,1,1) ||
                 board.GetComponentsInChildren<Text>().Single().text!="-1")
@@ -352,7 +355,7 @@ public static class GameGiftScreens
         Set("score",view.count);
         Set("countFont",font);
         Set("gameplay",game);
-        // Selecting Titan Trample prepares a video receipt before playback.
+        // Selecting Earthshaker prepares a video receipt before playback.
         Invoke("BuildReceiptDocks",view);
         if (panelOnly || w == 1920)
         {
@@ -487,6 +490,9 @@ public static class GameGiftScreens
             Set("shownCount",null);
             Invoke("DrawFlockCount",new SheepRound());
         }
+        var reminder=view.phaseReminder;
+        var normalScale=reminder.rectTransform.localScale;
+        var normalColor=reminder.color;
         var phase=new SheepRound();
         phase.TryStart(0,GameDifficulty.Easy);
         phase.Tick(SheepRound.PhaseSeconds-1);
@@ -498,7 +504,8 @@ public static class GameGiftScreens
         if(save && w==1920) Check(view.clock.gameObject,"night-off",true);
         phase.ApplyModeGift(Polarity.Chase);
         Invoke("DrawPhaseClock",phase);
-        if(!view.phaseReminder.enabled || !view.phaseTime.enabled) throw new Exception("Missing gifted night countdown");
+        if(!reminder.enabled || !view.phaseTime.enabled || reminder.rectTransform.localScale.x<=normalScale.x ||
+            reminder.color.g>=reminder.color.r*.5f) throw new Exception("Missing gifted night countdown");
         phase.Tick(SheepRound.WarningSeconds);
         if(phase.Side!=Polarity.Chase) throw new Exception("Gifted night blocked");
         phase.Tick(SheepRound.PhaseSeconds+1);
@@ -527,23 +534,38 @@ public static class GameGiftScreens
             if(side==Polarity.Chase) phase.Tick(SheepRound.PhaseSeconds-2);
             Invoke("DrawPhaseClock",phase);
             Check(view.clock.gameObject,"clock-"+side,save);
-            var strip=view.phaseReminder.transform.parent;
-            var reminder=Field<Text>("phaseReminder");
-            if(strip.GetComponent<Graphic>() || (phase.SwitchRemaining>0)!=(reminder.text.Contains("<size=") && !reminder.text.Contains("<size=78>")))
-                throw new Exception("Incorrect phase reminder styling "+prefix);
+            var strip=reminder.transform.parent;
+            if(strip.GetComponent<Graphic>()) throw new Exception("Unexpected phase reminder background "+prefix);
             Check(strip.gameObject,"transition-"+side,false);
             phase.Force(side);
-            phase.Tick(SheepRound.PhaseSeconds-SheepRound.WarningSeconds);
-            for(int second=(int)SheepRound.WarningSeconds;second>0;second--)
+            phase.Tick(SheepRound.PhaseSeconds-11);
+            Invoke("DrawPhaseClock",phase);
+            if(reminder.color!=normalColor || reminder.rectTransform.localScale!=normalScale)
+                throw new Exception("Early phase warning "+prefix);
+            bool capture=code=="zh-CN" && w==1920;
+            if(capture) Check(strip.gameObject,"countdown-"+side+"-11",true);
+            phase.Tick(1);
+            for(int second=10;second>0;second--)
             {
                 Invoke("DrawPhaseClock",phase);
-                if(!reminder.enabled || !reminder.text.Contains(">"+second+"</size>"))
+                var peakScale=reminder.rectTransform.localScale.x;
+                var peakColor=reminder.color;
+                if(!reminder.enabled || !reminder.text.Contains(">"+second+"</size>") ||
+                    reminder.text.Contains("<color") || peakColor.g>=peakColor.r*.5f || peakScale<=normalScale.x)
                     throw new Exception("Incorrect countdown "+prefix);
-                Check(strip.gameObject,"countdown-"+side+"-"+second,code=="zh-CN" && w==1920);
-                phase.Tick(1);
+                Check(strip.gameObject,"countdown-"+side+"-"+second,capture || (second==10 && save));
+                phase.Tick(.5f);
+                Invoke("DrawPhaseClock",phase);
+                if(reminder.rectTransform.localScale.x>=peakScale || reminder.rectTransform.localScale.x<=normalScale.x ||
+                    reminder.color==peakColor || reminder.color.g>=reminder.color.r*.5f)
+                    throw new Exception("Missing phase pulse "+prefix);
+                if(capture && second==10) Check(strip.gameObject,"countdown-"+side+"-pulse",true);
+                phase.Tick(.5f);
             }
             Invoke("DrawPhaseClock",phase);
-            if(!reminder.text.Contains("<size=78>") || phase.Side==side) throw new Exception("Stale countdown "+prefix);
+            if(!reminder.text.Contains("<color=#FFD66C>") || phase.Side==side ||
+                reminder.color!=normalColor || reminder.rectTransform.localScale!=normalScale)
+                throw new Exception("Stale countdown "+prefix);
         }
         var sky=Field<RectTransform>("skyLayer");
         if (w==1920 && code=="zh-CN")
@@ -691,10 +713,10 @@ public static class GameGiftScreens
                     if (arena.Round.Side != before || arena.Round.SwitchRemaining != SheepRound.WarningSeconds - 1)
                         throw new Exception("Repeated gift changed countdown " + command);
                     Invoke("DrawPhaseClock", arena.Round);
-                    var reminder = view.phaseReminder.transform.parent.gameObject;
-                    reminder.SetActive(true);
-                    Check(reminder, "countdown-" + command, save);
-                    reminder.SetActive(false);
+                    var reminderStrip = reminder.transform.parent.gameObject;
+                    reminderStrip.SetActive(true);
+                    Check(reminderStrip, "countdown-" + command, save);
+                    reminderStrip.SetActive(false);
                     arena.Round.Tick(SheepRound.WarningSeconds - 1);
                 }
                 if (before != expected && arena.Round.FlockGiftAge != SheepRound.WarningSeconds - 1)
@@ -712,73 +734,77 @@ public static class GameGiftScreens
             clock.SetActive(false);
             Invoke("RefreshGiftRanks",true);
             Invoke("ClearReceipts");
+            Set("arena",null);
+        }
+        if(w==1920 || (w==1080 && code=="zh-CN"))
+        {
+            var arena=host.GetComponent<SheepArena>() ?? host.AddComponent<SheepArena>();
+            Set("arena",arena);
+            Set("hudRect",rect);
+            Invoke("BuildAudienceEffects");
             Invoke("BuildSlotMachines");
-            var machines=Field<Array>("machines");
-            void ShowSlot(int index,string name,bool triple,float age,string state)
+            void Capture(string state,bool saveAll=false)
             {
-                var type=machines.GetType().GetElementType();
-                var machine=Activator.CreateInstance(type);
-                machines.SetValue(machine,index);
-                void Put(string key,object value)=>type.GetField(key,Private).SetValue(machine,value);
-                Put("Name",name);
-                int spin = index == 0 ? ToyGiftQueue.GainSpin : index == 1 ? ToyGiftQueue.LossSpin : 14;
-                Put("Slot",spin);
-                long sign=index==0 ? -1L : 1L;
-                Put("A",sign*(triple?80:130));
-                Put("B",sign*(triple?80:190));
-                Put("C",sign*(triple?80:180));
-                Put("Points",sign*(triple?480:500));
-                Put("Age",age-Time.deltaTime);
-                Invoke("QueueReceipt",spin,3,name,"slot"+index);
-                Invoke("BindSlotReceipt",index,machine);
+                var preview=Field<Camera>("diceCamera");
+                preview.Render();
+                if(!preview.enabled || !Field<Text>("tableCombo").gameObject.activeSelf)
+                    throw new Exception("Missing shared dice table combo");
+                Check(board,state,saveAll || code=="zh-CN");
+            }
+            void ShowHand(int index,string name,int[] values,float age)
+            {
+                int spin=index==0 ? ToyGiftQueue.GainSpin : ToyGiftQueue.LossSpin;
+                Invoke("QueueReceipt",spin,3,name,"dice"+index);
+                Invoke("QueueSlotMachine",name,null,"dice"+index,spin);
+                model.LabSetCrown(values,age);
+                Set("giantLayout",1f);
+                Invoke("UpdateSlotMachines",arena.Round);
                 Invoke("RefreshReceipts",0f);
                 var card=Field<SheepHud.Receipt[]>("machineCards")[index];
                 if(!card.gift.text.Contains("×1/3") || Field<SheepHud.Receipt[]>("receipts").Any(c=>c.root.gameObject.activeSelf))
-                    throw new Exception("Slot sender progress missing or duplicated");
+                    throw new Exception("D12 sender progress missing or duplicated");
                 Invoke("ClearReceipts");
-                Invoke("UpdateSlotMachines",new object[]{null});
-                if (index == 0)
-                {
-                    var lights = Field<RawImage[]>("followSpots")[index];
-                    if (!lights.enabled) throw new Exception("Missing followspots "+state);
-                    var corners = new Vector3[4];
-                    ((RectTransform)lights.canvas.rootCanvas.transform).GetWorldCorners(corners);
-                    foreach (var layer in new[]{lights.rectTransform,Field<Image>("slotShade").rectTransform})
-                        foreach (var point in corners)
-                            if (!layer.rect.Contains((Vector2)layer.InverseTransformPoint(point)))
-                                throw new Exception($"Uncovered canvas corner on {layer.name} at {state}");
-                    var poses = lights.material.GetVectorArray("_Spots");
-                    var models = Field<Transform[]>("lambs");
-                    var preview = Field<Camera>("cabinetCamera");
-                    for (int j=0;j<3;j++)
-                    {
-                        if ((poses[j].w>=0) != models[j].gameObject.activeSelf)
-                            throw new Exception($"Followspot timing mismatch {j} at {state}");
-                        if (!models[j].gameObject.activeSelf) continue;
-                        var uv = preview.WorldToViewportPoint(models[j].position);
-                        var face = new Vector2((uv.x-.5f)*1.5f,uv.y-.5f)*458;
-                        if (Vector2.Distance(new Vector2(poses[j].x,poses[j].y),face)>16)
-                            throw new Exception($"Followspot missed lamb {j} at {state}");
-                    }
-                }
-                Check(board,state,true);
+                if(Field<int>("tableStreak")!=(index==2?7:3+index))
+                    throw new Exception("Wrong shared dice table combo");
             }
-            ShowSlot(1,"Mia",false,2.65f,"slot-loss");
-            machines.SetValue(null,1);
-            Field<Image[]>("machinePlates")[1].gameObject.SetActive(false);
-            ShowSlot(0,"Mia",false,.45f,"slot-squash");
-            ShowSlot(0,"Mia",false,1.3f,"slot");
-            ShowSlot(0,"Mia",false,1.551f,"slot-hit-1");
-            ShowSlot(0,"Mia",false,2.001f,"slot-hit-2");
-            ShowSlot(0,"Mia",false,2.07f,"slot-lock");
-            ShowSlot(0,"Mia",false,2.451f,"slot-hit-3");
-            ShowSlot(0,"Mia",false,2.65f,"slot-flash");
-            ShowSlot(0,"Mia",false,4.91f,"slot-exit");
-            ShowSlot(0,"Mia",true,3.9f,"slot-double");
-            ShowSlot(1,"Rainbow_123456789012345",false,1.3f,"slot-pair");
-            ShowSlot(2,"小羊牧场",false,3f,"slot-three");
-            foreach(var plate in Field<Image[]>("machinePlates")) plate.gameObject.SetActive(false);
-            Field<Image>("slotShade").enabled=false;
+            model.LabStartTable(0);
+            ShowHand(0,"Mia",new[]{17,17,17,17,17},.42f);
+            model.LabCheckCrown(0,.42f,0);
+            model.LabDrawTable(.42f);
+            Capture("d12-shake");
+            for(int n=1;n<=5;n++) model.LabCheckCrown(0,1.04f+(n-1)*.2912f,n);
+            model.LabCheckCrown(0,3.1f,5);
+            model.LabDrawTable();
+            Capture("d12-combo");
+            ShowHand(1,"Rainbow_123456789012345",new[]{39,40,41,42,43},1.7f);
+            model.LabCheckCrown(1,1.7f,3);
+            Capture("d12-rolling");
+            model.LabCheckCrown(1,3.1f,5);
+            Capture("d12-pair",true);
+            if(w==1920 && code=="zh-CN" && Environment.GetCommandLineArgs().Contains("-recordDice"))
+            {
+                Directory.CreateDirectory(Dir+"Dice");
+                for(int i=0;i<120;i++)
+                {
+                    model.LabReplayTable(i/30f);
+                    Field<Camera>("diceCamera").Render();
+                    Canvas.ForceUpdateCanvases();
+                    camera.Render();
+                    RenderTexture.active=camera.targetTexture;
+                    frame.ReadPixels(new Rect(0,0,w,h),0,0);
+                    frame.Apply();
+                    RenderTexture.active=null;
+                    File.WriteAllBytes(Dir+"Dice/"+i.ToString("D4")+".jpg",frame.EncodeToJPG(96));
+                }
+                model.LabReplayTable(3.1f);
+            }
+            model.LabStartTable(1);
+            ShowHand(2,"Nia",new[]{17,17,72,80,80},3.1f);
+            model.LabDrawTable();
+            Capture("d12-full");
+            log.WriteLine(prefix+" D12 shared table, shake, five releases, face orientation, combo and sender passed");
+            Invoke("ResetSlotMachines",false);
+            model.LabCloseTable();
             Set("arena",null);
         }
         Object.DestroyImmediate(label.gameObject);
@@ -1266,6 +1292,7 @@ public static class GameGiftScreens
 
     static void CheckSlotScores()
     {
+        log.WriteLine(SheepHud.LabCrownBalance());
         var roll=typeof(SheepHud).GetMethod("RollSlot",Static);
         var machine=Activator.CreateInstance(roll.GetParameters()[0].ParameterType);
         void Require(bool ok,string label) { if (!ok) throw new Exception(label); }
@@ -1323,15 +1350,22 @@ public static class GameGiftScreens
                 for (int i=0;i<128;i++)
                 {
                     roll.Invoke(null,new object[]{machine,round});
-                    long a=Value("A"), b=Value("B"), c=Value("C");
-                    Require(a*sign>0 && b*sign>0 && c*sign>0,"Spin direction");
-                    Require(a%10==0 && b%10==0 && c%10==0,"Spin faces must be multiples of ten");
-                    Require(Value("Points")*sign is >= 300 and <= 500,"Spin sheep range");
-                    Require(Value("Points")==(a+b+c)*(a==b && b==c ? 2 : 1),"Spin multiplier");
+                    var faces=(int[])machine.GetType().GetField("Faces",Private).GetValue(machine);
+                    Require(faces.Length==5 && faces.All(f=>f>=0 && f<12),"Invalid D12 face");
+                    int[] values=faces.Select(f=>CrownDie.Values[f]).ToArray();
+                    var runs=values.GroupBy(x=>x).Select(g=>g.Count()).OrderByDescending(n=>n).ToArray();
+                    int tenths=runs[0] switch
+                    {
+                        5=>50,4=>30,3=>runs[1]==2?25:18,2=>runs[1]==2?15:12,
+                        _=>values.Max()-values.Min()==4?20:10
+                    };
+                    Require(Value("Points")*sign is >=360 and <=425,"D12 price range");
+                    Require(Value("Points")*sign==(values.Sum()*tenths+5)/10,"D12 multiplier");
                 }
                 Require(round.Side==side && round.PhaseRemaining==SheepRound.PhaseSeconds-12,"Spin changed phase");
             }
             kind.SetValue(machine,14);
+            int beforeFlip=round.SheepCount;
             round.ReversePhase();
             round.Tick(1);
             Require(round.SwitchRemaining==2 && !round.TryTakeHit() && !round.TryCatch(),"Frozen");
@@ -1339,7 +1373,7 @@ public static class GameGiftScreens
             Require(round.Side==side && round.PhaseRemaining==SheepRound.PhaseSeconds-12,"Counter slot");
             round.ReversePhase();
             round.Tick(3);
-            Require(round.Side!=side && round.PhaseRemaining==SheepRound.PhaseSeconds && round.SheepCount==8,"Slot flip");
+            Require(round.Side!=side && round.PhaseRemaining==SheepRound.PhaseSeconds && round.SheepCount==beforeFlip,"Slot flip");
         }
         round.LabSetSheep(SheepRound.MaxSheep);
         round.Tick(4);
@@ -1496,8 +1530,7 @@ public static class GameGiftScreens
     static void CheckLayouts()
     {
         var codes=Resources.Load<TextAsset>("GameLanguages").text.Split('\n')[0].Trim().Split('\t');
-        if (Environment.GetEnvironmentVariable("RECORD_SKY_GIFTS")=="1")
-            codes=codes.OrderByDescending(code=>code=="zh-CN").ToArray();
+        codes=codes.OrderByDescending(code=>code=="zh-CN").ToArray();
         foreach(var (w,h) in new[]{(1920,1080),(960,540),(1024,768),(2560,1080),(1080,1920),(1366,768),(2560,1440)})
         {
             var target=new RenderTexture(w,h,24);

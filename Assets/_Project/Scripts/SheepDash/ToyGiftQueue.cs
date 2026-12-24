@@ -8,7 +8,7 @@ namespace ToyDash
         // Display keys and wire commands share slot IDs. Renaming a gift must never change its command.
         public static readonly string[] Effects = {
             "Hammer", "Sheep Delivery", "Summon a Wolf", "Bubble Blast", "Pillow Cover", "Purify Flock", "Darken Flock", "Random Sheep Gain", "Random Sheep Loss", "Clone Catchers", "Tornado",
-            "Purify Flock M", "Darken Flock M", "Airstrike", "Lucky Sheep Spin", "Purify Flock L", "Darken Flock L", "Train Crash", "Owner Hand", "Titan Trample", "Banana Slip", "Sweep Sheep Away", "Mega Sheepdozer", "Parcel Trap", "Sheep Grabber", "Party Overload", "Giant Slap", "Enter Daytime", "Enter Night", "Be Their God", "Sheep Gain Spin", "Sheep Loss Spin"
+            "Purify Flock M", "Darken Flock M", "Airstrike", "Lucky Giant Dice", "Purify Flock L", "Darken Flock L", "Train Crash", "Owner Hand", "Earthshaker", "Banana Slip", "Sweep Sheep Away", "Mega Sheepdozer", "Parcel Trap", "Sheep Grabber", "Party Overload", "Giant Slap", "Enter Daytime", "Enter Night", "Be Their God", "Giant Dice +Sheep", "Giant Dice -Sheep"
         };
         public static readonly string[] Commands = {
             "Hammer", "StarBoost", "NameaSheep", "BounceBubble", "PillowCover", "PurifyFlockS", "BlackenFlockS", "LightDice", "DarkDice", "ShadowClones", "Tornado",
@@ -75,7 +75,7 @@ namespace ToyDash
             15 => "PurifyL.mp4",
             16 => "DarkenL.mp4",
             17 => "ToyTrain.mp4",
-            19 => "OwnerFoot.mp4",
+            19 => "Earthshaker.mp4",
             ToyGiftQueue.ClawSlot => "ClawMachine.mp4",
             ToyGiftQueue.WakeSlot => "WakeOwner.mp4",
             CreatorSlot => "Creator.mp4",
@@ -225,7 +225,7 @@ namespace ToyDash
             map["Clones"] = 13;
             map["MeteorCrash"] = 17;
             map["StrawSpotlight"] = 19;
-            map["OwnerFoot"] = 19;
+            map["Titan Trample"] = 19; map["OwnerFoot"] = 19;
             for (int i = 0; i < Commands.Length; i++)
             {
                 if (Commands[i].Length == 0) continue;

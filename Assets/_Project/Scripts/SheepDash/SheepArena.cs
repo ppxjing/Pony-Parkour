@@ -284,7 +284,7 @@ namespace ToyDash
             redEye = new Material(standard) { color = Color.red };
             redEye.EnableKeyword("_EMISSION");
             redEye.SetColor("_EmissionColor", new Color(1.5f, .02f, .02f));
-            PrepareOwnerFoot();
+            // Earthshaker loads its prefab on demand.
             teamEye = new Material(standard) { color = new Color(.04f, .36f, .26f) };
             teamWool = new Material(standard) { color = new Color(.72f, .94f, .77f) };
             if (animatedSheepModel != null && normalSheepMaterial != null && evilSheepMaterial != null)
@@ -625,12 +625,15 @@ namespace ToyDash
                     TrimFlock(DayPopulation + visitors, followersOnly: false, wildOnly: true);
                 if (WildCount <= DayPopulation + visitors) previousDayPopulation = DayPopulation;
             }
-            if (islandShore) UpdateGrazing(player.FootPosition, LocalGrazing, hunting, whites);
+            if (islandShore && !burntField) UpdateGrazing(player.FootPosition, LocalGrazing, hunting, whites);
             int needed = hunting ? nightLimit - flock.Count : DayPopulation + visitors - WildCount;
+            if (burntField)
+                needed = hunting ? RumblingConfig.WolfSurvivors + whites + visitors - flock.Count
+                    : RumblingConfig.WhiteSurvivors + visitors - WildCount;
             for (int i = 0; i < Mathf.Min(needed, 8); i++)
                 SpawnSheep();
             if (hunting)
-                for (int i = 0; i < Mathf.Min(NightWhiteCount - whites, 4); i++)
+                for (int i = 0; i < Mathf.Min((burntField ? RumblingConfig.WhiteSurvivors : NightWhiteCount) - whites, 4); i++)
                     SpawnSheep(true);
 
             TickCommentDrops();
@@ -1089,6 +1092,7 @@ namespace ToyDash
             var feet = player.FootPosition;
             foreach (var sheep in flock)
             {
+                if (marchFrame && sheep.LargeWolf) continue;
                 if (sheep.NightWhite != nightOnly || (wildOnly && !CanGraze(sheep))) continue;
                 if (nightOnly && (!sheep.NaturalNightWhite || !CanGraze(sheep) || sheep.ParcelFrozen)) continue;
                 if (sheep.Boosted || (!followersOnly && sheep.FromCreator) || (followersOnly && !sheep.Follows))
@@ -1382,7 +1386,7 @@ namespace ToyDash
                 float range = Mathf.Sqrt(Random.Range(inner * inner, grazingRadius * grazingRadius));
                 var p = new Vector3(feet.x + Mathf.Cos(angle)*range, roomFloorY.Value, feet.z + Mathf.Sin(angle)*range);
                 if (!NavMesh.SamplePosition(p, out var hit, .35f, filter) ||
-                    DistanceOnGround(hit.position, feet) > grazingRadius*grazingRadius ||
+                    MarchScorched(hit.position) || DistanceOnGround(hit.position, feet) > grazingRadius*grazingRadius ||
                     (!openingGrazing && range < grazingRadius*.85f && !IsHiddenSpawn(hit.position)) ||
                     SpawnClearance(hit.position, feet) < 2.25f) continue;
                 position = hit.position;
@@ -1403,7 +1407,7 @@ namespace ToyDash
 
         private void SpawnSheep(bool nightWhite = false)
         {
-            if (LocalGrazing && (nightWhite || Round.Side == Polarity.Catch) && FillNearby &&
+            if (!burntField && LocalGrazing && (nightWhite || Round.Side == Polarity.Catch) && FillNearby &&
                 TryLocalSite(player.FootPosition, false, out var point))
             {
                 CreateSheep(point, nightWhite: nightWhite).NaturalNightWhite = nightWhite;
@@ -1732,7 +1736,7 @@ namespace ToyDash
                     return false;
                 spawnPosition = hit.position;
             }
-            if (OnStationTop(spawnPosition) || (!openingGrazing && !IsHiddenSpawn(spawnPosition)))
+            if ((!burntField && MarchScorched(spawnPosition)) || OnStationTop(spawnPosition) || (!openingGrazing && !IsHiddenSpawn(spawnPosition)))
                 return false;
             CreateSheep(spawnPosition, nightWhite: nightWhite).NaturalNightWhite = nightWhite;
             return true;
@@ -2868,6 +2872,7 @@ namespace ToyDash
         {
             bool playing = Round.Status == RoundStatus.Playing;
             if (!playing) LeaveToyStation();
+            if (!playing && Round.Status != RoundStatus.Paused && marchFrame) ResetSpectacleGifts(clearQueue:false);
             if (!playing && Round.Status != RoundStatus.Paused) { feedbackAudio.Reset(); ReleaseOwnerFoot(); EndRocketView(); }
             if (contactFlash) contactFlash.gameObject.SetActive(false);
             if (orbit) orbit.ContactTilt = Vector2.zero;

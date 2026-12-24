@@ -14,7 +14,7 @@ public static class ForestGiftPlayCheck
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     static readonly PropertyInfo Move = typeof(ThirdPersonMotor).GetProperty("TutorialMove",Private);
     static readonly float[] GustFrames = { .32f, .71f, 1.32f, 2.1f, 3.08f };
-    static readonly float[] FootFrames = { .38f, .61f, 6.74f, 8.5f, 12.28f, 14.43f };
+    static readonly float[] FootFrames = { 2f, 12f, 18f, 23f, 32f, 48f };
     static int frame = -1, stage, shot;
     static Vector3 start;
     static double began;
@@ -84,12 +84,12 @@ public static class ForestGiftPlayCheck
                 return;
             }
             float clock = (float)typeof(SheepArena).GetProperty("FootClock",Private).GetValue(arena);
-            if (shot<FootFrames.Length && clock>=FootFrames[shot]) ToyDashSmoke.Capture("forest-boot-"+shot++);
+            if (shot<FootFrames.Length && clock>=FootFrames[shot]) ToyDashSmoke.Capture("forest-march-"+shot++);
             if (hud.LabDone(19)==0) return;
             int combo = (int)typeof(SheepArena).GetProperty("FootCombo",Private).GetValue(arena);
-            if (combo!=67 || arena.LabFootContacts!=20 || shot!=FootFrames.Length)
+            if (combo!=12 || arena.LabFootContacts!=12 || shot!=FootFrames.Length)
                 throw new Exception($"Foot combo {combo}, contacts {arena.LabFootContacts}, captures {shot}");
-            Debug.Log("Forest gifts passed: moving dryer, 20 main contacts, 67 combo");
+            Debug.Log("Forest gifts passed: moving dryer, 12 Earthshaker hits");
             Finish(0);
         }
         catch(Exception ex)

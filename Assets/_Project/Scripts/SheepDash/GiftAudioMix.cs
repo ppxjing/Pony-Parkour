@@ -8,13 +8,24 @@ namespace ToyDash
         static readonly string[] cues = {
             "Hammer", "Star", "Sheep", "Bubble", null, "Light", "Dark", "DiceUp", "DiceDown",
             "Clones", "Gust", "LightM", "DarkM", "Rocket", "Meadow", "LightL", "DarkL",
-            "Train", "Hand", "Foot", null, null, "Vacuum", "Parcel", "Claw", null, "Hand", "LightM", "DarkM", "Creator"
+            "Train", "Hand", "EarthMarch", null, null, "Vacuum", "Parcel", "Claw", null, "Hand", "LightM", "DarkM", "Creator"
         };
         readonly AudioClip[] clips = new AudioClip[cues.Length];
         readonly AudioSource[] voices = new AudioSource[4];
         readonly int[] ranks = new int[4];
         readonly float[] levels = new float[4];
         readonly AudioSource theme, hit, rainBlast;
+        readonly AudioClip marchCrash=Resources.Load<AudioClip>("ToyDash/Storm/Slam");
+        internal void MarchImpact()
+        {
+            // Give the original kick its own voice so a simultaneous marching beat cannot suppress it.
+            PlayHit(Stomp,1.38f);
+            PlayOneShot(marchCrash,.46f,5,1.08f);
+        }
+        internal void EndMarchMusic()
+        {
+            if (theme.clip==clips[19]) theme.Stop();
+        }
         float effects;
         internal float Music { get; private set; }
         internal readonly AudioClip Stomp, Unbox, Grip, Miss, Net;
@@ -105,7 +116,7 @@ namespace ToyDash
                 ToyGiftQueue.CreatorSlot => 5, 19 or 24 => 4, 17 or 23 => 3, 13 or 14 => 2, _ => 0
             };
             if (rank==0) { PlayOneShot(clip,.42f); return; }
-            if (stage || Music<=0 || (theme.isPlaying && themeRank>=rank)) return;
+            if (stage || (slot!=19 && (Music<=0 || (theme.isPlaying && themeRank>=rank)))) return;
             themeRank=rank;
             theme.clip=clip;
             theme.Play();

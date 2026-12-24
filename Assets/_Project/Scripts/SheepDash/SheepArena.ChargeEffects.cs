@@ -216,6 +216,13 @@ namespace ToyDash
                     flyingSpruces.RemoveAt(i);
                     continue;
                 }
+                if (marchRuins)
+                {
+                    tree.rotation = Quaternion.AngleAxis(89*Mathf.SmoothStep(0,1,t*1.6f),trailRoot.right)*flight.rotation;
+                    tree.position = flight.start-Vector3.up*(2*t*t);
+                    flyingSpruces[i] = flight;
+                    continue;
+                }
                 float side = Mathf.Sign(Vector3.Dot(flight.start-trailRoot.position,trailRoot.right));
                 var velocity = trailRoot.forward*6+trailRoot.right*(side*4);
                 tree.position = flight.start+velocity*t+Vector3.up*(44*t*(1-t));
@@ -223,12 +230,14 @@ namespace ToyDash
                 tree.localScale = flight.scale*Mathf.SmoothStep(1,0,(t-.58f)/.42f);
                 flyingSpruces[i] = flight;
             }
-            if (vacuumRoot) return;
+            if (vacuumRoot || marchFrame) return;
             restoreAfter -= dt;
             if (restoreAfter<=0) { RestoreTrail(); return; }
-            float age = RecoveryDuration-restoreAfter;
-            if (age<.85f) return;
-            float Growth(float z) => Mathf.SmoothStep(0,1,(age-.85f-1.14f*ChargeProgress(z))/.98f);
+            float age = marchRuins ? RecoveryDuration*(1-restoreAfter/RumblingConfig.Regrowth) : RecoveryDuration-restoreAfter;
+            if (!marchRuins && age<.85f) return;
+            float Growth(float z) => marchRuins
+                ? Mathf.SmoothStep(0,1,(age/RecoveryDuration-.55f*ChargeProgress(z))/.45f)
+                : Mathf.SmoothStep(0,1,(age-.85f-1.14f*ChargeProgress(z))/.98f);
             foreach (var (item,z,scale) in trailProps)
             {
                 float growth = Growth(z);

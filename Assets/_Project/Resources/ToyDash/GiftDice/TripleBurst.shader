@@ -12,7 +12,7 @@ Shader "ToyDash/Triple Burst"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            float _Age, _Dark;
+            float _Age, _Dark, _Lift;
             struct V { float4 vertex:POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
             struct P { float4 pos:SV_POSITION; float2 xy:TEXCOORD0; float alpha:TEXCOORD1; };
             P vert(V v)
@@ -51,7 +51,7 @@ Shader "ToyDash/Triple Burst"
                 col+=sparkle*float3(2,1.8,.95);
                 alpha+=sparkle;
                 // Bevelled pennant with three swept feathers on each side.
-                float2 b=p-float2(0,66);
+                float2 b=p-float2(0,66+_Lift);
                 b.y-=.046*b.x;
                 float x=abs(b.x);
                 float sweep=exp2(-.002*pow(abs(b.x+b.y*.45-350*(frac(t*.86)-.5)),2));

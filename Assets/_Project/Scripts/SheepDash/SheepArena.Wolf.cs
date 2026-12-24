@@ -21,6 +21,8 @@ namespace ToyDash
         private void UpdateLargeWolves(Vector3 feet)
         {
             int remaining = Round.LargeWolfTarget;
+            if (marchFrame && Round.Side==Polarity.Chase)
+                remaining=largeSurvivors=Mathf.Max(remaining,largeSurvivors);
             foreach (var s in flock)
             {
                 if (!s.LargeWolf) continue;

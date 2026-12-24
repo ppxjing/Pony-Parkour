@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ToyDash
 {
-    // Each row owns one reusable model in the last two columns of the dice atlas.
+    // Each row owns one reusable model in the shared dice atlas.
     internal sealed class DiceCup : MonoBehaviour
     {
         Material enamel;
@@ -31,7 +31,9 @@ namespace ToyDash
             return cup;
         }
 
-        public void Animate(Vector2 landing, float t, float pour, float kick, float exit)
+        public void SetDark(bool dark) => enamel.SetFloat("_Dark",dark ? 1 : 0);
+
+        public void Animate(Vector2 landing, float t, float pour, float kick, float exit, bool giant, float compact)
         {
             if (!gameObject.activeSelf) gameObject.SetActive(true);
             if (!plate.gameObject.activeSelf) plate.gameObject.SetActive(true);
@@ -42,9 +44,13 @@ namespace ToyDash
             float roll = Mathf.Cos(phase) * (1-pour);
             transform.localRotation = Quaternion.Euler(-9 + 18*roll + 38*pour + 8*kick + 24*exit,
                 31*shake, -34*shake + 7*roll + 9*exit);
+            // Raise the lip and pull the large cup back as the dice leave the mouth.
+            float lift=giant ? pour : 0;
+            // The small row shares vertical space with the D12 sender cards.
+            float clearance=compact*(54+18*pour+38*exit);
             plate.anchoredPosition = landing + new Vector2(63*shake,
-                84 + 22*shake*shake + 11*roll + 34*pour + 10*kick + 50*exit);
-            plate.localScale = Vector3.one * Mathf.SmoothStep(.52f, 1, t*7) * (1-exit);
+                84 + 22*shake*shake + 11*roll + 34*pour + 10*kick + 50*exit + lift*(29-8*kick-32*exit)-clearance);
+            plate.localScale = Vector3.one * Mathf.SmoothStep(.52f, 1, t*7) * (1-exit) * (1-.26f*lift)*(1-.32f*compact);
         }
 
         public void Hide()
@@ -56,7 +62,9 @@ namespace ToyDash
 
         void OnDestroy()
         {
-            if (enamel) Destroy(enamel);
+            if (!enamel) return;
+            if (Application.isPlaying) Destroy(enamel);
+            else DestroyImmediate(enamel);
         }
     }
 }

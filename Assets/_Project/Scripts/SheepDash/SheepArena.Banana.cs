@@ -431,7 +431,7 @@ namespace ToyDash
             while (root)
             {
                 // A placed trap keeps its lifetime while the player cannot use the field.
-                bool suspended = Round.Status != RoundStatus.Playing || HoldFieldStarts || PremiumActive || MiniGame;
+                bool suspended = Round.Status != RoundStatus.Playing || (!marchFrame && (HoldFieldStarts || PremiumActive)) || MiniGame;
                 if (landed && suspended && Time.time - start >= PeelFallSeconds + PeelBounceSeconds)
                     start += Time.deltaTime;
                 float age = Time.time - start;

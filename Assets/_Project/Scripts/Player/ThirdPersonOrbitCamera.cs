@@ -154,6 +154,9 @@ namespace Adventure.Player
             Mathf.Clamp(DistanceOverride / Mathf.Max(currentDistance, .1f), 1f, 2.5f);
         internal Vector3 StageCenter { get; set; }
         internal Quaternion StageAim { get; set; } = Quaternion.identity;
+        internal float MarchWide;
+        internal Vector3 MarchEye;
+        internal Quaternion MarchLook;
         private float FollowDistance => Mathf.Lerp(DistanceOverride > 0f ? DistanceOverride : distance, 3f, ShoulderBlend) * (1f - .55f * SpringFocus)
             + FootWide * 12f + FootFinal * 8f + FootFocus * 3.6f + Mathf.Max(MagnetFocus * 1.65f, Mathf.Max(ParcelFocus * 8f, Mathf.Max(PillowFocus * 4f, TrainFocus * 5f)));
 
@@ -760,7 +763,15 @@ namespace Adventure.Player
             }
             ContactTilt = Vector2.zero;
             if (!snap && waterLift > 0) pose *= Quaternion.Euler(-waterLift*ShoulderBlend*.4f,0,0);
-            transform.SetPositionAndRotation(pivot + cameraOffset + shake, pose);
+            Vector3 eye = pivot + cameraOffset + shake;
+            if (MarchWide > 0)
+            {
+                eye = Vector3.Lerp(eye,MarchEye,MarchWide);
+                Quaternion overview = MarchLook;
+                if (impactAge < OwnerImpactDuration) overview *= OwnerImpactRotation(impactAge);
+                pose = Quaternion.Slerp(pose,overview,MarchWide);
+            }
+            transform.SetPositionAndRotation(eye, pose);
         }
         private void CaptureCursor()
         { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; ownsCursor = true; }

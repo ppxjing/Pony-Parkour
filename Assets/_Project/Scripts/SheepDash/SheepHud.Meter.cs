@@ -107,6 +107,8 @@ namespace ToyDash
 
         private void ResetPushFlights(bool keepWaiting = true)
         {
+            marchPressure=0;
+            marchSender=marchAvatar=null;
             ResetTimedPushes(keepWaiting);
             foreach (var f in flights)
             {
@@ -252,6 +254,9 @@ namespace ToyDash
         }
 
         // A single settlement prevents opposing gifts from triggering an intermediate switch.
+        // March impacts arrive after the HUD update. Settle on the next frame without a HUD flight.
+        private long marchPressure;
+        private string marchSender, marchAvatar;
         private long frameRun, frameCatch, chatRun, chatCatch;
         private string frameName, frameAvatar;
 
@@ -267,6 +272,12 @@ namespace ToyDash
         {
             chatRun = chatCatch = frameRun = frameCatch = 0;
             frameName = frameAvatar = null;
+            if (marchPressure>0)
+            {
+                QueuePressure(marchPressure,marchSender,marchAvatar);
+                marchPressure=0;
+                marchSender=marchAvatar=null;
+            }
             DispatchGifts();
             UpdateAudienceEffects(round);
             AdvancePushFlights();

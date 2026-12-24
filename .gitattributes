@@ -16,3 +16,8 @@
 *.meta text eol=lf
 *.cs text eol=lf
 WebGLBuild/Build/*.data.unityweb filter=lfs diff=lfs merge=lfs -text
+/Assets/_Project/Resources/ToyDash/GiftAudio/EarthMarch.wav -filter -diff -merge -text
+/Assets/_Project/Resources/ToyDash/March/StoneSentinel_Texture_01.png -filter -diff -merge -text
+/Assets/_Project/Resources/ToyDash/March/StoneSentinel_Texture_02.png -filter -diff -merge -text
+/Assets/_Project/Resources/ToyDash/March/StoneSentinel_Texture_04.png -filter -diff -merge -text
+/Assets/_Project/Resources/ToyDash/March/StoneSentinel_Texture_06.png -filter -diff -merge -text

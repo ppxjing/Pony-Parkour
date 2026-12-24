@@ -165,7 +165,7 @@ namespace ToyDash
         private void PrepareNextVideo(int slot)
         {
             string file = ToyGiftQueue.CinematicFile(slot);
-            if (file == null || preparingVideo == file) return;
+            if (file == null || preparingVideo == file || MissingMarchIntro(slot)) return;
             if (!giftVideo) BuildVideoOverlay();
             videoFrame.gameObject.SetActive(false);
             videoFrame.transform.parent.gameObject.SetActive(true);
@@ -174,6 +174,9 @@ namespace ToyDash
             giftVideo.url = Application.streamingAssetsPath + "/" + file;
             giftVideo.Prepare();
         }
+
+        private static bool MissingMarchIntro(int slot) => slot == 19 &&
+            !System.IO.File.Exists(System.IO.Path.Combine(Application.streamingAssetsPath,ToyGiftQueue.CinematicFile(slot)));
 
         private bool BeginCinematic(SheepRound round)
         {
@@ -201,7 +204,15 @@ namespace ToyDash
                 }
             }
 
-            if (!isEnding) MarkServed(selectedShow.Value.slot);
+            if (!isEnding)
+            {
+                MarkServed(selectedShow.Value.slot);
+                if (MissingMarchIntro(selectedShow.Value.slot))
+                {
+                    FinishGiftShow();
+                    return false;
+                }
+            }
             if (!giftVideo) BuildVideoOverlay();
             // Keep the blackout hidden until the decoder supplies its first frame.
             videoFrame.gameObject.SetActive(false);
